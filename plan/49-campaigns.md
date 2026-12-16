@@ -1,6 +1,6 @@
 # 49 — Platform campaigns, flash sales and merchandising slots
 
-Status: BUILDING — CM0 (foundation), CM1 (admin and seller screens), CM2a (buyer pricing and money) and CM2b (display and upkeep) built 2026-12-15 and passed on review 2026-12-16; CM3a (banners, landing page, countdowns, claimed %, price state) built 2026-12-16 (review pending); CM3b ("Remind me", landing refresh loop, reminder push/bell, admin & seller results + CSV) built 2026-12-16 (review pending); CM4 not started. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
+Status: BUILDING — CM0 (foundation), CM1 (admin and seller screens), CM2a (buyer pricing and money) and CM2b (display and upkeep) built 2026-12-15 and passed on review 2026-12-16; CM3a and CM3b built 2026-12-16 (review pending); CM4 rules written (section 4.2d), not started. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
 Phase: `21` Phase 2b #3 (owner order 2026-12-11; after returns `47` and messaging `48`).
 Related: `34-coupons-and-promotions.md` (coupon engine, sale items CP-D6, commission CP-D4, volume prices CP-D37, points), `05-features-seller.md` (participate in campaigns, flash sales), `06-features-admin.md` (platform promotions, merch slots), `11` search (index, badges), `15-realtime-and-notifications.md` (bell, Web Push), `42-order-lifecycle.md` (ledger), `30-reporting-and-analytics.md` (reports), `10-seo-strategy.md` (landing pages).
 
@@ -178,6 +178,27 @@ Lock order in hold and placement: stock (as today), then campaigns by id, then e
 - **Sending & notices:** `sendCampaignReminders` in `campaign-sweeper.ts` batches up to 500 with `FOR UPDATE OF r SKIP LOCKED` once `starts_at <= now - 60s` and writes one `DomainEvent.CAMPAIGN_REMINDER_DUE` outbox row per buyer; `campaign-dispatch.ts` maps to `buyer.campaign_started` (in-app bell + Web Push, never email/SMS) with `pushExpiresAt` checked in `notification-dispatch-processor.ts` (dropped if expired, `TTL` capped at `min(86400, remainingSec)`). `clearBuyerData` in `@shopnetic/payments` deletes `campaign_reminder` rows on anonymize.
 - **Results & CSV:** `CampaignResultsService` (`getForAdmin`, `exportCsvForAdmin`, `getForSeller`, `exportCsvForSeller`) runs one shared SQL/BigInt aggregation over `campaign_use` + `order_line` + `campaign_entry` (`live_from IS NOT NULL`), excluding reversed uses from orders/units/sales/discount/platformPaid and counting them in `cancelledUnits`. Exposed on `/admin/v1/campaigns/:id/results(+/export)` and `/seller/v1/campaigns/:id/results(+/export)` (10/min rate limit), proxied for CSV streaming in `apps/admin` and `apps/seller`, with `safeCsvText` formula neutralization in `@shopnetic/contracts` and `<CampaignResults>` / `<SellerCampaignResults>` UIs.
 
+### 4.2d CM4 rules in detail (CM-T42 – CM-T50, 2026-12-16)
+
+- **CM-T42 What each slot takes.** The same rules are checked in the admin form and in the API:
+
+| Slot | Shown at one moment | Can point to | Image |
+| --- | --- | --- | --- |
+| Home hero | up to 5, in admin's order | campaign, category, link inside the site | needed; a campaign's own banner is used when none is uploaded |
+| Home rail | up to 4, in admin's order | 4–12 hand-picked products, category, campaign | none |
+| Category banner | 1 per category | campaign, category (not itself), link inside the site | as home hero |
+| Search "Featured" | 1 per category or keyword | 1–4 hand-picked products | none |
+
+  The title is needed, except when the target is a campaign or category: then its name is used. The end date is optional.
+- **CM-T43 Too many at once.** Saving is refused when at any moment of the item's dates there would be more items than the table allows: 409 `SLOT_FULL` (hero, rail) or `SLOT_OVERLAP` (category banner, Featured), naming the items in the way. Two Featured rows overlap when they have the same category (or both none) and share a keyword (or both have none). Checked under one lock per slot, so two admins cannot both take the last place. A hidden item (CM-T44) still takes its place.
+- **CM-T44 On or hidden.** An item is on from its start until its end. It is left out, without an error page, when its target cannot be shown: campaign not public, ended or cancelled (a rail also needs it `live`); category archived, inactive or under such a category; no product left to show. Products that are not active, have no buyable offer or are out of stock are left out one by one. Admin sees the reason next to the item ("Hidden: the campaign has ended", "3 of 8 products can be shown"). One shared function decides "on" for the storefront and the admin list.
+- **CM-T45 Links.** Only a path inside the site, without host or language: `/en/c/mugs` is saved as `/c/mugs`; `//host`, a backslash, another host, `/api/…` and control characters are refused. The storefront adds the language.
+- **CM-T46 Home page.** Hero items replace today's hero; with none, today's hero shows. Every slide is one link: image (16:5, on phones 3:2), title under it, and the campaign countdown (CM-T32) when it points to a campaign. Arrows, dots and swipe; it never moves by itself. With one slide there are no controls. The first image loads first, the others later; the page keeps one `h1`. Curated rails stand above the automatic ones, products in admin's order; a category rail takes its 12 best sellers in stock, a campaign rail the first 12 of its landing page. Category and campaign rails have "View all". Prices on the cards come from the search document, as in the automatic rails.
+- **CM-T47 Category banner.** On the category page, first page without filters. A child without its own banner shows the nearest parent's. If the banner points to the page it stands on, it is a picture without a link. Admin reaches it also from the category's actions ("Banner").
+- **CM-T48 Search "Featured".** One row of up to 4 cards above the results, labelled "Featured", on the first page with the default sort and no brand, price or stock filter. A keyword row shows when the whole search text equals a keyword (lower case, single spaces, no accents). A category row shows without search text, on that category's page and its children and on search narrowed to it; the nearest category wins. A row with both needs both. With search text: keyword and category first, then keyword. The normal results, their order and count do not change, so a product can be in both. A keyword row also shows when there are no results. 1–20 keywords of 2–50 characters.
+- **CM-T49 Freshness and failure.** Slot data is at most 60 seconds old (`neverOlder`). The home page is rendered on each request for this, because a stored page would show an ended sale to the first visitor after a quiet time; its other data stays cached as today. A slot request that fails or takes over 2 seconds gives today's page: never an error, never an empty hole.
+- **CM-T50 Admin "Slots".** `campaign:manage`, next to Campaigns. One tab per slot, with Active / Scheduled / Ended. Create and edit in a form with image and product preview. Hero and rails: order by drag, and by up / down buttons. An item that has started cannot be deleted, only ended now; one that has not started can be deleted. Ended items are read-only. Edit uses the `updated_at` guard; changing the order does not touch `updated_at`. Every change is in the audit log. Images follow CM-T28 and go under `slot/<uuid>/…`.
+
 ### 4.3 Jobs and events (CM-T10 – CM-T12)
 
 - **CM-T10** `campaign-sweeper` (every minute): status moves (`open` → `scheduled` at applications close, → `live` at start, → `ended` at end), reindex the entries' products at each edge (outbox `campaign.offer_price_changed`, see CM2b), send reminders at start.
@@ -207,7 +228,7 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | CM2b | Display and upkeep: product page, buy box, shop page, search price and badge text, reindex and buy box at every start / end / sold out / budget stop, seller offer list, seller "sold out" notice, admin bells 80 % / 100 %. | CM2a |
 | CM3a | Banner upload in the campaign form, campaign landing pages, countdowns, "x % claimed", price state for admin and seller (section 4.2b). | CM2b |
 | CM3b | "Remind me" (CM-P6), landing page refresh at start and end (CM-T36), campaign results for admin and seller with CSV (CM-P10). Rules in section 4.2c. | CM3a |
-| CM4 | Slots: admin slot screens and storefront home hero, curated rails, category banner, search "Featured" row with fallback. Manual tests in `Manual_UI_tests.txt`. | CM3b |
+| CM4 | Slots: admin slot screens and storefront home hero, curated rails, category banner, search "Featured" row with fallback (section 4.2d). Manual tests for all campaign batches in `Manual_UI_tests.txt` and `41`. | CM3b |
 
 ## 6. UI Tests Specification
 
@@ -264,9 +285,17 @@ Use review with admin@ (campaign:manage), service@ (no access), seller@ (Apex), 
 
 ### Group E — Slots (CM4)
 
-- E1 Home hero with 3 banners in order; a banner past its end date disappears; no banners → today's home page.
+- E1 Home hero with 3 banners in order; a banner past its end date disappears within a minute; no banners → today's home page.
+- E1a Hero: arrows, dots, swipe and keyboard work, nothing moves by itself; at 390 px the phone image shows; a campaign slide shows the countdown; one banner → no arrows.
+- E1b A sixth banner in the same dates → "No free place" naming the others; a fifth rail the same. Drag or up / down changes the order on the home page.
+- E1c Cancel or end the campaign behind a slide → the slide is gone, admin sees "Hidden: …".
 - E2 Curated rail above the automatic rails; category banner on a parent shows on its children unless a child has its own.
+- E2a A rail with hand-picked products, one out of stock → it is left out and admin sees how many can be shown.
 - E3 Search "Featured" row for a keyword: up to 4 products labelled "Featured"; other searches unchanged.
+- E3a "MUG " finds keyword "mug", "mugs" does not; page 2, another sort or a brand filter → no row; a category row shows on the category and its children.
+- E4 Link `https://other.com` or `//other.com` refused; `/en/c/…` saved without the language. Wrong image type, over 5 MB and too small → one message each.
+- E5 service@ sees no Slots page; delete, end now, edit and order changes are in the audit log.
+- E6 Slots API slow or failing → home, category and search show today's content.
 
 ### Group F — Loading, Error & Network Resiliency
 
@@ -290,6 +319,7 @@ Not part of campaigns: seller Messages (`seller/v1/messaging/*`), Returns (`sell
 
 ## Changelog
 
+- 2026-12-16 — CM4 rules written out (section 4.2d, CM-T42–CM-T50), UI tests E1a–E6. agy builds CM4. Nothing built yet.
 - 2026-12-16 — CM3b built, review pending: buyer "Remind me" API/BFF/button, landing countdown 30s×5 refresh retry, `sendCampaignReminders` + `buyer.campaign_started` bell/push (`pushExpiresAt` TTL cap/drop), buyer anonymize cleanup, shared `CampaignResultsService` + admin/seller results UI & CSV export (`safeCsvText`). Details in "As built in CM3b".
 - 2026-12-16 — CM3b rules written out (section 4.2c, CM-T35–CM-T41), UI tests D3–D4b. agy builds CM3b. Nothing built yet.
 - 2026-12-16 — CM3a built, review pending: banner upload (`campaign/`), public campaign API and `/[locale]/campaigns/[slug]` landing page, shared `<CampaignCountdown>`, `x % claimed` on PDP/landing cards/cart line, `priceState` & admin `budgetShortfall`, and nullable campaign slug/type/end-time fields on search documents. Details in "As built in CM3a".
