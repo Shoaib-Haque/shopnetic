@@ -53,6 +53,7 @@ Start at `00-vision-and-scope.md`, then `01-tech-stack.md` and
 | `36-social-immersive-and-advanced-commerce.md` | In-stream live shopping, shoppable video feeds, AR "View in Room" & 3D, group cart splits, subscriptions |
 | `37-artificial-intelligence-and-machine-learning.md` | Conversational shopping assistant, multimodal visual search, "shop the look", AI descriptions, sizing & demand prediction |
 | `38-future-commerce-differentiators.md` | Crowdsourced group split-pay, DDP landed cost & customs insurance, community pickup points, instant AI trade-in, eco-box cross-docking, price drop protection, provenance badges |
+| `50-shipping.md` | Shipping phase (`21` Phase 2b #4): platform zones and prices, several boxes per seller part, partial shipments, own staff and carrier delivery |
 | `39-shipping-and-delivery-rate-engine.md` | Base freight/delivery fee calculation (seller zones, flat/weight-tier/price-threshold rates, per-sub-order quoting) — required-for-checkout infrastructure, distinct from `38`'s deferred DDP/customs layer |
 | `40-storefront-visual-refresh.md` | Phase 14.5 storefront visual refresh: exact tokens (type, surfaces, radius, elevation, motion), shared components, per-page specs, motion specs, dark mode, 7 batches, verification protocol and Group 16 UI tests |
 | `41-storefront-manual-tests.md` | Storefront manual UI tests: step-by-step walk-through with checkboxes, setup, fault injection help and coverage against `04`, `12` and `40` |

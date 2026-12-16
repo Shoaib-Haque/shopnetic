@@ -414,6 +414,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-12-16 — The shipping phase is planned in `50`: carriers next to own staff (changes OL-D3), prices per zone (OL-D18, OL-D19), several boxes per seller part. Nothing built; this file describes what runs today.
 - 2026-12-14 — Section deliver: the cash amount is the parcel total less the wallet part; a cash parcel the wallet paid in full is delivered with the buyer's code (`47` RT4 fix).
 - 2026-12-07 — Section 4: account `seller_reserve:{seller}` and a pointer to the payout journals in `45` section 3.2 (P1). Escrow release also holds the seller's reserve share.
 - 2026-12-01 — No ledger rule changed for `34` Batch C4 (buy X get Y): a deal saving is booked as `platform_discount_minor` (platform deal) or `seller_discount_minor` (seller deal), so the existing coupon rows of the pickup, refund and `buyer_refused` journals cover it.

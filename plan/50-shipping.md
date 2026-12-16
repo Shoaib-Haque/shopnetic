@@ -1,0 +1,206 @@
+# 50 — Shipping: zones, boxes from several warehouses, partial shipments, carriers
+
+Status: PLAN WRITTEN 2026-12-16. Nothing built. Section 1 (SH-P) waits for the owner's OK.
+Phase: `21` Phase 2b #4 (after returns `47`, messaging `48` and campaigns `49`).
+Related: `42-order-lifecycle.md` (parcels, delivery staff, ledger), `39-shipping-and-delivery-rate-engine.md` (older rate design; where it differs, this file wins), `12-cart-checkout-orders.md` (checkout), `44-stripe-payments.md` (card holds), `45-payouts.md` (escrow release), `46-invoices.md` (packing slips), `47-returns.md` (refund per item, return pickup), `33-tax-and-vat-engine.md`, `34-coupons-and-promotions.md` (free-shipping codes).
+
+Shorthand in this file: **SH-D** = owner decision, **SH-P** = Claude's proposal, waiting for the owner, **SH-T** = technical decision taken by Claude, **SH0…SH6** = build batches. **Seller part** = everything one seller sells in one order (`orders.sub_order`); one card hold, one invoice. **Box** = one physical package of a seller part (`orders.parcel`). Today every seller part has exactly one box. **Zone** = a part of the USA with its own price, delivery time and way of delivery. **Way** = who brings a box: own staff or a carrier.
+
+## 0. Owner decisions (2026-12-16)
+
+| # | Decision |
+| --- | --- |
+| SH-D1 | **Both ways of delivery:** own delivery staff and a carrier. This changes `42` OL-D3 (own staff only). |
+| SH-D2 | **The zone decides the way.** For example own staff nearby, a carrier for the rest of the USA. |
+| SH-D3 | **Own staff first (part 1), carrier second (part 2).** Part 1 is usable without part 2. |
+| SH-D4 | **No cash on delivery for boxes that go by carrier.** Card and wallet only. |
+| SH-D5 | **Carrier returns use a return label** for the buyer instead of a pickup by staff. |
+| SH-D6 | **One service that covers several carriers** (such as Shippo or EasyPost), not a direct connection to each carrier. Test mode in this phase. |
+
+## 1. Claude's proposals (SH-P, owner to confirm or change)
+
+| # | Proposal | Why |
+| --- | --- | --- |
+| SH-P1 | **Zones and prices belong to Shopnetic, not to sellers.** Admin makes the zones; the buyer's fee stays Shopnetic's income (`42` OL-D17). | Shopnetic delivers, or buys the label. A seller cannot set a price for a service they do not give. |
+| SH-P2 | **A zone is a list of states and/or ZIP beginnings** (e.g. `TX`, or `750`–`753`). ZIP wins over state, and everything else falls in the "Rest of USA" zone, which always exists. A zone can be set to "we do not deliver here". | Simple to manage and no gaps. Replaces "whole USA, no limits" (`42` OL-D19), which stays the starting setup. |
+| SH-P3 | **Price per zone:** a base fee that covers a first weight, a fee per extra started kg, and an optional "free from $X". One service level, Standard. | Heavy items must not lose money. Express needs its own staffing and can come later. |
+| SH-P4 | **The buyer pays shipping once per seller, however many boxes.** | Splitting is our or the seller's choice, so the buyer does not pay for it. Same total as today. |
+| SH-P5 | **Boxes are split by warehouse, with as few boxes as possible.** If one warehouse has everything, one box. Otherwise the default warehouse first. | Today one parcel can need pickups at several warehouses. |
+| SH-P6 | **The seller can split a box** ("Send the rest later") after confirming and before packing. The later box must be packed within 5 more days, once. | Covers "half is ready now" without open-ended waiting. 5 days is today's longest handling time (`42` OL-D11). |
+| SH-P7 | **The card is charged for the whole seller part when its first box leaves.** The buyer is told at checkout and by email. A box that is never sent is refunded by itself. | One hold can be charged only once in our setup. See the note below the table. |
+| SH-P8 | **The 7-day escrow starts when the last box is done** (delivered, or refunded). The 14-day return window also counts from the last delivered box; an item can be returned as soon as its own box has arrived. | Protects the buyer, and needs one clock, not several. |
+| SH-P9 | **Cash on delivery is offered only when every seller part fits in one box by own staff.** Such a part cannot be split later. | The cash, the sale and the hand-in are booked once per seller part. |
+| SH-P10 | **For a carrier box the card is charged when the seller asks for the label,** just before the label is bought. No charge, no label. | **This differs from what was said in chat** (first carrier scan). At the first scan the box is already gone, so a declined card would mean a lost box. |
+| SH-P11 | **Shopnetic buys the labels** and books the cost. Sellers pay nothing extra. | Follows SH-P1: whoever keeps the fee pays the transport. |
+| SH-P12 | **The buyer pays the zone price, not the live carrier price.** The seller gets the cheapest label that meets the zone's delivery days. Admin reports show fee against cost. | The price at checkout stays stable, and checkout does not depend on an outside service. |
+| SH-P13 | **Carrier delivery counts as proof.** No 6-digit code; the carrier's "delivered" marks the box. A box without any scan for 3 days after the label → the seller is reminded; after 7 days → admin list. | Carriers cannot take our code. Changes `42` OL-D6 and OL-D7 for carrier boxes only. |
+| SH-P14 | **A delivery date on product page, cart, checkout and order** ("Get it by Thu, Dec 24") from handling days plus the zone's days. | Asked for in the storefront polish list; needs zones. |
+
+Note on SH-P7: Stripe can charge one hold in several steps ("multicapture"), but only for some cards, it must be asked for on each payment, and it does not work with transfers that are tied to a charge ([Stripe docs](https://docs.stripe.com/payments/multicapture)). Building on it would need a second path for every other card, so it is left out.
+
+## 2. Where we start (built before this phase)
+
+- **One box per seller part.** `orders.parcel.sub_order_id` is unique. The box is made when the seller packs. It already holds the code, the driver, the attempts and the proof; but the status (`packed`, `picked_up`, `delivered` …) lives on the seller part.
+- **Money is per seller part:** one hold, one capture, one sale journal, one invoice, one Stripe Tax calculation, one escrow release. Refund per item exists since returns (`47` RT3).
+- **Stock is already per warehouse.** The checkout hold takes the default warehouse first and then the others, so one line can come from two warehouses. The driver then sees several pickup places for one parcel (`DeliveryParcel` pickup places).
+- **One price for the whole USA:** `orders.platform_shipping` (flat fee, free from $X), changed at `/settings/shipping`, saved on the seller part at placement.
+- **Weight:** `catalog.variant.weight_g` and `dims` exist but can be empty. Nothing uses them for shipping.
+- **`seller.shipping_policy`** is not read any more. It stays unused.
+- **Tax ship-from** is the seller's default warehouse, because the quote runs before stock is held.
+
+## 3. Worked examples
+
+**Price (SH-P3).** Zone "Rest of USA": base $7.99 covers 1 kg, $1.50 per extra started kg, free from $75.00. A box content of 3.2 kg has 2.2 kg extra → 3 started kg → $7.99 + $4.50 = **$12.49**. With items of $80.00 the fee is $0 and $12.49 is struck through.
+
+**Two warehouses.** One seller, tax 8.25 %, shipping $4.99. Shirt $25.00 is in Dallas, mug $15.00 is in Reno.
+
+| Moment | What happens | Money |
+| --- | --- | --- |
+| Order placed | 1 seller part, 2 boxes (Dallas, Reno) | hold $48.70 = items $40.00 + shipping $4.99 + tax $3.71 |
+| Dallas box picked up | part is "partly shipped" | card charged $48.70, invoice for $48.70, commission $4.00 |
+| Dallas box delivered | shirt can be returned | – |
+| a) Reno box delivered | part is "delivered", escrow clock starts | released after 7 days |
+| b) Reno box is never sent | mug is refunded, part is "delivered" | refund $16.24 = $15.00 + $1.24 tax; $1.50 commission back to the seller; credit note. Shipping is not refunded, because one box arrived |
+
+## 4. Technical design (SH-T, taken by Claude)
+
+### 4.1 The main choice
+
+- **SH-T1 Money stays on the seller part, delivery moves to the box.** No change to holds, capture amounts, tax, coupons, campaign prices, wallet or invoices. Only the place of the delivery status changes. The other way (one seller part per box) would split all of those and was rejected.
+
+### 4.2 Data, expand-only migrations (dated after `20270113100000`)
+
+- **SH-T2** `shipping` schema, `zone`: name, states (2-letter list), ZIP beginnings (3 to 5 digits), is_rest (exactly one row, cannot be deleted), delivers (yes / no), way (`own_staff` / `carrier`), base_fee_minor, base_weight_g, extra_kg_minor, free_over_minor, days_min, days_max, `updated_at` guard, `archived_at`. A state or a ZIP beginning belongs to one live zone only (checked in the same transaction, under a lock). The migration makes "Rest of USA" from today's `platform_shipping` price with own staff and no weight fee, so **no buyer price changes on the day of release**.
+- **SH-T3** `orders.parcel` gains: box_no, warehouse_id, way, status (`waiting` / `packed` / `picked_up` / `delivered` / `returning` / `returned` / `cancelled`), pack_by, packed_at, picked_up_at, delivered_at, returned_at, cancelled_at. The unique key becomes (sub_order_id, box_no). Old rows are filled from their seller part.
+- **SH-T4** `orders.parcel_line`: parcel_id, order_line_id, qty, stock_id. Sum over live and finished boxes = line quantity. A deferred database check guards it.
+- **SH-T5** `sub_order` gains a snapshot: zone_id, zone_name, way, weight_g, days_min, days_max. Prices are already saved there.
+- **SH-T6** Part 2: `shipping.carrier_label` (parcel or return, provider, provider_ref unique, carrier, service, tracking_no, tracking_url, cost_minor, status `pending` / `bought` / `voided` / `failed`, file key, idempotency_key) and `shipping.tracking_event` (unique provider event, status, place, happened_at).
+
+### 4.3 Price and zone (SH1)
+
+- **SH-T7** One pure function in `@shopnetic/contracts`: `resolveZone(address, zones)` (longest ZIP beginning, then state, then rest) and `zonePrice(zone, weightG, itemsMinor)`. Used by cart, checkout, placement and the admin preview. No caller has its own rule.
+- **SH-T8** Weight = sum of variant weight × quantity for the seller part. A variant without a weight counts as the admin's default weight (500 g at start) and is listed in Catalog health, so sellers fill it in.
+- **SH-T9** Free-shipping codes (`34` CP-D16 to CP-D19) work on the zone price. The fee is worked out first and then reduced, as today.
+- **SH-T10** Not delivered here: checkout marks the seller part and blocks placement until the buyer changes the address or removes the items (409 `ZONE_NOT_SERVED` with the line ids). Saved orders are never touched by zone edits.
+- **SH-T11** Delivery date = today + slowest handling days of the part + zone days. Before an address is known the page uses the buyer's default address, else it shows "Enter your address for a delivery date". No guessing from the IP address. Cached pages load it after the first paint, so the product page stays cacheable.
+
+### 4.4 Boxes (SH2, SH3)
+
+- **SH-T12** `planBoxes(lines, stocks)` in one place: (1) one warehouse that has everything, default first; (2) otherwise the default warehouse, then the one that covers most of what is left, ties by id. It replaces the per-line loop in `holdStock`. Reservations already name the stock row, so boxes follow from the committed reservations at placement.
+- **SH-T13** The status of the seller part is worked out from its boxes by one function next to `rollupOrderStatus`, in the same transaction as every box change. All boxes cancelled → `cancelled`; any box picked up → at least `picked_up`; every live box delivered → `delivered` with `delivered_at` of the last one. Today's readers of `sub_order.status` keep working. The buyer, seller and admin views also get the boxes.
+- **SH-T14** Lock order: seller part, then its boxes by id, then the authorization. This extends `42` section 5.
+- **SH-T15** First pickup: capture runs as today (`requestPickup`) and marks that box. A later pickup on a captured part only marks the box. Two drivers at the same moment: the seller-part lock decides who captures; the other waits or gets the pending 409.
+- **SH-T16** Cancelling: before the first pickup the whole seller part is cancelled, as today. After it, a waiting or packed box can be cancelled by the seller or an admin, or by the buyer when it is late. Its items are refunded through the per-item refund of `47`, with the commission given back in full (like a cancel, not like a return).
+- **SH-T17** A box that fails 3 times or is refused goes back to the seller and only its items are refunded. If it was the only box, today's rules apply (`42` OL-D25). Shipping is refunded only when no box of the part arrived.
+- **SH-T18** Split (SH-P6): moves quantities from a `waiting` box into a new one with `pack_by` + 5 days. At most 5 boxes per seller part. Not for COD, not for replacement parcels. The `expectedUpdatedAt` guard applies.
+- **SH-T19** Card holds run out. A part whose first box has not left is still cancelled 12 hours before the hold ends (`42` OL-D10). Later boxes are safe, because the money is already captured.
+- **SH-T20** Jobs to change: deadline sweeper (late, reminders, overdue) per box; escrow release from the last finished box; delivery code per box; daily overdue mail per box. Reports, payouts and statements stay per seller part.
+- **SH-T21** Every place that reads the box by its seller part changes in the same batch (about 15 files in `apps/api`, `apps/workers` and `packages/payments`: delivery, admin deliveries, admin orders, seller orders, delivery codes, order documents, ledger view, statements, pickup, deadline sweeper). The type checker finds them, because the one-to-one relation becomes a list.
+
+### 4.5 Carrier (SH4 to SH6)
+
+- **SH-T22** `CarrierProvider` interface with a fake provider (default, used by all tests) and one real provider in test mode. Methods: quote, buyLabel, voidLabel, buyReturnLabel, parseWebhook. The same shape as the payment provider. No test calls the network.
+- **SH-T23** Provider: start with **Shippo**, because its documentation has ready tracking numbers for each state in test mode ([Shippo docs](https://docs.goshippo.com/tracking/tracking)). SH4 begins with a probe, as payouts and returns did: label, void, return label, webhook signature, price fields. If the probe fails on a must-have, EasyPost is tried behind the same interface.
+- **SH-T24** Label flow, safe against crashes: (1) lock, write `pending` with a key, commit; (2) capture the card if the part is not captured yet; (3) buy the label; (4) save the label and mark the box `packed`. A sweeper finishes `pending` rows with the same key. Capture fine but no label → the seller can try again; nothing is charged twice. No label after 24 hours → admin list.
+- **SH-T25** Webhook: signature checked on the raw body, stored once per event, then worked on by a queue job. Events can come late or twice; a box never goes backwards. First scan → `picked_up`. Delivered → `delivered`. Returned to sender → `returning`. A daily job asks the provider about boxes without news for 2 days.
+- **SH-T26** Ledger: Dr `carrier_cost_expense` / Cr `carrier_payable` at the label; a reversal when it is voided; an adjustment journal when the carrier corrects the weight. Admin marks the provider's bill as paid.
+- **SH-T27** Privacy: a carrier label shows the buyer's name and address, so for carrier boxes the seller sees them on the label (today name and city only). The label file opens through a signed link and is deleted 30 days after delivery. Phone and address are never logged.
+- **SH-T28** Carrier returns (`47`): an approved return in a carrier zone gives the buyer a label instead of a pickup. First scan = "picked up", delivered to the seller = "arrived", which starts the inspection clock. The return price ($4.99) and who pays stay as in RT-D3. Send-back trips and replacement parcels follow the zone too.
+- **SH-T29** Switch: `CARRIER_PROVIDER` = `none` / `fake` / `shippo`. With `none` a zone cannot be set to "carrier". So part 1 can go live alone.
+
+### 4.6 Permissions and tests
+
+- **SH-T30** `shipping:manage` (exists) for zones. New `seller:shipments:manage` for split, label and void, checked in the service with the seller's id (`CODING-RULES` I1). New `shipping:labels:read` for the admin cost list.
+- **SH-T31** Must-have tests, each proved by breaking the rule: box lines always add up to the order lines; two pickups at once → one capture; split and pack at once → one wins; refund of one box → cents, tax, commission and credit note as in section 3; escrow is not released while a box is open; price on the day of release equals the old price for all seeded carts; a late or repeated webhook changes nothing. The existing order, return, payout and campaign suites must pass unchanged.
+
+## 5. Batches
+
+Each batch is built, stopped, committed by the owner, refreshed on review and verified by Claude before the next one.
+
+| Batch | Contents | Needs |
+| --- | --- | --- |
+| **Part 1** | | |
+| SH0 | Foundation: migrations SH-T2 to SH-T5 with the fill of old rows, contracts, `resolveZone` / `zonePrice` / `planBoxes` with tests, permissions. Nothing visible changes. | Owner OK on section 1 |
+| SH1 | Zones: admin screen in `/settings/shipping`, price and "not delivered here" in cart and checkout, snapshot on the order, delivery date (SH-T7 to SH-T11), missing weights in Catalog health. | SH0 |
+| SH2 | Boxes: status per box, boxes by warehouse, delivery staff, seller, buyer and admin screens, packing slip per box, capture at first pickup, jobs (SH-T12 to SH-T15, SH-T19 to SH-T21). The largest and riskiest batch; likely SH2a (API, jobs) and SH2b (screens). | SH1 |
+| SH3 | Partial shipments: split, cancel or failure of one box, refund of its items, returns per delivered box, COD rule (SH-T16 to SH-T18, SH-P8, SH-P9). | SH2 |
+| **Part 2** | | |
+| SH4 | Carrier: probe, provider interface, label buy / void / print, capture at the label, ledger, admin cost list. | SH3, provider test account |
+| SH5 | Tracking: webhook, box moves, buyer tracking page and notices, "no scan" reminders, daily check. | SH4 |
+| SH6 | Carrier returns, replacements and send-backs (SH-T28), reports fee against cost, full re-test of orders, returns and payouts. | SH5 |
+
+## 6. UI Tests Specification
+
+### Group A — Zones (SH1)
+
+- A1 Admin: create a zone with states and ZIP beginnings; a state that is already in another zone is refused and names that zone.
+- A2 "Rest of USA" cannot be deleted; a zone set to "not delivered" blocks checkout with a clear message and a way to change the address.
+- A3 Preview: address + weight + amount → zone, fee and days as in section 3.
+- A4 Cart → checkout: changing the address changes fee and date; free from $X shows the old fee struck through; a free-shipping code still works.
+- A5 Edit a zone price while a buyer is at the last step → the buyer sees the new total before paying. A placed order keeps its price.
+- A6 Product page shows a delivery date for a signed-in buyer with a default address; without one it asks for the address.
+- A7 Two admins edit the same zone → the second gets the conflict message.
+
+### Group B — Boxes (SH2)
+
+- B1 Items in one warehouse → 1 box. Items only in two → 2 boxes, shown at checkout as "Arrives in 2 boxes", one shipping fee.
+- B2 Seller sees both boxes with their warehouse; packs one; prints a slip with only that box's items.
+- B3 Delivery staff see two separate entries, each with one pickup place, its own box code and its own delivery code.
+- B4 First pickup charges the card once; the second charges nothing. Order says "partly shipped", then "partly delivered", then "delivered".
+- B5 Buyer, seller and admin order pages list the boxes with items, status and code.
+- B6 The seller's money is released 7 days after the last box, not the first.
+- B7 An order placed before the release opens and can be delivered as before.
+
+### Group C — Partial shipments (SH3)
+
+- C1 "Send the rest later": move 1 of 3 units; the new box has its own date. The buyer gets one notice.
+- C2 Split is not offered for COD, for a packed box or for a replacement.
+- C3 Second box cancelled after the first was delivered → refund as in section 3, credit note, commission back, order "delivered".
+- C4 Second box late → the buyer can cancel just that box.
+- C5 Second box fails 3 times → only its items are refunded; stock comes back after "received".
+- C6 An item in the delivered box can be returned while the other box is still on its way.
+- C7 COD is hidden when a seller part needs 2 boxes.
+
+### Group D — Carrier (SH4, SH5)
+
+- D1 Zone set to carrier: COD hidden at checkout; the order shows "Delivered by carrier".
+- D2 Seller: "Get label" → card charged, label opens, box packed. Double click → one label, one charge.
+- D3 Declined card → no label, "Payment declined", and the seller can cancel.
+- D4 Void an unused label → cost reversed; a new label can be made.
+- D5 Tracking test numbers: in transit, delivered, returned, failed → buyer page, seller page and bells follow; a repeated event changes nothing.
+- D6 No scan in 3 days → seller reminder; 7 days → admin list.
+
+### Group E — Carrier returns (SH6)
+
+- E1 Approved return in a carrier zone → the buyer downloads a label; scan and arrival move the return; inspection and refund as in `47`.
+- E2 A replacement and a send-back in a carrier zone use a label.
+- E3 Admin report: shipping fees, label costs and the difference per zone.
+
+### Group F — Loading, Error & Network Resiliency
+
+- F1 Slow API → skeletons on zones, boxes and tracking; the checkout fee shows a placeholder, never $0.
+- F2 500 or malformed answer → localized message with Try again; the zone and split forms keep their input.
+- F3 Offline → offline message on save, split, pack and get label; double click → one request.
+- F4 Carrier service down → checkout still works; "Get label" says it can be tried again.
+- F5 390 px and dark mode: zone form, box list, driver screens and tracking fit without sideways scroll.
+
+## 7. Risks
+
+1. **SH2 changes the core order flow.** Protected by SH-T1 (money untouched), the fill of old rows, and a full re-test of orders, returns and payouts on review.
+2. **The buyer is charged for a box that has not left** (SH-P7). Limited by the 5-day rule, the notice, and the automatic refund.
+3. **Own staff across the USA:** if part 2 is late, admin must set the areas staff cannot reach to "not delivered".
+4. **Labels can cost more than the fee.** Admin sees fee against cost per zone and can change the zone price.
+5. **Missing weights** give wrong prices. Default weight and the Catalog health list reduce this.
+6. **Tax origin:** the tax quote keeps using the default warehouse even when a box leaves from another one. Check with a tax adviser before launch.
+
+## 8. Not in this phase
+
+Express or same-day delivery; delivery time slots; pickup points and hubs (`22` Q37); shipping abroad and customs (`38`, `22` Q38); seller-owned carrier accounts and seller prices; live carrier prices at checkout; box size (dimensional) pricing in our own zones; one box with items of several sellers; insurance.
+
+## 9. Before SH4 the owner needs
+
+A test account at the chosen service, its test key and webhook secret in `.env` (never in chat or git), and later, before live mode, who pays the provider's bill and how. Prices per label should be read from the provider's own page at that time.
+
+## Changelog
+
+- 2026-12-16 — Plan written. Owner decisions SH-D1–SH-D6 (both own staff and carrier, zone decides, own staff first, no COD by carrier, return labels, one multi-carrier service). Proposals SH-P1–SH-P14 wait for the owner. SH-P10 changes the charge moment for carrier boxes from the first scan to the label.

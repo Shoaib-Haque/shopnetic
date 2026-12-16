@@ -1,6 +1,6 @@
 # 39 — Shipping & Delivery Rate Engine
 
-Status: DRAFT
+Status: DRAFT — the shipping phase is planned in `50-shipping.md` (2026-12-16). Where the two differ, `50` wins: zones belong to the platform, not to sellers.
 Related: `07-data-model.md`, `12-cart-checkout-orders.md`, `24-i18n-localization.md`, `33-tax-and-vat-engine.md`, `34-discount-and-promotion-engine.md`, `38-future-commerce-differentiators.md`
 
 ---

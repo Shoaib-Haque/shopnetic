@@ -13,15 +13,15 @@ not features and are left out of the totals.
 | Shipped (partial) | 19 |
 | Built, review pending | 6 |
 | Building | 0 |
-| Planned, scheduled | 0 |
-| Planned, unscheduled | 44 |
+| Planned, scheduled | 3 |
+| Planned, unscheduled | 42 |
 | Flagged gap | 30 |
-| Deferred | 16 |
+| Deferred | 15 |
 | **Features (total)** | **245** |
 | Decision rows (not counted) | 19 |
 
 - **Done: 130 of 245 features = 53.1 %.**
-- **Done of the launch scope (Deferred left out): 130 of 229 = 56.8 %.**
+- **Done of the launch scope (Deferred left out): 130 of 230 = 56.5 %.**
 - **Before launch (Phase 2b, owner 2026-12-10):** rows marked "Before launch: `21` Phase 2b #N" — in the owner's order (2026-12-11): returns, messaging, platform campaigns, shipping, digital goods, recommendations v1, seller depth, fraud. Search for "Phase 2b #".
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
@@ -46,7 +46,7 @@ a single `Ctrl+F`, not a re-read.
 | **Shipped** | Built — confirmed against actual code (`apps/`, `packages/`), not just a doc's "Built" claim, since docs can lag reality. For work from `42` onward: also passed on the review stack. |
 | **Built, review pending** | Code and tests are in, but the flow has not yet passed in the browser on the review stack. |
 | **Building** | Has uncommitted/in-progress code in the working tree right now. |
-| **Planned, scheduled** | Specced and assigned to a numbered batch (today `42` and `43`). |
+| **Planned, scheduled** | Specced and assigned to a numbered batch (today `50`). |
 | **Decided** | An earlier open decision that the owner has settled. |
 | **Planned, unscheduled** | Fully specced in a plan doc, no code yet, not explicitly deferred. |
 | **Deferred** | Explicitly out-of-scope-for-v1 with a stated reason (usually `plan/00` section 5). |
@@ -169,7 +169,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Impersonation / "view as" (read-only support, write-mode audited) | Planned, unscheduled | `06` | Deferred per doc header. |
 | Four-eyes approval workflow for platform config | Planned, unscheduled | `06` | Deferred per doc header. |
 | Customer support ticketing / dispute resolution queues | Planned, unscheduled | `06` | Ticketing not built (Phase 3). The A-to-Z dispute and fraud report queues exist in admin `/disputes` (`35`). |
-| Carrier/shipping config tables | Planned, unscheduled | `06` | Carriers are out of scope (`42` OL-D3). The platform shipping price screen is built, see section 39. |
+| Carrier/shipping config tables | Planned, scheduled | `06` / `50` | Zones in `50` SH1, carrier in SH4. The platform shipping price screen is built, see section 39. **Before launch: `21` Phase 2b #4.** |
 | Buyer management (search, suspend/ban, GDPR anonymize, self-serve delete) | Shipped | `06` / `43` | BM1–BM4 verified on review (2026-12-01/02); some manual steps left to the owner (`43` section 7). Admin buyers list and page, suspend/ban, anonymize (Super Admin), self-serve delete with 7-day cool-off and nightly `buyer-deletion` job; store credit dropped (`43` BM-D5). |
 | Seller rating (from verified product reviews, 12 months) | Shipped | `43` section 5 | BM4 verified on review 2026-12-02. Shop header, PDP "Sold by", admin seller window; "New seller" under 3 ratings; recalculated with each review change and by the nightly `seller-rating` job. |
 | Platform-wide promotions/campaigns admin UI | Shipped | `06` / `34` / `49` | **Before launch: `21` Phase 2b #3.** CM0–CM4 (`49`) passed on review 2026-12-16 after fixes: campaigns and flash sales with funding split and budget, seller applications and invitations, campaign prices up to orders and refunds, landing page, reminders, results with CSV, merchandising slots. |
@@ -483,13 +483,13 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Seller-defined shipping zones (country-code sets, priority-ranked) | Planned, unscheduled | `39` section 2,3 | Replaced for this phase by one platform price (`42` OL-D18). **Before launch: `21` Phase 2b #4.** |
+| Seller-defined shipping zones (country-code sets, priority-ranked) | Planned, scheduled | `50` SH1 / `39` section 2 | Planned as platform zones by state and ZIP (`50` SH-P1), not seller zones. **Before launch: `21` Phase 2b #4.** |
 | Platform shipping price: admin screen, API, audit event | Shipped | `42` OL-1b / `06` group 7 | `/settings/shipping`, `shipping:manage`. |
 | Flat / weight-tier / price-threshold rate rules | Shipped (partial) | `39` section 3,4 | Flat rate and free-over threshold built, platform-wide. No weight tiers. |
 | Per-sub-order shipping calculation (multi-seller cart split) | Shipped | `39` section 2,4 | Calculated per parcel from the platform price. |
 | Immutable shipping quote snapshot on order placement | Shipped | `39` section 2,3 | Shipping amount is saved on the sub-order. |
 | Free-shipping / promo zeroing (struck-through original fee) | Shipped | `39` section 2,5 | Free-over threshold and free-shipping codes with the old fee struck through (`34` C2), passed on review 2026-11-30. |
-| Live carrier-rate API integration (FedEx/UPS/DHL-style) | Deferred | `39` section 6 | No carriers: own delivery staff (`42` OL-D3). **Before launch: `21` Phase 2b #4.** Carriers only if the owner chooses them. |
+| Live carrier-rate API integration (FedEx/UPS/DHL-style) | Planned, scheduled | `50` SH4–SH6 / `39` section 6 | Owner 2026-12-16: carrier next to own staff, as part 2: labels, tracking, returns. The buyer pays the zone price, not a live rate (`50` SH-P12). **Before launch: `21` Phase 2b #4.** |
 
 ## 42 — Order lifecycle, delivery, COD and ledger
 
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-16 — `50` Shipping planned: zones and config tables Planned, unscheduled → Planned, scheduled (44 → 42), carrier integration Deferred → Planned, scheduled (16 → 15). Done unchanged 130/245; launch scope 229 → 230 = 56.5 %.
 - 2026-12-16 — Catch-up of rows that later phases had overtaken; no code change. To Shipped (8): order tracking, seller
   finance, checkout flow, place-order saga, escrow + ledger + payouts, `payout.execute`, promo zeroing, OL-9. To Shipped
   (partial) (5): seller sales reports, seller analytics, seller support, seller notifications, GDPR erasure. To Built,
