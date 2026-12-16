@@ -1,6 +1,6 @@
 # 49 — Platform campaigns, flash sales and merchandising slots
 
-Status: BUILDING — CM0 (foundation), CM1 (admin and seller screens), CM2a (buyer pricing and money) and CM2b (display and upkeep) built 2026-12-15 and passed on review 2026-12-16; CM3a (banners, landing page, countdowns, claimed %, price state) built 2026-12-16 (review pending); CM3b and CM4 not started. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
+Status: BUILDING — CM0 (foundation), CM1 (admin and seller screens), CM2a (buyer pricing and money) and CM2b (display and upkeep) built 2026-12-15 and passed on review 2026-12-16; CM3a (banners, landing page, countdowns, claimed %, price state) built 2026-12-16 (review pending); CM3b rules written (section 4.2c), not started; CM4 not started. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
 Phase: `21` Phase 2b #3 (owner order 2026-12-11; after returns `47` and messaging `48`).
 Related: `34-coupons-and-promotions.md` (coupon engine, sale items CP-D6, commission CP-D4, volume prices CP-D37, points), `05-features-seller.md` (participate in campaigns, flash sales), `06-features-admin.md` (platform promotions, merch slots), `11` search (index, badges), `15-realtime-and-notifications.md` (bell, Web Push), `42-order-lifecycle.md` (ledger), `30-reporting-and-analytics.md` (reports), `10-seo-strategy.md` (landing pages).
 
@@ -159,6 +159,20 @@ Lock order in hold and placement: stock (as today), then campaigns by id, then e
 - **Price state:** `evaluateCampaignEntryState` (built on `resolveCampaignPricing`) populates `priceState` for admin & seller and `budgetShortfall` for admin only (`null` for seller).
 - **Search fields:** `campaignSlug`, `campaignType`, `campaignEndsAt` added nullable with `.default(null)` on `SearchDocument` and `SearchSellerOffer`.
 
+### 4.2c CM3b rules in detail (CM-T35 – CM-T41, 2026-12-16)
+
+- **CM-T35 "Remind me" button.** On the landing page while the campaign is `scheduled`, nowhere else. Guest: the button sends them to sign-in and back to the same page; nothing is saved until they press it again. Signed in: "Remind me" ↔ "Reminder set", pressing again removes it. Setting it twice keeps one reminder (`campaign_reminder` from CM0). Setting one for a campaign that is not `scheduled` → 409 `CAMPAIGN_REMINDER_CLOSED` and the page refreshes; draft, open and cancelled answer 404 like the page. The page itself is cached and the same for everybody, so the button reads its own state after load, only for a signed-in buyer. A reminder count is never shown.
+- **CM-T36 Page at the start and the end.** The landing page is cached for 60 seconds and the sweeper runs every minute, so one refresh at 0 can still bring the old page back. After the countdown reaches 0 the page refreshes after 0–5 seconds (as now) and, while the server still gives the old status, again every 30 seconds, at most 5 more times. It stops as soon as the status changes or the page closes. Product page and cards stay as in CM-T32. Found while writing CM3b.
+- **CM-T37 Sending reminders.** `campaign-sweep` sends them in its own step: campaign `live`, started at least 60 seconds ago (so the page behind the link shows products), reminder with `notified_at` empty. In one transaction, at most 500 reminders at a time: lock the rows (`FOR UPDATE SKIP LOCKED`), set `notified_at`, write one outbox event per buyer. One event per buyer, not one for all: the dispatch job stops at the first failed push and the buyers after it would hear nothing. Each reminder is sent once. Not sent: cancelled campaigns, campaigns that ended before the step ran, buyers whose account is not `active`. Dates moved before the start → the reminder follows the new start.
+- **CM-T38 The notice.** New type `buyer.campaign_started`, transactional (the buyer asked for it), channels bell and push, both on by default, can be turned off in notification settings; never email or SMS. Text "12.12 Sale has started" with a link to `/campaigns/<slug>`. Push goes only to browsers the buyer already allowed; pressing "Remind me" does not ask for that permission. Quiet hours delay a push, so the notice carries the campaign's end: a push that would leave after the end is dropped, and its lifetime at the push service is never longer than the time left. Anonymizing a buyer deletes the reminders.
+- **CM-T39 What the results count.** Source: `campaign_use` with its order line and entry; no new table. Per entry, over uses that are not reversed:
+  - **orders** = different orders; **units** = sum of quantity; **sales** = campaign price × units (before codes, points, shipping and tax);
+  - **discount** D = (line's own price − campaign price) × quantity; **platform paid** P = `platform_part_minor`; **seller paid** = D − P;
+  - **cancelled units** = quantity of reversed uses. Returns and refunds after pickup are not taken off; the page says so.
+  Section 3 is the check: 1 order, 1 unit, sales $15.00, discount $5.00, platform $1.50, seller $3.50. Orders in a total are counted once, so a total can be lower than the sum of its rows. Total platform paid equals `platform_campaign.spent_minor`. One shared query gives rows, totals and CSV.
+- **CM-T40 Results screens.** A "Results" section on the campaign page of admin and seller for a campaign that is live, ended, or cancelled after it started; not before. Rows: every entry that was ever on (`live_from` set), also with 0 sales, plus removed and sold-out ones. Order: sales high to low, then entry id; 50 per page. Admin: totals, platform paid against the budget, and a switch "By offer" / "By seller"; `campaign:manage` is enough, because that page shows the budget already. Seller: own entries and own totals only, never the campaign's budget, spent amount or other shops. Numbers are worked out on each request, with "As of" time and a Refresh button.
+- **CM-T41 CSV.** Same rows and numbers as the table, all pages, for the view that is open; money as decimals with a currency column, times in UTC. No buyer data. Text cells that start with `=`, `+`, `-`, `@`, tab or line break get a leading `'`, so a spreadsheet never runs a product title as a formula. 10 exports a minute per person.
+
 ### 4.3 Jobs and events (CM-T10 – CM-T12)
 
 - **CM-T10** `campaign-sweeper` (every minute): status moves (`open` → `scheduled` at applications close, → `live` at start, → `ended` at end), reindex the entries' products at each edge (outbox `campaign.offer_price_changed`, see CM2b), send reminders at start.
@@ -187,7 +201,7 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | CM2a | Money: pricing function and funding split (CM-T6, T7, T18–T21), holds, uses, deal quantity, buyer limit (CM-T8, T22–T24), budget (CM-T9, T25), cancellation (CM-T26), 30-day rule with campaign prices (CM-T27). Cart, checkout and order pages show the campaign price. | CM1 |
 | CM2b | Display and upkeep: product page, buy box, shop page, search price and badge text, reindex and buy box at every start / end / sold out / budget stop, seller offer list, seller "sold out" notice, admin bells 80 % / 100 %. | CM2a |
 | CM3a | Banner upload in the campaign form, campaign landing pages, countdowns, "x % claimed", price state for admin and seller (section 4.2b). | CM2b |
-| CM3b | "Remind me" (CM-P6), campaign results for admin and seller with CSV (CM-P10). | CM3a |
+| CM3b | "Remind me" (CM-P6), landing page refresh at start and end (CM-T36), campaign results for admin and seller with CSV (CM-P10). Rules in section 4.2c. | CM3a |
 | CM4 | Slots: admin slot screens and storefront home hero, curated rails, category banner, search "Featured" row with fallback. Manual tests in `Manual_UI_tests.txt`. | CM3b |
 
 ## 6. UI Tests Specification
@@ -235,8 +249,13 @@ Use review with admin@ (campaign:manage), service@ (no access), seller@ (Apex), 
 - D2 (CM3a) Badges and countdown on cards and product page; countdown reaches 0 → the product page shows the own price by itself, cards say "Ended".
 - D2a (CM3a) Flash with 50 units, 10 sold → "20 % claimed" on the product page, landing page and cart line; last unit sold → "Sold out at deal price" and the card moves to the end of the landing page.
 - D2b (CM3a) Budget $20.00 and an offer where one unit costs Shopnetic $28.50 → admin sees the warning before approving; once live, admin and seller see that the price is off because of the budget.
-- D3 (CM3b) "Remind me" as a guest → sign-in prompt; signed in → bell at the start (and push if allowed).
-- D4 (CM3b) Results page: admin sees all sellers, a seller sees only their entries; CSV numbers equal the table.
+- D3 (CM3b) Scheduled campaign: "Remind me" as a guest → sign-in, then back on the page; signed in → "Reminder set", still set after a reload; press again → removed.
+- D3a (CM3b) At the start → one bell "… has started" within about 2 minutes, and a push if the browser allowed it; the link opens the landing page with products. A removed reminder and a cancelled campaign ring nothing.
+- D3b (CM3b) Landing page open over the start → products appear without a reload, within about 2 minutes; over the end → "This sale has ended".
+- D3c (CM3b) Notification settings show the campaign reminder with bell and push; push turned off → only the bell.
+- D4 (CM3b) Results: section 3 example gives 1 order, 1 unit, $15.00 sales, $5.00 discount, $1.50 platform, $3.50 seller; platform paid equals the budget bar. Admin sees all sellers and can switch to "By seller"; a seller sees only their own entries and no budget.
+- D4a (CM3b) Cancel the parcel before pickup → the numbers go down and "Cancelled units" goes up; an offer without sales shows 0.
+- D4b (CM3b) CSV of each view equals the table, also with more than one page.
 
 ### Group E — Slots (CM4)
 
@@ -266,6 +285,7 @@ Not part of campaigns: seller Messages (`seller/v1/messaging/*`), Returns (`sell
 
 ## Changelog
 
+- 2026-12-16 — CM3b rules written out (section 4.2c, CM-T35–CM-T41), UI tests D3–D4b. agy builds CM3b. Nothing built yet.
 - 2026-12-16 — CM3a built, review pending: banner upload (`campaign/`), public campaign API and `/[locale]/campaigns/[slug]` landing page, shared `<CampaignCountdown>`, `x % claimed` on PDP/landing cards/cart line, `priceState` & admin `budgetShortfall`, and nullable campaign slug/type/end-time fields on search documents. Details in "As built in CM3a".
 - 2026-12-16 — CM3 split into CM3a and CM3b (owner). CM3a rules written out (section 4.2b, CM-T28–CM-T34), UI tests D1a, D1b, D2a, D2b added. agy builds CM3a.
 - 2026-12-16 — CM1, CM2a and CM2b checked on review (A1–A5, B1–B5, C1–C9, F1–F4; F5 only for the seller pages at 390 px; offline and 500 were simulated in the page). Two fixes, rechecked on review the same day: product and shop pages no longer show an old cached price to the first visitor; seller Campaigns pages send a signed-out visitor to sign-in.
