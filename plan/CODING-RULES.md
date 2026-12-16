@@ -766,6 +766,9 @@ at its own fetch chokepoint; it must not be re-derived per page.
 ### I1. Validate and authorize every request server-side
 `authorize(actor, permission, resourceContext)` on every mutation + object-level
 ownership check. Deny by default.
+- Seller routes (`seller/…`) never use `@RequirePermission` without a scope: a real seller's grant is
+  scoped to their shop, and the decorator alone refuses it with 403. Find the shop first, then
+  `assertCan(actor, permission, { sellerId })`.
 
 ### I2. Never log secrets or PII
 No tokens, passwords, card data, full addresses, KYC contents in logs/traces.

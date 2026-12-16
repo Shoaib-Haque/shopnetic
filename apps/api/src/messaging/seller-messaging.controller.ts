@@ -12,7 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { Permission, type Actor } from '@shopnetic/auth';
+import type { Actor } from '@shopnetic/auth';
 import {
   markThreadReadBodySchema,
   messageUploadUrlBodySchema,
@@ -23,8 +23,6 @@ import {
 } from '@shopnetic/contracts';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
-import { PermissionGuard } from '../auth/permission.guard.js';
-import { RequirePermission } from '../auth/require-permission.decorator.js';
 import { ok } from '../common/envelope.js';
 import { RateLimitGuard } from '../common/rate-limit.guard.js';
 import { RateLimit } from '../common/rate-limit.decorator.js';
@@ -35,9 +33,9 @@ const startThreadBody = new ZodBodyPipe(startThreadBodySchema);
 const uploadUrlBody = new ZodBodyPipe(messageUploadUrlBodySchema);
 const markReadBody = new ZodBodyPipe(markThreadReadBodySchema);
 
+/** A shop's grant is scoped to that shop, so the service checks `seller:messages:reply` once it knows the shop. */
 @Controller('seller/v1/messaging')
-@UseGuards(AuthGuard, PermissionGuard)
-@RequirePermission(Permission.SELLER_MESSAGES_REPLY)
+@UseGuards(AuthGuard)
 export class SellerMessagingController {
   constructor(private readonly messaging: MessagingService) {}
 

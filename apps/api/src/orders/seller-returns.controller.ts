@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { Permission, type Actor } from '@shopnetic/auth';
+import type { Actor } from '@shopnetic/auth';
 import {
   inspectReturnRequestSchema,
   sellerReturnListQuerySchema,
@@ -19,8 +19,6 @@ import {
 } from '@shopnetic/contracts';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
-import { PermissionGuard } from '../auth/permission.guard.js';
-import { RequirePermission } from '../auth/require-permission.decorator.js';
 import { ok } from '../common/envelope.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { ReturnsService } from './returns.service.js';
@@ -33,9 +31,9 @@ const uploadUrlBody = new ZodBodyPipe(
 );
 const inspectBody = new ZodBodyPipe(inspectReturnRequestSchema);
 
+/** A shop's grant is scoped to that shop, so the service checks `seller:returns:manage` once it knows the shop. */
 @Controller('seller/v1/returns')
-@UseGuards(AuthGuard, PermissionGuard)
-@RequirePermission(Permission.SELLER_RETURNS_MANAGE)
+@UseGuards(AuthGuard)
 export class SellerReturnsController {
   constructor(private readonly returns: ReturnsService) {}
 

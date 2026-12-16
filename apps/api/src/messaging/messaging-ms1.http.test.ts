@@ -129,12 +129,7 @@ describe('Messaging MS1 HTTP guards & status codes', () => {
       audience: STOREFRONT_AUDIENCE,
     });
     expect(res.status).toBe(403);
-
-    const sellerRes = await app.request('GET', '/seller/v1/messaging/threads', {
-      actor: buyer,
-      audience: STOREFRONT_AUDIENCE,
-    });
-    expect(sellerRes.status).toBe(403);
+    // The seller side is checked in the service: auth/seller-shop-grant.http.test.ts.
   });
 
   it('allows buyer and seller routes with valid permissions', async () => {

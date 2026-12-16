@@ -1,6 +1,6 @@
 import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
-import { Permission, type Actor } from '@shopnetic/auth';
+import { Permission, assertCan, type Actor } from '@shopnetic/auth';
 import {
   adminCatalogHealthQuerySchema,
   type AdminCatalogHealthQuery,
@@ -28,8 +28,9 @@ type Envelope<T> = {
   };
 };
 
+/** A shop's grant is scoped to that shop, so the permission is checked once the shop is known. */
 @Controller('seller/v1/analytics')
-@UseGuards(AuthGuard, PermissionGuard)
+@UseGuards(AuthGuard)
 export class SellerCatalogHealthController {
   constructor(
     private readonly health: CatalogHealthService,
@@ -37,7 +38,6 @@ export class SellerCatalogHealthController {
   ) {}
 
   @Get('catalog-health')
-  @RequirePermission(Permission.SELLER_ANALYTICS_READ)
   async getMyCatalogHealth(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
@@ -51,6 +51,8 @@ export class SellerCatalogHealthController {
         detail: 'Seller is not approved or not found',
       });
     }
+
+    assertCan(actor, Permission.SELLER_ANALYTICS_READ, { sellerId: seller.id });
 
     const summary = await this.health.getSellerHealth(seller.id);
     return ok(req, summary, meta(req));

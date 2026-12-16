@@ -1,5 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import type { Actor } from '@shopnetic/auth';
+import { Permission, assertCan, type Actor } from '@shopnetic/auth';
 import {
   reasonKindFor,
   type AdminReturnListItem,
@@ -1050,6 +1050,7 @@ export class ReturnsService {
   }
 
   async createSellerUploadUrl(actor: Actor, fileName: string, contentType: string) {
+    await this.sellerIdOf(actor);
     if (!ALLOWED_INSPECTION_PHOTO_TYPES.has(contentType)) {
       throw AppError.validation(
         [{ field: 'contentType', rule: 'custom', message: 'errors.field.invalid_type' }],
@@ -1519,6 +1520,7 @@ export class ReturnsService {
       select: { id: true, status: true },
     });
     if (!seller) throw new AppError('SELLER_NOT_FOUND', 404, { detail: 'seller not found' });
+    assertCan(actor, Permission.SELLER_RETURNS_MANAGE, { sellerId: seller.id });
     return seller.id;
   }
 

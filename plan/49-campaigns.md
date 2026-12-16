@@ -1,6 +1,6 @@
 # 49 — Platform campaigns, flash sales and merchandising slots
 
-Status: SHIPPED 2026-12-16 — CM0–CM4 built 2026-12-15 and 2026-12-16 and all passed on review (CM3 after six fixes). Open: section 9 (seller 403 fix, other modules). Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
+Status: SHIPPED 2026-12-16 — CM0–CM4 built 2026-12-15 and 2026-12-16 and all passed on review (CM3 after six fixes). Section 9 (seller 403 fix, other modules) built 2026-12-16, review pending. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
 Phase: `21` Phase 2b #3 (owner order 2026-12-11; after returns `47` and messaging `48`).
 Related: `34-coupons-and-promotions.md` (coupon engine, sale items CP-D6, commission CP-D4, volume prices CP-D37, points), `05-features-seller.md` (participate in campaigns, flash sales), `06-features-admin.md` (platform promotions, merch slots), `11` search (index, badges), `15-realtime-and-notifications.md` (bell, Web Push), `42-order-lifecycle.md` (ledger), `30-reporting-and-analytics.md` (reports), `10-seo-strategy.md` (landing pages).
 
@@ -328,8 +328,11 @@ Paid placements and sponsored products (CM-D4); campaign-specific commission rat
 
 Not part of campaigns: seller Messages (`seller/v1/messaging/*`), Returns (`seller/v1/returns/*`) and Catalog health (`seller/v1/analytics/catalog-health`) answer 403 for sellers approved through real onboarding. Their grant is scoped to the shop and the route decorator passes no scope; seeded sellers have global grants, so review does not show it. Fix: check in the service with `assertCan(actor, permission, { sellerId })` as campaigns do, with an HTTP test that uses a shop-scoped grant. Must be done before launch.
 
+**Built 2026-12-16, review pending.** The permission is now checked where the shop is known: `ReturnsService.sellerIdOf`, `MessagingService.resolveSellerId` and `SellerCatalogHealthController`. The returns photo upload did not look up the shop before; it does now. `apps/api/src/auth/seller-shop-grant.http.test.ts` uses a shop-scoped grant, and fails when any `seller/…` controller uses `@RequirePermission` without a scope.
+
 ## Changelog
 
+- 2026-12-16 — Section 9 built, review pending. The Featured endpoint no longer answers 500 for a NUL character in `q` or `category`.
 - 2026-12-16 — CM3 fixes rechecked and CM4 checked on review: passed, phase Shipped. One small open row: the Featured endpoint answers 500 when the search text holds a NUL character (the page itself still works).
 - 2026-12-16 — CM3 review findings fixed (H1, M1, M2, L1–L3), recheck pending. Details after "As built in CM3b".
 - 2026-12-16 — CM4 built, review pending: admin Slots screen and API, home hero, curated rails, category banner, search "Featured" row, fallback to today's page. No migration. Manual tests T460–T505 for all campaign batches. Details in "As built in CM4".

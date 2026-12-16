@@ -2,7 +2,7 @@ import { basename } from 'node:path';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { DomainEvent } from '@shopnetic/events';
 import { Prisma } from '@shopnetic/db';
-import type { Actor } from '@shopnetic/auth';
+import { Permission, assertCan, type Actor } from '@shopnetic/auth';
 import {
   MAX_SAVED_REPLIES,
   STAFF_WARNING_KINDS,
@@ -106,7 +106,14 @@ export class MessagingService {
     @Optional() @Inject(API_ENV) private readonly env?: ApiEnv,
   ) {}
 
+  /** The actor's shop, after checking `seller:messages:reply` for it. Every seller call goes through here. */
   async resolveSellerId(actor: Actor): Promise<string> {
+    const sellerId = await this.findSellerId(actor);
+    assertCan(actor, Permission.SELLER_MESSAGES_REPLY, { sellerId });
+    return sellerId;
+  }
+
+  private async findSellerId(actor: Actor): Promise<string> {
     const sellerGrant = actor.grants.find((g) => g.scopeType === 'seller' && g.scopeId);
     if (sellerGrant?.scopeId) {
       return sellerGrant.scopeId;
