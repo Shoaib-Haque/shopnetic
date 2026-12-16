@@ -1,5 +1,5 @@
 import { unlink } from 'node:fs/promises';
-import { extname } from 'node:path';
+import { basename, extname } from 'node:path';
 import sharp from 'sharp';
 import {
   Body,
@@ -42,6 +42,7 @@ import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { StorageService, isSafeDownloadName } from './storage.service.js';
 import { validateAndProcessMessageAttachment } from './message-attachment.js';
+import { validateCampaignBannerBuffer } from './campaign-banner.js';
 import { probeVideoStructure } from './video-probe.js';
 import { checkImageContentModeration } from './rekognition-moderation.js';
 import { createLogger } from '@shopnetic/observability';
@@ -174,6 +175,21 @@ export class StorageController {
       const env = this.env ?? this.storage.getEnv?.();
       const processed = await validateAndProcessMessageAttachment(fileBuffer, key, env);
       await this.storage.saveLocalFile(key, processed.buffer);
+      return { status: 'ok' };
+    }
+
+    // Branch 4: Campaign banners (plan/49 CM-T28: JPG, PNG, WebP; max 5MB; min dimensions)
+    if (key.startsWith('campaign/')) {
+      const base = basename(key);
+      const slotMatch = /^\d+-[0-9a-f]+-(desktop|mobile)-/.exec(base);
+      const slot =
+        slotMatch?.[1] === 'mobile' || base.startsWith('mobile-')
+          ? 'mobile'
+          : slotMatch?.[1] === 'desktop' || base.startsWith('desktop-')
+            ? 'desktop'
+            : null;
+      const validated = await validateCampaignBannerBuffer(fileBuffer, key, slot);
+      await this.storage.saveLocalFile(key, validated.buffer);
       return { status: 'ok' };
     }
 

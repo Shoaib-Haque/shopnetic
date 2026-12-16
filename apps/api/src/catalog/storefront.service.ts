@@ -44,6 +44,9 @@ interface ShopProductDbRow {
   brand_name: string | null;
   price_minor: bigint;
   campaign_name: string | null;
+  campaign_slug: string | null;
+  campaign_type: 'event' | 'flash' | null;
+  campaign_ends_at: Date | null;
   campaign_sold_out: boolean;
   list_price_minor: bigint | null;
   currency: string;
@@ -367,9 +370,12 @@ export class StorefrontService {
           campaign: campaign
             ? {
                 name: campaign.campaignName,
+                slug: campaign.campaignSlug,
+                type: campaign.campaignType,
                 priceMinor: Number(campaign.priceMinor),
                 endsAt: campaign.endsAt.toISOString(),
                 soldOut: campaign.soldOut,
+                dealClaimedPct: campaign.dealClaimedPct,
               }
             : null,
           currency: o.currency,
@@ -485,6 +491,9 @@ export class StorefrontService {
     const campaignOfferIds = listed.map(([offerId]) => offerId);
     const campaignPricesMinor = listed.map(([, c]) => c.priceMinor);
     const campaignNames = listed.map(([, c]) => c.campaignName);
+    const campaignSlugs = listed.map(([, c]) => c.campaignSlug);
+    const campaignTypes = listed.map(([, c]) => c.campaignType);
+    const campaignEndsAt = listed.map(([, c]) => c.endsAt);
     const campaignSoldOut = listed.map(([, c]) => c.soldOut);
 
     const limit = SHOP_PAGE_SIZE;
@@ -506,8 +515,11 @@ export class StorefrontService {
             ${campaignOfferIds}::uuid[],
             ${campaignPricesMinor}::bigint[],
             ${campaignNames}::text[],
+            ${campaignSlugs}::text[],
+            ${campaignTypes}::text[],
+            ${campaignEndsAt}::timestamptz[],
             ${campaignSoldOut}::boolean[]
-          ) AS c(offer_id, price_minor, campaign_name, sold_out)
+          ) AS c(offer_id, price_minor, campaign_name, campaign_slug, campaign_type, campaign_ends_at, sold_out)
         ),
         priced_offer AS (
           SELECT
@@ -521,6 +533,9 @@ export class StorefrontService {
             END AS sale_price_minor,
             CASE WHEN NOT c.sold_out THEN c.price_minor END AS campaign_price_minor,
             c.campaign_name,
+            c.campaign_slug,
+            c.campaign_type,
+            c.campaign_ends_at,
             COALESCE(c.sold_out, false) AS campaign_sold_out
           FROM "inventory"."offer" o
           LEFT JOIN campaign_price c ON c.offer_id = o.id
@@ -561,6 +576,9 @@ export class StorefrontService {
             o.price_minor,
             o.list_price_minor,
             o.campaign_name,
+            o.campaign_slug,
+            o.campaign_type,
+            o.campaign_ends_at,
             o.campaign_sold_out,
             o.currency,
             o.in_stock
@@ -627,6 +645,9 @@ export class StorefrontService {
         priceMinor: Number(r.price_minor),
         listPriceMinor: r.list_price_minor != null ? Number(r.list_price_minor) : null,
         campaignName: r.campaign_name,
+        campaignSlug: r.campaign_slug,
+        campaignType: r.campaign_type,
+        campaignEndsAt: r.campaign_ends_at ? r.campaign_ends_at.toISOString() : null,
         campaignSoldOut: r.campaign_sold_out,
         currency: r.currency,
         inStock: r.in_stock,

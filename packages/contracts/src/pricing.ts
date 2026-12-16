@@ -57,13 +57,31 @@ export function effectivePriceMinor<T extends bigint | number>(
   return sale !== null ? sale : offer.priceMinor;
 }
 
+import type { CampaignType } from './campaigns.js';
+
 /** A campaign price as shown before the cart (plan/49 CM-T6, quantity 1). */
 export interface ListedCampaignPrice {
   priceMinor: bigint;
   campaignName: string;
+  campaignSlug: string;
+  campaignType: CampaignType;
   endsAt: Date;
   /** The deal units are gone: the own price applies again. */
   soldOut: boolean;
+  /** CM-T33: floor(sold_qty * 100 / deal_qty), 100 when sold out, null without deal_qty. */
+  dealClaimedPct: number | null;
+}
+
+/** CM-T33: percentage of deal units sold (0..100, never 100 before last unit), or null. */
+export function computeDealClaimedPct(
+  dealQty: number | null,
+  soldQty: number,
+  soldOut: boolean,
+): number | null {
+  if (dealQty === null || dealQty <= 0) return null;
+  if (soldOut || soldQty >= dealQty) return 100;
+  if (soldQty <= 0) return 0;
+  return Math.floor((soldQty * 100) / dealQty);
 }
 
 /** What a buyer pays for one unit: the campaign price while it is on, else the own price. */
@@ -256,4 +274,137 @@ export function resolveCampaignPricing(
     buyerLimit: entry.perBuyerLimit,
     buyerBought: input.buyerBoughtAndHeldCount,
   };
+}
+
+export type CampaignEntryPriceState = 'on' | 'budget_off' | 'own_price_lower';
+
+export interface CampaignEntryBudgetShortfall {
+  unitPlatformPartMinor: bigint;
+  budgetLeftMinor: bigint;
+}
+
+export interface EvaluateCampaignEntryStateInput {
+  campaignStatus: 'draft' | 'open' | 'scheduled' | 'live' | 'ended' | 'cancelled';
+  entryStatus:
+    | 'pending'
+    | 'invited'
+    | 'approved'
+    | 'rejected'
+    | 'withdrawn'
+    | 'removed'
+    | 'sold_out'
+    | 'expired';
+  ownPriceMinor: bigint;
+  campaignPriceMinor: bigint;
+  fundingBaseMinor: bigint;
+  platformShareBps: number;
+  budgetLeftMinor: bigint | null;
+  allowSellerContinue: boolean;
+  sellerContinue: boolean;
+  liveFrom: Date | string | null;
+  liveTo: Date | string | null;
+  endsAt: Date | string;
+  now?: Date;
+}
+
+/**
+ * CM-T34: one shared function built on `resolveCampaignPricing` that determines an approved
+ * live entry's price state (`on`, `budget_off`, `own_price_lower`) and any budget shortfall
+ * warning for admin on pending/invited/approved entries.
+ */
+export function evaluateCampaignEntryState(input: EvaluateCampaignEntryStateInput): {
+  priceState: CampaignEntryPriceState | null;
+  budgetShortfall: CampaignEntryBudgetShortfall | null;
+} {
+  const now = input.now ?? new Date();
+  const endsAtDate = input.endsAt instanceof Date ? input.endsAt : new Date(input.endsAt);
+
+  // Measure one unit's platform part via resolveCampaignPricing without a budget cap.
+  let unitPlatformPartMinor = 0n;
+  if (input.campaignPriceMinor < input.ownPriceMinor && input.platformShareBps > 0) {
+    const probe = resolveCampaignPricing({
+      ownPriceMinor: input.ownPriceMinor,
+      volumePriceMinor: null,
+      qty: 1,
+      entry: {
+        entryId: '00000000-0000-0000-0000-000000000000',
+        campaignId: '00000000-0000-0000-0000-000000000000',
+        campaignName: '',
+        campaignPriceMinor: input.campaignPriceMinor,
+        fundingBaseMinor: input.fundingBaseMinor,
+        platformShareBps: input.platformShareBps,
+        dealQty: null,
+        perBuyerLimit: null,
+        sellerContinue: input.sellerContinue,
+        allowSellerContinue: input.allowSellerContinue,
+        liveFrom: now,
+        liveTo: null,
+        endsAt: new Date(now.getTime() + 60_000),
+      },
+      unitsLeft: null,
+      budgetLeftMinor: null,
+      buyerBoughtAndHeldCount: 0,
+      now,
+    });
+    unitPlatformPartMinor = probe.platformPartMinor;
+  }
+
+  const canCheckShortfall =
+    input.entryStatus === 'pending' ||
+    input.entryStatus === 'invited' ||
+    input.entryStatus === 'approved';
+  const budgetShortfall: CampaignEntryBudgetShortfall | null =
+    canCheckShortfall &&
+    input.budgetLeftMinor !== null &&
+    unitPlatformPartMinor > input.budgetLeftMinor
+      ? { unitPlatformPartMinor, budgetLeftMinor: input.budgetLeftMinor }
+      : null;
+
+  if (
+    input.campaignStatus !== 'live' ||
+    input.entryStatus !== 'approved' ||
+    now.getTime() >= endsAtDate.getTime()
+  ) {
+    return { priceState: null, budgetShortfall };
+  }
+
+  if (input.campaignPriceMinor >= input.ownPriceMinor) {
+    return { priceState: 'own_price_lower', budgetShortfall };
+  }
+
+  const resolved = resolveCampaignPricing({
+    ownPriceMinor: input.ownPriceMinor,
+    volumePriceMinor: null,
+    qty: 1,
+    entry: {
+      entryId: '00000000-0000-0000-0000-000000000000',
+      campaignId: '00000000-0000-0000-0000-000000000000',
+      campaignName: '',
+      campaignPriceMinor: input.campaignPriceMinor,
+      fundingBaseMinor: input.fundingBaseMinor,
+      platformShareBps: input.platformShareBps,
+      dealQty: null,
+      perBuyerLimit: null,
+      sellerContinue: input.sellerContinue,
+      allowSellerContinue: input.allowSellerContinue,
+      liveFrom: input.liveFrom ?? now,
+      liveTo: null,
+      endsAt: endsAtDate,
+    },
+    unitsLeft: null,
+    budgetLeftMinor: input.budgetLeftMinor,
+    buyerBoughtAndHeldCount: 0,
+    now,
+  });
+
+  if (
+    resolved.refusalReason === 'budget_exhausted' ||
+    (input.liveFrom !== null && input.liveTo !== null)
+  ) {
+    return { priceState: 'budget_off', budgetShortfall };
+  }
+  if (resolved.winner === 'campaign') {
+    return { priceState: 'on', budgetShortfall };
+  }
+  return { priceState: 'own_price_lower', budgetShortfall };
 }

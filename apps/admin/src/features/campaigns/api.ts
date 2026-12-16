@@ -1,5 +1,6 @@
 import type {
   AdminCampaign,
+  CampaignBannerUploadUrlRequest,
   CampaignCreateBody,
   CampaignDecideBody,
   CampaignDecideResult,
@@ -10,6 +11,7 @@ import type {
   CampaignPage,
   CampaignStatus,
   CampaignUpdateBody,
+  UploadUrlResponse,
 } from '@shopnetic/contracts';
 import { adminApi } from '@/features/admin-api/client';
 
@@ -63,3 +65,7 @@ export const decideEntries = (
 
 export const removeEntry = (entryId: string, reason: string): Promise<{ id: string }> =>
   post(`/entries/${entryId}/remove`, { reason });
+
+export const requestBannerUploadUrl = (
+  body: CampaignBannerUploadUrlRequest,
+): Promise<UploadUrlResponse> => post('/banner-upload-url', body);

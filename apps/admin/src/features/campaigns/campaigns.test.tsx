@@ -23,6 +23,7 @@ vi.mock('./api', () => ({
   inviteOffers: vi.fn(),
   decideEntries: vi.fn(),
   removeEntry: vi.fn(),
+  requestBannerUploadUrl: vi.fn(),
 }));
 
 const ID = '01a22c12-0000-7000-8000-0000000000c1';
@@ -36,6 +37,8 @@ const CAMPAIGN: AdminCampaign = {
   description: null,
   bannerKey: 'campaigns/keep-me.jpg',
   bannerMobileKey: null,
+  bannerUrl: null,
+  bannerMobileUrl: null,
   startsAt: '2027-02-10T10:00:30.000Z',
   endsAt: '2027-02-13T10:00:00.000Z',
   applicationsCloseAt: '2027-02-07T10:00:30.000Z',
@@ -65,6 +68,8 @@ const entry = (n: number): CampaignEntryDetail => ({
   origin: 'applied',
   status: 'pending',
   rejectReason: null,
+  priceState: null,
+  budgetShortfall: null,
   createdAt: '2026-12-15T00:00:00.000Z',
   updatedAt: '2026-12-15T00:00:00.000Z',
   productTitle: `Kettle ${n}`,
@@ -229,5 +234,54 @@ describe('CampaignEntries while offline', () => {
       <CampaignEntries campaign={CAMPAIGN} locale="en" reloadKey={0} onChanged={vi.fn()} />,
     );
     expect(await screen.findByText('You are offline. Reconnect and try again.')).toBeTruthy();
+  });
+
+  it('shows CM-T34 priceState badges and budgetShortfall warning for admin', async () => {
+    vi.mocked(listEntries).mockResolvedValue({
+      data: [
+        {
+          ...entry(1),
+          status: 'approved',
+          priceState: 'budget_off',
+          budgetShortfall: { unitPlatformPartMinor: 2850, budgetLeftMinor: 2000 },
+        },
+        {
+          ...entry(2),
+          status: 'approved',
+          priceState: 'on',
+          budgetShortfall: null,
+        },
+      ],
+      meta: { nextCursor: null },
+    });
+    renderAdmin(
+      <CampaignEntries
+        campaign={{ ...CAMPAIGN, status: 'live' }}
+        locale="en"
+        reloadKey={0}
+        onChanged={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText('Off — campaign budget')).toBeTruthy();
+    expect(screen.getByText('Price on')).toBeTruthy();
+    expect(
+      screen.getByText('One unit costs Shopnetic $28.50, more than the $20.00 left.'),
+    ).toBeTruthy();
+  });
+});
+
+describe('CampaignFormModal banner upload', () => {
+  it('keeps other form inputs when banner upload fails validation', async () => {
+    renderAdmin(<CampaignFormModal campaign={null} onClose={vi.fn()} onSaved={vi.fn()} />);
+    type('Name', 'Spring Sale');
+    type('Description', 'Keep this text');
+
+    const desktopInput = document.getElementById('campaign-banner-desktop') as HTMLInputElement;
+    const badFile = new File(['%PDF-1.4'], 'bad.pdf', { type: 'application/pdf' });
+    fireEvent.change(desktopInput, { target: { files: [badFile] } });
+
+    expect(await screen.findByText('Choose a JPG, PNG or WebP image.')).toBeTruthy();
+    expect(screen.getByLabelText('Name')).toHaveProperty('value', 'Spring Sale');
+    expect(screen.getByLabelText('Description')).toHaveProperty('value', 'Keep this text');
   });
 });

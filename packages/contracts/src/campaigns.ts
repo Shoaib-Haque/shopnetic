@@ -190,6 +190,8 @@ const entryCountsSchema = z.object({
 const campaignCategorySchema = z.object({ id: z.string().uuid(), name: localizedTextSchema });
 
 export const adminCampaignSchema = campaignViewSchema.extend({
+  bannerUrl: z.string().nullable().default(null),
+  bannerMobileUrl: z.string().nullable().default(null),
   categories: z.array(campaignCategorySchema),
   counts: entryCountsSchema,
   /** A seller took part, so dates, discount, split and scope cannot change. */
@@ -224,7 +226,18 @@ const offerFactsSchema = z.object({
   currentPriceMinor: z.number().int(),
 });
 
-export const campaignEntryDetailSchema = campaignEntryViewSchema.merge(offerFactsSchema);
+export const campaignEntryPriceStateSchema = z.enum(['on', 'budget_off', 'own_price_lower']);
+
+export const campaignEntryBudgetShortfallSchema = z.object({
+  unitPlatformPartMinor: z.number().int().positive(),
+  budgetLeftMinor: z.number().int().nonnegative(),
+});
+
+export const campaignEntryDetailSchema = campaignEntryViewSchema.merge(offerFactsSchema).extend({
+  priceState: campaignEntryPriceStateSchema.nullable().default(null),
+  /** Admin only: set when one unit's platform part exceeds the remaining campaign budget. */
+  budgetShortfall: campaignEntryBudgetShortfallSchema.nullable().default(null),
+});
 export type CampaignEntryDetail = z.infer<typeof campaignEntryDetailSchema>;
 
 export const campaignEntryListQuerySchema = z.object({
@@ -315,3 +328,105 @@ export const campaignSellerNoticePayloadSchema = z.object({
   reason: z.string().optional(),
 });
 export type CampaignSellerNoticePayload = z.infer<typeof campaignSellerNoticePayloadSchema>;
+
+// ─── CM3a: Banner Upload & Public Campaign Landing API ────────────────────────
+
+export const CAMPAIGN_BANNER_MAX_BYTES = 5 * 1024 * 1024;
+export const CAMPAIGN_BANNER_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const CAMPAIGN_BANNER_DIMENSIONS = {
+  desktop: { minWidth: 1200, minHeight: 375 },
+  mobile: { minWidth: 750, minHeight: 500 },
+} as const;
+
+export const campaignBannerSlotSchema = z.enum(['desktop', 'mobile']);
+export type CampaignBannerSlot = z.infer<typeof campaignBannerSlotSchema>;
+
+export const campaignBannerUploadUrlRequestSchema = z.object({
+  slot: campaignBannerSlotSchema,
+  fileName: z.string().trim().min(1).max(255),
+  contentType: z.enum(CAMPAIGN_BANNER_MIME_TYPES),
+  fileSizeBytes: z.number().int().positive().max(CAMPAIGN_BANNER_MAX_BYTES),
+  campaignId: z.string().uuid().optional(),
+});
+export type CampaignBannerUploadUrlRequest = z.infer<typeof campaignBannerUploadUrlRequestSchema>;
+
+export const CAMPAIGN_PAGE_SIZE = 24;
+export const publicCampaignSortSchema = z.enum(['discount_desc', 'price_asc', 'price_desc']);
+export type PublicCampaignSort = z.infer<typeof publicCampaignSortSchema>;
+
+export const publicCampaignSummarySchema = z.object({
+  id: z.string().uuid(),
+  slug: z.string(),
+  type: campaignTypeSchema,
+  status: z.enum(['scheduled', 'live']),
+  name: localizedTextSchema,
+  description: localizedTextSchema.nullable().default(null),
+  bannerUrl: z.string().nullable().default(null),
+  bannerMobileUrl: z.string().nullable().default(null),
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+export type PublicCampaignSummary = z.infer<typeof publicCampaignSummarySchema>;
+
+export const publicCampaignDetailSchema = z.object({
+  id: z.string().uuid(),
+  slug: z.string(),
+  type: campaignTypeSchema,
+  status: z.enum(['scheduled', 'live', 'ended']),
+  name: localizedTextSchema,
+  description: localizedTextSchema.nullable().default(null),
+  bannerUrl: z.string().nullable().default(null),
+  bannerMobileUrl: z.string().nullable().default(null),
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+  runningCampaigns: z.array(publicCampaignSummarySchema).default([]),
+});
+export type PublicCampaignDetail = z.infer<typeof publicCampaignDetailSchema>;
+
+export const publicCampaignProductsQuerySchema = z.object({
+  category: z.string().trim().max(120).catch('').optional().default(''),
+  sort: publicCampaignSortSchema.catch('discount_desc').default('discount_desc'),
+  page: z.coerce.number().int().min(1).max(10_000).catch(1).default(1),
+});
+export type PublicCampaignProductsQuery = z.infer<typeof publicCampaignProductsQuerySchema>;
+
+export const publicCampaignProductSchema = z.object({
+  productId: z.string().uuid(),
+  slug: z.string(),
+  variantId: z.string().uuid(),
+  titleI18n: localizedTextSchema,
+  brandName: z.string().nullable().default(null),
+  brandSlug: z.string().nullable().default(null),
+  primaryImageUrl: z.string().nullable().default(null),
+  priceMinor: z.number().int().nonnegative(),
+  listPriceMinor: z.number().int().nonnegative().nullable().default(null),
+  currency: z.string(),
+  inStock: z.boolean(),
+  ratingAvg: z.number().default(0),
+  ratingCount: z.number().int().nonnegative().default(0),
+  campaignName: z.string(),
+  campaignSlug: z.string(),
+  campaignType: campaignTypeSchema,
+  campaignEndsAt: z.string().datetime(),
+  campaignSoldOut: z.boolean(),
+  dealClaimedPct: z.number().int().min(0).max(100).nullable().default(null),
+});
+export type PublicCampaignProduct = z.infer<typeof publicCampaignProductSchema>;
+
+export const publicCampaignCategoryFilterSchema = z.object({
+  id: z.string().uuid(),
+  slug: z.string(),
+  nameI18n: localizedTextSchema,
+  count: z.number().int().positive(),
+});
+export type PublicCampaignCategoryFilter = z.infer<typeof publicCampaignCategoryFilterSchema>;
+
+export const publicCampaignProductsResponseSchema = z.object({
+  products: z.array(publicCampaignProductSchema),
+  categories: z.array(publicCampaignCategoryFilterSchema),
+  page: z.number().int().positive(),
+  totalPages: z.number().int().nonnegative(),
+  totalCount: z.number().int().nonnegative(),
+});
+export type PublicCampaignProductsResponse = z.infer<typeof publicCampaignProductsResponseSchema>;

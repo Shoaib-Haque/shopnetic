@@ -1776,6 +1776,11 @@
       "qty": "Deal quantity {count}",
       "qtySold": "{sold} of {count} sold",
       "sold": "{sold} sold",
+      "priceState": {
+        "on": "Price on",
+        "budget_off": "Off — campaign budget",
+        "own_price_lower": "Off — own price is lower"
+      },
       "limit": "Max {count} per buyer",
       "reason": "Reason: {reason}",
       "continues": "Continues at your own cost when the budget is used up",

@@ -1,8 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   APPLICATIONS_CLOSE_BEFORE_MS,
+  isInternalStorageKey,
   type AdminCampaign,
   type AdminCampaignListQuery,
+  type CampaignBannerSlot,
   type CampaignCreateBody,
   type CampaignPage,
   type CampaignReasonBody,
@@ -15,8 +17,12 @@ import { Prisma, type PlatformCampaign } from '@shopnetic/db';
 import { emitCampaignPriceChanged, recomputeCampaignBudgetState } from '@shopnetic/payments';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
+import { publicMediaUrl } from '../common/media-url.js';
+import { API_ENV, type ApiEnv } from '../config/env.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { validateCampaignBannerBuffer } from '../storage/campaign-banner.js';
+import { StorageService } from '../storage/storage.service.js';
 import {
   campaignNotFound,
   lockCampaign,
@@ -90,6 +96,8 @@ export class CampaignsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly storage?: StorageService,
+    @Optional() @Inject(API_ENV) private readonly env?: ApiEnv,
   ) {}
 
   async list(query: AdminCampaignListQuery): Promise<CampaignPage<AdminCampaign>> {
@@ -130,6 +138,12 @@ export class CampaignsService {
     body: CampaignCreateBody,
     meta: RequestMeta = {},
   ): Promise<AdminCampaign> {
+    if (body.bannerKey !== null) {
+      await this.assertValidBanner(body.bannerKey, 'desktop', 'bannerKey');
+    }
+    if (body.bannerMobileKey !== null) {
+      await this.assertValidBanner(body.bannerMobileKey, 'mobile', 'bannerMobileKey');
+    }
     const row = await this.write(async (tx) => {
       const data = columnsOf(body);
       await this.assertCategories(tx, data.categoryIds);
@@ -183,6 +197,12 @@ export class CampaignsService {
         status = data.applicationsCloseAt > now ? 'open' : 'scheduled';
       }
       await this.assertCategories(tx, data.categoryIds);
+      if (data.bannerKey !== null && data.bannerKey !== before.bannerKey) {
+        await this.assertValidBanner(data.bannerKey, 'desktop', 'bannerKey');
+      }
+      if (data.bannerMobileKey !== null && data.bannerMobileKey !== before.bannerMobileKey) {
+        await this.assertValidBanner(data.bannerMobileKey, 'mobile', 'bannerMobileKey');
+      }
       const budgetChanged = data.budgetMinor !== before.budgetMinor;
       let after = await tx.platformCampaign.update({
         where: { id },
@@ -332,6 +352,8 @@ export class CampaignsService {
         description: c.description === null ? null : textOf(c.description),
         bannerKey: c.bannerKey,
         bannerMobileKey: c.bannerMobileKey,
+        bannerUrl: this.bannerUrl(c.bannerKey),
+        bannerMobileUrl: this.bannerUrl(c.bannerMobileKey),
         startsAt: c.startsAt.toISOString(),
         endsAt: c.endsAt.toISOString(),
         applicationsCloseAt: c.applicationsCloseAt.toISOString(),
@@ -366,6 +388,43 @@ export class CampaignsService {
 
   private async hasEntries(tx: Tx, campaignId: string): Promise<boolean> {
     return (await tx.campaignEntry.count({ where: { campaignId } })) > 0;
+  }
+
+  private bannerUrl(key: string | null): string | null {
+    if (!key) return null;
+    const base = this.env?.STORAGE_PUBLIC_BASE_URL ?? 'http://localhost:4000/uploads';
+    return publicMediaUrl(base, key);
+  }
+
+  private async assertValidBanner(
+    key: string,
+    slot: CampaignBannerSlot,
+    field: 'bannerKey' | 'bannerMobileKey',
+  ): Promise<void> {
+    if (!key.startsWith('campaign/') || !isInternalStorageKey(key)) {
+      throw fieldError(field, 'invalid_banner_key', 'Banner key must be under campaign/');
+    }
+    if (!this.storage) return;
+    let buf: Buffer;
+    try {
+      buf = await this.storage.readFileBuffer(key);
+    } catch {
+      throw fieldError(field, 'banner_not_found', 'Uploaded banner file was not found');
+    }
+    try {
+      await validateCampaignBannerBuffer(buf, key, slot);
+    } catch (err) {
+      if (err instanceof AppError) {
+        const rule =
+          err.code === 'MEDIA_FILE_TOO_LARGE'
+            ? 'banner_too_large'
+            : err.code === 'MEDIA_DIMENSIONS_TOO_SMALL'
+              ? 'banner_too_small'
+              : 'banner_invalid_type';
+        throw fieldError(field, rule, err.detail ?? 'Invalid banner image');
+      }
+      throw err;
+    }
   }
 
   private async assertCategories(tx: Tx, ids: string[]): Promise<void> {

@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import {
+  computeDealClaimedPct,
   effectivePriceMinor,
   localizedTextSchema,
   resolveCampaignPricing,
@@ -268,8 +269,10 @@ export async function loadListedCampaignPrices(
       offerId: true,
       status: true,
       campaignPriceMinor: true,
+      dealQty: true,
+      soldQty: true,
       endsAt: true,
-      campaign: { select: { name: true, slug: true } },
+      campaign: { select: { name: true, slug: true, type: true } },
       offer: {
         select: { priceMinor: true, salePriceMinor: true, saleStartsAt: true, saleEndsAt: true },
       },
@@ -305,8 +308,11 @@ export async function loadListedCampaignPrices(
     result.set(e.offerId, {
       priceMinor: e.campaignPriceMinor,
       campaignName: campaignNameOf(e.campaign),
+      campaignSlug: e.campaign.slug,
+      campaignType: e.campaign.type,
       endsAt: e.endsAt,
       soldOut,
+      dealClaimedPct: computeDealClaimedPct(e.dealQty, e.soldQty, soldOut),
     });
   }
   return result;

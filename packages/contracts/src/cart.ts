@@ -95,6 +95,7 @@ export const cartLineItemSchema = z.object({
   campaignUnitsLeft: z.number().int().min(0).nullable().default(null),
   campaignBuyerLimit: z.number().int().min(1).nullable().default(null),
   campaignBuyerBought: z.number().int().min(0).default(0),
+  campaignDealClaimedPct: z.number().int().min(0).max(100).nullable().default(null),
   updatedAt: z.string().datetime(),
 });
 export type CartLineItem = z.infer<typeof cartLineItemSchema>;

@@ -1,6 +1,11 @@
 import type { MetadataRoute } from 'next';
 import { routing } from '@/i18n/routing';
-import { fetchBrandDirectory, fetchCategories, searchProducts } from '@/features/catalog/api';
+import {
+  fetchBrandDirectory,
+  fetchCategories,
+  fetchPublicCampaigns,
+  searchProducts,
+} from '@/features/catalog/api';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = (process.env['NEXT_PUBLIC_SITE_URL'] || 'http://localhost:3000').replace(
@@ -56,6 +61,24 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         lastModified: new Date(),
         changeFrequency: 'daily',
         priority: 0.8,
+      });
+    }
+  }
+
+  // Scheduled and live campaigns (plan/49 CM-T29)
+  let campaigns: Awaited<ReturnType<typeof fetchPublicCampaigns>> = [];
+  try {
+    campaigns = await fetchPublicCampaigns();
+  } catch {
+    // Gracefully degrade sitemap if catalog API is temporarily down
+  }
+  for (const campaign of campaigns) {
+    for (const locale of locales) {
+      entries.push({
+        url: `${siteUrl}/${locale}/campaigns/${campaign.slug}`,
+        lastModified: new Date(campaign.updatedAt),
+        changeFrequency: 'hourly',
+        priority: 0.85,
       });
     }
   }

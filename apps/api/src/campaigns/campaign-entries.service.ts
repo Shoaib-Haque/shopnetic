@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { assertCan, Permission, type Actor } from '@shopnetic/auth';
 import {
   effectivePriceMinor,
+  evaluateCampaignEntryState,
   maxCampaignPriceMinor,
   type CampaignAcceptBody,
   type CampaignDecideBody,
@@ -570,10 +571,40 @@ export class CampaignEntriesService {
       ).map((f) => [f.id, f]),
     );
     const now = new Date();
+    const heldAgg =
+      campaign.platformShareBps > 0 && campaign.budgetMinor !== null
+        ? await this.prisma.campaignClaim.aggregate({
+            where: { campaignId: campaign.id, expiresAt: { gt: now } },
+            _sum: { platformPartMinor: true },
+          })
+        : null;
+    const heldBudgetMinor = heldAgg?._sum.platformPartMinor ?? 0n;
+    const budgetLeftMinor =
+      campaign.platformShareBps > 0 && campaign.budgetMinor !== null
+        ? campaign.budgetMinor > campaign.spentMinor + heldBudgetMinor
+          ? campaign.budgetMinor - campaign.spentMinor - heldBudgetMinor
+          : 0n
+        : null;
     return {
       data: entries.flatMap((e) => {
         const f = facts.get(e.offerId);
         if (!f) return [];
+        const ownPriceMinor = effectivePriceMinor(f, now);
+        const evaluated = evaluateCampaignEntryState({
+          campaignStatus: campaign.status,
+          entryStatus: e.status,
+          ownPriceMinor,
+          campaignPriceMinor: e.campaignPriceMinor,
+          fundingBaseMinor: e.fundingBaseMinor ?? ownPriceMinor,
+          platformShareBps: campaign.platformShareBps,
+          budgetLeftMinor,
+          allowSellerContinue: campaign.allowSellerContinue,
+          sellerContinue: e.sellerContinue,
+          liveFrom: e.liveFrom,
+          liveTo: e.liveTo,
+          endsAt: e.endsAt,
+          now,
+        });
         return [
           {
             id: e.id,
@@ -589,6 +620,14 @@ export class CampaignEntriesService {
             origin: e.origin,
             status: e.status,
             rejectReason: e.rejectReason,
+            priceState: evaluated.priceState,
+            budgetShortfall:
+              !sellerId && evaluated.budgetShortfall
+                ? {
+                    unitPlatformPartMinor: Number(evaluated.budgetShortfall.unitPlatformPartMinor),
+                    budgetLeftMinor: Number(evaluated.budgetShortfall.budgetLeftMinor),
+                  }
+                : null,
             createdAt: e.createdAt.toISOString(),
             updatedAt: e.updatedAt.toISOString(),
             ...this.shown(f, now),

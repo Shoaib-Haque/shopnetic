@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, type Dirent } from 'node:fs';
 import { basename, dirname, extname, relative, resolve, sep } from 'node:path';
 import {
@@ -23,7 +23,11 @@ import {
   ListObjectsV2Command,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { isInternalStorageKey, type UploadUrlResponse } from '@shopnetic/contracts';
+import {
+  isInternalStorageKey,
+  type CampaignBannerUploadUrlRequest,
+  type UploadUrlResponse,
+} from '@shopnetic/contracts';
 import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import {
@@ -123,6 +127,21 @@ export class StorageService {
     const uploadUrl = `${uploadBaseUrl}/admin/v1/storage/upload?key=${encodeURIComponent(fileKey)}&token=${token}&expires=${expires}`;
 
     return { uploadUrl, fileKey, publicUrl };
+  }
+
+  async createCampaignBannerUploadUrl(
+    req: CampaignBannerUploadUrlRequest,
+  ): Promise<UploadUrlResponse> {
+    const ownerId = req.campaignId ?? randomUUID();
+    const safeName = `${req.slot}-${basename(req.fileName)}`;
+    return this.createUploadUrl({
+      ownerType: 'campaign',
+      ownerId,
+      fileName: safeName,
+      contentType: req.contentType,
+      isPrivate: false,
+      customPrefix: 'campaign',
+    });
   }
 
   /**

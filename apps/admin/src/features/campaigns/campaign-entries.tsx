@@ -230,7 +230,20 @@ export function CampaignEntries({
                       <StatusBadge tone={ENTRY_TONE[e.status]}>
                         {t(`entryStatus.${e.status}`)}
                       </StatusBadge>
+                      {e.priceState && (
+                        <StatusBadge tone={e.priceState === 'on' ? 'success' : 'warning'}>
+                          {te(`priceState.${e.priceState}`)}
+                        </StatusBadge>
+                      )}
                     </p>
+                    {e.budgetShortfall && (
+                      <p role="alert" className="text-xs font-medium text-warning">
+                        {te('budgetShortfall', {
+                          unitCost: money(e.budgetShortfall.unitPlatformPartMinor),
+                          budgetLeft: money(e.budgetShortfall.budgetLeftMinor),
+                        })}
+                      </p>
+                    )}
                     <p className="break-words text-xs text-muted-foreground">
                       {[e.shopName, e.sku].filter(Boolean).join(' · ')}
                     </p>

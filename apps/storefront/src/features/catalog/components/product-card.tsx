@@ -11,6 +11,7 @@ import {
   cn,
 } from '@shopnetic/ui';
 import { ProductMorph } from '../view-transition/product-morph';
+import { CampaignCountdown } from '@/features/campaigns/campaign-countdown';
 
 interface ProductCardProps {
   product: SearchDocument;
@@ -43,7 +44,14 @@ export interface ProductTileData {
   /** C5: the shown seller has a live volume price (plan/34 VP9/VP10). */
   volumeDiscount?: boolean;
   /** Campaign of the shown offer (plan/49); `soldOut`: its price is gone, the own price is shown. */
-  campaign?: { name: string; soldOut: boolean } | null;
+  campaign?: {
+    name: string;
+    soldOut: boolean;
+    type?: 'event' | 'flash' | null;
+    endsAt?: string | null;
+    dealClaimedPct?: number | null;
+    showClaimedPct?: boolean;
+  } | null;
 }
 
 interface ProductTileProps {
@@ -154,9 +162,34 @@ export function ProductTile({
             data.campaign.soldOut ? (
               <p className="mt-1 truncate text-caption text-muted-foreground">{t('dealSoldOut')}</p>
             ) : (
-              <StatusBadge tone="success" className="mt-1 max-w-full">
-                <span className="truncate">{data.campaign.name}</span>
-              </StatusBadge>
+              <div className="mt-1 flex flex-col gap-1">
+                <StatusBadge tone="success" className="w-fit max-w-full">
+                  <span className="truncate">{data.campaign.name}</span>
+                </StatusBadge>
+                {data.campaign.type && data.campaign.endsAt ? (
+                  <CampaignCountdown
+                    targetAt={data.campaign.endsAt}
+                    type={data.campaign.type}
+                    refreshOnZero={false}
+                    locale={locale}
+                  />
+                ) : null}
+                {data.campaign.showClaimedPct &&
+                data.campaign.dealClaimedPct !== null &&
+                data.campaign.dealClaimedPct !== undefined ? (
+                  <div className="space-y-0.5">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full bg-primary"
+                        style={{ width: `${data.campaign.dealClaimedPct}%` }}
+                      />
+                    </div>
+                    <p className="text-caption text-muted-foreground">
+                      {t('dealClaimed', { pct: data.campaign.dealClaimedPct })}
+                    </p>
+                  </div>
+                ) : null}
+              </div>
             )
           ) : null}
           {data.sellerLine && (
@@ -189,6 +222,8 @@ export function ProductCard({
     : undefined;
   const campaignName = shopOffer ? shopOffer.campaignName : product.buyBoxCampaignName;
   const campaignSoldOut = shopOffer ? shopOffer.campaignSoldOut : product.buyBoxCampaignSoldOut;
+  const campaignType = shopOffer ? shopOffer.campaignType : product.buyBoxCampaignType;
+  const campaignEndsAt = shopOffer ? shopOffer.campaignEndsAt : product.buyBoxCampaignEndsAt;
   const hasRange = product.priceRangeMinor.max > product.priceRangeMinor.min;
   const sellerLine = shopOffer
     ? null
@@ -220,7 +255,14 @@ export function ProductCard({
           product.buyBoxPriceMinor ??
           (product.priceRangeMinor.min > 0 ? product.priceRangeMinor.min : null),
         listPriceMinor: shopOffer ? shopOffer.listPriceMinor : product.buyBoxListPriceMinor,
-        campaign: campaignName ? { name: campaignName, soldOut: campaignSoldOut } : null,
+        campaign: campaignName
+          ? {
+              name: campaignName,
+              soldOut: campaignSoldOut,
+              type: campaignType ?? null,
+              endsAt: campaignEndsAt ?? null,
+            }
+          : null,
         currency: shopOffer?.currency ?? product.buyBoxCurrency,
         inStock: shopOffer ? shopOffer.inStock : product.inStock,
         ratingAvg: product.ratingAvg,

@@ -223,6 +223,11 @@ export function SellerCampaignDetail({
                     <StatusBadge tone={ENTRY_TONE[e.status]}>
                       {t(`entryStatus.${e.status}`)}
                     </StatusBadge>
+                    {e.priceState && (
+                      <StatusBadge tone={e.priceState === 'on' ? 'success' : 'warning'}>
+                        {te(`priceState.${e.priceState}`)}
+                      </StatusBadge>
+                    )}
                   </p>
                   <p>
                     {te('price', {

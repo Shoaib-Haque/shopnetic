@@ -81,6 +81,7 @@
       "valueUnavailable": "not available with your other choices",
       "listPrice": "List:",
       "dealSoldOut": "Sold out at deal price",
+      "dealClaimed": "{pct}% claimed",
       "saleEnds": "Sale ends {date}",
       "saleEndsCountdown": "{hours, plural, =0 {Ends in {minutes}m} other {Ends in {hours}h {minutes}m}}",
       "promoPercent": "Save {percent}% with code {code}",
@@ -190,7 +191,9 @@
       "offersFrom": "{count, plural, one {# offer} other {# offers}} from {price}",
       "soldBy": "Sold by {seller}",
       "volumeDiscount": "Volume discount",
-      "dealSoldOut": "Sold out at deal price"
+      "dealSoldOut": "Sold out at deal price",
+      "dealClaimed": "{pct}% claimed",
+      "dealClaimed": "{pct}% claimed"
     },
     "listing": {
       "allProducts": "All products",
@@ -240,6 +243,39 @@
       "jumpTo": "Jump to letter",
       "logoAlt": "{name} logo",
       "emptyHint": "Brands appear here as soon as sellers list their products."
+    },
+    "campaigns": {
+      "metaTitle": "{name} | Shopnetic",
+      "metaDescriptionFallback": "Shop deals in {name} on Shopnetic.",
+      "countdown": {
+        "endsIn": "Ends in {time}",
+        "flashEndsIn": "Flash sale ends in {time}",
+        "endsOn": "Ends {date}",
+        "startsIn": "Starts in {time}",
+        "startsOn": "Starts {date}",
+        "ended": "Ended",
+        "started": "Live now"
+      },
+      "scheduledNotice": "This campaign has not started yet. Check back when it opens.",
+      "endedTitle": "This sale has ended",
+      "endedBody": "The offers in {name} are no longer available at campaign prices.",
+      "backHome": "Back to home",
+      "runningCampaignsTitle": "Live campaigns right now",
+      "allCategories": "All categories",
+      "categoryFilterLabel": "Filter by category",
+      "sortLabel": "Sort by",
+      "sortOptions": {
+        "discount_desc": "Biggest discount",
+        "price_asc": "Price: Low to High",
+        "price_desc": "Price: High to Low"
+      },
+      "resultCount": "{total, plural, =0 {No products} one {1 product} other {# products}}",
+      "empty": "No campaign offers are available right now.",
+      "emptyCategory": "No campaign offers match this category.",
+      "showAllProducts": "Show all products",
+      "errorTitle": "We couldn't load this campaign",
+      "errorBody": "Something went wrong on our side. Please try again in a moment.",
+      "retry": "Try again"
     }
   }
 }

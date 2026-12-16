@@ -36,6 +36,8 @@ const entry = (over: Partial<CampaignEntryDetail> = {}): CampaignEntryDetail => 
   origin: 'invited',
   status: 'invited',
   rejectReason: null,
+  priceState: null,
+  budgetShortfall: null,
   createdAt: from(-1),
   updatedAt: from(-1),
   productTitle: 'Kettle',

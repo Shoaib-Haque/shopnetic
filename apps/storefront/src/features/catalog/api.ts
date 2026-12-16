@@ -10,7 +10,14 @@ import {
   homeDepartmentTilesResponseSchema,
   publicCouponViewSchema,
   publicDealViewSchema,
+  publicCampaignDetailSchema,
+  publicCampaignProductsResponseSchema,
+  publicCampaignSummarySchema,
   type DepartmentTile,
+  type PublicCampaignDetail,
+  type PublicCampaignProductsQuery,
+  type PublicCampaignProductsResponse,
+  type PublicCampaignSummary,
   type PublicCouponView,
   type StorefrontShopQuery,
 } from '@shopnetic/contracts';
@@ -339,4 +346,53 @@ export async function fetchPublicVolumePrice(sellerId: string, productId: string
   } catch {
     return null;
   }
+}
+
+const publicCampaignsEnvelopeSchema = z.object({
+  data: z.object({ campaigns: z.array(publicCampaignSummarySchema) }),
+});
+const publicCampaignDetailEnvelopeSchema = z.object({ data: publicCampaignDetailSchema });
+const publicCampaignProductsEnvelopeSchema = z.object({
+  data: publicCampaignProductsResponseSchema,
+});
+
+export async function fetchPublicCampaigns(): Promise<PublicCampaignSummary[]> {
+  const data = await readEntity(
+    'campaigns list',
+    `${serverEnv.API_BASE_URL}/catalog/v1/campaigns`,
+    publicCampaignsEnvelopeSchema,
+    { revalidate: 60, tags: ['campaigns'] },
+    { neverOlder: true },
+  );
+  return data?.campaigns ?? [];
+}
+
+export async function fetchPublicCampaignBySlug(
+  slug: string,
+): Promise<PublicCampaignDetail | null> {
+  return readEntity(
+    `campaign ${slug}`,
+    `${serverEnv.API_BASE_URL}/catalog/v1/campaigns/${encodeURIComponent(slug)}`,
+    publicCampaignDetailEnvelopeSchema,
+    { revalidate: 60, tags: [`campaign:${slug}`] },
+    { neverOlder: true },
+  );
+}
+
+export async function fetchPublicCampaignProducts(
+  slug: string,
+  query: Partial<PublicCampaignProductsQuery> = {},
+): Promise<PublicCampaignProductsResponse | null> {
+  const qs = new URLSearchParams();
+  if (query.category) qs.set('category', query.category);
+  if (query.sort) qs.set('sort', query.sort);
+  if (query.page) qs.set('page', String(query.page));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return readEntity(
+    `campaign products ${slug}`,
+    `${serverEnv.API_BASE_URL}/catalog/v1/campaigns/${encodeURIComponent(slug)}/products${suffix}`,
+    publicCampaignProductsEnvelopeSchema,
+    { revalidate: 60, tags: [`campaign:${slug}:products`] },
+    { neverOlder: true },
+  );
 }

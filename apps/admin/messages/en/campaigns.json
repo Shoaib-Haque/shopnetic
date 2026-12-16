@@ -93,6 +93,17 @@
       "allowContinue": "Sellers may continue at the campaign price on their own when the budget is used up",
       "categories": "Categories",
       "categoriesHint": "Leave empty for all categories.",
+      "banners": {
+        "desktopLabel": "Desktop banner",
+        "desktopHint": "JPG, PNG or WebP, at most 5 MB, at least 1200 × 375 px (shown 16:5).",
+        "mobileLabel": "Mobile banner (optional)",
+        "mobileHint": "JPG, PNG or WebP, at most 5 MB, at least 750 × 500 px (shown 3:2). Uses desktop banner on phones if empty.",
+        "upload": "Upload image",
+        "replace": "Replace",
+        "remove": "Remove",
+        "uploading": "Uploading… {percent}%",
+        "previewAlt": "{label} preview"
+      },
       "picker": {
         "add": "Add category",
         "searchPlaceholder": "Search categories",
@@ -116,7 +127,22 @@
         "platformShareBps": "Enter a percent between 0 and 100.",
         "budgetMinor": "Enter a budget above $0.",
         "budgetMinor_below_spent": "The budget cannot be below what is already spent.",
-        "categoryIds": "A chosen category no longer exists."
+        "categoryIds": "A chosen category no longer exists.",
+        "bannerType": "Choose a JPG, PNG or WebP image.",
+        "bannerSize": "The image must be 5 MB or smaller.",
+        "bannerTooSmall": "This image is {width} × {height} px; it must be at least {minWidth} × {minHeight} px.",
+        "bannerUnreadable": "Could not read this image file.",
+        "bannerUploadFailed": "Could not upload the banner. Please try again.",
+        "bannerKey_banner_too_small": "Desktop banner must be at least 1200 × 375 px.",
+        "bannerKey_banner_too_large": "Desktop banner must be 5 MB or smaller.",
+        "bannerKey_banner_invalid_type": "Desktop banner must be a valid JPG, PNG or WebP image.",
+        "bannerKey_invalid_banner_key": "Invalid desktop banner key.",
+        "bannerKey_banner_not_found": "Uploaded desktop banner could not be found.",
+        "bannerMobileKey_banner_too_small": "Mobile banner must be at least 750 × 500 px.",
+        "bannerMobileKey_banner_too_large": "Mobile banner must be 5 MB or smaller.",
+        "bannerMobileKey_banner_invalid_type": "Mobile banner must be a valid JPG, PNG or WebP image.",
+        "bannerMobileKey_invalid_banner_key": "Invalid mobile banner key.",
+        "bannerMobileKey_banner_not_found": "Uploaded mobile banner could not be found."
       }
     },
     "entries": {
@@ -136,6 +162,12 @@
       "qty": "Deal quantity {count}",
       "qtySold": "{sold} of {count} sold",
       "sold": "{sold} sold",
+      "priceState": {
+        "on": "Price on",
+        "budget_off": "Off — campaign budget",
+        "own_price_lower": "Off — own price is lower"
+      },
+      "budgetShortfall": "One unit costs Shopnetic {unitCost}, more than the {budgetLeft} left.",
       "limit": "Max {count} per buyer",
       "continues": "Continues alone when the budget is used up",
       "reason": "Reason: {reason}",

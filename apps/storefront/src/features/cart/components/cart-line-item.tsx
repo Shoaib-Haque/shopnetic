@@ -183,7 +183,16 @@ export function CartLineItem({
                 ) : null}
               </p>
               {item.campaignEntryId && item.campaignName ? (
-                <p className="mt-0.5 text-caption font-medium text-primary">{item.campaignName}</p>
+                <div className="mt-0.5 space-y-0.5">
+                  <p className="text-caption font-medium text-primary">{item.campaignName}</p>
+                  {item.campaignDealClaimedPct !== null &&
+                  item.campaignDealClaimedPct !== undefined &&
+                  !item.campaignIssue ? (
+                    <p className="text-caption text-muted-foreground">
+                      {tCampaign('claimed', { pct: item.campaignDealClaimedPct })}
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
               {item.campaignIssue ? (
                 <p

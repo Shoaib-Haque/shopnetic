@@ -11,6 +11,7 @@ import {
 import {
   activeSalePriceMinor,
   cartItemSnapshotSchema,
+  computeDealClaimedPct,
   effectivePriceMinor,
   PLATFORM_LINE_QTY_CAP,
   dealNeedsLowerQty,
@@ -265,6 +266,7 @@ export class CartRevalidationService {
         campaignUnitsLeft: null,
         campaignBuyerLimit: null,
         campaignBuyerBought: 0,
+        campaignDealClaimedPct: null,
         updatedAt: item.updatedAt.toISOString(),
       };
 
@@ -361,6 +363,12 @@ export class CartRevalidationService {
         line.campaignUnitsLeft = priced.unitsLeft;
         line.campaignBuyerLimit = priced.buyerLimit;
         line.campaignBuyerBought = priced.buyerBought;
+        line.campaignDealClaimedPct =
+          priced.winner === 'campaign'
+            ? computeDealClaimedPct(facts.entry.dealQty, facts.soldQty, false)
+            : priced.refusalReason === 'sold_out'
+              ? computeDealClaimedPct(facts.entry.dealQty, facts.soldQty, true)
+              : null;
         if (priced.winner === 'campaign') {
           const ev = evalById.get(line.id);
           if (ev) {

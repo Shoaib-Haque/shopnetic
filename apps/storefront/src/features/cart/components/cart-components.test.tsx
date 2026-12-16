@@ -77,6 +77,7 @@ const mockLineItem: CartLineItem = {
   campaignUnitsLeft: null,
   campaignBuyerLimit: null,
   campaignBuyerBought: 0,
+  campaignDealClaimedPct: null,
   snapshot: {
     productTitle: { en: 'Wireless Headphones' },
     variantTitle: 'Matte Black',

@@ -161,15 +161,20 @@ describe('PdpBuyBox', () => {
     const offer = activeSaleVariant.offers[0]!;
     const campaign = {
       name: '12.12 Sale',
+      slug: '12-12-sale',
+      type: 'event' as const,
       priceMinor: 1200,
       endsAt: '2026-12-13T00:00:00.000Z',
       soldOut: false,
+      dealClaimedPct: 20,
     };
     const on = render({ ...activeSaleVariant, offers: [{ ...offer, campaign }] });
     expect(on).toContain('$12.00');
     expect(on).toContain('$14.00');
     expect(on).not.toContain('$20.00');
     expect(on).toContain('12.12 Sale');
+    expect(on).toContain('href="/en/campaigns/12-12-sale"');
+    expect(on).toContain('20% claimed');
     expect(on).not.toContain('Sale ends');
     const gone = render({
       ...activeSaleVariant,

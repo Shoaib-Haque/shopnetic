@@ -19,6 +19,7 @@ import { cartStore } from '@/features/cart/cart-store';
 import { CartDrawer, type AddedItemDetails } from '@/features/cart/components/cart-drawer';
 import { flyToCart } from '@/features/cart/fly-to-cart';
 import { SellerRating, formatSellerRatingAvg } from '@/features/shop/components/seller-rating';
+import { CampaignCountdown } from '@/features/campaigns/campaign-countdown';
 import { usePdpSelection } from './pdp-selection';
 import { MessageSellerButton } from '@/features/messaging/message-seller-button';
 import {
@@ -136,16 +137,52 @@ function SellerName({ offer, locale }: { offer: StorefrontProductOffer; locale: 
   );
 }
 
-/** Campaign badge, or why its price is gone (plan/49 CM-D3). */
-function OfferCampaign({ offer }: { offer: StorefrontProductOffer }) {
+/** Campaign badge, link, countdown and claimed % (plan/49 CM-D3, CM-T32, CM-T33). */
+function OfferCampaign({ offer, locale }: { offer: StorefrontProductOffer; locale: string }) {
   const t = useTranslations('catalog.pdp');
   if (!offer.campaign) return null;
-  return offer.campaign.soldOut ? (
-    <p className="text-caption font-medium text-muted-foreground">{t('dealSoldOut')}</p>
-  ) : (
+  if (offer.campaign.soldOut) {
+    return <p className="text-caption font-medium text-muted-foreground">{t('dealSoldOut')}</p>;
+  }
+  const badge = (
     <StatusBadge tone="success" className="w-fit max-w-full">
       <span className="truncate">{offer.campaign.name}</span>
     </StatusBadge>
+  );
+  return (
+    <div className="flex flex-col gap-1">
+      {offer.campaign.slug ? (
+        <Link
+          href={`/${locale}/campaigns/${offer.campaign.slug}`}
+          className="-my-2 inline-flex min-h-11 w-fit max-w-full items-center py-2 hover:underline"
+        >
+          {badge}
+        </Link>
+      ) : (
+        badge
+      )}
+      {offer.campaign.type ? (
+        <CampaignCountdown
+          targetAt={offer.campaign.endsAt}
+          type={offer.campaign.type}
+          refreshOnZero
+          locale={locale}
+        />
+      ) : null}
+      {offer.campaign.dealClaimedPct !== null && offer.campaign.dealClaimedPct !== undefined ? (
+        <div className="max-w-[14rem] space-y-0.5">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full bg-primary"
+              style={{ width: `${offer.campaign.dealClaimedPct}%` }}
+            />
+          </div>
+          <p className="text-caption text-muted-foreground">
+            {t('dealClaimed', { pct: offer.campaign.dealClaimedPct })}
+          </p>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -344,7 +381,7 @@ export function PdpBuyBox() {
                 locale={locale}
                 size="lg"
               />
-              <OfferCampaign offer={offer} />
+              <OfferCampaign offer={offer} locale={locale} />
               {offer.saleEndsAt && !activeCampaign(offer) && (
                 <SaleEndsLine saleEndsAt={offer.saleEndsAt} locale={locale} />
               )}
@@ -451,7 +488,7 @@ export function PdpBuyBox() {
                       locale={locale}
                       size="sm"
                     />
-                    <OfferCampaign offer={o} />
+                    <OfferCampaign offer={o} locale={locale} />
                   </div>
                 </li>
               ))}

@@ -27,6 +27,7 @@ import { ShadowDraftService } from './services/shadow-draft.service.js';
 import { SensitivityClassificationService } from './services/sensitivity-classification.service.js';
 import { StorefrontController } from './storefront.controller.js';
 import { StorefrontService } from './storefront.service.js';
+import { StorefrontCampaignsService } from './storefront-campaigns.service.js';
 
 /**
  * Catalog context (plan/07 section "catalog", plan/26). So far: categories, brands,
@@ -62,6 +63,7 @@ import { StorefrontService } from './storefront.service.js';
     SensitivityClassificationService,
     ShadowDraftService,
     StorefrontService,
+    StorefrontCampaignsService,
   ],
   exports: [
     CategoryService,
@@ -76,6 +78,7 @@ import { StorefrontService } from './storefront.service.js';
     SensitivityClassificationService,
     ShadowDraftService,
     StorefrontService,
+    StorefrontCampaignsService,
   ],
 })
 export class CatalogModule {}

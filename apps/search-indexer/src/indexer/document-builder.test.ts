@@ -155,6 +155,9 @@ describe('document-builder', () => {
         priceMinor: 1200,
         listPriceMinor: 1500,
         campaignName: null,
+        campaignSlug: null,
+        campaignType: null,
+        campaignEndsAt: null,
         campaignSoldOut: false,
         currency: 'USD',
         inStock: true,
@@ -165,6 +168,9 @@ describe('document-builder', () => {
         priceMinor: 1400,
         listPriceMinor: null,
         campaignName: null,
+        campaignSlug: null,
+        campaignType: null,
+        campaignEndsAt: null,
         campaignSoldOut: false,
         currency: 'USD',
         inStock: false,
@@ -362,6 +368,9 @@ describe('document-builder', () => {
         priceMinor: 2000,
         listPriceMinor: null,
         campaignName: null,
+        campaignSlug: null,
+        campaignType: null,
+        campaignEndsAt: null,
         campaignSoldOut: false,
         currency: 'USD',
         inStock: true,
@@ -441,6 +450,129 @@ describe('document-builder', () => {
     expect(doc?.priceRangeMinor).toEqual({ min: 2000, max: 2000 });
     expect(doc?.buyBoxWinnerOfferId).toBe('offer-1');
   });
+
+  it('includes campaign slug, type and end time on buyBox and sellerOffers when campaign entry is live', async () => {
+    const endsAt = new Date('2099-12-14T00:00:00.000Z');
+    const mockPrisma = {
+      variant: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: '018f0000-0000-7000-8000-000000000001',
+          skuCode: 'VAR-123',
+          status: 'active',
+          deletedAt: null,
+          createdAt: new Date('2026-01-01T00:00:00Z'),
+          updatedAt: new Date('2026-01-02T00:00:00Z'),
+          product: {
+            id: '018f0000-0000-7000-8000-000000000002',
+            slug: 'test-tee',
+            titleI18n: { en: 'Test Tee' },
+            descriptionI18n: null,
+            categoryId: '018f0000-0000-7000-8000-000000000003',
+            basePriceMinor: 2000n,
+            currency: 'USD',
+            status: 'active',
+            deletedAt: null,
+            ratingAvg: null,
+            ratingCount: 0,
+            category: {
+              id: '018f0000-0000-7000-8000-000000000003',
+              slug: 'apparel',
+              nameI18n: { en: 'Apparel' },
+            },
+            brand: null,
+          },
+          optionValues: [],
+        }),
+      },
+      offer: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'offer-1',
+            sellerId: 'seller-1',
+            priceMinor: 2000n,
+            salePriceMinor: null,
+            saleStartsAt: null,
+            saleEndsAt: null,
+            currency: 'USD',
+            stocks: [{ onHand: 10, reserved: 0, backorder: false }],
+          },
+        ]),
+      },
+      campaignEntry: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'entry-1',
+            campaignId: 'camp-1',
+            offerId: 'offer-1',
+            status: 'approved',
+            campaignPriceMinor: 1500n,
+            fundingBaseMinor: 2000n,
+            dealQty: 50,
+            soldQty: 10,
+            perBuyerLimit: null,
+            sellerContinue: false,
+            liveFrom: new Date('2020-01-01T00:00:00.000Z'),
+            liveTo: null,
+            endsAt,
+            campaign: {
+              slug: 'flash-12',
+              name: { en: 'Flash 12' },
+              type: 'flash',
+              platformShareBps: 0,
+              budgetMinor: null,
+              spentMinor: 0n,
+              allowSellerContinue: true,
+            },
+            offer: {
+              priceMinor: 2000n,
+              salePriceMinor: null,
+              saleStartsAt: null,
+              saleEndsAt: null,
+            },
+          },
+        ]),
+      },
+      campaignClaim: { groupBy: vi.fn().mockResolvedValue([]) },
+      campaignUse: { groupBy: vi.fn().mockResolvedValue([]) },
+      seller: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'seller-1',
+            ratingAvg: 0,
+            ratingCount: 0,
+            shop: { slug: 'apex', deletedAt: null },
+          },
+        ]),
+      },
+      volumePrice: { findMany: vi.fn().mockResolvedValue([]) },
+      buybox: {
+        findUnique: vi.fn().mockResolvedValue({
+          winningOfferId: 'offer-1',
+          winningPriceMinor: 1500n,
+          winningCurrency: 'USD',
+          winningSellerId: 'seller-1',
+          winningSellerName: 'Apex',
+          minPriceMinor: 1500n,
+          maxPriceMinor: 1500n,
+          sellerCount: 1,
+        }),
+      },
+      mediaAsset: { findMany: vi.fn().mockResolvedValue([]) },
+      $queryRawUnsafe: vi.fn().mockResolvedValue([{ slug: 'apparel' }]),
+    } as object as PrismaClient;
+
+    const doc = await buildSearchDocumentForVariant(
+      mockPrisma,
+      '018f0000-0000-7000-8000-000000000001',
+    );
+    expect(doc?.buyBoxCampaignName).toBe('Flash 12');
+    expect(doc?.buyBoxCampaignSlug).toBe('flash-12');
+    expect(doc?.buyBoxCampaignType).toBe('flash');
+    expect(doc?.buyBoxCampaignEndsAt).toBe(endsAt.toISOString());
+    expect(doc?.sellerOffers[0]?.campaignSlug).toBe('flash-12');
+    expect(doc?.sellerOffers[0]?.campaignType).toBe('flash');
+    expect(doc?.sellerOffers[0]?.campaignEndsAt).toBe(endsAt.toISOString());
+  });
 });
 
 describe('bestOfferPerSeller', () => {
@@ -449,6 +581,9 @@ describe('bestOfferPerSeller', () => {
     priceMinor,
     listPriceMinor: null,
     campaignName: null,
+    campaignSlug: null,
+    campaignType: null,
+    campaignEndsAt: null,
     campaignSoldOut: false,
     currency: 'USD',
     inStock,

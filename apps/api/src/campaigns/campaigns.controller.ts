@@ -16,6 +16,7 @@ import { Permission, type Actor } from '@shopnetic/auth';
 import {
   adminCampaignListQuerySchema,
   campaignAcceptBodySchema,
+  campaignBannerUploadUrlRequestSchema,
   campaignCreateBodySchema,
   campaignDecideBodySchema,
   campaignEntriesBodySchema,
@@ -27,6 +28,7 @@ import {
   sellerCampaignListQuerySchema,
   type AdminCampaignListQuery,
   type CampaignAcceptBody,
+  type CampaignBannerUploadUrlRequest,
   type CampaignCreateBody,
   type CampaignDecideBody,
   type CampaignEntriesBody,
@@ -44,8 +46,11 @@ import { RequirePermission } from '../auth/require-permission.decorator.js';
 import { StaffAuthGuard } from '../auth/staff-auth.guard.js';
 import { AppError } from '../common/app-error.js';
 import { ok } from '../common/envelope.js';
+import { RateLimit } from '../common/rate-limit.decorator.js';
+import { RateLimitGuard } from '../common/rate-limit.guard.js';
 import { requestMeta } from '../common/request-meta.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
+import { StorageService } from '../storage/storage.service.js';
 import { CampaignEntriesService } from './campaign-entries.service.js';
 import { CampaignsService } from './campaigns.service.js';
 
@@ -60,6 +65,7 @@ const reasonBody = new ZodBodyPipe(campaignReasonBodySchema);
 const entriesBody = new ZodBodyPipe(campaignEntriesBodySchema);
 const decideBody = new ZodBodyPipe(campaignDecideBodySchema);
 const acceptBody = new ZodBodyPipe(campaignAcceptBodySchema);
+const bannerUploadBody = new ZodBodyPipe(campaignBannerUploadUrlRequestSchema);
 const idPipe = new ParseUUIDPipe({
   exceptionFactory: () => new AppError('NOT_FOUND', 404, { detail: 'Campaign not found' }),
 });
@@ -72,7 +78,18 @@ export class AdminCampaignsController {
   constructor(
     private readonly campaigns: CampaignsService,
     private readonly entries: CampaignEntriesService,
+    private readonly storage: StorageService,
   ) {}
+
+  @Post('banner-upload-url')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'admin:campaign-banner-upload', limit: 30, windowSeconds: 60 })
+  async bannerUploadUrl(
+    @Req() req: Request,
+    @Body(bannerUploadBody) body: CampaignBannerUploadUrlRequest,
+  ) {
+    return ok(req, await this.storage.createCampaignBannerUploadUrl(body));
+  }
 
   @Get()
   async list(@Req() req: Request, @Query(adminListQuery) query: AdminCampaignListQuery) {

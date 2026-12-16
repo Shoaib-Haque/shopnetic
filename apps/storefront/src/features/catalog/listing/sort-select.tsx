@@ -5,15 +5,19 @@ import { useRouter } from 'next/navigation';
 import type { SearchSortBy } from '@shopnetic/contracts';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@shopnetic/ui';
 
-interface SortSelectProps {
-  value: SearchSortBy;
+interface SortSelectProps<T extends string = SearchSortBy> {
+  value: T;
   label: string;
   /** Localized option labels and the target URL for each, computed on the server. */
-  options: { value: SearchSortBy; label: string; href: string }[];
+  options: { value: T; label: string; href: string }[];
 }
 
 /** Sort control — the only listing control that needs JS (a select can't be a link). */
-export function SortSelect({ value, label, options }: SortSelectProps) {
+export function SortSelect<T extends string = SearchSortBy>({
+  value,
+  label,
+  options,
+}: SortSelectProps<T>) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 

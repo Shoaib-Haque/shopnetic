@@ -18,6 +18,9 @@ export const searchSellerOfferSchema = z.object({
   listPriceMinor: z.number().int().nonnegative().nullable().default(null),
   /** Campaign of this offer: `priceMinor` is its price, or its deal units are gone (`campaignSoldOut`). */
   campaignName: z.string().nullable().default(null),
+  campaignSlug: z.string().nullable().default(null),
+  campaignType: z.enum(['event', 'flash']).nullable().default(null),
+  campaignEndsAt: z.string().datetime().nullable().default(null),
   campaignSoldOut: z.boolean().default(false),
   currency: z.string(),
   inStock: z.boolean(),
@@ -57,6 +60,9 @@ export const searchDocumentSchema = z.object({
   buyBoxPriceMinor: z.number().int().nonnegative().nullable().default(null),
   /** plan/49: campaign of the winning offer; its price is the buy box price unless sold out. */
   buyBoxCampaignName: z.string().nullable().default(null),
+  buyBoxCampaignSlug: z.string().nullable().default(null),
+  buyBoxCampaignType: z.enum(['event', 'flash']).nullable().default(null),
+  buyBoxCampaignEndsAt: z.string().datetime().nullable().default(null),
   buyBoxCampaignSoldOut: z.boolean().default(false),
   /** The winner's own price, struck through beside a campaign price. */
   buyBoxListPriceMinor: z.number().int().nonnegative().nullable().default(null),

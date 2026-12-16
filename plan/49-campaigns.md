@@ -1,6 +1,6 @@
 # 49 — Platform campaigns, flash sales and merchandising slots
 
-Status: BUILDING — CM0 (foundation), CM1 (admin and seller screens), CM2a (buyer pricing and money) and CM2b (display and upkeep) built 2026-12-15 and passed on review 2026-12-16; CM3 (split into CM3a and CM3b on 2026-12-16) and CM4 not started. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
+Status: BUILDING — CM0 (foundation), CM1 (admin and seller screens), CM2a (buyer pricing and money) and CM2b (display and upkeep) built 2026-12-15 and passed on review 2026-12-16; CM3a (banners, landing page, countdowns, claimed %, price state) built 2026-12-16 (review pending); CM3b and CM4 not started. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
 Phase: `21` Phase 2b #3 (owner order 2026-12-11; after returns `47` and messaging `48`).
 Related: `34-coupons-and-promotions.md` (coupon engine, sale items CP-D6, commission CP-D4, volume prices CP-D37, points), `05-features-seller.md` (participate in campaigns, flash sales), `06-features-admin.md` (platform promotions, merch slots), `11` search (index, badges), `15-realtime-and-notifications.md` (bell, Web Push), `42-order-lifecycle.md` (ledger), `30-reporting-and-analytics.md` (reports), `10-seo-strategy.md` (landing pages).
 
@@ -151,6 +151,14 @@ Lock order in hold and placement: stock (as today), then campaigns by id, then e
 - **CM-T33 "x % claimed".** `floor(sold_qty × 100 / deal_qty)`, only for entries with a deal quantity; sold out = 100. Units in open checkouts do not count. Buyers get the percent, never the numbers. Search, category and shop cards do not show it, because their data is not refreshed at each sale.
 - **CM-T34 Price state for admin and seller.** An approved entry of a live campaign gets a state: **on**; **off, campaign budget** (one unit's platform part does not fit in the budget left, and the entry does not continue on its own); **off, own price is lower**. Admin and seller see it next to "Approved"; the seller never sees amounts of the budget. Admin also sees a warning on waiting, invited and approved entries when one unit's platform part is above the budget left, before approving: "One unit costs Shopnetic $28.50, more than the $20.00 left". Approving stays possible. One shared function decides this, built on `resolveCampaignPricing`. Found on review 2026-12-16.
 
+**As built in CM3a (2026-12-16, review pending).** No migration.
+
+- **Banner upload:** `POST /admin/v1/campaigns/banner-upload-url` (rate limited, `campaign:manage`) issues keys under `campaign/<uuid>/<slot>-...`. Both `uploadLocal` and `CampaignsService.create`/`update` validate <= 5 MB, JPG/PNG/WebP magic bytes matching extension, and minimum pixel dimensions (1200 x 375 desktop, 750 x 500 mobile) via `validateCampaignBannerBuffer`. Unchanged keys are skipped on edit; live campaigns allow banner changes; ended/cancelled refuse.
+- **Public landing API & page:** `GET /catalog/v1/campaigns`, `GET /catalog/v1/campaigns/:slug`, `GET /catalog/v1/campaigns/:slug/products` (`StorefrontCampaignsService`) backed by `loadListedCampaignPrices` (`countHeld: true`, matching the PDP). `/[locale]/campaigns/[slug]` renders server-side with `neverOlder: true`, metadata/canonical/`SaleEvent` JSON-LD, responsive `<picture>` banner, `scheduled` notice, `ended` noindex page with running campaign links, category filter (with ltree descendants), sort, and 24/page pagination.
+- **Countdown & claimed %:** One shared `<CampaignCountdown>` component used on landing page, PDP (`refreshOnZero: true`), and product cards (`refreshOnZero: false`), rendering UTC date on SSR/first paint and `aria-label` once for screen readers. `computeDealClaimedPct` (`floor(sold_qty * 100 / deal_qty)`) shows `x % claimed` on PDP, landing cards, and cart line only.
+- **Price state:** `evaluateCampaignEntryState` (built on `resolveCampaignPricing`) populates `priceState` for admin & seller and `budgetShortfall` for admin only (`null` for seller).
+- **Search fields:** `campaignSlug`, `campaignType`, `campaignEndsAt` added nullable with `.default(null)` on `SearchDocument` and `SearchSellerOffer`.
+
 ### 4.3 Jobs and events (CM-T10 – CM-T12)
 
 - **CM-T10** `campaign-sweeper` (every minute): status moves (`open` → `scheduled` at applications close, → `live` at start, → `ended` at end), reindex the entries' products at each edge (outbox `campaign.offer_price_changed`, see CM2b), send reminders at start.
@@ -258,6 +266,7 @@ Not part of campaigns: seller Messages (`seller/v1/messaging/*`), Returns (`sell
 
 ## Changelog
 
+- 2026-12-16 — CM3a built, review pending: banner upload (`campaign/`), public campaign API and `/[locale]/campaigns/[slug]` landing page, shared `<CampaignCountdown>`, `x % claimed` on PDP/landing cards/cart line, `priceState` & admin `budgetShortfall`, and nullable campaign slug/type/end-time fields on search documents. Details in "As built in CM3a".
 - 2026-12-16 — CM3 split into CM3a and CM3b (owner). CM3a rules written out (section 4.2b, CM-T28–CM-T34), UI tests D1a, D1b, D2a, D2b added. agy builds CM3a.
 - 2026-12-16 — CM1, CM2a and CM2b checked on review (A1–A5, B1–B5, C1–C9, F1–F4; F5 only for the seller pages at 390 px; offline and 500 were simulated in the page). Two fixes, rechecked on review the same day: product and shop pages no longer show an old cached price to the first visitor; seller Campaigns pages send a signed-out visitor to sign-in.
 - 2026-12-15 — CM2b built, review pending: campaign price, badge and sold-out text on product page, shop page and cards, buy box and search, event at every on / off change, seller offer list and `sold_out` notice, admin budget bells; migration `20270113100000`. Details in "As built in CM2b". UI tests C1a and C1b added.

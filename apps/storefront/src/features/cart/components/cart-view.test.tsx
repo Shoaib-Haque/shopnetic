@@ -61,6 +61,7 @@ const mockCart: CartResponse = {
           campaignUnitsLeft: null,
           campaignBuyerLimit: null,
           campaignBuyerBought: 0,
+          campaignDealClaimedPct: null,
           snapshot: {
             productTitle: { en: 'Organic Cotton T-Shirt' },
             variantTitle: 'Navy / Large',
@@ -252,6 +253,7 @@ describe('CartView Optimistic Updates and Edge Cases', () => {
               campaignUnitsLeft: null,
               campaignBuyerLimit: null,
               campaignBuyerBought: 0,
+              campaignDealClaimedPct: null,
               snapshot: {
                 productTitle: { en: 'Linen Cap' },
                 variantTitle: 'Beige / Medium',

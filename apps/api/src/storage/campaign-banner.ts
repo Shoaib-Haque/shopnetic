@@ -1,0 +1,80 @@
+import { extname } from 'node:path';
+import sharp from 'sharp';
+import {
+  CAMPAIGN_BANNER_DIMENSIONS,
+  CAMPAIGN_BANNER_MAX_BYTES,
+  detectMediaFileType,
+  type CampaignBannerSlot,
+} from '@shopnetic/contracts';
+import { AppError } from '../common/app-error.js';
+
+const EXPECTED_EXTS: Record<string, readonly string[]> = {
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/png': ['.png'],
+  'image/webp': ['.webp'],
+};
+
+/**
+ * Validates a campaign banner image buffer (CM-T28):
+ * - <= 5 MB
+ * - Magic bytes must be JPEG, PNG, or WebP and match the key's file extension
+ * - Re-orients and strips EXIF via sharp
+ * - Checks minimum pixel dimensions when `slot` is known (1200x375 desktop, 750x500 mobile)
+ */
+export async function validateCampaignBannerBuffer(
+  fileBuffer: Buffer,
+  key: string,
+  slot: CampaignBannerSlot | null,
+): Promise<{ buffer: Buffer; width: number; height: number }> {
+  if (fileBuffer.length > CAMPAIGN_BANNER_MAX_BYTES) {
+    throw new AppError('MEDIA_FILE_TOO_LARGE', 413, {
+      detail: `Banner image exceeds the 5MB limit (${CAMPAIGN_BANNER_MAX_BYTES} bytes)`,
+    });
+  }
+
+  const detected = detectMediaFileType(fileBuffer);
+  if (!detected || !(detected.mimeType in EXPECTED_EXTS)) {
+    throw new AppError('MEDIA_TYPE_INVALID', 415, {
+      detail: 'Banner must be a valid JPG, PNG, or WebP image',
+    });
+  }
+
+  const ext = extname(key).toLowerCase();
+  const allowedExts = EXPECTED_EXTS[detected.mimeType] ?? [];
+  if (!allowedExts.includes(ext)) {
+    throw new AppError('MEDIA_TYPE_INVALID', 415, {
+      detail: 'File content does not match its extension',
+    });
+  }
+
+  let rotated: Buffer;
+  let width = 0;
+  let height = 0;
+  try {
+    rotated = await sharp(fileBuffer).rotate().toBuffer();
+    const meta = await sharp(rotated).metadata();
+    width = meta.width ?? 0;
+    height = meta.height ?? 0;
+  } catch {
+    throw new AppError('MEDIA_TYPE_INVALID', 415, {
+      detail: 'Corrupt or unreadable banner image file',
+    });
+  }
+
+  if (width <= 0 || height <= 0) {
+    throw new AppError('MEDIA_TYPE_INVALID', 415, {
+      detail: 'Unable to determine banner image dimensions',
+    });
+  }
+
+  if (slot) {
+    const req = CAMPAIGN_BANNER_DIMENSIONS[slot];
+    if (width < req.minWidth || height < req.minHeight) {
+      throw new AppError('MEDIA_DIMENSIONS_TOO_SMALL', 422, {
+        detail: `Banner image (${width}x${height}) is smaller than the required ${req.minWidth}x${req.minHeight}px`,
+      });
+    }
+  }
+
+  return { buffer: rotated, width, height };
+}

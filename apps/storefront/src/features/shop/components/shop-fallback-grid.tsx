@@ -45,7 +45,12 @@ export async function ShopFallbackGrid({ shop, locale, hrefFor }: ShopFallbackGr
                   priceMinor: p.priceMinor,
                   listPriceMinor: p.listPriceMinor,
                   campaign: p.campaignName
-                    ? { name: p.campaignName, soldOut: p.campaignSoldOut }
+                    ? {
+                        name: p.campaignName,
+                        soldOut: p.campaignSoldOut,
+                        type: p.campaignType ?? null,
+                        endsAt: p.campaignEndsAt ?? null,
+                      }
                     : null,
                   currency: p.currency,
                   inStock: p.inStock,
