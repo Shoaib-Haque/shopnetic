@@ -169,6 +169,7 @@ not just lab.
 
 ## Changelog
 
+- 2026-12-16 — The home page is rendered per request (`49` CM-T49); its data other than slots stays cached. One `h1` also with curated hero pictures; the first picture is loaded eagerly with high priority.
 - 2026-11-18 — Finding F8 documentation: clarified pagination rationale noting that self-canonical + noindex,follow on page 2+ is intentional for current catalog phase, to be revisited when category pages transition to full multi-page indexing.
 - 2026-11-18 — Finding A9 documentation: documented shop and category pagination SEO strategy — self-referencing canonicals (`?page=N`) paired with `robots: { index: false, follow: true }` (`noindex, follow`) on `page >= 2` and filtered views to allow deep link crawling without indexing thin paginated result sets.
 - 2026-11-18 — Storefront Phase 9: Added Section 4 details for PDP "Sale ends" countdown (client-side render after SSR first paint with UTC date; auto-updating once a minute and hiding at 0).

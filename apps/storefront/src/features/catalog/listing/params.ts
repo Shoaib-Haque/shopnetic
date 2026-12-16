@@ -90,6 +90,12 @@ export function hasActiveFilters(p: ListingParams): boolean {
   );
 }
 
+/** plan/49 CM-T48: the "Featured" row shows on the plain first page only (a department is fine). */
+export function showsFeaturedRow(p: ListingParams): boolean {
+  const { categoryPath: _department, ...rest } = p;
+  return p.page === 1 && p.sortBy === 'relevance' && !hasActiveFilters(rest);
+}
+
 /**
  * Build a listing URL. Defaults (page 1, relevance) are omitted so equivalent
  * states share one URL. Any filter change resets to page 1 unless `page` is

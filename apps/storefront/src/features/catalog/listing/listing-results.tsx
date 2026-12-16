@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { getCurrencyFactor, type SearchQueryResponse } from '@shopnetic/contracts';
-import { searchProducts, type CategoryItem } from '../api';
+import { fetchFeaturedSlot, searchProducts, type CategoryItem } from '../api';
+import { FeaturedRow } from '@/features/slots/featured-row';
 import { EmptyState, Surface, buttonVariants } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
 import { JsonLd, absoluteUrl } from '@/lib/json-ld';
@@ -17,6 +18,7 @@ import {
   MARKETPLACE_CURRENCY,
   hasActiveFilters,
   listingHref,
+  showsFeaturedRow,
   type ListingParams,
 } from './params';
 
@@ -84,23 +86,33 @@ export async function ListingResults({
   const factor = getCurrencyFactor(MARKETPLACE_CURRENCY);
   const leaf = scope.kind === 'category' ? scope.chain[scope.chain.length - 1] : undefined;
 
-  const result = await searchProducts({
-    q: params.q,
-    categoryPath: leaf?.slug ?? params.categoryPath,
-    sellerSlug: scope.kind === 'shop' ? scope.sellerSlug : undefined,
-    brandSlugs:
-      scope.kind === 'brand'
-        ? [scope.brandSlug]
-        : params.brands.length > 0
-          ? params.brands
-          : undefined,
-    minPrice: params.minPrice !== undefined ? Math.round(params.minPrice * factor) : undefined,
-    maxPrice: params.maxPrice !== undefined ? Math.round(params.maxPrice * factor) : undefined,
-    inStockOnly: params.inStockOnly || undefined,
-    sortBy: params.sortBy,
-    page: params.page,
-    limit: LISTING_PAGE_SIZE,
-  });
+  const featuredCategory = leaf?.slug ?? params.categoryPath;
+  const hasFeatured =
+    (scope.kind === 'search' || scope.kind === 'category') &&
+    showsFeaturedRow(params) &&
+    (params.q !== undefined || featuredCategory !== undefined);
+
+  // Together, so the row never pushes results that are already on screen (CM-T48).
+  const [featured, result] = await Promise.all([
+    hasFeatured ? fetchFeaturedSlot({ q: params.q, category: featuredCategory }) : null,
+    searchProducts({
+      q: params.q,
+      categoryPath: leaf?.slug ?? params.categoryPath,
+      sellerSlug: scope.kind === 'shop' ? scope.sellerSlug : undefined,
+      brandSlugs:
+        scope.kind === 'brand'
+          ? [scope.brandSlug]
+          : params.brands.length > 0
+            ? params.brands
+            : undefined,
+      minPrice: params.minPrice !== undefined ? Math.round(params.minPrice * factor) : undefined,
+      maxPrice: params.maxPrice !== undefined ? Math.round(params.maxPrice * factor) : undefined,
+      inStockOnly: params.inStockOnly || undefined,
+      sortBy: params.sortBy,
+      page: params.page,
+      limit: LISTING_PAGE_SIZE,
+    }),
+  ]);
 
   const selfHref = listingHref(basePath, params, { page: params.page });
 
@@ -181,6 +193,7 @@ export async function ListingResults({
         aria-label={t('listing.resultsLabel')}
         className="flex min-w-0 flex-1 flex-col gap-4"
       >
+        {featured && <FeaturedRow featured={featured} locale={locale} />}
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
           <p className="text-body-sm text-muted-foreground" aria-live="polite">
             {result.hits.length > 0

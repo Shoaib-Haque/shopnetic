@@ -1,6 +1,6 @@
 # 49 — Platform campaigns, flash sales and merchandising slots
 
-Status: BUILDING — CM0 (foundation), CM1 (admin and seller screens), CM2a (buyer pricing and money) and CM2b (display and upkeep) built 2026-12-15 and passed on review 2026-12-16; CM3a and CM3b built 2026-12-16 (review pending); CM4 rules written (section 4.2d), not started. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
+Status: BUILDING — CM0 (foundation), CM1 (admin and seller screens), CM2a (buyer pricing and money) and CM2b (display and upkeep) built 2026-12-15 and passed on review 2026-12-16; CM3a and CM3b built 2026-12-16 (review pending); CM3 checked on review 2026-12-16, fixes open; CM4 (section 4.2d) built 2026-12-16 (review pending). Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
 Phase: `21` Phase 2b #3 (owner order 2026-12-11; after returns `47` and messaging `48`).
 Related: `34-coupons-and-promotions.md` (coupon engine, sale items CP-D6, commission CP-D4, volume prices CP-D37, points), `05-features-seller.md` (participate in campaigns, flash sales), `06-features-admin.md` (platform promotions, merch slots), `11` search (index, badges), `15-realtime-and-notifications.md` (bell, Web Push), `42-order-lifecycle.md` (ledger), `30-reporting-and-analytics.md` (reports), `10-seo-strategy.md` (landing pages).
 
@@ -199,6 +199,15 @@ Lock order in hold and placement: stock (as today), then campaigns by id, then e
 - **CM-T49 Freshness and failure.** Slot data is at most 60 seconds old (`neverOlder`). The home page is rendered on each request for this, because a stored page would show an ended sale to the first visitor after a quiet time; its other data stays cached as today. A slot request that fails or takes over 2 seconds gives today's page: never an error, never an empty hole.
 - **CM-T50 Admin "Slots".** `campaign:manage`, next to Campaigns. One tab per slot, with Active / Scheduled / Ended. Create and edit in a form with image and product preview. Hero and rails: order by drag, and by up / down buttons. An item that has started cannot be deleted, only ended now; one that has not started can be deleted. Ended items are read-only. Edit uses the `updated_at` guard; changing the order does not touch `updated_at`. Every change is in the audit log. Images follow CM-T28 and go under `slot/<uuid>/…`.
 
+**As built in CM4 (2026-12-16, agy started, Claude finished; review pending).** No migration: `promotion.slot_item` is from CM0.
+
+- **Rules** are in `packages/contracts/src/slots.ts` (`slotItemCreateBodySchema`, `normalizeInternalSlotUrl`, `normalizeSlotKeyword`), used by the admin form and the API. The API adds what needs data: the target exists, the stored image is a real one under `slot/`, the end is not in the past.
+- **Admin API** `/admin/v1/slots`: list (`slot`, `state`), create, `PUT /order`, `PUT /:id`, `POST /:id/end-now`, `DELETE /:id`, `POST /image-upload-url`. 409 `SLOT_FULL` / `SLOT_OVERLAP` carry one field issue `slot` / `in_the_way` per item in the way, with its name. Audit actions `slot_item.created`, `.updated`, `.reordered`, `.ended`, `.deleted`. An edit with an end in the past is refused: "End now" is for that.
+- **On or hidden** is one function, `evaluateSlotVisibility` in `slots-visibility.ts`, for the admin list and the storefront. Extra reason next to CM-T44: "there is no image" (campaign banner removed later). An item's own phone image is never mixed with a campaign's banner.
+- **Public API** `/catalog/v1/slots/home`, `/slots/category/:slug`, `/slots/featured`. If search is down, only the rails and the Featured row are left out; hero and banner still show.
+- **Storefront** reads slots with `readSlot` (2 seconds, at most 60 seconds old, otherwise `null` and today's page). Featured products are loaded together with the results, so the row never pushes them down later. The home page answers 404 for an unknown language before it loads anything.
+- **Admin screen** shows one state at a time; a new order is put into the whole list, so scheduled items keep their place. The category action "Banner" opens that category's banner, or a new one for it.
+
 ### 4.3 Jobs and events (CM-T10 – CM-T12)
 
 - **CM-T10** `campaign-sweeper` (every minute): status moves (`open` → `scheduled` at applications close, → `live` at start, → `ended` at end), reindex the entries' products at each edge (outbox `campaign.offer_price_changed`, see CM2b), send reminders at start.
@@ -319,6 +328,7 @@ Not part of campaigns: seller Messages (`seller/v1/messaging/*`), Returns (`sell
 
 ## Changelog
 
+- 2026-12-16 — CM4 built, review pending: admin Slots screen and API, home hero, curated rails, category banner, search "Featured" row, fallback to today's page. No migration. Manual tests T460–T505 for all campaign batches. Details in "As built in CM4".
 - 2026-12-16 — CM4 rules written out (section 4.2d, CM-T42–CM-T50), UI tests E1a–E6. agy builds CM4. Nothing built yet.
 - 2026-12-16 — CM3b built, review pending: buyer "Remind me" API/BFF/button, landing countdown 30s×5 refresh retry, `sendCampaignReminders` + `buyer.campaign_started` bell/push (`pushExpiresAt` TTL cap/drop), buyer anonymize cleanup, shared `CampaignResultsService` + admin/seller results UI & CSV export (`safeCsvText`). Details in "As built in CM3b".
 - 2026-12-16 — CM3b rules written out (section 4.2c, CM-T35–CM-T41), UI tests D3–D4b. agy builds CM3b. Nothing built yet.

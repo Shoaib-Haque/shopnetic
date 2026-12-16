@@ -1,7 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   APPLICATIONS_CLOSE_BEFORE_MS,
-  isInternalStorageKey,
   type AdminCampaign,
   type AdminCampaignListQuery,
   type CampaignBannerSlot,
@@ -21,7 +20,7 @@ import { publicMediaUrl } from '../common/media-url.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { validateCampaignBannerBuffer } from '../storage/campaign-banner.js';
+import { assertStoredBannerImage } from '../storage/campaign-banner.js';
 import { StorageService } from '../storage/storage.service.js';
 import {
   campaignNotFound,
@@ -401,30 +400,12 @@ export class CampaignsService {
     slot: CampaignBannerSlot,
     field: 'bannerKey' | 'bannerMobileKey',
   ): Promise<void> {
-    if (!key.startsWith('campaign/') || !isInternalStorageKey(key)) {
-      throw fieldError(field, 'invalid_banner_key', 'Banner key must be under campaign/');
-    }
-    if (!this.storage) return;
-    let buf: Buffer;
-    try {
-      buf = await this.storage.readFileBuffer(key);
-    } catch {
-      throw fieldError(field, 'banner_not_found', 'Uploaded banner file was not found');
-    }
-    try {
-      await validateCampaignBannerBuffer(buf, key, slot);
-    } catch (err) {
-      if (err instanceof AppError) {
-        const rule =
-          err.code === 'MEDIA_FILE_TOO_LARGE'
-            ? 'banner_too_large'
-            : err.code === 'MEDIA_DIMENSIONS_TOO_SMALL'
-              ? 'banner_too_small'
-              : 'banner_invalid_type';
-        throw fieldError(field, rule, err.detail ?? 'Invalid banner image');
-      }
-      throw err;
-    }
+    await assertStoredBannerImage(this.storage, {
+      prefix: 'campaign/',
+      key,
+      slot,
+      makeError: (rule, detail) => fieldError(field, rule, detail),
+    });
   }
 
   private async assertCategories(tx: Tx, ids: string[]): Promise<void> {

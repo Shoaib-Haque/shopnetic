@@ -25,7 +25,9 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
   isInternalStorageKey,
+  type CampaignBannerSlot,
   type CampaignBannerUploadUrlRequest,
+  type SlotImageUploadUrlRequest,
   type UploadUrlResponse,
 } from '@shopnetic/contracts';
 import { AppError } from '../common/app-error.js';
@@ -129,18 +131,44 @@ export class StorageService {
     return { uploadUrl, fileKey, publicUrl };
   }
 
+  async createBannerUploadUrl(opts: {
+    prefix: 'campaign' | 'slot';
+    ownerId?: string | undefined;
+    slot: CampaignBannerSlot;
+    fileName: string;
+    contentType: string;
+  }): Promise<UploadUrlResponse> {
+    const ownerId = opts.ownerId ?? randomUUID();
+    const safeName = `${opts.slot}-${basename(opts.fileName)}`;
+    return this.createUploadUrl({
+      ownerType: opts.prefix,
+      ownerId,
+      fileName: safeName,
+      contentType: opts.contentType,
+      isPrivate: false,
+      customPrefix: opts.prefix,
+    });
+  }
+
   async createCampaignBannerUploadUrl(
     req: CampaignBannerUploadUrlRequest,
   ): Promise<UploadUrlResponse> {
-    const ownerId = req.campaignId ?? randomUUID();
-    const safeName = `${req.slot}-${basename(req.fileName)}`;
-    return this.createUploadUrl({
-      ownerType: 'campaign',
-      ownerId,
-      fileName: safeName,
+    return this.createBannerUploadUrl({
+      prefix: 'campaign',
+      ownerId: req.campaignId,
+      slot: req.slot,
+      fileName: req.fileName,
       contentType: req.contentType,
-      isPrivate: false,
-      customPrefix: 'campaign',
+    });
+  }
+
+  async createSlotImageUploadUrl(req: SlotImageUploadUrlRequest): Promise<UploadUrlResponse> {
+    return this.createBannerUploadUrl({
+      prefix: 'slot',
+      ownerId: req.itemId,
+      slot: req.slot,
+      fileName: req.fileName,
+      contentType: req.contentType,
     });
   }
 

@@ -38,6 +38,23 @@ export class SearchService {
     this.indexUid = env.MEILISEARCH_INDEX_PRODUCTS;
   }
 
+  /**
+   * Internal-only lookup by product ID list for merchandising slots (plan/49 CM4).
+   * Not exposed as a public search query parameter.
+   */
+  async findInStockByProductIds(productIds: readonly string[]): Promise<SearchDocument[]> {
+    const unique = [...new Set(productIds)];
+    if (unique.length === 0) return [];
+    const filter = `isActive = true AND inStock = true AND productId IN [${unique.map(quoteFilterValue).join(', ')}]`;
+    const res = await this.client.index<SearchDocument>(this.indexUid).search('', {
+      filter,
+      page: 1,
+      hitsPerPage: unique.length,
+      distinct: 'productId',
+    });
+    return res.hits;
+  }
+
   async search(request: SearchQueryRequest): Promise<SearchQueryResponse> {
     const page = request.page ?? 1;
     const limit = request.limit ?? 24;

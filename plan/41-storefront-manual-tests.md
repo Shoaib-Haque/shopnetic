@@ -461,6 +461,32 @@ Seller and admin rows: `plan/Manual_UI_tests.txt` section 20 (T429–T442).
 - [ ] **T458** Long conversation -> opens at the newest message; scroll up loads older ones; a new message does not move you. Add 5 files or open the phone keyboard -> the newest message stays in view. [48 A7]
 - [ ] **T459** Send a photo -> it shows on both sides. A 12 MB file, a .zip and a 6th file -> each refused with its own message. [48 A3]
 
+### R15. Campaigns and slots (plan/49 CM2–CM4)
+
+Seller and admin rows: `plan/Manual_UI_tests.txt` section 21 (T460–T484).
+
+- [ ] **T485** Campaign live -> product page, search card, shop page and cart show the campaign price, the old price struck through and the badge. [49 C1]
+- [ ] **T486** Keep a product page open while another buyer takes the last deal unit -> within seconds the normal price and "Sold out at deal price", no reload. [49 C1a]
+- [ ] **T487** A coupon without "also on sale items" does not apply to the campaign item, one with it does; points apply; a lower volume price wins. [49 C3]
+- [ ] **T488** Flash, last unit: two buyers check out at once -> one gets it, the other sees the normal price. Limit 2 -> a third unit is refused with a message. [49 C4]
+- [ ] **T489** Cancel a parcel before pickup while the sale is live -> a sold-out offer is on sale again. [49 C5]
+- [ ] **T490** 3 in the cart, 1 left at the deal price -> "Only 1 left at the deal price"; checkout blocked until you take 1. [49 C7]
+- [ ] **T491** Deal sold out between Delivery and review -> old and new total are shown and "Place your order" works at the normal price. [49 C7a]
+- [ ] **T492** Limit 3, 2 bought -> 2 in the cart says "You can buy 1 at the deal price". Cancel the first parcel -> 2 are allowed. [49 C7b]
+- [ ] **T493** Checkout step 4: campaign price with the old price struck through, no second "Discount" row for it. [49 C7c]
+- [ ] **T494** After a campaign at $15.00, a new one within 30 days uses $15.00 as the lowest price; a raised normal price does not change the campaign price. [49 C8, C9]
+- [ ] **T495** `/campaigns/<name>`: banner, countdown, category filter, sort. Ended -> "This sale has ended" with links. Scheduled -> "Starts in …" without products. Draft or cancelled -> not found page. [49 D1, D1a]
+- [ ] **T496** Countdown reaches 0 -> the product page shows the normal price by itself, cards say "Ended". [49 D2]
+- [ ] **T497** Flash with 50 units, 10 sold -> "20 % claimed" on product page, landing page and cart; sold out -> the card moves to the end. [49 D2a]
+- [ ] **T498** "Remind me" as a guest -> sign in, then back on the page; signed in -> "Reminder set", also after a reload; press again -> removed. [49 D3]
+- [ ] **T499** At the start -> one bell within about 2 minutes (a push if allowed); its link opens the campaign page. With push off in the settings only the bell. Landing page left open -> products appear, and at the end "This sale has ended", without a reload. [49 D3a–D3c]
+- [ ] **T500** Home hero with 3 pictures: arrows, dots, swipe and arrow keys work, nothing moves by itself; a campaign picture has the countdown. One picture -> no arrows. None -> the normal home page. [49 E1, E1a]
+- [ ] **T501** Curated rails stand above "Trending Now", in the admin's order; an item that ended is gone within a minute. [49 E1, E2]
+- [ ] **T502** Category banner: shows on the category and its sub-categories; a sub-category with its own shows that one; not on page 2 or with a filter; on the page it points to it is a picture without a link. [49 E2]
+- [ ] **T503** Search a Featured keyword (also in capitals or with a space after it) -> up to 4 cards labelled "Featured" above the same results. Another word, page 2, another sort or a filter -> no row. [49 E3, E3a]
+- [ ] **T504** Slots API slow or failing -> home, category and search show the normal page, no error, no empty space. [49 E6]
+- [ ] **T505** 390 px and dark mode: landing page, badges, countdown, hero and Featured row fit, the phone picture shows, no sideways scroll. [49 F5]
+
 ## Coverage
 
 Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:

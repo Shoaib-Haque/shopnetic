@@ -82,7 +82,8 @@
       "notificationTemplates": "Notification templates",
       "buyerPoints": "Buyer points",
       "buyers": "Buyers",
-      "campaigns": "Campaigns"
+      "campaigns": "Campaigns",
+      "slots": "Slots"
     },
     "footer": {
       "text": "© 2026 Shopnetic — Admin"

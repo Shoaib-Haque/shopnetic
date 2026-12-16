@@ -35,6 +35,8 @@ export interface AsyncMultiSelectProps {
   invalid?: boolean;
   max?: number;
   ariaLabel?: string;
+  /** The caller shows the chosen items itself (e.g. with a preview and an order). */
+  hideChips?: boolean;
 }
 
 const DEBOUNCE_MS = 250;
@@ -53,6 +55,7 @@ export function AsyncMultiSelect({
   invalid = false,
   max,
   ariaLabel,
+  hideChips = false,
 }: AsyncMultiSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -105,7 +108,7 @@ export function AsyncMultiSelect({
 
   return (
     <div className="space-y-2">
-      {value.length > 0 && (
+      {!hideChips && value.length > 0 && (
         <ul className="flex flex-wrap gap-1.5" aria-label={ariaLabel}>
           {value.map((v) => (
             <li

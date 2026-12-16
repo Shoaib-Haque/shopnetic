@@ -13,6 +13,7 @@ import {
   History,
   Image,
   LayoutDashboard,
+  LayoutTemplate,
   ListChecks,
   Megaphone,
   MessageSquareWarning,
@@ -144,6 +145,12 @@ export const NAV_SECTIONS: NavSection[] = [
         key: 'campaigns',
         path: '/campaigns',
         icon: Megaphone,
+        requiredPermission: 'campaign:manage',
+      },
+      {
+        key: 'slots',
+        path: '/slots',
+        icon: LayoutTemplate,
         requiredPermission: 'campaign:manage',
       },
       {

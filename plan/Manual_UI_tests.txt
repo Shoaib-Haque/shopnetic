@@ -13,6 +13,7 @@ Manual UI test status:
 - 2026-12-11: section 18 added (Reports, seller and admin, T363–T385). Not run by the owner yet.
 - 2026-12-14: section 19 added (Returns, seller, delivery, admin, T396–T407, T412–T413, T422–T428; buyer rows in plan/41 R13). Not run by the owner yet.
 - 2026-12-15: section 20 added (Messaging, seller and admin, T429–T442, T451–T455; buyer rows T443–T450, T456–T459 in plan/41 R14). Not run by the owner yet.
+- 2026-12-16: section 21 added (Campaigns and slots, admin and seller, T460–T484; buyer rows T485–T505 in plan/41 R15). Not run by the owner yet.
 
 ========== 2. Storefront: moved to plan/41-storefront-manual-tests.md (2026-11-24, in git). Mark results there. ==========
 Only the admin / cross-app tests of the old list stay here.
@@ -1122,3 +1123,54 @@ Prep: buyer@ with one order at Apex (seller@). Keep the buyer page open in a sec
         double click on Lock / Warn / Restrict -> one request. [48 F5]
 [ ] T454. Open a reported conversation -> it opens on the red reported message; if that one is on an older page, a line says so. [48 D12]
 [ ] T455. Fraud Reports: reason and type are words (Offensive, Scam or spam, Message), not codes. [48 D1]
+
+========== 21. Campaigns and slots (plan/49 CM1-CM4). Buyer rows are in plan/41 R15 ==========
+Prep: admin@, service@, seller@ (Apex), fx-seller-113@, buyer@ and a second buyer. Ask Claude to move campaign dates on review instead of
+waiting. [49 XN] = plan/49 section 6 row.
+
+--- Admin campaigns (admin@) ---
+[ ] T460. New Event: empty fields, end before start, split over 100 %, discount 0 -> one message per field; save a draft, open
+        it for applications. [49 A1]
+[ ] T461. New Flash: longer than 24 hours is refused; an entry needs a deal quantity. [49 A2]
+[ ] T462. Applications: approve, reject with a reason (the seller gets a bell), approve several at once. Cancel the campaign ->
+        entries end; audit log rows. [49 A3]
+[ ] T463. Invite an offer -> the seller sees it; accepted -> approved entry. [49 A4]
+[ ] T464. After a seller took part, the edit form shows the lock message; only name, description and budget can change. [49 A5]
+[ ] T465. Upload a desktop and a phone banner: preview, progress, replace, remove. A PDF, a 6 MB image and a small image each
+        show their own message. [49 D1b]
+[ ] T466. Budget $20.00 and an offer where one unit costs Shopnetic $28.50 -> warning before approving; once live, admin and
+        seller see that the price is off because of the budget. [49 D2b]
+[ ] T467. Budget at 80 % -> one bell; at 100 % -> bell "Campaign budget used up" and entries without "continue on my own" go
+        back to the normal price; raise the budget -> they are on again. [49 C6]
+[ ] T468. Order at a campaign price: invoice and admin order page show the discount split; seller commission and /ledger
+        promotion expense as in plan/49 section 3. [49 C2]
+[ ] T469. Results: orders, units, sales, discount and both parts as in plan/49 section 3; platform paid equals the budget bar;
+        "By seller" works; the CSV of each view equals the table. [49 D4, D4b]
+[ ] T470. Cancel the parcel before pickup -> results go down, "Cancelled units" goes up; an offer without sales shows 0. [49
+        D4a]
+[ ] T471. Two admins edit the same campaign -> the second gets the conflict message. [49 F4]
+
+--- Seller (seller@) ---
+[ ] T472. Campaigns: rules of an open campaign; apply with 2 offers; a price above the maximum shows "Must be $X or less". [49
+        B1]
+[ ] T473. An offer already in a campaign at the same time cannot be added. Withdraw works before the start, not after. [49 B2,
+        B3]
+[ ] T474. An application left undecided at the start shows "Expired" and rings the bell. [49 B4]
+[ ] T475. My offers: "In campaign ... at USD ..." under the price; after the last unit "Sold out at the deal price" and one
+        bell. Cancel and sell again the same day -> no second bell. [49 C1b]
+[ ] T476. Results show only your own entries and no budget. [49 D4]
+
+--- Slots (admin@) ---
+[ ] T477. Slots > Home hero: add 3 pictures (campaign, category, link) with dates -> order with drag and with the arrows; the
+        home page shows that order within a minute. [49 E1, E1b]
+[ ] T478. A sixth hero picture, a fifth rail or a second banner for one category in the same dates -> message that names the
+        items in the way; your inputs stay. [49 E1b]
+[ ] T479. Cancel or end the campaign behind a picture -> "Hidden: ..." here and gone on the home page. [49 E1c]
+[ ] T480. Home rails: pick 4 products, change their order, one out of stock -> "3 of 4 products can be shown". [49 E2a]
+[ ] T481. Link https://other.com or //other.com refused; /en/c/... is saved without /en. Wrong type, over 5 MB and too small
+        image -> one message each. [49 E4]
+[ ] T482. Categories > row actions > Banner -> opens that category's banner, or a new one for it. [49 E2]
+[ ] T483. service@ sees no Campaigns and no Slots page. Add, edit, order, end now and delete of a slot item are in the audit
+        log; an item that has started has no Delete. [49 B5, E5]
+[ ] T484. Resiliency, campaigns and slots: slow API -> skeleton also on a tab change; 500 -> message with Try again, forms keep
+        their input; offline -> offline message; double click -> one request. [49 F1–F3]

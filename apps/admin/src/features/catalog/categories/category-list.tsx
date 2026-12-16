@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { MoreHorizontal, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -88,7 +89,7 @@ function CategoryListSkeleton() {
   );
 }
 
-export function CategoryList() {
+export function CategoryList({ slotsPath }: { slotsPath?: string } = {}) {
   const t = useTranslations('catalog');
   const tCommon = useTranslations('admin');
 
@@ -645,6 +646,13 @@ export function CategoryList() {
           <DropdownMenuItem onSelect={() => setModal({ mode: 'create', parentId: c.id })}>
             {t('categories.addChild')}
           </DropdownMenuItem>
+          {slotsPath && (
+            <DropdownMenuItem asChild>
+              <Link href={`${slotsPath}?slot=category_banner&categoryId=${c.id}`}>
+                {t('categories.banner')}
+              </Link>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             onSelect={() => void doDelete(c)}
             className="text-destructive focus:text-destructive"

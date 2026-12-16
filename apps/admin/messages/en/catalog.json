@@ -109,6 +109,7 @@
       },
       "view": "View",
       "addChild": "Add sub-category",
+      "banner": "Banner",
       "delete": "Delete",
       "restore": "Restore",
       "undo": "Undo",

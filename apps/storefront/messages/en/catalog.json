@@ -282,6 +282,14 @@
         "closed": "This campaign is no longer upcoming.",
         "error": "Could not update your reminder. Please try again.",
         "offline": "You're offline. Check your connection and try again."
+      },
+      "slots": {
+        "heroAria": "Featured promotions",
+        "heroPrev": "Previous slide",
+        "heroNext": "Next slide",
+        "heroSlideOf": "Slide {index} of {total}",
+        "featuredBadge": "Featured",
+        "featuredHeading": "Featured products"
       }
     }
   }

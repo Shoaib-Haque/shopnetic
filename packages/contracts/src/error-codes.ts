@@ -294,6 +294,10 @@ export const ErrorCode = {
   CAMPAIGN_REMINDER_CLOSED: 'CAMPAIGN_REMINDER_CLOSED',
   /** CM-T40: results requested before the campaign ever started. */
   CAMPAIGN_RESULTS_NOT_READY: 'CAMPAIGN_RESULTS_NOT_READY',
+  /** CM-T43: slot already has the maximum allowed items in overlapping dates. */
+  SLOT_FULL: 'SLOT_FULL',
+  /** CM-T43: category banner or featured row overlaps an existing item. */
+  SLOT_OVERLAP: 'SLOT_OVERLAP',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

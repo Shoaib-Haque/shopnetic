@@ -3,26 +3,49 @@ import type { Request } from 'express';
 import {
   homeDepartmentTilesQuerySchema,
   publicCampaignProductsQuerySchema,
+  publicFeaturedSlotsQuerySchema,
   storefrontShopQuerySchema,
   type HomeDepartmentTilesQuery,
   type PublicCampaignProductsQuery,
+  type PublicFeaturedSlotsQuery,
   type StorefrontShopQuery,
 } from '@shopnetic/contracts';
 import { ok } from '../common/envelope.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { StorefrontService } from './storefront.service.js';
 import { StorefrontCampaignsService } from './storefront-campaigns.service.js';
+import { StorefrontSlotsService } from './storefront-slots.service.js';
 
 const shopQueryPipe = new ZodBodyPipe(storefrontShopQuerySchema);
 const tilesQueryPipe = new ZodBodyPipe(homeDepartmentTilesQuerySchema);
 const campaignProductsQueryPipe = new ZodBodyPipe(publicCampaignProductsQuerySchema);
+const featuredSlotsQueryPipe = new ZodBodyPipe(publicFeaturedSlotsQuerySchema);
 
 @Controller('catalog/v1')
 export class StorefrontController {
   constructor(
     private readonly storefrontService: StorefrontService,
     private readonly storefrontCampaigns: StorefrontCampaignsService,
+    private readonly storefrontSlots: StorefrontSlotsService,
   ) {}
+
+  @Get('slots/home')
+  async getHomeSlots(@Req() req: Request) {
+    return ok(req, await this.storefrontSlots.getHomeSlots());
+  }
+
+  @Get('slots/category/:slug')
+  async getCategoryBanner(@Req() req: Request, @Param('slug') slug: string) {
+    return ok(req, await this.storefrontSlots.getCategoryBanner(slug));
+  }
+
+  @Get('slots/featured')
+  async getFeaturedSlots(
+    @Req() req: Request,
+    @Query(featuredSlotsQueryPipe) query: PublicFeaturedSlotsQuery,
+  ) {
+    return ok(req, await this.storefrontSlots.getFeatured(query));
+  }
 
   @Get('campaigns')
   async listCampaigns(@Req() req: Request) {

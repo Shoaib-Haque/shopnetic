@@ -4,9 +4,11 @@ import {
   CAMPAIGN_BANNER_DIMENSIONS,
   CAMPAIGN_BANNER_MAX_BYTES,
   detectMediaFileType,
+  isInternalStorageKey,
   type CampaignBannerSlot,
 } from '@shopnetic/contracts';
 import { AppError } from '../common/app-error.js';
+import type { StorageService } from './storage.service.js';
 
 const EXPECTED_EXTS: Record<string, readonly string[]> = {
   'image/jpeg': ['.jpg', '.jpeg'],
@@ -77,4 +79,43 @@ export async function validateCampaignBannerBuffer(
   }
 
   return { buffer: rotated, width, height };
+}
+
+/**
+ * Shared server-side banner verification for both campaigns (`campaign/`) and slots (`slot/`).
+ * Verifies prefix, internal key safety, file presence in storage, magic bytes, and pixel dimensions.
+ */
+export async function assertStoredBannerImage(
+  storage: StorageService | undefined,
+  opts: {
+    prefix: 'campaign/' | 'slot/';
+    key: string;
+    slot: CampaignBannerSlot;
+    makeError: (rule: string, detail: string) => Error;
+  },
+): Promise<void> {
+  if (!opts.key.startsWith(opts.prefix) || !isInternalStorageKey(opts.key)) {
+    throw opts.makeError('invalid_banner_key', `Banner key must be under ${opts.prefix}`);
+  }
+  if (!storage) return;
+  let buf: Buffer;
+  try {
+    buf = await storage.readFileBuffer(opts.key);
+  } catch {
+    throw opts.makeError('banner_not_found', 'Uploaded banner file was not found');
+  }
+  try {
+    await validateCampaignBannerBuffer(buf, opts.key, opts.slot);
+  } catch (err) {
+    if (err instanceof AppError) {
+      const rule =
+        err.code === 'MEDIA_FILE_TOO_LARGE'
+          ? 'banner_too_large'
+          : err.code === 'MEDIA_DIMENSIONS_TOO_SMALL'
+            ? 'banner_too_small'
+            : 'banner_invalid_type';
+      throw opts.makeError(rule, err.detail ?? 'Invalid banner image');
+    }
+    throw err;
+  }
 }

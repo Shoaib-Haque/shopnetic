@@ -212,6 +212,7 @@ merchandised pins.
 
 ## Changelog
 
+- 2026-12-16 — Curated "Featured" row above the results (`49` CM-T48): up to 4 hand-picked products from `GET /catalog/v1/slots/featured`, for a whole search text or a category, on page 1 with the default sort and no filters. It is a separate request: ranking, counts and the result list do not change.
 - 2026-11-30 — Search freshness fix (Claude, from seller manual test C1): the outbox relay matched event names the API never writes, so new or changed offers, stock and products never reached the index (only a full reindex did). Relay now maps the real names, every job is an upsert, `SearchIndexJob.offerId` added for stock events. **Review: run one full reindex** (`pnpm --filter @shopnetic/search-indexer reindex`) to catch up on changes missed so far.
 - 2026-11-18 — Storefront Phase 11: built header autocomplete — `GET /catalog/v1/search/suggest` (contract `searchSuggestRequestSchema` / `searchSuggestResponseSchema` in `packages/contracts/src/search.ts`), storefront BFF `/api/search/suggest` sharing `features/catalog/bff/search-proxy.ts` with `/api/search`; section 5 rows updated ("Did you mean" deliberately not built). UI tests: plan/04 Group 6b + 10.5–10.7.
 - 2026-11-18 — Finding A7 documentation: documented search index orphan document cleanup strategy using atomic temporary index swap (`swapIndexes`) or diff-and-delete sweep during full reindexing.

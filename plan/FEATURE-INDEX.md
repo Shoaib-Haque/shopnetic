@@ -172,7 +172,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Carrier/shipping config tables | Planned, unscheduled | `06` | Carriers are out of scope (`42` OL-D3). The platform shipping price screen is built, see section 39. |
 | Buyer management (search, suspend/ban, GDPR anonymize, self-serve delete) | Shipped | `06` / `43` | BM1–BM4 verified on review (2026-12-01/02); some manual steps left to the owner (`43` section 7). Admin buyers list and page, suspend/ban, anonymize (Super Admin), self-serve delete with 7-day cool-off and nightly `buyer-deletion` job; store credit dropped (`43` BM-D5). |
 | Seller rating (from verified product reviews, 12 months) | Shipped | `43` section 5 | BM4 verified on review 2026-12-02. Shop header, PDP "Sold by", admin seller window; "New seller" under 3 ratings; recalculated with each review change and by the nightly `seller-rating` job. |
-| Platform-wide promotions/campaigns admin UI | Building | `06` / `34` / `49` | **Before launch: `21` Phase 2b #3.** Planned in `49` (CM0–CM2b passed on review 2026-12-16; CM3a banners, landing page, countdowns, claimed %, price state built 2026-12-16, review pending; CM3b reminders, landing refresh, results + CSV built 2026-12-16, review pending; CM4 to do: curated slots, offer price history). |
+| Platform-wide promotions/campaigns admin UI | Building | `06` / `34` / `49` | **Before launch: `21` Phase 2b #3.** Planned in `49` (CM0–CM2b passed on review 2026-12-16; CM3a banners, landing page, countdowns, claimed %, price state built 2026-12-16, review pending; CM3b reminders, landing refresh, results + CSV built 2026-12-16, review pending; CM4 curated slots built 2026-12-16, review pending). |
 | Shadow Product Review Diff UI | Shipped | `06` section Gap-analysis / `32` section 6 | Doc listed this as a gap, but `32` section 6 shows it's since been fully built (`ShadowDraftDiffModal`, review queue) — stale flag in `06`. |
 | Fraud/misinformation/counterfeit triage queue | Flagged gap | `06` section Gap-analysis / `35` | `35` specs the data model (`misinformation_report`) but no admin queue UI yet. **Before launch: `21` Phase 2b #8.** |
 | Fraud rules engine, velocity checks, manual review hold at checkout | Planned, unscheduled | `21` Phase 2b / `16` | Added 2026-12-10; no plan doc yet. **Before launch: `21` Phase 2b #8.** |
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-16 — `49` Campaigns CM4 built (admin Slots, home hero, curated rails, category banner, search "Featured" row), review pending: row stays Building. Done unchanged: 121/245 = 49.4 %.
 - 2026-12-16 — `49` Campaigns CM3b built (buyer "Remind me", landing refresh retry, `buyer.campaign_started` bell/push, admin & seller results + CSV), review pending: row stays Building. Done unchanged: 121/245 = 49.4 %.
 - 2026-12-16 — `49` Campaigns CM3a built (banner upload, landing page, countdown, claimed %, price state), review pending: row stays Building. Done unchanged: 121/245 = 49.4 %.
 - 2026-12-15 — `49` Campaigns CM2b built (shown prices, badges, buy box, search, notices and bells), review pending: row stays Building. Done unchanged: 121/245 = 49.4 %.

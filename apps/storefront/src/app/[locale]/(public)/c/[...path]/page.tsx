@@ -3,7 +3,8 @@ import { Suspense } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { setRequestLocale, getTranslations } from 'next-intl/server';
 import { Container } from '@/components/layout/container';
-import { fetchCategories, type CategoryItem } from '@/features/catalog/api';
+import { fetchCategories, fetchCategoryBanner, type CategoryItem } from '@/features/catalog/api';
+import { CategoryBanner } from '@/features/slots/category-banner';
 import { Breadcrumbs } from '@/features/catalog/components/breadcrumbs';
 import { ListingResults } from '@/features/catalog/listing/listing-results';
 import { ListingChips } from '@/features/catalog/listing/listing-chips';
@@ -80,6 +81,10 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   }
 
   const leaf = chain[chain.length - 1];
+  const showBanner = Boolean(
+    leaf && listing.page === 1 && !listing.q && !hasActiveFilters(listing),
+  );
+  const banner = showBanner && leaf ? await fetchCategoryBanner(leaf.slug) : null;
   const name = leaf ? localized(leaf.nameI18n, locale, leaf.slug) : '';
   const crumbs = [
     { label: t('home'), href: `/${locale}` },
@@ -98,6 +103,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       <Container className="flex flex-col gap-4 py-6">
         <Breadcrumbs items={crumbs} />
         <h1 className="text-h1 text-foreground">{name}</h1>
+        {banner && <CategoryBanner banner={banner} locale={locale} />}
         <ListingChips
           locale={locale}
           basePath={basePath}

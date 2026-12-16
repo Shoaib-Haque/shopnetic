@@ -178,8 +178,8 @@ export class StorageController {
       return { status: 'ok' };
     }
 
-    // Branch 4: Campaign banners (plan/49 CM-T28: JPG, PNG, WebP; max 5MB; min dimensions)
-    if (key.startsWith('campaign/')) {
+    // Branch 4: Campaign & slot banners (plan/49 CM-T28, CM-T50: JPG, PNG, WebP; max 5MB; min dimensions)
+    if (key.startsWith('campaign/') || key.startsWith('slot/')) {
       const base = basename(key);
       const slotMatch = /^\d+-[0-9a-f]+-(desktop|mobile)-/.exec(base);
       const slot =

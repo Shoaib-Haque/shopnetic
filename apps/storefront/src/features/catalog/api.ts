@@ -13,12 +13,18 @@ import {
   publicCampaignDetailSchema,
   publicCampaignProductsResponseSchema,
   publicCampaignSummarySchema,
+  publicCategoryBannerSchema,
+  publicFeaturedSlotResponseSchema,
+  publicHomeSlotsResponseSchema,
   type DepartmentTile,
   type PublicCampaignDetail,
   type PublicCampaignProductsQuery,
   type PublicCampaignProductsResponse,
   type PublicCampaignSummary,
+  type PublicCategoryBanner,
   type PublicCouponView,
+  type PublicFeaturedSlotResponse,
+  type PublicHomeSlotsResponse,
   type StorefrontShopQuery,
 } from '@shopnetic/contracts';
 import type {
@@ -395,4 +401,63 @@ export async function fetchPublicCampaignProducts(
     { revalidate: 60, tags: [`campaign:${slug}:products`] },
     { neverOlder: true },
   );
+}
+
+const publicHomeSlotsEnvelopeSchema = z.object({ data: publicHomeSlotsResponseSchema });
+const publicCategoryBannerEnvelopeSchema = z.object({
+  data: publicCategoryBannerSchema.nullable(),
+});
+const publicFeaturedSlotEnvelopeSchema = z.object({ data: publicFeaturedSlotResponseSchema });
+
+const SLOT_MAX_AGE_SECONDS = 60;
+const SLOT_TIMEOUT_MS = 2000;
+
+/**
+ * plan/49 CM-T49: slot data at most 60 seconds old, else `null` and the page looks as it does
+ * without slots. Unlike `readEntity`, an old copy is never used: it could show an ended sale.
+ */
+async function readSlot<T>(
+  label: string,
+  path: string,
+  schema: z.ZodType<{ data: T }, z.ZodTypeDef, unknown>,
+  tags: string[],
+): Promise<T | null> {
+  const url = `${serverEnv.API_BASE_URL}/catalog/v1/slots/${path}`;
+  const signal = AbortSignal.timeout(SLOT_TIMEOUT_MS);
+  try {
+    const next = { revalidate: SLOT_MAX_AGE_SECONDS, tags };
+    const cached = await readOnce(label, url, schema, { next, signal });
+    if (cached.value !== INVALID_SHAPE && cached.ageSeconds <= SLOT_MAX_AGE_SECONDS) {
+      return cached.value;
+    }
+    const fresh = await readOnce(label, url, schema, { cache: 'no-store', signal });
+    return fresh.value === INVALID_SHAPE ? null : fresh.value;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchHomeSlots(): Promise<PublicHomeSlotsResponse | null> {
+  return readSlot('home slots', 'home', publicHomeSlotsEnvelopeSchema, ['slots:home']);
+}
+
+export async function fetchCategoryBanner(slug: string): Promise<PublicCategoryBanner | null> {
+  return readSlot(
+    `category banner ${slug}`,
+    `category/${encodeURIComponent(slug)}`,
+    publicCategoryBannerEnvelopeSchema,
+    [`slots:category:${slug}`],
+  );
+}
+
+export async function fetchFeaturedSlot(params: {
+  q?: string | undefined;
+  category?: string | undefined;
+}): Promise<PublicFeaturedSlotResponse> {
+  const qs = new URLSearchParams();
+  if (params.q) qs.set('q', params.q);
+  if (params.category) qs.set('category', params.category);
+  return readSlot('featured row', `featured?${qs.toString()}`, publicFeaturedSlotEnvelopeSchema, [
+    'slots:featured',
+  ]);
 }

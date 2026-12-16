@@ -18,6 +18,12 @@ export interface CarouselProps {
   nextLabel: string;
   /** Width of each slide, e.g. `basis-1/2 sm:basis-1/3 lg:basis-1/5`. */
   slideClassName?: string;
+  /**
+   * One label per slide, for a full-width carousel (one slide per view): adds a dot per slide and
+   * the left / right arrow keys, and drops every control when there is only one slide. Without it
+   * the carousel is a plain rail.
+   */
+  dotLabels?: readonly string[];
   className?: string;
 }
 
@@ -34,6 +40,7 @@ export function Carousel({
   prevLabel,
   nextLabel,
   slideClassName = 'basis-1/2 sm:basis-1/3 md:basis-1/4 lg:basis-1/5',
+  dotLabels,
   className,
 }: CarouselProps) {
   const [viewportRef, api] = useEmblaCarousel({
@@ -43,11 +50,15 @@ export function Carousel({
   });
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(false);
+  const [selected, setSelected] = useState(0);
+  const dots = dotLabels && dotLabels.length > 1 ? dotLabels : undefined;
+  const hasArrows = !dotLabels || dots !== undefined;
 
   const sync = useCallback(() => {
     if (!api) return;
     setCanPrev(api.canScrollPrev());
     setCanNext(api.canScrollNext());
+    setSelected(api.selectedScrollSnap());
   }, [api]);
 
   useEffect(() => {
@@ -69,6 +80,14 @@ export function Carousel({
       role="region"
       aria-roledescription="carousel"
       aria-label={ariaLabel}
+      onKeyDown={
+        dots
+          ? (e) => {
+              if (e.key === 'ArrowLeft') api?.scrollPrev();
+              else if (e.key === 'ArrowRight') api?.scrollNext();
+            }
+          : undefined
+      }
       className={cn('relative', className)}
     >
       <div ref={viewportRef} className="overflow-hidden">
@@ -85,24 +104,59 @@ export function Carousel({
           ))}
         </div>
       </div>
-      <button
-        type="button"
-        aria-label={prevLabel}
-        onClick={() => api?.scrollPrev()}
-        disabled={!canPrev}
-        className={cn(arrow, 'left-0', canPrev ? 'opacity-100' : 'pointer-events-none opacity-0')}
-      >
-        <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        aria-label={nextLabel}
-        onClick={() => api?.scrollNext()}
-        disabled={!canNext}
-        className={cn(arrow, 'right-0', canNext ? 'opacity-100' : 'pointer-events-none opacity-0')}
-      >
-        <ChevronRight className="h-5 w-5" aria-hidden="true" />
-      </button>
+      {hasArrows && (
+        <>
+          <button
+            type="button"
+            aria-label={prevLabel}
+            onClick={() => api?.scrollPrev()}
+            disabled={!canPrev}
+            className={cn(
+              arrow,
+              'left-0',
+              canPrev ? 'opacity-100' : 'pointer-events-none opacity-0',
+            )}
+          >
+            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label={nextLabel}
+            onClick={() => api?.scrollNext()}
+            disabled={!canNext}
+            className={cn(
+              arrow,
+              'right-0',
+              canNext ? 'opacity-100' : 'pointer-events-none opacity-0',
+            )}
+          >
+            <ChevronRight className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </>
+      )}
+      {dots && (
+        <div className="mt-2 flex items-center justify-center">
+          {dots.map((label, i) => (
+            <button
+              key={label}
+              type="button"
+              aria-label={label}
+              aria-current={selected === i ? 'true' : undefined}
+              onClick={() => api?.scrollTo(i)}
+              className="group/dot grid size-6 place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span
+                className={cn(
+                  'size-2.5 rounded-full transition-colors',
+                  selected === i
+                    ? 'bg-primary'
+                    : 'bg-muted-foreground/40 group-hover/dot:bg-muted-foreground',
+                )}
+              />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

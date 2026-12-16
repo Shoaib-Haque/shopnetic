@@ -202,6 +202,7 @@ other back-office surfaces is still pending.
 
 ## Changelog
 
+- 2026-12-16 — Home (`49` CM4): rendered per request. Slots are loaded with the other home data, at most 2 seconds and 60 seconds old; a failure gives today's hero and rails. The first hero picture is eager, the others lazy, all with a fixed aspect ratio.
 - 2026-11-17 — Section 2: status of the PDP build (blocking group 1, client variant switching via `replaceState`, related rail as the only streamed section, what is not built).
 
 - 2026-08-31 — Initial draft.
