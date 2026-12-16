@@ -219,6 +219,7 @@ Price resolution for (seller, variant):
 | `cancellation` | sub_order_id or line, initiated_by, reason, refund_amount | |
 | `document` | kind (`invoice/credit_note`), number (unique, `SN-INV-YYYY-NNNNNN` / `SN-CN-…`), year, sub_order_id, refund_id + invoice_id (credit notes only, CHECK), snapshot (jsonb, `46` INV-T3), pdf_key (set once), issued_at | `46` INV-T1. One invoice per parcel and one credit note per refund (partial unique indexes). Append-only (trigger: only `pdf_key` may be set once). |
 | `document_sequence` | (kind, year) PK, last_no | `46` INV-T2. Bumped in the transaction that inserts the document, so numbers have no gaps. |
+| `parcel_line` | parcel_id, order_line_id, qty, stock_id (id-only, empty for some old orders) | `50` SH-T4. Which units are in which box; checked at commit (`parcel_line_check`). Filled for old boxes, written by the app from SH2. |
 | `checkout_session` | cart snapshot, quotes (shipping/tax), tax_quote (jsonb, `33` TX-T8), reservations[], state, expires_at | Drives the checkout saga. |
 
 ## Context: Payments & Ledger (`payments`)
@@ -251,6 +252,8 @@ As built in `45` (schema `payment`; full columns and checks in `45` section 3.5)
 | `tax_transaction` | sub_order_id, kind (`sale/reversal`), stripe_ref (unique), reference (unique), amount_tax_minor (sale >= 0, reversal <= 0) | `33` TX-T12. Append-only (trigger). |
 
 ## Context: Shipping (`shipping`)
+
+`zone` is built (`50` SH0): name, states, zip_prefixes, is_rest (exactly one row), delivers, way (`own_staff/carrier`), base_fee_minor, base_weight_g, extra_kg_minor, free_over_minor, days_min, days_max, archived_at. The table below is the older design and is not built.
 
 | Entity | Key fields |
 |--------|-----------|
@@ -342,6 +345,7 @@ As built in `45` (schema `payment`; full columns and checks in `45` section 3.5)
 
 ## Changelog
 
+- 2026-12-16 — `50` SH0: schema `shipping` with `zone`; `orders.parcel` gains box_no, warehouse_id, way, status and its dates; `orders.parcel_line`; zone snapshot columns on `orders.sub_order`; `orders.platform_shipping.default_weight_g` (migrations `20270114100000`, `20270114100100`). Nothing reads them before SH1/SH2; see `50` section 4.2.
 - 2026-12-16 — `49` CM4: `promotion.slot_item` is in use (no migration). How many items fit at one moment, and which ones overlap, is checked in the API under one advisory lock per slot, not by a constraint. Rules in `49` section 4.2d.
 - 2026-12-15 — `49` CM2b: `promotion.campaign_entry.sold_out_notice_at` (migration `20270113100000`).
 - 2026-12-15 — `49` CM2a: `promotion.campaign_claim` (units and budget held at checkout) and `promotion.campaign_use` (one row per order line, reversed on cancel); `campaign_entry.live_from`, `live_to`, `funding_base_minor`; campaign price columns on checkout and order lines (migration `20270112100000`). Rules in `49` section 4.2a.

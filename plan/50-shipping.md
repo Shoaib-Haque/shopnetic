@@ -1,10 +1,10 @@
 # 50 — Shipping: zones, boxes from several warehouses, partial shipments, carriers
 
-Status: PLAN WRITTEN 2026-12-16. Nothing built. Section 1 (SH-P) waits for the owner's OK.
+Status: SH0 built 2026-12-16 (tables and rules only, nothing visible; review check pending). SH1–SH6 not started.
 Phase: `21` Phase 2b #4 (after returns `47`, messaging `48` and campaigns `49`).
 Related: `42-order-lifecycle.md` (parcels, delivery staff, ledger), `39-shipping-and-delivery-rate-engine.md` (older rate design; where it differs, this file wins), `12-cart-checkout-orders.md` (checkout), `44-stripe-payments.md` (card holds), `45-payouts.md` (escrow release), `46-invoices.md` (packing slips), `47-returns.md` (refund per item, return pickup), `33-tax-and-vat-engine.md`, `34-coupons-and-promotions.md` (free-shipping codes).
 
-Shorthand in this file: **SH-D** = owner decision, **SH-P** = Claude's proposal, waiting for the owner, **SH-T** = technical decision taken by Claude, **SH0…SH6** = build batches. **Seller part** = everything one seller sells in one order (`orders.sub_order`); one card hold, one invoice. **Box** = one physical package of a seller part (`orders.parcel`). Today every seller part has exactly one box. **Zone** = a part of the USA with its own price, delivery time and way of delivery. **Way** = who brings a box: own staff or a carrier.
+Shorthand in this file: **SH-D** = owner decision, **SH-P** = Claude's proposal, accepted 2026-12-16 when the owner started SH0, **SH-T** = technical decision taken by Claude, **SH0…SH6** = build batches. **Seller part** = everything one seller sells in one order (`orders.sub_order`); one card hold, one invoice. **Box** = one physical package of a seller part (`orders.parcel`). Today every seller part has exactly one box. **Zone** = a part of the USA with its own price, delivery time and way of delivery. **Way** = who brings a box: own staff or a carrier.
 
 ## 0. Owner decisions (2026-12-16)
 
@@ -17,7 +17,7 @@ Shorthand in this file: **SH-D** = owner decision, **SH-P** = Claude's proposal,
 | SH-D5 | **Carrier returns use a return label** for the buyer instead of a pickup by staff. |
 | SH-D6 | **One service that covers several carriers** (such as Shippo or EasyPost), not a direct connection to each carrier. Test mode in this phase. |
 
-## 1. Claude's proposals (SH-P, owner to confirm or change)
+## 1. Claude's proposals (SH-P, accepted with the start of SH0, 2026-12-16)
 
 | # | Proposal | Why |
 | --- | --- | --- |
@@ -74,6 +74,14 @@ Note on SH-P7: Stripe can charge one hold in several steps ("multicapture"), but
 - **SH-T3** `orders.parcel` gains: box_no, warehouse_id, way, status (`waiting` / `packed` / `picked_up` / `delivered` / `returning` / `returned` / `cancelled`), pack_by, packed_at, picked_up_at, delivered_at, returned_at, cancelled_at. The unique key becomes (sub_order_id, box_no). Old rows are filled from their seller part.
 - **SH-T4** `orders.parcel_line`: parcel_id, order_line_id, qty, stock_id. Sum over live and finished boxes = line quantity. A deferred database check guards it.
 - **SH-T5** `sub_order` gains a snapshot: zone_id, zone_name, way, weight_g, days_min, days_max. Prices are already saved there.
+- **As built in SH0** (migrations `20270114100000`, `20270114100100`):
+  - The old unique key on `parcel.sub_order_id` **stays until SH2**, beside the new one. So a seller part still has one box and no running code changes.
+  - `parcel.status` can be empty, meaning "not followed yet, read the seller part". Nothing writes the new columns before SH2. The fill is a database function, `orders.fill_boxes_from_sub_orders()`. **SH2 calls it again** (orders keep moving until then), makes the waiting boxes of parts that are not packed yet, makes `status` required, and later drops the function.
+  - **SH1 copies the price again** from `platform_shipping` into "Rest of USA", because admins can still change the old price until checkout switches.
+  - "Rest of USA" starts with 2–5 delivery days; admin can change it in SH1 before any buyer sees it.
+  - The default weight (SH-T8) is `platform_shipping.default_weight_g`, 500.
+  - The stock row of an old box line is empty when its reservations no longer add up (a returned unit was put back). Such a box, and one filled from two warehouses, names no warehouse.
+  - The check `parcel_line_check` runs at commit: no unit of a seller part is in a box, or every unit is in exactly one. It does not stop two splits at the same moment; the lock of SH-T14 does.
 - **SH-T6** Part 2: `shipping.carrier_label` (parcel or return, provider, provider_ref unique, carrier, service, tracking_no, tracking_url, cost_minor, status `pending` / `bought` / `voided` / `failed`, file key, idempotency_key) and `shipping.tracking_event` (unique provider event, status, place, happened_at).
 
 ### 4.3 Price and zone (SH1)
@@ -86,7 +94,7 @@ Note on SH-P7: Stripe can charge one hold in several steps ("multicapture"), but
 
 ### 4.4 Boxes (SH2, SH3)
 
-- **SH-T12** `planBoxes(lines, stocks)` in one place: (1) one warehouse that has everything, default first; (2) otherwise the default warehouse, then the one that covers most of what is left, ties by id. It replaces the per-line loop in `holdStock`. Reservations already name the stock row, so boxes follow from the committed reservations at placement.
+- **SH-T12** `planBoxes(lines, stocks)` in one place: (1) one warehouse that has everything, default first; (2) otherwise the default warehouse, then the one that covers most of what is left, ties by id; a warehouse the others can do without is dropped again. A line stays in one box when a chosen warehouse has all of it. Built in SH0 as `apps/api/src/shipping/plan-boxes.ts`, used from SH2. It replaces the per-line loop in `holdStock`. Reservations already name the stock row, so boxes follow from the committed reservations at placement.
 - **SH-T13** The status of the seller part is worked out from its boxes by one function next to `rollupOrderStatus`, in the same transaction as every box change. All boxes cancelled → `cancelled`; any box picked up → at least `picked_up`; every live box delivered → `delivered` with `delivered_at` of the last one. Today's readers of `sub_order.status` keep working. The buyer, seller and admin views also get the boxes.
 - **SH-T14** Lock order: seller part, then its boxes by id, then the authorization. This extends `42` section 5.
 - **SH-T15** First pickup: capture runs as today (`requestPickup`) and marks that box. A later pickup on a captured part only marks the box. Two drivers at the same moment: the seller-part lock decides who captures; the other waits or gets the pending 409.
@@ -120,7 +128,7 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | Batch | Contents | Needs |
 | --- | --- | --- |
 | **Part 1** | | |
-| SH0 | Foundation: migrations SH-T2 to SH-T5 with the fill of old rows, contracts, `resolveZone` / `zonePrice` / `planBoxes` with tests, permissions. Nothing visible changes. | Owner OK on section 1 |
+| SH0 | Foundation: migrations SH-T2 to SH-T5 with the fill of old rows, contracts, `resolveZone` / `zonePrice` / `planBoxes` with tests, permissions. Nothing visible changes. | Built 2026-12-16, review check pending |
 | SH1 | Zones: admin screen in `/settings/shipping`, price and "not delivered here" in cart and checkout, snapshot on the order, delivery date (SH-T7 to SH-T11), missing weights in Catalog health. | SH0 |
 | SH2 | Boxes: status per box, boxes by warehouse, delivery staff, seller, buyer and admin screens, packing slip per box, capture at first pickup, jobs (SH-T12 to SH-T15, SH-T19 to SH-T21). The largest and riskiest batch; likely SH2a (API, jobs) and SH2b (screens). | SH1 |
 | SH3 | Partial shipments: split, cancel or failure of one box, refund of its items, returns per delivered box, COD rule (SH-T16 to SH-T18, SH-P8, SH-P9). | SH2 |
@@ -203,4 +211,5 @@ A test account at the chosen service, its test key and webhook secret in `.env` 
 
 ## Changelog
 
+- 2026-12-16 — SH0 built: zone table with "Rest of USA" at today's price, box columns, `parcel_line` with the check at commit, zone snapshot columns, fill of old boxes, `resolveZone` / `zonePrice` / `totalWeightG` (contracts), `planBoxes` (API), permissions `seller:shipments:manage` and `shipping:labels:read`. Tried on a copy of the review data: 55 boxes, all match their seller part. SH-P1–SH-P14 accepted with the start of SH0.
 - 2026-12-16 — Plan written. Owner decisions SH-D1–SH-D6 (both own staff and carrier, zone decides, own staff first, no COD by carrier, return labels, one multi-carrier service). Proposals SH-P1–SH-P14 wait for the owner. SH-P10 changes the charge moment for carrier boxes from the first scan to the label.

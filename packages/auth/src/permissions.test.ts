@@ -120,4 +120,15 @@ describe('permission catalog', () => {
       );
     }
   });
+
+  it('shipping permissions match SH0 bundles (plan/50)', () => {
+    for (const role of SYSTEM_ROLES) {
+      const admin = role === Role.ADMIN || role === Role.SUPER_ADMIN;
+      expect(ROLE_PERMISSIONS[role].includes(Permission.SELLER_SHIPMENTS_MANAGE)).toBe(
+        role === Role.SELLER,
+      );
+      expect(ROLE_PERMISSIONS[role].includes(Permission.SHIPPING_MANAGE)).toBe(admin);
+      expect(ROLE_PERMISSIONS[role].includes(Permission.SHIPPING_LABELS_READ)).toBe(admin);
+    }
+  });
 });

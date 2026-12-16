@@ -36,6 +36,8 @@ export const Permission = {
   SELLER_MESSAGES_REPLY: 'seller:messages:reply',
   /** Apply to platform campaigns and answer invitations for the seller's shop (plan/49 CM0). */
   SELLER_CAMPAIGNS_JOIN: 'seller:campaigns:join',
+  /** Split a box, get and void carrier labels for the seller's shop (plan/50 SH-T30). */
+  SELLER_SHIPMENTS_MANAGE: 'seller:shipments:manage',
 
   // Trust & safety (staff, scope: global)
   REVIEW_MODERATE: 'review:moderate',
@@ -76,8 +78,10 @@ export const Permission = {
   /** Add or remove a buyer's loyalty points by hand (plan/34 CP-D50). */
   POINTS_ADJUST: 'points:adjust',
   CMS_MANAGE: 'cms:manage',
-  /** The platform's shipping price (plan/42 OL-D18). */
+  /** The platform's shipping price and zones (plan/42 OL-D18, plan/50 SH-T30). */
   SHIPPING_MANAGE: 'shipping:manage',
+  /** See carrier labels and what they cost (plan/50 SH-T30). Admin, Super Admin. */
+  SHIPPING_LABELS_READ: 'shipping:labels:read',
   REPORT_READ: 'report:read',
   /** Read platform finance reports (commission, platform discounts, card fees, chargebacks, tax, payouts; plan/30 RP-D4). Admin and Super Admin only. */
   REPORT_FINANCE_READ: 'report:finance:read',
@@ -183,6 +187,7 @@ const SELLER_PERMS: Permission[] = [
   P.SELLER_RETURNS_MANAGE,
   P.SELLER_MESSAGES_REPLY,
   P.SELLER_CAMPAIGNS_JOIN,
+  P.SELLER_SHIPMENTS_MANAGE,
 ];
 
 /** Nothing else: no catalog, no audit log (plan/42 section 5). */
@@ -227,6 +232,7 @@ const ADMIN_PERMS: Permission[] = [
   P.POINTS_ADJUST,
   P.CMS_MANAGE,
   P.SHIPPING_MANAGE,
+  P.SHIPPING_LABELS_READ,
   P.REPORT_READ,
   P.REPORT_FINANCE_READ,
   P.RETURN_MANAGE,

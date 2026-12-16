@@ -25,7 +25,7 @@ datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
   extensions = [btree_gist, citext, ltree]
-  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger", "review", "promotion", "report", "messaging"]
+  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger", "review", "promotion", "report", "messaging", "shipping"]
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1753,26 +1753,26 @@ model CheckoutSession {
 
 /// Frozen cart line item captured in a checkout session.
 model CheckoutLine {
-  id                 String  @id @default(uuid(7)) @db.Uuid
-  sessionId          String  @map("session_id") @db.Uuid
-  cartItemId         String  @map("cart_item_id") @db.Uuid
-  offerId            String  @map("offer_id") @db.Uuid
-  sellerId           String  @map("seller_id") @db.Uuid
-  variantId          String  @map("variant_id") @db.Uuid
-  productId          String  @map("product_id") @db.Uuid
-  qty                Int
-  unitPriceMinor     BigInt  @map("unit_price_minor")
-  listUnitPriceMinor BigInt? @map("list_unit_price_minor")
-  onSale             Boolean @default(false) @map("on_sale")
+  id                        String  @id @default(uuid(7)) @db.Uuid
+  sessionId                 String  @map("session_id") @db.Uuid
+  cartItemId                String  @map("cart_item_id") @db.Uuid
+  offerId                   String  @map("offer_id") @db.Uuid
+  sellerId                  String  @map("seller_id") @db.Uuid
+  variantId                 String  @map("variant_id") @db.Uuid
+  productId                 String  @map("product_id") @db.Uuid
+  qty                       Int
+  unitPriceMinor            BigInt  @map("unit_price_minor")
+  listUnitPriceMinor        BigInt? @map("list_unit_price_minor")
+  onSale                    Boolean @default(false) @map("on_sale")
   /// Volume % that set the unit price (plan/34 VP6); 0 when none.
-  volumeBps          Int     @default(0) @map("volume_bps")
-  titleSnapshot               Json    @map("title_snapshot") @db.JsonB
-  mediaKey                    String? @map("media_key")
-  sellerNameSnapshot          String  @map("seller_name_snapshot")
-  campaignEntryId             String? @map("campaign_entry_id") @db.Uuid
-  campaignPriceMinor          BigInt? @map("campaign_price_minor")
-  campaignPlatformPartMinor   BigInt  @default(0) @map("campaign_platform_part_minor")
-  campaignSellerPartMinor     BigInt  @default(0) @map("campaign_seller_part_minor")
+  volumeBps                 Int     @default(0) @map("volume_bps")
+  titleSnapshot             Json    @map("title_snapshot") @db.JsonB
+  mediaKey                  String? @map("media_key")
+  sellerNameSnapshot        String  @map("seller_name_snapshot")
+  campaignEntryId           String? @map("campaign_entry_id") @db.Uuid
+  campaignPriceMinor        BigInt? @map("campaign_price_minor")
+  campaignPlatformPartMinor BigInt  @default(0) @map("campaign_platform_part_minor")
+  campaignSellerPartMinor   BigInt  @default(0) @map("campaign_seller_part_minor")
 
   session CheckoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
@@ -1855,6 +1855,13 @@ model SubOrder {
   pointsDiscountMinor           BigInt         @default(0) @map("points_discount_minor")
   /// Part paid with buyer wallet balance (plan/47 RT-T6).
   walletPaidMinor               BigInt         @default(0) @map("wallet_paid_minor")
+  /// plan/50 SH-T5: the zone at placement; null for orders placed before SH1. `zoneId` is id-only.
+  zoneId                        String?        @map("zone_id") @db.Uuid
+  zoneName                      String?        @map("zone_name") @db.VarChar(80)
+  way                           DeliveryWay?
+  weightG                       Int?           @map("weight_g")
+  daysMin                       Int?           @map("days_min")
+  daysMax                       Int?           @map("days_max")
   /// plan/47 RT5: set on a replacement parcel (priced 0) made for this return.
   replacementOfReturnId         String?        @unique(map: "sub_order_replacement_of_return_id_key") @map("replacement_of_return_id") @db.Uuid
   createdAt                     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1918,6 +1925,7 @@ model OrderLine {
   replacementOf    OrderLine?     @relation("ReplacementLine", fields: [replacementOfLineId], references: [id], onDelete: Restrict)
   replacementLines OrderLine[]    @relation("ReplacementLine")
   campaignEntry    CampaignEntry? @relation(fields: [campaignEntryId], references: [id], onDelete: Restrict)
+  parcelLines      ParcelLine[]
 
   @@index([subOrderId], map: "order_line_sub_order_id_idx")
   @@index([replacementOfLineId], map: "order_line_replacement_of_line_id_idx")
@@ -1965,12 +1973,14 @@ model OrderOutbox {
 
 /// Platform shipping price, exactly one row (id = 1, DB CHECK) (plan/42 section 6, OL-D18, OL-D27).
 model PlatformShipping {
-  id            Int      @id @default(1) @db.SmallInt
-  flatRateMinor BigInt   @map("flat_rate_minor")
-  freeOverMinor BigInt?  @map("free_over_minor")
-  currency      String   @default("USD") @db.Char(3)
-  updatedBy     String?  @map("updated_by") @db.Uuid
-  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id             Int      @id @default(1) @db.SmallInt
+  flatRateMinor  BigInt   @map("flat_rate_minor")
+  freeOverMinor  BigInt?  @map("free_over_minor")
+  currency       String   @default("USD") @db.Char(3)
+  /// Weight of a variant that has none (plan/50 SH-T8).
+  defaultWeightG Int      @default(500) @map("default_weight_g")
+  updatedBy      String?  @map("updated_by") @db.Uuid
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("platform_shipping")
   @@schema("orders")
@@ -2224,7 +2234,21 @@ model WalletCashoutRequest {
   @@schema("payment")
 }
 
-/// Delivery parcel tracking (plan/42 section 3.3).
+/// State of one box (plan/50 SH-T3).
+enum ParcelStatus {
+  waiting
+  packed
+  picked_up
+  delivered
+  returning
+  returned
+  cancelled
+
+  @@schema("orders")
+}
+
+/// One physical box of a seller part (plan/42 section 3.3, plan/50 SH-T3). One per sub-order until
+/// SH2 drops the unique key on `subOrderId`.
 model Parcel {
   id                String             @id @default(uuid(7)) @db.Uuid
   subOrderId        String             @unique @map("sub_order_id") @db.Uuid
@@ -2241,14 +2265,48 @@ model Parcel {
   flagCheckedAt     DateTime?          @map("flag_checked_at") @db.Timestamptz(6)
   flagCheckedBy     String?            @map("flag_checked_by") @db.Uuid
   proofType         DeliveryProofType? @map("proof_type")
+  boxNo             Int                @default(1) @map("box_no")
+  /// Id-only. Null when the box was filled from several warehouses (orders before SH2).
+  warehouseId       String?            @map("warehouse_id") @db.Uuid
+  way               DeliveryWay        @default(own_staff)
+  /// Not followed before SH2: read the status of the sub-order.
+  status            ParcelStatus?
+  packBy            DateTime?          @map("pack_by") @db.Timestamptz(6)
+  packedAt          DateTime?          @map("packed_at") @db.Timestamptz(6)
+  pickedUpAt        DateTime?          @map("picked_up_at") @db.Timestamptz(6)
+  deliveredAt       DateTime?          @map("delivered_at") @db.Timestamptz(6)
+  returnedAt        DateTime?          @map("returned_at") @db.Timestamptz(6)
+  cancelledAt       DateTime?          @map("cancelled_at") @db.Timestamptz(6)
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   subOrder SubOrder          @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
   attempts DeliveryAttempt[]
+  lines    ParcelLine[]
 
+  @@unique([subOrderId, boxNo], map: "parcel_sub_order_box_no_key")
   @@index([assignedTo], map: "parcel_assigned_to_idx")
   @@map("parcel")
+  @@schema("orders")
+}
+
+/// Units of an order line in a box (plan/50 SH-T4). A deferred trigger checks at commit that the
+/// boxes of a sub-order add up to its lines. The unique key treats an empty `stockId` as a value.
+model ParcelLine {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  parcelId    String   @map("parcel_id") @db.Uuid
+  orderLineId String   @map("order_line_id") @db.Uuid
+  qty         Int
+  /// Id-only. Null only for old orders whose reservations no longer add up.
+  stockId     String?  @map("stock_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  parcel    Parcel    @relation(fields: [parcelId], references: [id], onDelete: Cascade)
+  orderLine OrderLine @relation(fields: [orderLineId], references: [id], onDelete: Cascade)
+
+  @@unique([parcelId, orderLineId, stockId], map: "parcel_line_parcel_line_stock_key")
+  @@index([orderLineId], map: "parcel_line_order_line_id_idx")
+  @@map("parcel_line")
   @@schema("orders")
 }
 
@@ -4225,4 +4283,41 @@ model MessagingReplyStat {
   @@index([threadId, buyerMessageAt], map: "reply_stat_thread_buyer_msg_idx")
   @@map("reply_stat")
   @@schema("messaging")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Context: Shipping  (plan/50)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Who brings a box (plan/50 SH-D1).
+enum DeliveryWay {
+  own_staff
+  carrier
+
+  @@schema("shipping")
+}
+
+/// Part of the USA with its own price, delivery days and way (plan/50 SH-T2). Exactly one rest zone
+/// (partial unique index); it takes every address no other zone names.
+model ShippingZone {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  name          String      @db.VarChar(80)
+  states        String[]    @default([])
+  zipPrefixes   String[]    @default([]) @map("zip_prefixes")
+  isRest        Boolean     @default(false) @map("is_rest")
+  delivers      Boolean     @default(true)
+  way           DeliveryWay @default(own_staff)
+  baseFeeMinor  BigInt      @map("base_fee_minor")
+  baseWeightG   Int         @default(1000) @map("base_weight_g")
+  extraKgMinor  BigInt      @default(0) @map("extra_kg_minor")
+  freeOverMinor BigInt?     @map("free_over_minor")
+  daysMin       Int         @map("days_min")
+  daysMax       Int         @map("days_max")
+  updatedBy     String?     @map("updated_by") @db.Uuid
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  archivedAt    DateTime?   @map("archived_at") @db.Timestamptz(6)
+
+  @@map("zone")
+  @@schema("shipping")
 }

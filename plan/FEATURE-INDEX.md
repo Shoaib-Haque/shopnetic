@@ -12,8 +12,8 @@ not features and are left out of the totals.
 | Shipped | 130 |
 | Shipped (partial) | 19 |
 | Built, review pending | 6 |
-| Building | 0 |
-| Planned, scheduled | 3 |
+| Building | 2 |
+| Planned, scheduled | 1 |
 | Planned, unscheduled | 42 |
 | Flagged gap | 30 |
 | Deferred | 15 |
@@ -169,7 +169,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Impersonation / "view as" (read-only support, write-mode audited) | Planned, unscheduled | `06` | Deferred per doc header. |
 | Four-eyes approval workflow for platform config | Planned, unscheduled | `06` | Deferred per doc header. |
 | Customer support ticketing / dispute resolution queues | Planned, unscheduled | `06` | Ticketing not built (Phase 3). The A-to-Z dispute and fraud report queues exist in admin `/disputes` (`35`). |
-| Carrier/shipping config tables | Planned, scheduled | `06` / `50` | Zones in `50` SH1, carrier in SH4. The platform shipping price screen is built, see section 39. **Before launch: `21` Phase 2b #4.** |
+| Carrier/shipping config tables | Building | `06` / `50` | Zone table built in `50` SH0 (2026-12-16), screen and checkout in SH1, carrier in SH4. The platform shipping price screen is built, see section 39. **Before launch: `21` Phase 2b #4.** |
 | Buyer management (search, suspend/ban, GDPR anonymize, self-serve delete) | Shipped | `06` / `43` | BM1–BM4 verified on review (2026-12-01/02); some manual steps left to the owner (`43` section 7). Admin buyers list and page, suspend/ban, anonymize (Super Admin), self-serve delete with 7-day cool-off and nightly `buyer-deletion` job; store credit dropped (`43` BM-D5). |
 | Seller rating (from verified product reviews, 12 months) | Shipped | `43` section 5 | BM4 verified on review 2026-12-02. Shop header, PDP "Sold by", admin seller window; "New seller" under 3 ratings; recalculated with each review change and by the nightly `seller-rating` job. |
 | Platform-wide promotions/campaigns admin UI | Shipped | `06` / `34` / `49` | **Before launch: `21` Phase 2b #3.** CM0–CM4 (`49`) passed on review 2026-12-16 after fixes: campaigns and flash sales with funding split and budget, seller applications and invitations, campaign prices up to orders and refunds, landing page, reminders, results with CSV, merchandising slots. |
@@ -483,7 +483,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Seller-defined shipping zones (country-code sets, priority-ranked) | Planned, scheduled | `50` SH1 / `39` section 2 | Planned as platform zones by state and ZIP (`50` SH-P1), not seller zones. **Before launch: `21` Phase 2b #4.** |
+| Seller-defined shipping zones (country-code sets, priority-ranked) | Building | `50` SH1 / `39` section 2 | Planned as platform zones by state and ZIP (`50` SH-P1), not seller zones. **Before launch: `21` Phase 2b #4.** |
 | Platform shipping price: admin screen, API, audit event | Shipped | `42` OL-1b / `06` group 7 | `/settings/shipping`, `shipping:manage`. |
 | Flat / weight-tier / price-threshold rate rules | Shipped (partial) | `39` section 3,4 | Flat rate and free-over threshold built, platform-wide. No weight tiers. |
 | Per-sub-order shipping calculation (multi-seller cart split) | Shipped | `39` section 2,4 | Calculated per parcel from the platform price. |
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-16 — `50` SH0 built (tables and rules, nothing visible): zones and config tables Planned, scheduled → Building (3 → 1, Building 0 → 2). Done unchanged 130/245.
 - 2026-12-16 — `50` Shipping planned: zones and config tables Planned, unscheduled → Planned, scheduled (44 → 42), carrier integration Deferred → Planned, scheduled (16 → 15). Done unchanged 130/245; launch scope 229 → 230 = 56.5 %.
 - 2026-12-16 — Catch-up of rows that later phases had overtaken; no code change. To Shipped (8): order tracking, seller
   finance, checkout flow, place-order saga, escrow + ledger + payouts, `payout.execute`, promo zeroing, OL-9. To Shipped

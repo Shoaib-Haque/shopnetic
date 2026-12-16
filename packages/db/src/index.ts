@@ -146,6 +146,7 @@ export {
   CheckoutSessionStatus,
   OrderStatus,
   SubOrderStatus,
+  ParcelStatus,
   PaymentProviderType,
   PaymentAuthorizationStatus,
   PaymentMethodType,
