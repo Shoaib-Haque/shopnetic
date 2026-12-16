@@ -96,9 +96,9 @@ describe('CampaignCountdown (CM-T32)', () => {
     });
     expect(refreshMock).toHaveBeenCalledTimes(1);
 
-    // Further ticks do not trigger a second refresh.
+    // Product page: no second refresh, also not after the 30s of the landing page (CM-T36).
     act(() => {
-      vi.advanceTimersByTime(10000);
+      vi.advanceTimersByTime(200_000);
     });
     expect(refreshMock).toHaveBeenCalledTimes(1);
 
@@ -118,6 +118,7 @@ describe('CampaignCountdown (CM-T32)', () => {
           type="event"
           mode="starts"
           refreshOnZero
+          retryRefresh
           locale="en"
         />
       </Wrapper>,
@@ -159,6 +160,7 @@ describe('CampaignCountdown (CM-T32)', () => {
           type="event"
           mode="starts"
           refreshOnZero
+          retryRefresh
           locale="en"
         />
       </Wrapper>,
@@ -173,7 +175,14 @@ describe('CampaignCountdown (CM-T32)', () => {
 
     rerender(
       <Wrapper>
-        <CampaignCountdown targetAt={endsAt} type="event" mode="ends" refreshOnZero locale="en" />
+        <CampaignCountdown
+          targetAt={endsAt}
+          type="event"
+          mode="ends"
+          refreshOnZero
+          retryRefresh
+          locale="en"
+        />
       </Wrapper>,
     );
     act(() => {

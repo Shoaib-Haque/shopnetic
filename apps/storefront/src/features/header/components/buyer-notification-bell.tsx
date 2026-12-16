@@ -51,13 +51,8 @@ function messageFor(
       return t('items.buyer_wallet_cashout_cancelled');
     case 'buyer.message_new':
       return t('items.buyer_message_new');
-    case 'buyer.campaign_started': {
-      const name =
-        'campaignName' in item.payload && typeof item.payload.campaignName === 'string'
-          ? item.payload.campaignName
-          : '';
-      return t('items.buyer_campaign_started', { name });
-    }
+    case 'buyer.campaign_started':
+      return t('items.buyer_campaign_started', { name: item.payload.campaignName ?? '' });
     default:
       return number;
   }
@@ -236,14 +231,10 @@ export function BuyerNotificationBell({ locale }: { locale: string }) {
       });
     }
     setOpen(false);
-    const campaignSlug =
-      'campaignSlug' in item.payload && typeof item.payload.campaignSlug === 'string'
-        ? item.payload.campaignSlug
-        : '';
     router.push(
       item.type === 'buyer.campaign_started'
-        ? campaignSlug.length > 0
-          ? `/${locale}/campaigns/${encodeURIComponent(campaignSlug)}`
+        ? item.payload.campaignSlug
+          ? `/${locale}/campaigns/${encodeURIComponent(item.payload.campaignSlug)}`
           : `/${locale}`
         : item.type === 'buyer.message_new'
           ? item.payload.threadId

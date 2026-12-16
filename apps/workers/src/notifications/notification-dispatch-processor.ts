@@ -303,7 +303,15 @@ export function processNotificationDispatchJob(
           if (deps.dispatchQueue) {
             await deps.dispatchQueue.add(
               'dispatch-deferred',
-              { eventId, eventKey, accountIds: [accountId], payload, correlationId },
+              {
+                eventId,
+                eventKey,
+                accountIds: [accountId],
+                payload,
+                correlationId,
+                // The later push must still know when it is too late (plan/49 CM-T38).
+                ...(job.data.pushExpiresAt ? { pushExpiresAt: job.data.pushExpiresAt } : {}),
+              },
               {
                 delay: delayMs,
                 jobId: `${eventId}_${accountId}_deferred_${scheduledFor.getTime()}`,

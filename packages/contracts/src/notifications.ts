@@ -84,6 +84,8 @@ export const notificationPayloadSchema = z.object({
   /** Platform campaign (plan/49 CM-T12): which one, what changed, and for how many offers. */
   campaignId: z.string().uuid().optional(),
   campaignName: z.string().optional(),
+  /** The buyer's notice opens `/campaigns/<slug>` (CM-T38). */
+  campaignSlug: z.string().optional(),
   campaignChange: campaignNoticeChangeSchema.optional(),
   count: z.number().int().positive().optional(),
 });

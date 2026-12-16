@@ -32,6 +32,8 @@ export interface CampaignCountdownProps {
   type: 'event' | 'flash';
   mode?: 'ends' | 'starts';
   refreshOnZero?: boolean;
+  /** Landing page only (CM-T36): refresh again while the server still gives the old status. */
+  retryRefresh?: boolean;
   locale: string;
   className?: string;
 }
@@ -41,13 +43,15 @@ export interface CampaignCountdownProps {
  * - SSR and first client paint show the date (zero hydration mismatch).
  * - Screen readers announce the end/start date once via `aria-label`; ticking text is `aria-hidden`.
  * - Flash sales always show the live clock; events show it in the last 24 hours.
- * - At 0 it shows "Ended" and optionally calls `router.refresh()` once after 0–5s.
+ * - At 0 it shows "Ended" and with `refreshOnZero` calls `router.refresh()` once after 0–5s;
+ *   with `retryRefresh` also every 30s after that, at most 5 times (CM-T36).
  */
 export function CampaignCountdown({
   targetAt,
   type,
   mode = 'ends',
   refreshOnZero = false,
+  retryRefresh = false,
   locale,
   className,
 }: CampaignCountdownProps) {
@@ -88,6 +92,7 @@ export function CampaignCountdown({
 
     const timeout = setTimeout(() => {
       routerRef.current.refresh();
+      if (!retryRefresh) return;
       retryInterval = setInterval(() => {
         retries += 1;
         routerRef.current.refresh();
@@ -104,7 +109,7 @@ export function CampaignCountdown({
         clearInterval(retryInterval);
       }
     };
-  }, [reachedZero, refreshOnZero, targetAt, mode]);
+  }, [reachedZero, refreshOnZero, retryRefresh, targetAt, mode]);
 
   let visibleText = staticLabel;
   if (reachedZero) {

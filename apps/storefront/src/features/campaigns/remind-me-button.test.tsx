@@ -12,7 +12,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock, refresh: refreshMock }),
 }));
 
-let mockSessionStatus: 'guest' | 'user' = 'user';
+let mockSessionStatus: 'anon' | 'loading' | 'user' = 'user';
 vi.mock('@/features/auth/session-store', () => ({
   useSession: () => ({ status: mockSessionStatus }),
 }));
@@ -88,7 +88,7 @@ describe('RemindMeButton (CM-T35)', () => {
   });
 
   it('redirects guests to login with next param', async () => {
-    mockSessionStatus = 'guest';
+    mockSessionStatus = 'anon';
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
@@ -102,6 +102,34 @@ describe('RemindMeButton (CM-T35)', () => {
     fireEvent.click(btn);
     expect(pushMock).toHaveBeenCalledWith(expect.stringContaining('/en/login?next='));
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('waits while the session is not known, then never sends a signed-in buyer to sign in', async () => {
+    mockSessionStatus = 'loading';
+    const fetchMock = vi.fn(async () => {
+      return new Response(JSON.stringify({ data: { reminded: true } }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const ui = (
+      <Wrapper>
+        <RemindMeButton slug="winter-sale" locale="en" />
+      </Wrapper>
+    );
+    const { rerender } = render(ui);
+    const btn = screen.getByRole('button');
+    expect(btn.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(btn);
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    mockSessionStatus = 'user';
+    rerender(
+      <Wrapper>
+        <RemindMeButton slug="winter-sale" locale="en" />
+      </Wrapper>,
+    );
+    await waitFor(() => expect(btn.getAttribute('aria-pressed')).toBe('true'));
+    expect(pushMock).not.toHaveBeenCalled();
   });
 
   it('refreshes the page and shows closed message on 409', async () => {

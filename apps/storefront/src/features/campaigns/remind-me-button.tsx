@@ -32,14 +32,16 @@ export function RemindMeButton({ slug, locale }: RemindMeButtonProps) {
   const router = useRouter();
   const session = useSession();
 
-  const [loading, setLoading] = useState(session.status === 'user');
+  const [loading, setLoading] = useState(session.status !== 'anon');
   const [reminded, setReminded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const inFlightRef = useRef(false);
 
   useEffect(() => {
-    if (session.status !== 'user') {
+    // Not known yet: the button waits, or a signed-in buyer would be sent to sign in.
+    if (session.status === 'loading') return;
+    if (session.status === 'anon') {
       setLoading(false);
       setReminded(false);
       return;

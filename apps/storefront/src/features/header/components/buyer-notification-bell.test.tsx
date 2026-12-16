@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { notificationItemSchema } from '@shopnetic/contracts';
 import common from '../../../../messages/en/common.json';
 import { BuyerNotificationBell } from './buyer-notification-bell';
 
@@ -83,5 +84,27 @@ describe('BuyerNotificationBell', () => {
     const item = await screen.findByRole('button', { name: /Order SN-555 was delivered/ });
     fireEvent.click(item);
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/en/account/orders/SN-555'));
+  });
+
+  it('opens the campaign from a "sale has started" notice (plan/49 CM-T38)', async () => {
+    // Through the API's own schema: a field it does not know never reaches the bell.
+    const item = notificationItemSchema.parse({
+      id: N1,
+      type: 'buyer.campaign_started',
+      payload: { campaignId: ORD, campaignSlug: '12-12-sale', campaignName: '12.12 Sale' },
+      readAt: null,
+      createdAt: '2026-12-16T10:00:00.000Z',
+    });
+    fetchMock.mockImplementation(async (url) => {
+      const s = String(url);
+      if (s.includes('unread-count')) return json({ data: { unreadCount: 1 } });
+      if (s.includes('socket-token')) return json({ error: { code: 'UNAUTHORIZED' } }, 401);
+      if (s.includes('/read')) return json({ data: { updated: 1, unreadCount: 0 } });
+      return json({ data: [item], meta: { nextCursor: null, unreadCount: 1 } });
+    });
+    renderBell();
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications (1 unread)' }));
+    fireEvent.click(await screen.findByRole('button', { name: /12\.12 Sale has started/ }));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/en/campaigns/12-12-sale'));
   });
 });

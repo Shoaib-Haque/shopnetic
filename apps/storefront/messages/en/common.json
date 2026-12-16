@@ -213,7 +213,7 @@
         "buyer_payment_refund_failed": "Refund failed for order {number}",
         "buyer_payment_declined": "Card payment declined for order {number}",
         "buyer_message_new": "New message from a seller",
-        "buyer_campaign_started": "{name} is live now"
+        "buyer_campaign_started": "{name} has started"
       }
     },
     "points": {

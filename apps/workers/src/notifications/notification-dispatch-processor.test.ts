@@ -200,6 +200,81 @@ describe('notification-dispatch-processor (Batch 5)', () => {
     );
   });
 
+  it('keeps the end time of a push held back by quiet hours, and drops it after that (plan/49 CM-T38)', async () => {
+    sendNotificationMock.mockReset();
+    const queueAdd = vi.fn().mockResolvedValue({});
+    const updateDelivery = vi.fn().mockResolvedValue({});
+    const prisma = makeBasePrisma({
+      notificationPreference: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            accountId: 'acc-1',
+            eventKey: 'buyer.campaign_started',
+            channel: 'push',
+            enabled: true,
+            quietHoursStart: '22:00',
+            quietHoursEnd: '07:00',
+            timezone: 'UTC',
+          },
+        ]),
+      },
+      notificationDelivery: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        findFirst: vi.fn().mockResolvedValue(null),
+        upsert: vi.fn().mockResolvedValue({ id: 'del-1', attemptCount: 1 }),
+        update: updateDelivery,
+      },
+      pushSubscription: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { id: 's1', endpoint: 'https://push.test/1', p256dh: 'p', auth: 'a' },
+          ]),
+        update: vi.fn().mockResolvedValue({}),
+      },
+    });
+    let now = new Date('2026-11-26T23:30:00Z');
+    const handler = processNotificationDispatchJob({
+      prisma,
+      transporter: { sendMail: vi.fn() } as object as Transporter,
+      mailFrom: 'no-reply@shopnetic.test',
+      smsProvider: { send: vi.fn() } as object as SmsProvider,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as object as Logger,
+      dispatchQueue: { add: queueAdd },
+      vapid: { publicKey: 'pub', privateKey: 'priv', subject: 'mailto:x@shopnetic.test' },
+      now: () => now,
+    });
+    const run = async (pushExpiresAt: string): Promise<void> => {
+      now = new Date('2026-11-26T23:30:00Z');
+      queueAdd.mockClear();
+      const data = {
+        eventId: 'evt-cm',
+        eventKey: 'buyer.campaign_started',
+        accountIds: ['acc-1'],
+        payload: { campaignName: 'Sale', _skipInApp: true },
+        pushExpiresAt,
+      };
+      await handler({ data } as object as Job<NotificationDispatchJob>);
+      expect(sendNotificationMock).not.toHaveBeenCalled();
+      expect(queueAdd).toHaveBeenCalledTimes(1);
+      // The held-back job runs when quiet hours are over.
+      now = new Date('2026-11-27T07:01:00Z');
+      await handler({
+        data: queueAdd.mock.calls[0]?.[1],
+      } as object as Job<NotificationDispatchJob>);
+    };
+
+    await run('2026-11-27T06:00:00.000Z');
+    expect(sendNotificationMock).not.toHaveBeenCalled();
+    expect(updateDelivery).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: 'failed', lastError: 'push expired' } }),
+    );
+
+    await run('2026-11-27T08:01:00.000Z');
+    expect(sendNotificationMock).toHaveBeenCalledTimes(1);
+    expect(sendNotificationMock.mock.calls[0]?.[2]).toMatchObject({ TTL: 3600 });
+  });
+
   it('blocks marketing events on opt-out, enforces idempotency, and strips deliveryCode', async () => {
     const sendMail = vi.fn().mockResolvedValue({ messageId: 'smtp-1' });
 

@@ -1,10 +1,20 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { publicCampaignProductsQuerySchema } from '@shopnetic/contracts';
+import {
+  publicCampaignProductsQuerySchema,
+  type PublicCampaignDetail,
+  type PublicCampaignProductsQuery,
+} from '@shopnetic/contracts';
 import { fetchPublicCampaignBySlug, fetchPublicCampaignProducts } from '@/features/catalog/api';
 import { Pagination } from '@/features/catalog/listing/pagination';
-import { CampaignLandingView, campaignHref } from '@/features/campaigns/campaign-landing';
+import {
+  CampaignLandingView,
+  CampaignProducts,
+  CampaignProductsSkeleton,
+  campaignHref,
+} from '@/features/campaigns/campaign-landing';
 import { JsonLd, absoluteUrl } from '@/lib/json-ld';
 import { localized } from '@/lib/localized';
 
@@ -76,9 +86,6 @@ export default async function CampaignLandingPage({ params, searchParams }: Prop
     notFound();
   }
 
-  const productsResponse =
-    campaign.status === 'live' ? await fetchPublicCampaignProducts(slug, parsedQuery) : null;
-
   const title = localized(campaign.name, locale, campaign.slug);
   const description = campaign.description ? localized(campaign.description, locale, '') : '';
   const pageUrl = absoluteUrl(`/${locale}/campaigns/${campaign.slug}`);
@@ -97,28 +104,46 @@ export default async function CampaignLandingPage({ params, searchParams }: Prop
   return (
     <>
       <JsonLd data={jsonLd} />
-      <CampaignLandingView
-        campaign={campaign}
-        productsResponse={productsResponse}
-        locale={locale}
-        activeCategory={parsedQuery.category}
-        activeSort={parsedQuery.sort}
-        pagination={
-          productsResponse && productsResponse.totalPages > 1 ? (
-            <Pagination
-              page={productsResponse.page}
-              totalPages={productsResponse.totalPages}
-              hrefFor={(p) =>
-                campaignHref(locale, campaign.slug, {
-                  category: parsedQuery.category,
-                  sort: parsedQuery.sort,
-                  page: p,
-                })
-              }
-            />
-          ) : null
-        }
-      />
+      <CampaignLandingView campaign={campaign} locale={locale}>
+        {campaign.status === 'live' && (
+          // Only here, after `notFound()`: a `loading.tsx` would send a 200 first (plan/28 section 4).
+          <Suspense key={JSON.stringify(parsedQuery)} fallback={<CampaignProductsSkeleton />}>
+            <LiveProducts campaign={campaign} locale={locale} query={parsedQuery} />
+          </Suspense>
+        )}
+      </CampaignLandingView>
     </>
+  );
+}
+
+async function LiveProducts({
+  campaign,
+  locale,
+  query,
+}: {
+  campaign: PublicCampaignDetail;
+  locale: string;
+  query: PublicCampaignProductsQuery;
+}) {
+  const { category, sort } = query;
+  const response = await fetchPublicCampaignProducts(campaign.slug, query);
+  if (!response) return null;
+  return (
+    <CampaignProducts
+      campaign={campaign}
+      productsResponse={response}
+      locale={locale}
+      activeCategory={category}
+      activeSort={sort}
+      pagination={
+        response.totalPages > 1 ? (
+          <Pagination
+            page={response.page}
+            totalPages={response.totalPages}
+            hrefFor={(page) => campaignHref(locale, campaign.slug, { category, sort, page })}
+          />
+        ) : null
+      }
+    />
   );
 }

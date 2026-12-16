@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PublicCampaignDetail, PublicCampaignProductsResponse } from '@shopnetic/contracts';
 import catalogMessages from '../../../messages/en/catalog.json';
-import { CampaignLandingView } from './campaign-landing';
+import { CampaignLandingView, CampaignProducts } from './campaign-landing';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -32,13 +32,17 @@ function renderView(
 ) {
   return render(
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
-      <CampaignLandingView
-        campaign={campaign}
-        productsResponse={productsResponse}
-        locale="en"
-        activeCategory=""
-        activeSort="discount_desc"
-      />
+      <CampaignLandingView campaign={campaign} locale="en">
+        {productsResponse && (
+          <CampaignProducts
+            campaign={campaign}
+            productsResponse={productsResponse}
+            locale="en"
+            activeCategory=""
+            activeSort="discount_desc"
+          />
+        )}
+      </CampaignLandingView>
     </NextIntlClientProvider>,
   );
 }

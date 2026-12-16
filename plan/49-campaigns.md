@@ -1,6 +1,6 @@
 # 49 — Platform campaigns, flash sales and merchandising slots
 
-Status: BUILDING — CM0 (foundation), CM1 (admin and seller screens), CM2a (buyer pricing and money) and CM2b (display and upkeep) built 2026-12-15 and passed on review 2026-12-16; CM3a and CM3b built 2026-12-16 (review pending); CM3 checked on review 2026-12-16, fixes open; CM4 (section 4.2d) built 2026-12-16 (review pending). Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
+Status: BUILDING — CM0 (foundation), CM1 (admin and seller screens), CM2a (buyer pricing and money) and CM2b (display and upkeep) built 2026-12-15 and passed on review 2026-12-16; CM3a and CM3b built 2026-12-16 (review pending); CM3 checked on review 2026-12-16, its six findings fixed the same day (recheck pending); CM4 (section 4.2d) built 2026-12-16 (review pending). Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
 Phase: `21` Phase 2b #3 (owner order 2026-12-11; after returns `47` and messaging `48`).
 Related: `34-coupons-and-promotions.md` (coupon engine, sale items CP-D6, commission CP-D4, volume prices CP-D37, points), `05-features-seller.md` (participate in campaigns, flash sales), `06-features-admin.md` (platform promotions, merch slots), `11` search (index, badges), `15-realtime-and-notifications.md` (bell, Web Push), `42-order-lifecycle.md` (ledger), `30-reporting-and-analytics.md` (reports), `10-seo-strategy.md` (landing pages).
 
@@ -178,6 +178,8 @@ Lock order in hold and placement: stock (as today), then campaigns by id, then e
 - **Sending & notices:** `sendCampaignReminders` in `campaign-sweeper.ts` batches up to 500 with `FOR UPDATE OF r SKIP LOCKED` once `starts_at <= now - 60s` and writes one `DomainEvent.CAMPAIGN_REMINDER_DUE` outbox row per buyer; `campaign-dispatch.ts` maps to `buyer.campaign_started` (in-app bell + Web Push, never email/SMS) with `pushExpiresAt` checked in `notification-dispatch-processor.ts` (dropped if expired, `TTL` capped at `min(86400, remainingSec)`). `clearBuyerData` in `@shopnetic/payments` deletes `campaign_reminder` rows on anonymize.
 - **Results & CSV:** `CampaignResultsService` (`getForAdmin`, `exportCsvForAdmin`, `getForSeller`, `exportCsvForSeller`) runs one shared SQL/BigInt aggregation over `campaign_use` + `order_line` + `campaign_entry` (`live_from IS NOT NULL`), excluding reversed uses from orders/units/sales/discount/platformPaid and counting them in `cancelledUnits`. Exposed on `/admin/v1/campaigns/:id/results(+/export)` and `/seller/v1/campaigns/:id/results(+/export)` (10/min rate limit), proxied for CSV streaming in `apps/admin` and `apps/seller`, with `safeCsvText` formula neutralization in `@shopnetic/contracts` and `<CampaignResults>` / `<SellerCampaignResults>` UIs.
 
+**Fixed after the review check (2026-12-16, recheck pending):** the bell notice opens the campaign page (`campaignSlug` was missing in `notificationPayloadSchema`) and says "… has started"; a push held back by quiet hours keeps its end time; unknown, draft and cancelled campaigns answer 404 (no `loading.tsx`, only the products of a live campaign load behind a skeleton); "Remind me" waits until the sign-in state is known; only the landing page repeats the refresh at 0 (`retryRefresh`), product page and home hero refresh once.
+
 ### 4.2d CM4 rules in detail (CM-T42 – CM-T50, 2026-12-16)
 
 - **CM-T42 What each slot takes.** The same rules are checked in the admin form and in the API:
@@ -328,6 +330,7 @@ Not part of campaigns: seller Messages (`seller/v1/messaging/*`), Returns (`sell
 
 ## Changelog
 
+- 2026-12-16 — CM3 review findings fixed (H1, M1, M2, L1–L3), recheck pending. Details after "As built in CM3b".
 - 2026-12-16 — CM4 built, review pending: admin Slots screen and API, home hero, curated rails, category banner, search "Featured" row, fallback to today's page. No migration. Manual tests T460–T505 for all campaign batches. Details in "As built in CM4".
 - 2026-12-16 — CM4 rules written out (section 4.2d, CM-T42–CM-T50), UI tests E1a–E6. agy builds CM4. Nothing built yet.
 - 2026-12-16 — CM3b built, review pending: buyer "Remind me" API/BFF/button, landing countdown 30s×5 refresh retry, `sendCampaignReminders` + `buyer.campaign_started` bell/push (`pushExpiresAt` TTL cap/drop), buyer anonymize cleanup, shared `CampaignResultsService` + admin/seller results UI & CSV export (`safeCsvText`). Details in "As built in CM3b".
