@@ -23,6 +23,7 @@ export const documentMessagesEn = {
       refused_at_door: 'Refused at delivery (shipping not refunded)',
       refund: 'Refund',
       return: 'Returned items',
+      box_not_delivered: 'Items not delivered',
     },
   },
   order: 'Order',

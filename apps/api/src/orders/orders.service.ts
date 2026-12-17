@@ -19,7 +19,7 @@ import { StockService } from '../inventory/stock.service.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { BogoDealService } from '../coupons/bogo-deal.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
-import { boxSelect } from './box-view.js';
+import { boxRefunds, boxSelect } from './box-view.js';
 import { campaignEntrySelect } from './campaign-line.js';
 import { DeliveryCodeService } from './delivery-code.service.js';
 import { OrderDocumentsService } from './order-documents.service.js';
@@ -27,7 +27,7 @@ import { ReturnsService } from './returns.service.js';
 import { disputeRefusals } from './dispute-window.js';
 import { toOrderDetailView } from './order-mapper.js';
 import { parcelPayments } from './parcel-payment.js';
-import { cancelLocked, lockSubOrder } from './sub-order-change.js';
+import { cancelLocked, cancelOneBox, lockSubOrder } from './sub-order-change.js';
 
 @Injectable()
 export class OrdersService {
@@ -161,9 +161,15 @@ export class OrdersService {
       ),
       this.paymentFailed(this.prisma, packed),
       this.prisma.paymentRefund.findMany({
-        // Whole-parcel refunds only; return refunds show on their return (plan/47 RT3).
+        // Of the part or of one box; return refunds show on their return (plan/47 RT3).
         where: { subOrderId: { in: o.subOrders.map((x) => x.id) }, returnId: null },
-        select: { subOrderId: true, amountMinor: true, walletPartMinor: true, status: true },
+        select: {
+          subOrderId: true,
+          parcelId: true,
+          amountMinor: true,
+          walletPartMinor: true,
+          status: true,
+        },
       }),
       disputeRefusals(this.prisma, o.paymentMethodType, o.subOrders),
       this.spendTiers ? this.spendTiers.getOrderSpendTiers(o.id) : Promise.resolve([]),
@@ -193,21 +199,27 @@ export class OrdersService {
       deals,
       disputable: new Set([...refusals].flatMap(([id, why]) => (why === null ? [id] : []))),
       // A declined refund is asked again by an admin, so for the buyer it is still on its way.
+      boxRefunds: boxRefunds(refunds),
       refunds: new Map(
-        refunds.map((r) => [
-          r.subOrderId,
-          {
-            amountMinor: Number(r.amountMinor),
-            // plan/47 RT4: the wallet part is paid back at once, so only the card part waits.
-            done: r.status === 'succeeded',
-            walletMinor: Number(r.walletPartMinor),
-          },
-        ]),
+        refunds
+          .filter((r) => r.parcelId === null)
+          .map((r) => [
+            r.subOrderId,
+            {
+              amountMinor: Number(r.amountMinor),
+              // plan/47 RT4: the wallet part is paid back at once, so only the card part waits.
+              done: r.status === 'succeeded',
+              walletMinor: Number(r.walletPartMinor),
+            },
+          ]),
       ),
     });
   }
 
-  /** The buyer cancels one seller's parcel (OL-D12). The card hold is released afterwards. */
+  /**
+   * The buyer cancels one seller's parcel (OL-D12); the card hold is released afterwards. With a box
+   * id only that box, when it is late and another one has left (plan/50 SH-T16).
+   */
   async cancelMySubOrder(
     actor: Actor,
     orderNumber: string,
@@ -216,6 +228,21 @@ export class OrdersService {
     meta: RequestMeta,
   ): Promise<OrderDetailView> {
     const by = { type: 'buyer', accountId: actor.accountId } as const;
+    const { boxId } = body;
+    if (boxId !== undefined) {
+      const refund = await this.prisma.$transaction(async (tx) => {
+        const sub = await lockSubOrder(
+          tx,
+          { id, order: { orderNumber, accountId: actor.accountId } },
+          body.expectedUpdatedAt,
+        );
+        const cancel = { reason: body.reason, note: body.note || null };
+        const deps = { payments: this.payments, stock: this.stock };
+        return cancelOneBox(tx, deps, sub, boxId, by, cancel, meta);
+      });
+      if (refund) void this.payments.finishRefund(refund, by);
+      return this.getMyOrderByNumber(actor.accountId, orderNumber);
+    }
     const call = await this.prisma.$transaction(async (tx) => {
       const sub = await lockSubOrder(
         tx,

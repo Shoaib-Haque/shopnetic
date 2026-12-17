@@ -8,21 +8,17 @@ import { ArrowLeft, AlertCircle, MessageSquare } from 'lucide-react';
 import { io, type Socket } from 'socket.io-client';
 import { z } from 'zod';
 import { fetchRealtimeTicket, keepTicketFresh, ticketAuth } from '@shopnetic/http-client';
-import {
-  formatMoney,
-  type BuyerCancelReason,
-  type OrderDetailView,
-  type SubOrderView,
-} from '@shopnetic/contracts';
+import { formatMoney, type BuyerCancelReason, type OrderDetailView } from '@shopnetic/contracts';
 import { VolumePriceNote } from '@/features/cart/components/volume-price-note';
 import { Button, StatusBadge, ResponsiveImage, Skeleton, Spinner, notify } from '@shopnetic/ui';
 import { startBuyerOrderThread } from '@/features/messaging/messaging-api';
 import { FadeIn } from '@shopnetic/ui/motion';
 import { Container } from '@/components/layout/container';
+import { arrivedLines } from '../arrived-lines';
 import { cancelParcel, fetchOrder } from '../order-api';
 import { ORDER_TONE, PARCEL_TONE, dateTime } from '../order-status';
 import { useOnline } from '../use-online';
-import { CancelParcelDialog } from './cancel-parcel-dialog';
+import { CancelParcelDialog, type CancelTarget } from './cancel-parcel-dialog';
 import { ParcelHistory, ParcelSteps } from './parcel-progress';
 import { ParcelDocuments } from './parcel-documents';
 import { DeliverBy } from './deliver-by';
@@ -39,7 +35,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
   const [loading, setLoading] = useState(true);
   const [isNotFound, setIsNotFound] = useState(false);
   const [error, setError] = useState<'load' | 'offline' | null>(null);
-  const [cancelling, setCancelling] = useState<SubOrderView | null>(null);
+  const [cancelling, setCancelling] = useState<CancelTarget | null>(null);
   const [reviewingLine, setReviewingLine] = useState<{
     productId: string;
     variantId: string;
@@ -78,7 +74,11 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
     setCancelError(null);
   };
 
-  async function submitCancel(parcel: SubOrderView, reason: BuyerCancelReason, note: string) {
+  async function submitCancel(
+    { parcel, box }: CancelTarget,
+    reason: BuyerCancelReason,
+    note: string,
+  ) {
     if (!order || sending.current) return;
     sending.current = true;
     setBusy(true);
@@ -87,6 +87,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
       expectedUpdatedAt: parcel.updatedAt,
       reason,
       ...(note ? { note } : {}),
+      ...(box ? { boxId: box.id } : {}),
     });
     if ('order' in result) {
       setOrder(result.order);
@@ -97,7 +98,9 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
           : order.paymentMethodType === 'card'
             ? 'cancel.done'
             : 'cancel.doneCod';
-      notify.saved(t(key, { seller: parcel.sellerName }));
+      notify.saved(
+        box ? t('cancel.doneBox', { no: box.boxNo }) : t(key, { seller: parcel.sellerName }),
+      );
     } else if (result.error === 'changed' || result.error === 'notAllowed') {
       // The page shows an old state: load the new one, the dialog no longer fits.
       const fresh = await fetchOrder(order.orderNumber).catch(() => null);
@@ -311,7 +314,13 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                   ) : null}
 
                   {sub.boxes.length > 1 ? (
-                    <OrderBoxes parcel={sub} locale={locale} />
+                    <OrderBoxes
+                      parcel={sub}
+                      currency={order.currency}
+                      locale={locale}
+                      disabled={!online || busy}
+                      onCancel={(box) => setCancelling({ parcel: sub, box })}
+                    />
                   ) : sub.deliveryCode ? (
                     <DeliveryCode code={sub.deliveryCode} />
                   ) : null}
@@ -364,7 +373,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                               })}
                             </span>
                           ) : null}
-                          {sub.status === 'delivered' ? (
+                          {arrivedLines(sub).some((l) => l.id === line.id) ? (
                             <Button
                               type="button"
                               variant="outline"
@@ -507,7 +516,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                         className="min-h-11"
                         disabled={!online || busy}
                         aria-label={t('cancel.buttonNamed', { seller: sub.sellerName })}
-                        onClick={() => setCancelling(sub)}
+                        onClick={() => setCancelling({ parcel: sub, box: null })}
                       >
                         {t('cancel.button')}
                       </Button>
@@ -593,13 +602,13 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
       </Container>
 
       <CancelParcelDialog
-        parcel={cancelling}
+        target={cancelling}
         isCard={isCard}
         hasOthers={order.subOrders.length > 1}
         busy={busy}
         error={cancelError}
         onClose={closeDialog}
-        onCancelParcel={(parcel, reason, note) => void submitCancel(parcel, reason, note)}
+        onCancelParcel={(target, reason, note) => void submitCancel(target, reason, note)}
       />
 
       {reviewingLine ? (

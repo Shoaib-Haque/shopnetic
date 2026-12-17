@@ -19,6 +19,22 @@ describe('codStatus', () => {
     // The reason that hides it goes first.
     ['blocked', 2, false, 5001n, 5000],
   ] as const)('%s', async (want, unpaid, verified, total, limit) => {
-    expect(await codStatus(db(unpaid, verified), 'a', total, limit)).toBe(want);
+    expect(await codStatus(db(unpaid, verified), 'a', total, limit, new Map())).toBe(want);
+  });
+
+  it('not when a seller sends more than one box (plan/50 SH-P9)', async () => {
+    const ask = (boxes: number) =>
+      codStatus(
+        db(0),
+        'a',
+        100n,
+        undefined,
+        new Map([
+          ['one', 1],
+          ['two', boxes],
+        ]),
+      );
+    expect(await ask(1)).toBe('available');
+    expect(await ask(2)).toBe('several_boxes');
   });
 });

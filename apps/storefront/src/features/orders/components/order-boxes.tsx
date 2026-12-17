@@ -1,8 +1,9 @@
 import { useTranslations } from 'next-intl';
 import { Package } from 'lucide-react';
-import { StatusBadge, type StatusTone } from '@shopnetic/ui';
-import type { BuyerOrderBox, SubOrderView } from '@shopnetic/contracts';
+import { Button, StatusBadge, type StatusTone } from '@shopnetic/ui';
+import { formatMoney, type BuyerOrderBox, type SubOrderView } from '@shopnetic/contracts';
 import { dateTime } from '../order-status';
+import { RefundLine } from './parcel-notice';
 
 const BOX_TONE: Record<BuyerOrderBox['status'], StatusTone> = {
   waiting: 'neutral',
@@ -30,8 +31,22 @@ export function DeliveryCode({ code }: { code: string }) {
  * Every box of one seller with its items, status and own delivery code (plan/50 section 4.4).
  * Nothing when there is one box: the parcel is the box then.
  */
-export function OrderBoxes({ parcel, locale }: { parcel: SubOrderView; locale: string }) {
+export function OrderBoxes({
+  parcel,
+  currency,
+  locale,
+  disabled,
+  onCancel,
+}: {
+  parcel: SubOrderView;
+  currency: string;
+  locale: string;
+  disabled: boolean;
+  onCancel: (box: BuyerOrderBox) => void;
+}) {
   const t = useTranslations('orders.detail.boxes');
+  const tDetail = useTranslations('orders.detail');
+  const money = (minor: number) => formatMoney(minor, currency, locale);
   if (parcel.boxes.length < 2) return null;
   return (
     <section aria-label={t('title')} className="space-y-3">
@@ -51,6 +66,7 @@ export function OrderBoxes({ parcel, locale }: { parcel: SubOrderView; locale: s
                 {t('name', { no: box.boxNo, count: parcel.boxes.length })}
               </span>
               <StatusBadge tone={BOX_TONE[box.status]}>{t(`status.${box.status}`)}</StatusBadge>
+              {box.late ? <StatusBadge tone="danger">{tDetail('late')}</StatusBadge> : null}
               {box.deliveredAt ? (
                 <time dateTime={box.deliveredAt} className="text-caption text-muted-foreground">
                   {dateTime(box.deliveredAt, locale)}
@@ -64,10 +80,50 @@ export function OrderBoxes({ parcel, locale }: { parcel: SubOrderView; locale: s
                 </li>
               ))}
             </ul>
+            <BoxNotes box={box} money={money} locale={locale} />
             {box.deliveryCode ? <DeliveryCode code={box.deliveryCode} /> : null}
+            {box.canCancel ? (
+              <Button
+                variant="outline"
+                className="min-h-11"
+                disabled={disabled}
+                aria-label={t('cancelNamed', { no: box.boxNo, seller: parcel.sellerName })}
+                onClick={() => onCancel(box)}
+              >
+                {t('cancel')}
+              </Button>
+            ) : null}
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+/** When the box is sent, who cancelled it, and the money that goes back for it. */
+function BoxNotes({
+  box,
+  money,
+  locale,
+}: {
+  box: BuyerOrderBox;
+  money: (minor: number) => string;
+  locale: string;
+}) {
+  const t = useTranslations('orders.detail.boxes');
+  const tDetail = useTranslations('orders.detail');
+  const date = (iso: string) =>
+    new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
+  return (
+    <div className="space-y-1 text-caption text-foreground empty:hidden">
+      {box.status === 'waiting' && box.packBy ? (
+        <p>{t(box.late ? 'late' : 'sentBy', { date: date(box.packBy) })}</p>
+      ) : null}
+      {box.cancelledBy ? <p>{t(`cancelledBy.${box.cancelledBy}`)}</p> : null}
+      {box.cancelledBy && box.cancelReason ? (
+        <p>{tDetail(`cancelReason.${box.cancelReason}`)}</p>
+      ) : null}
+      {box.refund ? <RefundLine refund={box.refund} money={money} /> : null}
+    </div>
   );
 }

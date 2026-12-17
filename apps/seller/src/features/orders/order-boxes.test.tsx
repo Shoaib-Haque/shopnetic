@@ -22,6 +22,13 @@ function box(n: number, over: Partial<SellerOrderBox> = {}): SellerOrderBox {
     packedAt: null,
     pickedUpAt: null,
     deliveredAt: null,
+    packBy: AT,
+    late: false,
+    cancelledBy: null,
+    cancelReason: null,
+    refund: null,
+    canCancel: false,
+    canSplit: false,
     warehouseName: n === 1 ? 'Austin' : 'Reno',
     parcelCode: null,
     ...over,
@@ -175,6 +182,122 @@ describe('order page with two boxes', () => {
       'href',
       '/en/orders?tab=to_pack',
     );
+  });
+
+  const sent = box(1, { status: 'picked_up', parcelCode: 'P-1' });
+  const bodyOf = (n: number): unknown => JSON.parse(String(fetchMock.mock.calls[n]?.[1]?.body));
+
+  it('sends some items later: not none, not all, not more than there are (plan/50 SH3)', async () => {
+    const big = box(1, {
+      canSplit: true,
+      items: [
+        { lineId: uuid(7), title: 'Cotton Tee', qty: 2 },
+        { lineId: uuid(8), title: 'Phone Case', qty: 1 },
+      ],
+    });
+    renderSeller(<OrderDetailView initialOrder={order({ boxes: [big] })} locale="en" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Send some items later' }));
+    const save = screen.getByRole('button', { name: 'Send later' });
+    const tee = screen.getByLabelText(/Cotton Tee/);
+    const phone = screen.getByLabelText(/Phone Case/);
+    fireEvent.click(save);
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose at least one item');
+    fireEvent.change(tee, { target: { value: '3' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter whole numbers');
+    fireEvent.change(tee, { target: { value: '2' } });
+    fireEvent.change(phone, { target: { value: '1' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Leave at least one item');
+    fireEvent.change(phone, { target: { value: '0' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fetchMock.mockResolvedValueOnce(json({ data: order({ boxes: [box(1), box(2)] }) }));
+    fireEvent.click(save);
+    fireEvent.click(save);
+    await screen.findByTestId('box-2');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/seller/orders/${uuid(5)}/split`);
+    expect(bodyOf(0)).toEqual({
+      expectedUpdatedAt: AT,
+      boxId: uuid(1),
+      items: [{ lineId: uuid(7), qty: 2 }],
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps what was typed when the save fails', async () => {
+    renderSeller(
+      <OrderDetailView
+        initialOrder={order({ boxes: [box(1), box(2, { canSplit: true })] })}
+        locale="en"
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Send some items of box 2 later' }));
+    fireEvent.change(screen.getByLabelText(/Phone Case/), { target: { value: '1' } });
+    fetchMock.mockResolvedValueOnce(json({ error: { code: 'INTERNAL' } }, 500));
+    fireEvent.click(screen.getByRole('button', { name: 'Send later' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send later' })).toBeEnabled());
+    expect(screen.getByLabelText(/Phone Case/)).toHaveValue(1);
+  });
+
+  it('cancels one box after another has left, and says the buyer is refunded', async () => {
+    const before = order({
+      status: 'picked_up',
+      boxes: [sent, box(2, { canCancel: true, late: true })],
+    });
+    renderSeller(<OrderDetailView initialOrder={before} locale="en" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel box 2' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('Cancel box 2 of order SN-261125-AAAA01?');
+    expect(dialog).toHaveTextContent('refund for the items in this box');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel box' }));
+    expect(within(dialog).getByText('Please choose a reason.')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep box' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('a cancelled box says by whom and why, and that its items are refunded', () => {
+    const cancelled = box(2, {
+      status: 'cancelled',
+      cancelledBy: 'system',
+      cancelReason: 'late',
+    });
+    renderSeller(
+      <OrderDetailView
+        initialOrder={order({ status: 'picked_up', boxes: [sent, cancelled] })}
+        locale="en"
+      />,
+    );
+    const row = within(screen.getByTestId('box-2'));
+    expect(row.getByText('Cancelled automatically: Too late')).toBeInTheDocument();
+    expect(row.getByText(/The buyer gets a refund for these items/)).toBeInTheDocument();
+    expect(row.queryByRole('button')).toBeNull();
+    expect(screen.getByText(/Refunded boxes are not taken off here/)).toBeInTheDocument();
+    expect(within(screen.getByTestId('box-1')).queryByText(/refund/)).toBeNull();
+  });
+
+  it('receives one box back although the other one arrived', async () => {
+    const arrived = box(1, { status: 'delivered', parcelCode: 'P-1' });
+    const before = order({
+      status: 'delivered',
+      boxes: [arrived, box(2, { status: 'returning', parcelCode: 'P-2' })],
+    });
+    expect(tabOfOrder(before)).toBe('with_delivery');
+    renderSeller(<OrderDetailView initialOrder={before} locale="en" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Received box 2 back' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('Box 2 of order SN-261125-AAAA01 is back?');
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Damaged/ }));
+    fetchMock.mockResolvedValueOnce(
+      json({
+        data: order({ status: 'delivered', boxes: [arrived, box(2, { status: 'returned' })] }),
+      }),
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Received back' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodyOf(0)).toEqual({ expectedUpdatedAt: AT, condition: 'damaged', boxId: uuid(2) });
+    expect(within(screen.getByTestId('box-2')).getByText('Returned')).toBeInTheDocument();
   });
 
   it('prints a slip per box', async () => {

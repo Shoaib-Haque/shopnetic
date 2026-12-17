@@ -333,6 +333,73 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
     expect(second[0]?.payload).not.toHaveProperty('_attachDocument');
   });
 
+  const boxCancelled = makeJob(DomainEvent.SUBORDER_BOX_CANCELLED, {
+    orderId: ORDER_ID,
+    subOrderId: SUB_ID,
+    reason: 'late',
+  });
+  const stopped = (reason: string) =>
+    makeJob(DomainEvent.SUBORDER_ATTEMPT_FAILED, {
+      orderId: ORDER_ID,
+      subOrderId: SUB_ID,
+      attemptNo: 3,
+      reason,
+    });
+  it.each([
+    [
+      'buyer',
+      boxCancelled,
+      ['buyer.order_cancelled.box_by_buyer', 'seller.order_cancelled.box_by_buyer'],
+    ],
+    ['seller', boxCancelled, ['buyer.order_cancelled.box_by_seller']],
+    [
+      'system',
+      boxCancelled,
+      ['buyer.order_cancelled.box_by_support', 'seller.order_cancelled.box_by_system'],
+    ],
+    [
+      'staff',
+      boxCancelled,
+      ['buyer.order_cancelled.box_by_support', 'seller.order_cancelled.box_by_support'],
+    ],
+    [
+      null,
+      makeJob(DomainEvent.SUBORDER_BOX_SPLIT, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      ['buyer.order_confirmed.box_later'],
+    ],
+    [null, stopped('nobody_home'), ['buyer.attempt_failed.nobody_home_box']],
+    [null, stopped('refused'), ['buyer.attempt_failed.refused_box']],
+    [
+      null,
+      makeJob(DomainEvent.SUBORDER_RETURNING, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+        sentBackReason: 'other',
+      }),
+      ['seller.parcel_returning.stopped', 'buyer.parcel_stopped.box'],
+    ],
+  ] as const)(
+    'one box, by %s: its own words, about its items only (plan/50 SH3)',
+    async (cancelledBy, job, keys) => {
+      const box = { no: 2, count: 2, isCharged: false, cancelledBy };
+      const items = [{ title: 'Canvas Tote', qty: 1 }];
+      const jobs = await buildOrderDispatchJobs(job, makeReader(makeParcel({ items, box })), LINKS);
+      expect(jobs.map((j) => j.eventKey)).toEqual(keys);
+      for (const { eventKey, payload } of jobs) {
+        const tpl = DEFAULT_NOTIFICATION_TEMPLATES.find(
+          (t) => t.eventKey === eventKey && t.channel === 'email' && t.locale === 'en',
+        );
+        if (!tpl || !payload) throw new Error(`no template ${eventKey}`);
+        const text = renderTemplateString(tpl.bodyTemplate, payload);
+        expect(text.trim()).toBe(String(payload['_fallbackText']).trim());
+        expect(renderTemplateString(tpl.subject ?? '', payload)).toBe(payload['_fallbackSubject']);
+        expect(text).toContain('1x Canvas Tote');
+        expect(text).not.toContain('full amount');
+        expect(text).not.toContain('{{');
+      }
+    },
+  );
+
   it('a cash parcel the wallet paid in full is announced with the delivery code (plan/47 RT4)', async () => {
     const jobs = await buildOrderDispatchJobs(
       makeJob(DomainEvent.SUBORDER_PICKED_UP, { orderId: ORDER_ID, subOrderId: SUB_ID }),

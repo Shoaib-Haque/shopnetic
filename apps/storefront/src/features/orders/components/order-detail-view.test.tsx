@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { NextIntlClientProvider } from 'next-intl';
 import {
   orderDetailViewSchema,
+  type BuyerOrderBox,
   type OrderDetailView,
   type SubOrderView,
 } from '@shopnetic/contracts';
@@ -11,6 +12,7 @@ import orderMessages from '../../../../messages/en/orders.json';
 import cartMessages from '../../../../messages/en/cart.json';
 
 const messages = { ...orderMessages, ...cartMessages };
+import { arrivedLines } from '../arrived-lines';
 import { OrderDetailView as View } from './order-detail-view';
 import { OrderConfirmationView } from './order-confirmation-view';
 
@@ -819,6 +821,12 @@ describe('confirmation page', () => {
       packedAt: AT,
       pickedUpAt: null,
       deliveredAt: null,
+      packBy: null,
+      late: false,
+      cancelledBy: null,
+      cancelReason: null,
+      refund: null,
+      canCancel: false,
       deliveryCode: null,
     };
     await show(
@@ -863,5 +871,80 @@ describe('confirmation page', () => {
     // Only with its box, not once more for the parcel.
     expect(screen.getAllByText('111111')).toHaveLength(1);
     expect(screen.getByText('Picked up, on its way (box 1)')).toBeDefined();
+  });
+
+  describe('one of two boxes (plan/50 SH3)', () => {
+    const line = (n: number) => ({ lineId: uuid(200 + n), title: `Tee ${n}`, qty: 1 });
+    const box = (n: number, over: Partial<BuyerOrderBox> = {}): BuyerOrderBox => ({
+      id: uuid(300 + n),
+      boxNo: n,
+      status: 'waiting',
+      items: [line(n)],
+      packedAt: null,
+      pickedUpAt: null,
+      deliveredAt: null,
+      packBy: AT,
+      late: false,
+      cancelledBy: null,
+      cancelReason: null,
+      refund: null,
+      canCancel: false,
+      deliveryCode: null,
+      ...over,
+    });
+    const part = (second: Partial<BuyerOrderBox>) =>
+      parcel(1, {
+        status: 'picked_up',
+        canCancel: false,
+        lines: [...parcel(1).lines, ...parcel(2).lines],
+        boxes: [box(1, { status: 'delivered', deliveredAt: AT }), box(2, second)],
+      });
+
+    it('cancels only the late box and shows its refund', async () => {
+      await show(order([part({ late: true, canCancel: true })]));
+      expect(screen.getByText('The seller should have sent it by Nov 25, 2026.')).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel box 2 from Shop 1' }));
+      const dialog = within(screen.getByRole('dialog'));
+      expect(dialog.getByText(/You get the money back for the items in this box/)).toBeDefined();
+      fireEvent.keyDown(dialog.getByRole('combobox'), { key: 'Enter' });
+      fireEvent.click(await screen.findByRole('option', { name: 'It is late' }));
+      fetchMock.mockClear();
+      fetchMock.mockResolvedValueOnce(json({ data: order([part({ status: 'cancelled' })]) }));
+      const confirm = dialog.getByRole('button', { name: 'Cancel box' });
+      fireEvent.click(confirm);
+      fireEvent.click(confirm);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+        expectedUpdatedAt: AT,
+        reason: 'late',
+        boxId: uuid(302),
+      });
+    });
+
+    it('says who cancelled a box and what is refunded', async () => {
+      await show(
+        order([
+          part({
+            status: 'cancelled',
+            cancelledBy: 'system',
+            cancelReason: 'late',
+            refund: { amountMinor: 2165, done: false, walletMinor: 0 },
+          }),
+        ]),
+      );
+      const second = within(screen.getByTestId('box-2'));
+      expect(
+        second.getByText('This box was cancelled because it was not sent in time.'),
+      ).toBeDefined();
+      expect(second.getByText('A refund of $21.65 is on its way to your card.')).toBeDefined();
+      expect(second.queryByRole('button')).toBeNull();
+    });
+
+    it('only an item that arrived can be reviewed', async () => {
+      await show(order([part({})]));
+      expect(screen.getAllByRole('button', { name: 'Write a Product Review' })).toHaveLength(1);
+      expect(arrivedLines(part({})).map((l) => [l.id, l.qty])).toEqual([[uuid(201), 1]]);
+    });
   });
 });

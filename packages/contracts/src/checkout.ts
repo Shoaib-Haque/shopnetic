@@ -65,7 +65,14 @@ export const sellerCheckoutGroupSchema = z.object({
 export type SellerCheckoutGroup = z.infer<typeof sellerCheckoutGroupSchema>;
 
 /** Whether this buyer may pay this order in cash at the door (plan/42 section 3). */
-export const codStatusSchema = z.enum(['available', 'email_unverified', 'blocked', 'over_limit']);
+export const codStatusSchema = z.enum([
+  'available',
+  'email_unverified',
+  'blocked',
+  'over_limit',
+  // plan/50 SH-P9: one seller sends more than one box.
+  'several_boxes',
+]);
 export type CodStatus = z.infer<typeof codStatusSchema>;
 
 /**

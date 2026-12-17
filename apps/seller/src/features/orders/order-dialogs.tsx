@@ -8,7 +8,6 @@ import {
   sellerCancelReasonSchema,
   type ReturnCondition,
   type SellerCancelReason,
-  type SellerOrderSummary,
 } from '@shopnetic/contracts';
 import {
   Button,
@@ -27,48 +26,56 @@ import {
   SelectValue,
 } from '@shopnetic/ui';
 import { PrintLabelLink } from './status';
-import type { PackedOrder } from './use-order-actions';
+import type { OrderTarget, PackedOrder } from './use-order-actions';
 
 /** Reason is required, a note too for "other" (plan/42 section 13, 1.4). */
 export function CancelOrderDialog({
-  order,
+  target,
   busy,
   onClose,
   onCancelOrder,
 }: {
-  order: SellerOrderSummary | null;
+  target: OrderTarget | null;
   busy: boolean;
   onClose: () => void;
-  onCancelOrder: (order: SellerOrderSummary, reason: SellerCancelReason, note: string) => void;
+  onCancelOrder: (target: OrderTarget, reason: SellerCancelReason, note: string) => void;
 }) {
   const t = useTranslations('orders');
   const id = useId();
   const [reason, setReason] = useState<SellerCancelReason | null>(null);
   const [note, setNote] = useState('');
   const [tried, setTried] = useState(false);
-  const orderId = order?.id;
+  const targetId = target?.box?.id ?? target?.order.id;
+  const number = target?.order.orderNumber ?? '';
+  const box = target?.box ?? null;
 
   useEffect(() => {
     setReason(null);
     setNote('');
     setTried(false);
-  }, [orderId]);
+  }, [targetId]);
 
   const noteMissing = reason === 'other' && note.trim() === '';
   const restocked = reason !== null && reason !== 'out_of_stock' && reason !== 'damaged';
 
   function submit() {
     setTried(true);
-    if (!order || !reason || noteMissing || busy) return;
-    onCancelOrder(order, reason, note.trim());
+    if (!target || !reason || noteMissing || busy) return;
+    onCancelOrder(target, reason, note.trim());
   }
 
   return (
-    <Modal open={order !== null} onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
+    <Modal open={target !== null} onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
       <ModalContent size="md" closeLabel={t('close')}>
         <ModalHeader>
-          <ModalTitle>{t('cancelDialog.title', { number: order?.orderNumber ?? '' })}</ModalTitle>
-          <ModalDescription>{t('cancelDialog.body')}</ModalDescription>
+          <ModalTitle>
+            {box
+              ? t('cancelDialog.titleBox', { no: box.boxNo, number })
+              : t('cancelDialog.title', { number })}
+          </ModalTitle>
+          <ModalDescription>
+            {t(box ? 'cancelDialog.bodyBox' : 'cancelDialog.body')}
+          </ModalDescription>
         </ModalHeader>
         <ModalBody className="space-y-4">
           <Field
@@ -121,7 +128,7 @@ export function CancelOrderDialog({
         </ModalBody>
         <ModalFooter className="gap-2">
           <Button variant="outline" onClick={onClose} disabled={busy} className="min-h-11">
-            {t('cancelDialog.keep')}
+            {t(box ? 'cancelDialog.keepBox' : 'cancelDialog.keep')}
           </Button>
           <Button
             variant="destructive"
@@ -130,7 +137,7 @@ export function CancelOrderDialog({
             disabled={busy}
             className="min-h-11"
           >
-            {t('cancelDialog.confirm')}
+            {t(box ? 'cancelDialog.confirmBox' : 'cancelDialog.confirm')}
           </Button>
         </ModalFooter>
       </ModalContent>
@@ -140,37 +147,43 @@ export function CancelOrderDialog({
 
 /** The parcel came back: good units go back to stock, damaged ones do not (plan/42 OL-D9). */
 export function ReceivedBackDialog({
-  order,
+  target,
   busy,
   onClose,
   onReceived,
 }: {
-  order: SellerOrderSummary | null;
+  target: OrderTarget | null;
   busy: boolean;
   onClose: () => void;
-  onReceived: (order: SellerOrderSummary, condition: ReturnCondition) => void;
+  onReceived: (target: OrderTarget, condition: ReturnCondition) => void;
 }) {
   const t = useTranslations('orders');
   const id = useId();
   const [condition, setCondition] = useState<ReturnCondition | null>(null);
   const [tried, setTried] = useState(false);
-  const orderId = order?.id;
+  const targetId = target?.box?.id ?? target?.order.id;
+  const number = target?.order.orderNumber ?? '';
+  const box = target?.box ?? null;
 
   useEffect(() => {
     setCondition(null);
     setTried(false);
-  }, [orderId]);
+  }, [targetId]);
 
   function submit() {
     setTried(true);
-    if (order && condition && !busy) onReceived(order, condition);
+    if (target && condition && !busy) onReceived(target, condition);
   }
 
   return (
-    <Modal open={order !== null} onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
+    <Modal open={target !== null} onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
       <ModalContent size="sm" closeLabel={t('close')}>
         <ModalHeader>
-          <ModalTitle>{t('receivedDialog.title', { number: order?.orderNumber ?? '' })}</ModalTitle>
+          <ModalTitle>
+            {box
+              ? t('receivedDialog.titleBox', { no: box.boxNo, number })
+              : t('receivedDialog.title', { number })}
+          </ModalTitle>
           <ModalDescription>{t('receivedDialog.body')}</ModalDescription>
         </ModalHeader>
         <ModalBody>

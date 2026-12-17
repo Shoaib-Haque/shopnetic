@@ -176,6 +176,7 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
             subOrderId: subId,
             boxNo: i + 1,
             status: box.status,
+            packBy: opts.shipBy ?? null,
             pickedUpAt: box.pickedUpAt ?? null,
             parcelCode: box.code ?? null,
             lines: { create: { orderLineId, stockId, qty: 1 } },
@@ -233,6 +234,7 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
       holdReminders: 2,
       cancelledCard: 1,
       cancelledCod: 1,
+      cancelledBoxes: 0,
     });
 
     // Running again immediately must not duplicate reminders or cancellations.
@@ -243,6 +245,7 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
       holdReminders: 0,
       cancelledCard: 0,
       cancelledCod: 0,
+      cancelledBoxes: 0,
     });
 
     const lateRow = await prisma.subOrder.findUniqueOrThrow({ where: { id: lateUnpacked.subId } });
@@ -364,6 +367,7 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
         parcelId: boxes[0]?.id ?? null,
         amountMinor: 2704n,
         status: 'succeeded',
+        succeededAt: new Date(),
         idempotencyKey: `itest-${subId}`,
       },
     });

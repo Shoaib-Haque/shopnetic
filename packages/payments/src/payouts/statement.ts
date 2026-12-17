@@ -211,7 +211,7 @@ export async function buildSellerStatement(
           select: { id: true, stripeTransferRef: true, reference: true },
         })
       : Promise.resolve([]),
-    // plan/47 RT3: return refund journals point at the refund row.
+    // plan/47 RT3, plan/50 SH3: return and box refund journals point at the refund row.
     idsOf('refund').length
       ? tx.paymentRefund.findMany({
           where: { id: { in: idsOf('refund') } },

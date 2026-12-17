@@ -345,6 +345,7 @@ As built in `45` (schema `payment`; full columns and checks in `45` section 3.5)
 
 ## Changelog
 
+- 2026-12-17 — `50` SH3: `payment.refund.parcel_id` (unique; never together with `return_id`), table `payment.refund_line`, `orders.parcel.cancelled_by`, `cancel_reason`, `split_from_id` (migration `20270117100000`).
 - 2026-12-16 — `50` SH2a: several `orders.parcel` per seller part, `status` required, index on status and courier; `payment.capture.parcel_id` (migrations `20270116100000`, `20270116100100`).
 - 2026-12-16 — `50` SH1: migration `20270115100000` copies the platform price into the rest zone; checkout reads `shipping.zone`; `platform_shipping` keeps return pickup price and default weight.
 - 2026-12-16 — `50` SH0: schema `shipping` with `zone`; `orders.parcel` gains box_no, warehouse_id, way, status and its dates; `orders.parcel_line`; zone snapshot columns on `orders.sub_order`; `orders.platform_shipping.default_weight_g` (migrations `20270114100000`, `20270114100100`). Nothing reads them before SH1/SH2; see `50` section 4.2.

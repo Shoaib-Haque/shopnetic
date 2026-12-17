@@ -1,9 +1,11 @@
 import { Prisma, type PrismaClient } from '@shopnetic/db';
 import {
+  BOX_LATE_CANCEL_DAYS,
   COD_UNPICKED_CANCEL_DAYS,
   DELIVERY_OVERDUE_DAYS,
   HOLD_EXPIRY_CANCEL_HOURS,
   HOLD_EXPIRY_REMIND_HOURS,
+  canCancelBox,
   cancelStatusOf,
   canTransition,
   type SystemCancelReason,
@@ -11,10 +13,12 @@ import {
 import { DomainEvent, type MailSendJob } from '@shopnetic/events';
 import {
   beginVoid,
+  cancelBox,
   returnCommittedStock,
   returnSpentPoints,
   reverseCouponRedemptionsIfFullCancel,
   reverseCampaignUsesForSubOrder,
+  runRefund,
   runVoid,
   stockSessionOf,
   syncOrderStatus,
@@ -34,13 +38,18 @@ export const ORDER_OVERDUE_SCHEDULER_ID = 'order-overdue-daily-9am-utc';
 
 const OPEN_PRE_PICKUP = ['pending', 'confirmed', 'packed'] as const;
 const UNPACKED = ['pending', 'confirmed'] as const;
-/** Work left for the seller: nothing packed yet, or one box gone and another waiting (plan/50 SH2). */
-const STILL_TO_PACK = {
-  OR: [
-    { status: { in: [...UNPACKED] } },
-    { status: 'picked_up', parcels: { some: { status: 'waiting' } } },
-  ],
-} satisfies Prisma.SubOrderWhereInput;
+/**
+ * Work left for the seller with a pack day in this range. Every waiting box has its own day: one that
+ * is sent later is due later (plan/50 SH-P6). A part from before boxes goes by its ship-by day.
+ */
+function toPack(day: Prisma.DateTimeFilter): Prisma.SubOrderWhereInput {
+  return {
+    OR: [
+      { parcels: { some: { status: 'waiting', packBy: day } } },
+      { status: { in: [...UNPACKED] }, parcels: { none: {} }, shipBy: day },
+    ],
+  };
+}
 
 export interface DeadlineSweepResult {
   markedLate: number;
@@ -48,6 +57,8 @@ export interface DeadlineSweepResult {
   holdReminders: number;
   cancelledCard: number;
   cancelledCod: number;
+  /** Boxes never packed after another one had left (plan/50 SH-P7). */
+  cancelledBoxes: number;
 }
 
 export interface DeadlineSweeperDeps {
@@ -71,11 +82,12 @@ export function parseStartAt(raw: string | undefined): Date | null {
 
 /**
  * Hourly sweeper (plan/42 section 8, OL-7b):
- * 1) Mark `lateAt` when ship-by passed and a box is still un-packed.
- * 2) Send seller ship-by reminders (day before & day of, UTC) once.
+ * 1) Mark `lateAt` when the pack day of a box passed and it is still un-packed.
+ * 2) Send seller ship-by reminders (day before & day of, UTC) once per pack day.
  * 3) Send 2-day hold-expiry reminder (seller if nothing is packed, admin if a box is) once.
  * 4) Auto-cancel card parcels 12h before hold expiry and COD parcels 7d after placement. Never after
  *    the first box has left: the money is taken then (plan/50 SH-T19).
+ * 5) Cancel and refund a box that still waits 7 days after its pack day, once another one has left.
  * Ignores orders placed before `startAt` or without saved commission.
  */
 export async function sweepOrderDeadlines({
@@ -92,6 +104,7 @@ export async function sweepOrderDeadlines({
     holdReminders: 0,
     cancelledCard: 0,
     cancelledCod: 0,
+    cancelledBoxes: 0,
   };
   const orderFilter: Prisma.OrderWhereInput = startAt ? { placedAt: { gte: startAt } } : {};
 
@@ -99,9 +112,8 @@ export async function sweepOrderDeadlines({
   const lateUpdated = await prisma.subOrder.updateMany({
     where: {
       commissionMinor: { not: null },
-      ...STILL_TO_PACK,
+      ...toPack({ lt: now }),
       lateAt: null,
-      shipBy: { lt: now },
       order: orderFilter,
     },
     data: { lateAt: now },
@@ -113,82 +125,66 @@ export async function sweepOrderDeadlines({
   const tomorrowStart = new Date(todayStart.getTime() + 86_400_000);
   const dayAfterStart = new Date(tomorrowStart.getTime() + 86_400_000);
 
-  const dayBeforeCandidates = await prisma.subOrder.findMany({
-    where: {
-      commissionMinor: { not: null },
-      ...STILL_TO_PACK,
-      shipByRemindedDayBeforeAt: null,
-      shipBy: { gte: tomorrowStart, lt: dayAfterStart },
-      order: orderFilter,
+  for (const { kind, day, field } of [
+    {
+      kind: 'tomorrow',
+      day: { gte: tomorrowStart, lt: dayAfterStart },
+      field: 'shipByRemindedDayBeforeAt',
     },
-    select: { id: true, orderId: true, sellerId: true },
-  });
-  for (const row of dayBeforeCandidates) {
-    const sent = await prisma.$transaction(async (tx) => {
-      const updated = await tx.subOrder.updateMany({
-        where: {
-          id: row.id,
-          ...STILL_TO_PACK,
-          shipByRemindedDayBeforeAt: null,
-        },
-        data: { shipByRemindedDayBeforeAt: now },
-      });
-      if (updated.count === 0) return false;
-      await tx.orderOutbox.create({
-        data: {
-          aggregateType: 'sub_order',
-          aggregateId: row.id,
-          eventType: DomainEvent.SUBORDER_SHIP_BY_REMINDER,
-          payload: {
-            orderId: row.orderId,
-            subOrderId: row.id,
-            sellerId: row.sellerId,
-            kind: 'tomorrow',
-          },
-        },
-      });
-      return true;
-    });
-    if (sent) result.shipByReminders++;
-  }
-
-  const dayOfCandidates = await prisma.subOrder.findMany({
-    where: {
-      commissionMinor: { not: null },
-      ...STILL_TO_PACK,
-      shipByRemindedDayOfAt: null,
-      shipBy: { gte: todayStart, lt: tomorrowStart },
-      order: orderFilter,
+    {
+      kind: 'today',
+      day: { gte: todayStart, lt: tomorrowStart },
+      field: 'shipByRemindedDayOfAt',
     },
-    select: { id: true, orderId: true, sellerId: true },
-  });
-  for (const row of dayOfCandidates) {
-    const sent = await prisma.$transaction(async (tx) => {
-      const updated = await tx.subOrder.updateMany({
-        where: {
-          id: row.id,
-          ...STILL_TO_PACK,
-          shipByRemindedDayOfAt: null,
+  ] as const) {
+    // Once a day: a box that is sent later gets its own reminder on its own day.
+    const open: Prisma.SubOrderWhereInput = {
+      AND: [toPack(day), { OR: [{ [field]: null }, { [field]: { lt: todayStart } }] }],
+    };
+    const candidates = await prisma.subOrder.findMany({
+      where: { commissionMinor: { not: null }, ...open, order: orderFilter },
+      select: {
+        id: true,
+        orderId: true,
+        sellerId: true,
+        shipBy: true,
+        parcels: {
+          where: { status: 'waiting', packBy: day },
+          select: { id: true, packBy: true },
+          orderBy: { boxNo: 'asc' },
         },
-        data: { shipByRemindedDayOfAt: now },
-      });
-      if (updated.count === 0) return false;
-      await tx.orderOutbox.create({
-        data: {
-          aggregateType: 'sub_order',
-          aggregateId: row.id,
-          eventType: DomainEvent.SUBORDER_SHIP_BY_REMINDER,
-          payload: {
-            orderId: row.orderId,
-            subOrderId: row.id,
-            sellerId: row.sellerId,
-            kind: 'today',
-          },
-        },
-      });
-      return true;
+        _count: { select: { parcels: true } },
+      },
     });
-    if (sent) result.shipByReminders++;
+    for (const row of candidates) {
+      const [box] = row.parcels;
+      const isOwnDay = box?.packBy?.getTime() !== row.shipBy?.getTime();
+      const aboutBox =
+        box && row._count.parcels > 1 && (row.parcels.length === 1 || isOwnDay) ? box.id : null;
+      const sent = await prisma.$transaction(async (tx) => {
+        const updated = await tx.subOrder.updateMany({
+          where: { id: row.id, ...open },
+          data: { [field]: now },
+        });
+        if (updated.count === 0) return false;
+        await tx.orderOutbox.create({
+          data: {
+            aggregateType: 'sub_order',
+            aggregateId: row.id,
+            eventType: DomainEvent.SUBORDER_SHIP_BY_REMINDER,
+            payload: {
+              orderId: row.orderId,
+              subOrderId: row.id,
+              sellerId: row.sellerId,
+              kind,
+              ...(aboutBox === null ? {} : { parcelId: aboutBox }),
+            },
+          },
+        });
+        return true;
+      });
+      if (sent) result.shipByReminders++;
+    }
   }
 
   // 3) Card hold-expiry reminder (48h before authExpiresAt).
@@ -304,26 +300,107 @@ export async function sweepOrderDeadlines({
     }
   }
 
-  if (
-    result.markedLate > 0 ||
-    result.shipByReminders > 0 ||
-    result.holdReminders > 0 ||
-    result.cancelledCard > 0 ||
-    result.cancelledCod > 0
-  ) {
+  // 5) Cancel and refund a box that was never packed after another one had left.
+  const boxCutoff = new Date(now.getTime() - BOX_LATE_CANCEL_DAYS * 86_400_000);
+  const lateBoxes = await prisma.parcel.findMany({
+    where: {
+      status: 'waiting',
+      packBy: { lte: boxCutoff },
+      subOrder: { status: 'picked_up', commissionMinor: { not: null }, order: orderFilter },
+    },
+    select: { id: true, subOrderId: true },
+    orderBy: { id: 'asc' },
+  });
+  for (const box of lateBoxes) {
+    if (
+      await autoCancelBox(
+        { prisma, provider, ...(providers ? { providers } : {}), logger, now },
+        box,
+      )
+    ) {
+      result.cancelledBoxes++;
+    }
+  }
+
+  if (Object.values(result).some((n: number) => n > 0)) {
     logger.info({ ...result }, 'order deadline sweeper finished');
   }
   return result;
 }
 
+interface AutoCancelDeps {
+  prisma: PrismaClient;
+  provider: PaymentProvider;
+  providers?: PaymentProviderRegistry;
+  logger: PaymentLogger;
+  now: Date;
+}
+
+/** Its items are refunded; the rest of the part goes on (plan/50 SH-P7, SH-T16). */
+async function autoCancelBox(
+  { prisma, provider, providers, logger, now }: AutoCancelDeps,
+  box: { id: string; subOrderId: string },
+): Promise<boolean> {
+  const { id: boxId, subOrderId } = box;
+  try {
+    const done = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "orders"."sub_order" WHERE "id" = ${subOrderId}::uuid FOR UPDATE`,
+      );
+      const locked = await tx.parcel.findUniqueOrThrow({
+        where: { id: boxId },
+        select: { status: true, packBy: true, subOrder: { select: { status: true } } },
+      });
+      if (!canCancelBox(locked.subOrder.status === 'picked_up', locked, 'system', now)) return null;
+      return cancelBox(tx, boxId, 'late', { type: 'system', accountId: null }, {}, now);
+    });
+    if (!done) return false;
+    await recalculateBuyboxes(prisma, logger, subOrderId, done.variantIds);
+    if (done.call) {
+      try {
+        await runRefund(
+          { prisma, provider, ...(providers ? { providers } : {}), logger },
+          done.call,
+          SYSTEM_ACTOR,
+        );
+      } catch (err: unknown) {
+        logger.warn(
+          { subOrderId, boxId, err: err instanceof Error ? err.message : String(err) },
+          'auto-cancel box refund left to payment settle sweeper',
+        );
+      }
+    }
+    return true;
+  } catch (err: unknown) {
+    logger.warn(
+      { subOrderId, boxId, err: err instanceof Error ? err.message : String(err) },
+      'auto-cancel of a late box skipped',
+    );
+    return false;
+  }
+}
+
+async function recalculateBuyboxes(
+  prisma: PrismaClient,
+  logger: PaymentLogger,
+  subOrderId: string,
+  variantIds: readonly string[],
+): Promise<void> {
+  for (const variantId of variantIds) {
+    try {
+      // Only needs `$transaction` on `prisma`.
+      await recalculateBuybox(prisma, variantId);
+    } catch (err: unknown) {
+      logger.warn(
+        { subOrderId, variantId, err: err instanceof Error ? err.message : String(err) },
+        'auto-cancel buybox recalculation failed',
+      );
+    }
+  }
+}
+
 async function autoCancelSubOrder(
-  deps: {
-    prisma: PrismaClient;
-    provider: PaymentProvider;
-    providers?: PaymentProviderRegistry;
-    logger: PaymentLogger;
-    now: Date;
-  },
+  deps: AutoCancelDeps,
   subOrderId: string,
   reason: SystemCancelReason,
 ): Promise<boolean> {
@@ -406,17 +483,7 @@ async function autoCancelSubOrder(
     });
 
     if (!committed) return false;
-    // `recalculateBuybox` only needs `$transaction` on `prisma`.
-    for (const variantId of committed.variantIds) {
-      try {
-        await recalculateBuybox(prisma, variantId);
-      } catch (err: unknown) {
-        logger.warn(
-          { subOrderId, variantId, err: err instanceof Error ? err.message : String(err) },
-          'auto-cancel buybox recalculation failed',
-        );
-      }
-    }
+    await recalculateBuyboxes(prisma, logger, subOrderId, committed.variantIds);
     if (committed.voidCall) {
       try {
         await runVoid(

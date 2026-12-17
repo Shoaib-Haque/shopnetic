@@ -15,8 +15,9 @@ import { useDealRewardText } from '@/features/bogo-deals/seller-bogo-deals-view'
 import { CancelOrderDialog, ParcelCodeDialog, ReceivedBackDialog } from './order-dialogs';
 import { ParcelDocuments } from './parcel-documents';
 import { OrderBadges, ParcelCode, PaymentFailed, ReturnReason } from './status';
-import { isToBePacked, tabOfOrder } from './boxes';
+import { isBoxRefunded, isToBePacked, tabOfOrder } from './boxes';
 import { OrderBoxes } from './order-boxes';
+import { SplitBoxDialog } from './split-box-dialog';
 import { useOrderActions } from './use-order-actions';
 
 export function OrderDetailView({
@@ -200,6 +201,9 @@ export function OrderDetailView({
               </>
             ) : null}
           </dl>
+          {earns && order.boxes.some((b) => isBoxRefunded(order, b)) ? (
+            <p className="text-xs text-muted-foreground">{t('boxes.earnHint')}</p>
+          ) : null}
           {order.platformDiscountMinor > 0
             ? (() => {
                 const platformTiers = order.spendTiers.filter((st) => st.ownerType === 'platform');
@@ -285,16 +289,22 @@ export function OrderDetailView({
       </div>
 
       <ReceivedBackDialog
-        order={actions.receiving}
+        target={actions.receiving}
         busy={actions.busyId !== null}
         onClose={() => actions.askReceived(null)}
         onReceived={actions.receive}
       />
       <CancelOrderDialog
-        order={actions.cancelling}
+        target={actions.cancelling}
         busy={actions.busyId !== null}
         onClose={() => actions.askCancel(null)}
         onCancelOrder={actions.cancel}
+      />
+      <SplitBoxDialog
+        target={actions.splitting}
+        busy={actions.busyId !== null}
+        onClose={() => actions.askSplit(null)}
+        onSplit={actions.split}
       />
       <ParcelCodeDialog packed={actions.packed} locale={locale} onClose={actions.closePacked} />
     </div>

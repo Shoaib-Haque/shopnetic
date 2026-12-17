@@ -25,7 +25,9 @@ export {
   ensureBoxes,
   moveBoxes,
   parcelCodesText,
+  splitBox,
   stockSessionOf,
+  type BoxUnits,
 } from './boxes/boxes.js';
 export {
   planBoxes,
@@ -45,6 +47,21 @@ export {
   requestReturnRefund,
   runReturnRefund,
 } from './operations/return-refund.js';
+export {
+  NO_RESTOCK,
+  cancelBox,
+  recordBoxChange,
+  restockBox,
+  startBoxBack,
+  type BoxActor,
+} from './operations/box-over.js';
+export { beginBoxRefund, retryBoxRefund } from './operations/box-refund.js';
+export {
+  BOX_REFUND_REASON,
+  PARTIAL_REFUND,
+  WHOLE_PART_REFUND,
+  unitsNotArrived,
+} from './operations/partial-refund.js';
 export { settlePending, type SettleResult } from './operations/settle.js';
 export { returnCommittedStock } from './operations/return-stock.js';
 export {

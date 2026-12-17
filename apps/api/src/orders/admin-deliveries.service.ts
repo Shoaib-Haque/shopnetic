@@ -12,7 +12,7 @@ import {
   type ParcelPayment,
   type ReassignRequest,
 } from '@shopnetic/contracts';
-import { boxOfPart, cashDueMinor } from '@shopnetic/payments';
+import { WHOLE_PART_REFUND, boxOfPart, cashDueMinor } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { paginate } from '../common/pagination.js';
 import type { RequestMeta } from '../identity/identity.service.js';
@@ -174,13 +174,17 @@ export class AdminDeliveriesService {
     }
     const failed = await this.prisma.paymentRefund.findMany({
       where: { status: 'failed', returnId: null },
-      select: { subOrderId: true },
+      select: { subOrderId: true, parcelId: true },
     });
     return {
       OR: [
         { flaggedAt: { not: null }, flagCheckedAt: null },
-        // The refund is for the whole part, so its first box stands for it.
-        { boxNo: 1, subOrderId: { in: failed.map((r) => r.subOrderId) } },
+        { id: { in: failed.flatMap((r) => r.parcelId ?? []) } },
+        // A refund of the whole part; its first box stands for it.
+        {
+          boxNo: 1,
+          subOrderId: { in: failed.flatMap((r) => (r.parcelId === null ? r.subOrderId : [])) },
+        },
       ],
     };
   }
@@ -393,16 +397,17 @@ export class AdminDeliveriesService {
   async retryRefund(actor: Actor, id: string, meta: RequestMeta): Promise<AdminParcel> {
     const box = await this.prisma.parcel.findUnique({
       where: { id },
-      select: { subOrderId: true },
+      select: { subOrderId: true, boxNo: true },
     });
     if (!box) throw notFound();
     const { subOrderId } = box;
     const refund = await this.prisma.paymentRefund.findFirst({
-      where: { subOrderId, returnId: null },
+      where: { OR: [{ parcelId: id }, { subOrderId, ...WHOLE_PART_REFUND }] },
     });
     if (!refund) throw notFound();
     const kind = refund.reason;
-    if (refund.status !== 'failed' || (kind !== 'full' && kind !== 'buyer_refused')) {
+    const isBox = refund.parcelId !== null;
+    if (refund.status !== 'failed' || (!isBox && kind !== 'full' && kind !== 'buyer_refused')) {
       throw AppError.conflict('CONFLICT', `the refund is ${refund.status}`);
     }
     await this.prisma.auditEvent.create({
@@ -411,11 +416,14 @@ export class AdminDeliveriesService {
         action: 'orders.refund_retried',
         targetType: 'sub_order',
         targetId: subOrderId,
+        ...(isBox ? { after: { boxNo: box.boxNo } } : {}),
         ip: meta.ip ?? null,
         correlationId: meta.correlationId ?? null,
       },
     });
-    await this.payments.refund(subOrderId, kind, { type: 'staff', accountId: actor.accountId });
+    const by = { type: 'staff', accountId: actor.accountId } as const;
+    if (isBox) await this.payments.boxRefund(refund.id, by);
+    else await this.payments.refund(subOrderId, kind === 'full' ? 'full' : 'buyer_refused', by);
     return this.get(id);
   }
 
@@ -439,8 +447,9 @@ export class AdminDeliveriesService {
     ]);
     const emails = new Map(accounts.map((a) => [a.id, a.email]));
     const refundOf = new Map(
+      // Of the box itself, or of the whole part.
       refunds.map((r): [string, Refund] => [
-        r.subOrderId,
+        r.parcelId ?? r.subOrderId,
         { status: r.status, amountMinor: Number(r.amountMinor) },
       ]),
     );
@@ -449,7 +458,7 @@ export class AdminDeliveriesService {
       toView(
         row,
         payments.get(row.subOrderId) ?? 'ok',
-        refundOf.get(row.subOrderId) ?? null,
+        refundOf.get(row.id) ?? refundOf.get(row.subOrderId) ?? null,
         expiresOf.get(row.subOrderId) ?? null,
         emails,
       ),

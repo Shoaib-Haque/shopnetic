@@ -7,6 +7,7 @@ import {
   type SellerCancelReason,
   type SellerOrderDetail,
   type SellerOrderSettings,
+  type SellerOrderSplitRequest,
   type SellerOrderTab,
   type SellerOrdersPage,
 } from '@shopnetic/contracts';
@@ -112,15 +113,36 @@ export async function packOrder(
   return parsed(orderEnvelopeSchema, body).data;
 }
 
+/** "Send the rest later": these units leave the box and get one of their own. */
+export async function splitOrderBox(
+  id: string,
+  expectedUpdatedAt: string,
+  boxId: string,
+  items: SellerOrderSplitRequest['items'],
+): Promise<SellerOrderDetail> {
+  const body = await request(
+    `/orders/${id}/split`,
+    sendJson('POST', { expectedUpdatedAt, boxId, items }),
+  );
+  return parsed(orderEnvelopeSchema, body).data;
+}
+
+/** The whole order, or one box after another one has left. */
 export async function cancelOrder(
   id: string,
   expectedUpdatedAt: string,
   reason: SellerCancelReason,
   note: string,
+  boxId?: string,
 ): Promise<SellerOrderDetail> {
   const body = await request(
     `/orders/${id}/cancel`,
-    sendJson('POST', { expectedUpdatedAt, reason, ...(note ? { note } : {}) }),
+    sendJson('POST', {
+      expectedUpdatedAt,
+      reason,
+      ...(note ? { note } : {}),
+      ...(boxId ? { boxId } : {}),
+    }),
   );
   return parsed(orderEnvelopeSchema, body).data;
 }
@@ -129,10 +151,11 @@ export async function receiveOrderBack(
   id: string,
   expectedUpdatedAt: string,
   condition: ReturnCondition,
+  boxId?: string,
 ): Promise<SellerOrderDetail> {
   const body = await request(
     `/orders/${id}/received-back`,
-    sendJson('POST', { expectedUpdatedAt, condition }),
+    sendJson('POST', { expectedUpdatedAt, condition, ...(boxId ? { boxId } : {}) }),
   );
   return parsed(orderEnvelopeSchema, body).data;
 }

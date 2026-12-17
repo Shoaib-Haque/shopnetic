@@ -160,6 +160,8 @@ export function createNoticeReader(
         select: {
           id: true,
           boxNo: true,
+          packBy: true,
+          cancelledBy: true,
           lines: {
             select: { qty: true, orderLine: { select: { titleSnapshot: true } } },
             orderBy: { id: 'asc' },
@@ -174,7 +176,13 @@ export function createNoticeReader(
       });
       return {
         ...part,
-        box: { no: box.boxNo, count: boxes.length, isCharged: capture?.parcelId === boxId },
+        shipBy: box.packBy ?? part.shipBy,
+        box: {
+          no: box.boxNo,
+          count: boxes.length,
+          isCharged: capture?.parcelId === boxId,
+          cancelledBy: box.cancelledBy,
+        },
         items: box.lines.map((l) => ({ title: title(l.orderLine.titleSnapshot), qty: l.qty })),
       };
     },

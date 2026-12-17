@@ -12,6 +12,7 @@ import {
 } from '@shopnetic/contracts';
 import { splitTax, providerShippingTax, type ParcelAmounts } from '../ledger/amounts.js';
 import type { LedgerTx } from '../ledger/ledger.js';
+import { partialRefundLines } from '../operations/partial-refund.js';
 
 export type PlatformLegalInfo = DocumentPlatform;
 
@@ -307,6 +308,7 @@ export async function buildCreditNoteSnapshot(
       walletPartMinor: true,
       createdAt: true,
       returnId: true,
+      parcelId: true,
       shippingMinor: true,
       shippingTaxMinor: true,
       pickupFeeMinor: true,
@@ -315,14 +317,8 @@ export async function buildCreditNoteSnapshot(
   if (refund.status !== 'succeeded') {
     throw new DocumentNotDueError(`Refund ${refundId} has not succeeded`);
   }
-  if (refund.returnId) {
-    return buildReturnCreditNote(
-      tx,
-      { ...refund, returnId: refund.returnId },
-      invoice,
-      number,
-      now,
-    );
+  if (refund.returnId !== null || refund.parcelId !== null) {
+    return buildPartialCreditNote(tx, refund, invoice, number, now);
   }
 
   const isRefused = refund.reason === 'buyer_refused';
@@ -396,16 +392,16 @@ export async function buildCreditNoteSnapshot(
 export const RETURN_PICKUP_LINE_TITLE = 'Return pickup';
 
 /**
- * Credit note of a return refund (plan/47 RT-T12): only the returned units, the refunded
- * shipping, and the return pickup kept from the refund as a positive line (it lowers the credit).
+ * Credit note of a return refund (plan/47 RT-T12) or a box refund (plan/50 SH3): only the units
+ * that went back, the refunded shipping, and the return pickup kept from the refund as a positive line (it lowers the credit).
  */
-async function buildReturnCreditNote(
+async function buildPartialCreditNote(
   tx: LedgerTx,
   refund: {
     id: string;
     subOrderId: string;
     amountMinor: bigint;
-    returnId: string;
+    returnId: string | null;
     shippingMinor: bigint;
     shippingTaxMinor: bigint;
     pickupFeeMinor: bigint;
@@ -417,34 +413,33 @@ async function buildReturnCreditNote(
   number: string,
   now: Date,
 ): Promise<DocumentSnapshot> {
-  const ret = await tx.returnRequest.findUniqueOrThrow({
-    where: { id: refund.returnId },
-    select: {
-      reasonKind: true,
-      lines: {
-        where: { refundItemsMinor: { not: null } },
-        orderBy: { id: 'asc' },
-        include: {
-          orderLine: { select: { titleSnapshot: true, unitPriceMinor: true, taxCode: true } },
-        },
-      },
-    },
+  const ret =
+    refund.returnId === null
+      ? null
+      : await tx.returnRequest.findUniqueOrThrow({
+          where: { id: refund.returnId },
+          select: { reasonKind: true },
+        });
+  const refunded = await partialRefundLines(tx, refund);
+  const orderLines = await tx.orderLine.findMany({
+    where: { id: { in: refunded.map((l) => l.orderLineId) } },
+    select: { id: true, titleSnapshot: true, unitPriceMinor: true, taxCode: true },
   });
-  const lines: DocumentLine[] = ret.lines.map((l) => {
-    const gross = l.refundGrossMinor ?? 0n;
-    const items = l.refundItemsMinor ?? 0n;
+  const orderLineOf = new Map(orderLines.map((l) => [l.id, l]));
+  const lines: DocumentLine[] = refunded.map((l) => {
+    const orderLine = orderLineOf.get(l.orderLineId);
     return {
-      title: formatLineTitle(l.orderLine.titleSnapshot),
+      title: formatLineTitle(orderLine?.titleSnapshot),
       qty: l.qty,
-      unitMinor: Number(-l.orderLine.unitPriceMinor),
-      discountMinor: Number(items - gross),
-      netMinor: Number(-items),
-      taxCode: l.orderLine.taxCode ?? null,
-      taxMinor: Number(-(l.refundTaxMinor ?? 0n)),
+      unitMinor: Number(-(orderLine?.unitPriceMinor ?? 0n)),
+      discountMinor: Number(l.itemsMinor - l.grossMinor),
+      netMinor: Number(-l.itemsMinor),
+      taxCode: orderLine?.taxCode ?? null,
+      taxMinor: Number(-l.taxMinor),
     };
   });
   // Changed-mind: the pickup was kept from the refund. Seller-fault: the seller pays it.
-  const buyerPickup = ret.reasonKind === 'changed_mind' ? refund.pickupFeeMinor : 0n;
+  const buyerPickup = ret?.reasonKind === 'changed_mind' ? refund.pickupFeeMinor : 0n;
   if (buyerPickup > 0n) {
     lines.push({
       title: RETURN_PICKUP_LINE_TITLE,
@@ -490,6 +485,6 @@ async function buildReturnCreditNote(
     payment: invoice.snapshot.payment,
     ...(refund.walletPartMinor > 0n ? { walletMinor: Number(refund.walletPartMinor) } : {}),
     taxExempt: invoice.snapshot.taxExempt,
-    creditNote: { invoiceNumber: invoice.number, reason: 'return' },
+    creditNote: { invoiceNumber: invoice.number, reason: ret ? 'return' : 'box_not_delivered' },
   });
 }

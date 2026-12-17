@@ -71,6 +71,9 @@ export const DomainEvent = {
   SUBORDER_RETURNING: 'suborder.returning',
   SUBORDER_RETURNED: 'suborder.returned',
   SUBORDER_CANCELLED: 'suborder.cancelled',
+  /** One box of a part, after another one left (plan/50 SH3); the part itself goes on. */
+  SUBORDER_BOX_CANCELLED: 'suborder.box_cancelled',
+  SUBORDER_BOX_SPLIT: 'suborder.box_split',
   SUBORDER_SHIP_BY_REMINDER: 'suborder.ship_by_reminder',
   // returns (plan/47 RT1, RT2)
   RETURN_REQUESTED: 'return.requested',

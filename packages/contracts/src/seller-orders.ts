@@ -41,9 +41,18 @@ export const SELLER_ORDER_TAB_STATUSES: Record<SellerOrderTab, SubOrderStatus[]>
   returned: ['returned'],
 };
 
-/** A box that still has to be packed keeps the order in "to pack", also when another one has left. */
-export function sellerOrderTabOf(status: SubOrderStatus, hasWaitingBox = false): SellerOrderTab {
+/**
+ * A box that still has to be packed keeps the order in "to pack", also when another one has left.
+ * One that comes back keeps it in "with delivery" until the seller has it, also when the others
+ * arrived.
+ */
+export function sellerOrderTabOf(
+  status: SubOrderStatus,
+  hasWaitingBox = false,
+  hasReturningBox = false,
+): SellerOrderTab {
   if (status === 'picked_up' && hasWaitingBox) return 'to_pack';
+  if (status === 'delivered' && hasReturningBox) return 'with_delivery';
   const tab = SELLER_ORDER_TABS.find((t) => SELLER_ORDER_TAB_STATUSES[t].includes(status));
   if (!tab) throw new Error(`No tab for status ${status}`);
   return tab;
@@ -116,6 +125,7 @@ export const sellerOrderEventSchema = z.object({
     'returning',
     'returned',
     'cancelled',
+    'box_split',
   ]),
   actorType: actorTypeSchema.nullable(),
   /** Which of several boxes; null when it is about the whole order. */
@@ -176,9 +186,23 @@ export const sellerOrderPackRequestSchema = sellerOrderActionRequestSchema.exten
 });
 export type SellerOrderPackRequest = z.infer<typeof sellerOrderPackRequestSchema>;
 
+/** "Send the rest later" (plan/50 SH-P6): these units leave the box and get one of their own. */
+export const sellerOrderSplitRequestSchema = sellerOrderActionRequestSchema.extend({
+  boxId: z.string().uuid(),
+  items: z
+    .array(
+      z.object({ lineId: z.string().uuid(), qty: z.number().int().min(1).max(10_000) }).strict(),
+    )
+    .min(1)
+    .max(200),
+});
+export type SellerOrderSplitRequest = z.infer<typeof sellerOrderSplitRequestSchema>;
+
 export const sellerOrderCancelRequestSchema = z
   .object({
     expectedUpdatedAt: z.string().datetime(),
+    /** Only this box, after another one has left (plan/50 SH-T16). */
+    boxId: z.string().uuid().optional(),
     reason: sellerCancelReasonSchema,
     note: z.string().trim().max(CANCEL_NOTE_MAX).optional(),
   })
@@ -195,7 +219,12 @@ export const returnConditionSchema = z.enum(RETURN_CONDITIONS);
 export type ReturnCondition = z.infer<typeof returnConditionSchema>;
 
 export const sellerOrderReceivedBackRequestSchema = z
-  .object({ expectedUpdatedAt: z.string().datetime(), condition: returnConditionSchema })
+  .object({
+    expectedUpdatedAt: z.string().datetime(),
+    condition: returnConditionSchema,
+    /** Without it every box that is on its way back. */
+    boxId: z.string().uuid().optional(),
+  })
   .strict();
 export type SellerOrderReceivedBackRequest = z.infer<typeof sellerOrderReceivedBackRequestSchema>;
 

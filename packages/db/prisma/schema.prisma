@@ -2276,6 +2276,11 @@ model Parcel {
   deliveredAt       DateTime?          @map("delivered_at") @db.Timestamptz(6)
   returnedAt        DateTime?          @map("returned_at") @db.Timestamptz(6)
   cancelledAt       DateTime?          @map("cancelled_at") @db.Timestamptz(6)
+  /// plan/50 SH3: set when this box was cancelled by itself, after another one had left.
+  cancelledBy       ActorType?         @map("cancelled_by")
+  cancelReason      CancelReason?      @map("cancel_reason")
+  /// Made by "Send the rest later" out of this box; such a box is not split again (SH-P6).
+  splitFromId       String?            @map("split_from_id") @db.Uuid
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -2444,6 +2449,9 @@ model PaymentRefund {
   subOrderId            String                 @map("sub_order_id") @db.Uuid
   authorizationId       String?                @map("authorization_id") @db.Uuid
   returnId              String?                @map("return_id") @db.Uuid
+  /// plan/50 SH3: a refund of this box only. Id-only. A refund without return and box is for the
+  /// whole seller part.
+  parcelId              String?                @unique(map: "payment_refund_parcel_id_key") @map("parcel_id") @db.Uuid
   amountMinor           BigInt                 @map("amount_minor")
   itemsMinor            BigInt                 @default(0) @map("items_minor")
   itemTaxMinor          BigInt                 @default(0) @map("item_tax_minor")
@@ -2475,12 +2483,36 @@ model PaymentRefund {
 
   authorization PaymentAuthorization? @relation(fields: [authorizationId], references: [id], onDelete: SetNull)
   returnRequest ReturnRequest?        @relation(fields: [returnId], references: [id], onDelete: SetNull)
+  lines         RefundLine[]
 
   @@index([status, updatedAt], map: "payment_refund_status_updated_idx")
   @@index([subOrderId], map: "payment_refund_sub_order_idx")
   @@index([returnId], map: "payment_refund_return_id_idx")
   @@index([succeededAt], map: "payment_refund_succeeded_at_idx")
   @@map("refund")
+  @@schema("payment")
+}
+
+/// plan/50 SH3: what a box refund gives back per order line (a return keeps this on `ReturnLine`).
+model RefundLine {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  refundId        String   @map("refund_id") @db.Uuid
+  /// Id-only.
+  orderLineId     String   @map("order_line_id") @db.Uuid
+  qty             Int
+  /// Gross price of the units; `itemsMinor` is what the buyer paid for them before tax.
+  grossMinor      BigInt   @map("gross_minor")
+  itemsMinor      BigInt   @map("items_minor")
+  platformMinor   BigInt   @map("platform_minor")
+  taxMinor        BigInt   @map("tax_minor")
+  commissionMinor BigInt   @map("commission_minor")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  refund PaymentRefund @relation(fields: [refundId], references: [id], onDelete: Cascade)
+
+  @@unique([refundId, orderLineId], map: "refund_line_refund_order_line_key")
+  @@index([orderLineId], map: "refund_line_order_line_id_idx")
+  @@map("refund_line")
   @@schema("payment")
 }
 

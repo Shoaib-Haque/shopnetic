@@ -124,7 +124,8 @@
       "payment_void_failed": "Card hold not released yet",
       "payment_refunded": "Refunded",
       "payment_refund_failed": "Refund declined",
-      "payment_cash_collected": "Cash taken"
+      "payment_cash_collected": "Cash taken",
+      "box_split": "Items to be sent later"
     },
     "reason": "Reason",
     "reasonRequired": "Choose a reason.",
@@ -153,7 +154,10 @@
         "capture_failed": "Card capture failed",
         "late": "Late",
         "other": "Other reason"
-      }
+      },
+      "titleBox": "Cancel box {no} from {shop}",
+      "submitBox": "Cancel box",
+      "doneBox": "Box {no} from {shop} is cancelled."
     },
     "sendBack": {
       "open": "Stop and send back",
@@ -169,7 +173,10 @@
         "wrong_item": "Wrong item",
         "buyer_request": "Buyer asked",
         "other": "Other reason"
-      }
+      },
+      "titleBox": "Send box {no} from {shop} back",
+      "submitBox": "Send box back",
+      "doneBox": "Box {no} from {shop} goes back to the seller."
     },
     "errors": {
       "offline": "You are offline. Check the connection and try again.",
@@ -181,8 +188,7 @@
       "generic": "Something went wrong. Try again.",
       "documentNotReady": "This document is still being prepared. Try again shortly.",
       "documentNotFound": "Document not found.",
-      "slipNotAvailable": "Packing slip is not available for this parcel status.",
-      "boxReturn": "This order is sent in several boxes and not all of them are with delivery. It can go back only when they are."
+      "slipNotAvailable": "Packing slip is not available for this parcel status."
     },
     "documents": {
       "title": "Documents",
@@ -412,7 +418,12 @@
         "returning": "Going back",
         "returned": "Back at the shop",
         "cancelled": "Cancelled"
-      }
+      },
+      "refundHint": "The buyer gets the money back for the items in this box. The other boxes are not changed.",
+      "refundAgain": "Try refund again",
+      "refundAgainNamed": "Try the refund of box {no} from {shop} again",
+      "refundAsked": "The refund was asked for again.",
+      "refundDeclined": "The bank declined the refund again."
     }
   }
 }

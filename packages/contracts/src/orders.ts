@@ -2,6 +2,12 @@ import { z } from 'zod';
 import { addressViewSchema } from './address.js';
 import { documentParcelStatusSchema, documentViewSchema } from './documents.js';
 import { parcelReturnSummarySchema } from './returns.js';
+import {
+  actorTypeSchema,
+  cancelReasonSchema,
+  type ActorType,
+  type CancelReason,
+} from './order-actors.js';
 import { buyerOrderBoxSchema } from './order-boxes.js';
 import { orderSpendTierUseViewSchema } from './spend-tiers.js';
 import { orderDealUseViewSchema } from './bogo-deals.js';
@@ -33,22 +39,7 @@ export type SubOrderStatus = z.infer<typeof subOrderStatusSchema>;
 export const paymentMethodTypeSchema = z.enum(['card', 'cod']);
 export type PaymentMethodType = z.infer<typeof paymentMethodTypeSchema>;
 
-export const actorTypeSchema = z.enum(['buyer', 'seller', 'staff', 'system']);
-export type ActorType = z.infer<typeof actorTypeSchema>;
-
-export const cancelReasonSchema = z.enum([
-  'out_of_stock',
-  'damaged',
-  'wrong_price',
-  'cannot_fulfil',
-  'buyer_request',
-  'changed_mind',
-  'late',
-  'hold_expired',
-  'capture_failed',
-  'other',
-]);
-export type CancelReason = z.infer<typeof cancelReasonSchema>;
+export { actorTypeSchema, cancelReasonSchema, type ActorType, type CancelReason };
 
 export const sellerCancelReasonSchema = z.enum([
   'out_of_stock',
@@ -183,6 +174,8 @@ export const CANCEL_NOTE_MAX = 500;
 export const buyerCancelRequestSchema = z
   .object({
     expectedUpdatedAt: z.string().datetime(),
+    /** Only this late box, after another one has left (plan/50 SH-T16). */
+    boxId: z.string().uuid().optional(),
     reason: buyerCancelReasonSchema,
     note: z.string().trim().max(CANCEL_NOTE_MAX).optional(),
   })

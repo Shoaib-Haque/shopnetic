@@ -2,6 +2,7 @@ import { POINTS_EXPIRY_MONTHS, POINTS_MIN_BALANCE } from '@shopnetic/contracts';
 import { Prisma, type PointsEntryKind } from '@shopnetic/db';
 import { pointsJournal } from '../ledger/journals.js';
 import { postJournal, type LedgerTx } from '../ledger/ledger.js';
+import { PARTIAL_REFUND } from '../operations/partial-refund.js';
 
 /**
  * Loyalty points (plan/34 section 12, C6a). 100 points = $1, so 1 point = 1 minor unit.
@@ -118,6 +119,37 @@ async function takeOldestFirst(
 }
 
 /**
+ * Items the buyer paid and keeps at the moment points are given: without boxes that never arrived
+ * and without items returned before (plan/50 SH3: the first box can come back while the last one is
+ * on its way). `earnedAt`: `null` = now.
+ */
+async function keptPaidItems(
+  tx: LedgerTx,
+  subOrderId: string,
+  paid: { itemsSubtotalMinor: bigint; platformDiscountMinor: bigint; sellerDiscountMinor: bigint },
+  earnedAt: Date | null,
+): Promise<bigint> {
+  const gone = await tx.paymentRefund.aggregate({
+    where: {
+      subOrderId,
+      OR: [
+        // Counted from the moment it is written: the bank only decides when the money arrives.
+        { parcelId: { not: null } },
+        {
+          returnId: { not: null },
+          status: 'succeeded',
+          ...(earnedAt === null ? {} : { succeededAt: { lte: earnedAt } }),
+        },
+      ],
+    },
+    _sum: { itemsMinor: true },
+  });
+  const items = paid.itemsSubtotalMinor - paid.platformDiscountMinor - paid.sellerDiscountMinor;
+  const kept = items - (gone._sum.itemsMinor ?? 0n);
+  return kept > 0n ? kept : 0n;
+}
+
+/**
  * LP2: points for a delivered parcel, once (unique per sub-order). Items paid = items − all item
  * discounts (points included). No points for shipping or tax. Returns the points given.
  */
@@ -142,9 +174,7 @@ export async function earnPointsForParcel(
     },
   });
   if (!sub) return 0;
-  const points = pointsForPaidItems(
-    sub.itemsSubtotalMinor - sub.platformDiscountMinor - sub.sellerDiscountMinor,
-  );
+  const points = pointsForPaidItems(await keptPaidItems(tx, subOrderId, sub, null));
   if (points === 0) return 0;
   const accountId = sub.order.accountId;
   await lockPointsAccount(tx, accountId);
@@ -347,9 +377,9 @@ export async function usablePoints(
 // ─── Return refunds (plan/47 RT-T11) ────────────────────────────────────────
 // Rows carry `refund_id` and no `sub_order_id`, so several returns of one parcel each get one.
 
-async function returnRefundIds(tx: LedgerTx, subOrderId: string): Promise<string[]> {
+async function partialRefundIds(tx: LedgerTx, subOrderId: string): Promise<string[]> {
   const rows = await tx.paymentRefund.findMany({
-    where: { subOrderId, returnId: { not: null } },
+    where: { subOrderId, ...PARTIAL_REFUND },
     select: { id: true },
   });
   return rows.map((r) => r.id);
@@ -384,7 +414,7 @@ export async function returnSpentPointsForRefund(
   });
   if (whole) return 0;
   const earlier = await tx.pointsEntry.aggregate({
-    where: { kind: 'spend_reversed', refundId: { in: await returnRefundIds(tx, subOrderId) } },
+    where: { kind: 'spend_reversed', refundId: { in: await partialRefundIds(tx, subOrderId) } },
     _sum: { points: true },
   });
   const spent = -spend.points;
@@ -419,20 +449,24 @@ export async function returnSpentPointsForRefund(
 
 /**
  * Takes back the points the parcel earned in the share of the returned items (CP-D48: only what
- * is left of that batch, so the balance never goes below 0). `refundedItemsMinor` and
- * `parcelPaidItemsMinor` are items after every discount; the share is cumulative over returns.
+ * is left of that batch, so the balance never goes below 0). The share is cumulative over the
+ * returns since the points were given, out of the items the points were given for.
  */
 export async function reverseEarnedPointsForRefund(
   tx: LedgerTx,
   subOrderId: string,
   refundId: string,
-  refundedItemsCumulativeMinor: bigint,
-  parcelPaidItemsMinor: bigint,
 ): Promise<number> {
   const earn = await tx.pointsEntry.findUnique({
     where: { kind_subOrderId: { kind: 'earn', subOrderId } },
   });
-  if (!earn || parcelPaidItemsMinor <= 0n) return 0;
+  if (!earn) return 0;
+  const sub = await tx.subOrder.findUniqueOrThrow({
+    where: { id: subOrderId },
+    select: { itemsSubtotalMinor: true, platformDiscountMinor: true, sellerDiscountMinor: true },
+  });
+  const base = await keptPaidItems(tx, subOrderId, sub, earn.createdAt);
+  if (base <= 0n) return 0;
   await lockPointsAccount(tx, earn.accountId);
   const done = await tx.pointsEntry.findUnique({
     where: { kind_refundId: { kind: 'earn_reversed', refundId } },
@@ -445,14 +479,21 @@ export async function reverseEarnedPointsForRefund(
   });
   if (whole) return 0;
   const earlier = await tx.pointsEntry.aggregate({
-    where: { kind: 'earn_reversed', refundId: { in: await returnRefundIds(tx, subOrderId) } },
+    where: { kind: 'earn_reversed', refundId: { in: await partialRefundIds(tx, subOrderId) } },
     _sum: { points: true },
   });
-  const cumulative =
-    refundedItemsCumulativeMinor >= parcelPaidItemsMinor
-      ? parcelPaidItemsMinor
-      : refundedItemsCumulativeMinor;
-  const target = Number((BigInt(earn.points) * cumulative) / parcelPaidItemsMinor);
+  const returned = await tx.paymentRefund.aggregate({
+    where: {
+      subOrderId,
+      returnId: { not: null },
+      status: 'succeeded',
+      succeededAt: { gt: earn.createdAt },
+    },
+    _sum: { itemsMinor: true },
+  });
+  const returnedMinor = returned._sum.itemsMinor ?? 0n;
+  const cumulative = returnedMinor >= base ? base : returnedMinor;
+  const target = Number((BigInt(earn.points) * cumulative) / base);
   const want = target + (earlier._sum.points ?? 0);
   const batch = await tx.pointsEntry.findUniqueOrThrow({
     where: { id: earn.id },

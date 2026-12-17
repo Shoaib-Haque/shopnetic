@@ -5,6 +5,7 @@ import type {
   SellerCancelReason,
   SellerOrderBox,
   SellerOrderDetail,
+  SellerOrderSplitRequest,
   SellerOrderSummary,
 } from '@shopnetic/contracts';
 import { notify } from '@shopnetic/ui';
@@ -15,6 +16,7 @@ import {
   fetchOrder,
   packOrder,
   receiveOrderBack,
+  splitOrderBox,
 } from './api';
 import { hasSeveralBoxes, justPacked } from './boxes';
 import { isStale, orderErrorKey } from './error-copy';
@@ -25,22 +27,40 @@ export interface PackedOrder {
   boxes: SellerOrderBox[];
 }
 
+/** What a dialog asks about: the order, or one of its boxes. */
+export interface OrderTarget {
+  order: SellerOrderSummary;
+  box: SellerOrderBox | null;
+}
+
+export interface SplitTarget {
+  order: SellerOrderSummary;
+  box: SellerOrderBox;
+}
+
+/** What a button of an order or a box shows as busy. */
+const busyKeyOf = ({ order, box }: OrderTarget): string => box?.id ?? order.id;
+
 export interface OrderActions {
   /** The order, or the one box, that is being saved. */
   busyId: string | null;
-  cancelling: SellerOrderSummary | null;
-  askCancel: (order: SellerOrderSummary | null) => void;
+  cancelling: OrderTarget | null;
+  askCancel: (target: OrderTarget | null) => void;
   /** Just packed: the codes are shown. */
   packed: PackedOrder | null;
   closePacked: () => void;
   /** Came back; asked whether it is still good. */
-  receiving: SellerOrderSummary | null;
-  askReceived: (order: SellerOrderSummary | null) => void;
-  receive: (order: SellerOrderSummary, condition: ReturnCondition) => void;
+  receiving: OrderTarget | null;
+  askReceived: (target: OrderTarget | null) => void;
+  receive: (target: OrderTarget, condition: ReturnCondition) => void;
+  /** Asked which items of the box are sent later. */
+  splitting: SplitTarget | null;
+  askSplit: (target: SplitTarget | null) => void;
+  split: (target: SplitTarget, items: SellerOrderSplitRequest['items']) => void;
   confirm: (order: SellerOrderSummary) => void;
   /** One box, or everything that is still to be packed. */
   pack: (order: SellerOrderSummary, boxId?: string) => void;
-  cancel: (order: SellerOrderSummary, reason: SellerCancelReason, note: string) => void;
+  cancel: (target: OrderTarget, reason: SellerCancelReason, note: string) => void;
 }
 
 /** Confirm, pack and cancel, shared by the list and the detail page. One action at a time. */
@@ -50,11 +70,18 @@ export function useOrderActions(
 ): OrderActions {
   const t = useTranslations('orders');
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [cancelling, setCancelling] = useState<SellerOrderSummary | null>(null);
+  const [cancelling, setCancelling] = useState<OrderTarget | null>(null);
   const [packed, setPacked] = useState<PackedOrder | null>(null);
-  const [receiving, setReceiving] = useState<SellerOrderSummary | null>(null);
+  const [receiving, setReceiving] = useState<OrderTarget | null>(null);
+  const [splitting, setSplitting] = useState<SplitTarget | null>(null);
   // State is too late for a second click in the same frame.
   const running = useRef(false);
+
+  function closeDialogs(): void {
+    setCancelling(null);
+    setReceiving(null);
+    setSplitting(null);
+  }
 
   async function run(
     order: SellerOrderSummary,
@@ -67,23 +94,20 @@ export function useOrderActions(
     setBusyId(busyKey);
     try {
       const after = await call();
-      setCancelling(null);
-      setReceiving(null);
+      closeDialogs();
       onChanged(order, after);
       done(after);
     } catch (err: unknown) {
       notify.error(t(`errors.${orderErrorKey(err)}`), 5000);
       if (isStale(err)) {
-        setCancelling(null);
-        setReceiving(null);
+        closeDialogs();
         try {
           onChanged(order, await fetchOrder(order.id));
         } catch {
           // The message above already says to try again.
         }
       } else if (err instanceof OrdersApiError && err.code === 'ORDER_NOT_FOUND') {
-        setCancelling(null);
-        setReceiving(null);
+        closeDialogs();
         onGone(order);
       }
     } finally {
@@ -100,12 +124,31 @@ export function useOrderActions(
     closePacked: () => setPacked(null),
     receiving,
     askReceived: setReceiving,
-    receive: (order, condition) =>
+    receive: (target, condition) => {
+      const { order, box } = target;
       void run(
         order,
-        () => receiveOrderBack(order.id, order.updatedAt, condition),
-        () => notify.saved(t('toast.received', { number: order.orderNumber })),
-      ),
+        () => receiveOrderBack(order.id, order.updatedAt, condition, box?.id),
+        () =>
+          notify.saved(
+            box
+              ? t('toast.receivedBox', { no: box.boxNo, number: order.orderNumber })
+              : t('toast.received', { number: order.orderNumber }),
+          ),
+        busyKeyOf(target),
+      );
+    },
+    splitting,
+    askSplit: setSplitting,
+    split: (target, items) => {
+      const { order, box } = target;
+      void run(
+        order,
+        () => splitOrderBox(order.id, order.updatedAt, box.id, items),
+        () => notify.saved(t('toast.split')),
+        busyKeyOf(target),
+      );
+    },
     confirm: (order) =>
       void run(
         order,
@@ -123,11 +166,19 @@ export function useOrderActions(
           }),
         boxId,
       ),
-    cancel: (order, reason, note) =>
+    cancel: (target, reason, note) => {
+      const { order, box } = target;
       void run(
         order,
-        () => cancelOrder(order.id, order.updatedAt, reason, note),
-        () => notify.saved(t('toast.cancelled', { number: order.orderNumber })),
-      ),
+        () => cancelOrder(order.id, order.updatedAt, reason, note, box?.id),
+        () =>
+          notify.saved(
+            box
+              ? t('toast.cancelledBox', { no: box.boxNo, number: order.orderNumber })
+              : t('toast.cancelled', { number: order.orderNumber }),
+          ),
+        busyKeyOf(target),
+      );
+    },
   };
 }

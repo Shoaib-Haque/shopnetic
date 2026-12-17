@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from '@shopnetic/db';
 import Stripe from 'stripe';
+import { partialRefundLines } from '../operations/partial-refund.js';
 import type { StripeClient } from '../provider/stripe-client.js';
 import { upsertReconciliationIssue } from '../reconciliation/issue-writer.js';
 
@@ -39,7 +40,8 @@ interface ReversalSource {
   id: string;
   /**
    * `items`: every line, shipping stays (refused at the door). `all`: what is left. `lines`: the
-   * returned units of some lines, plus shipping when it was refunded (plan/47 RT-T10).
+   * returned units of some lines, plus shipping when it was refunded (plan/47 RT-T10); also a box
+   * refund (plan/50 SH3).
    */
   scope: 'items' | 'all' | 'lines';
   at: Date;
@@ -125,6 +127,7 @@ export async function recordParcelTax(
         id: true,
         reason: true,
         returnId: true,
+        parcelId: true,
         shippingMinor: true,
         shippingTaxMinor: true,
         succeededAt: true,
@@ -197,7 +200,7 @@ export async function recordParcelTax(
     ...refunds.map(
       (r): ReversalSource => ({
         id: r.id,
-        scope: r.returnId ? 'lines' : r.reason === 'buyer_refused' ? 'items' : 'all',
+        scope: r.returnId || r.parcelId ? 'lines' : r.reason === 'buyer_refused' ? 'items' : 'all',
         at: r.succeededAt ?? r.createdAt,
       }),
     ),
@@ -223,20 +226,17 @@ export async function recordParcelTax(
     let amountTaxMinor: bigint;
     if (source.scope === 'lines') {
       const refund = refunds.find((r) => r.id === source.id);
-      const returned = await prisma.returnLine.findMany({
-        where: { returnId: refund?.returnId ?? '', refundItemsMinor: { not: null } },
-        select: { orderLineId: true, refundGrossMinor: true, refundTaxMinor: true },
-      });
+      const refunded = refund ? await partialRefundLines(prisma, refund) : [];
       const lines = await transactions.listLineItems(sale.stripeRef);
       const lineItems: Stripe.Tax.TransactionCreateReversalParams.LineItem[] = [];
-      for (const r of returned) {
+      for (const r of refunded) {
         const original = lines.find((l) => l.reference === r.orderLineId);
         if (!original) continue;
         lineItems.push({
           original_line_item: original.id,
           reference: original.reference,
-          amount: -Number(r.refundGrossMinor ?? 0n),
-          amount_tax: -Number(r.refundTaxMinor ?? 0n),
+          amount: -Number(r.grossMinor),
+          amount_tax: -Number(r.taxMinor),
         });
       }
       let shippingCost: Stripe.Tax.TransactionCreateReversalParams.ShippingCost | undefined;
@@ -358,7 +358,7 @@ export async function findTaxRecordCandidates(
       WHERE t."kind" = 'reversal' AND (
         EXISTS (SELECT 1 FROM "payment"."refund" r2
           WHERE r2."id"::text = t."reference" AND r2."reason" IS DISTINCT FROM 'buyer_refused'
-            AND r2."return_id" IS NULL)
+            AND r2."return_id" IS NULL AND r2."parcel_id" IS NULL)
         OR EXISTS (SELECT 1 FROM "payment"."chargeback" c2 WHERE c2."id"::text = t."reference"))
     ),
     due AS (

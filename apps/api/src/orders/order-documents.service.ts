@@ -15,7 +15,7 @@ import { AppError } from '../common/app-error.js';
 import { isRecord } from '../common/is-record.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { boxSelect, orderBox, type BoxRow } from './box-view.js';
+import { boxSelect, boxItems, type BoxRow } from './box-view.js';
 import { lineTitle } from './line-title.js';
 
 export interface ParcelDocumentsSummary {
@@ -284,7 +284,7 @@ export class OrderDocumentsService {
       lines:
         boxId === undefined || !box
           ? sub.lines.map((l) => ({ title: lineTitle(l.titleSnapshot), qty: l.qty }))
-          : orderBox(box).items.map((i) => ({ title: i.title, qty: i.qty })),
+          : boxItems(box).map((i) => ({ title: i.title, qty: i.qty })),
     });
     const pdf = await packingSlipPdf(slip, documentMessages.en, new Date());
     const fileTag = parcelCode ?? sub.order.orderNumber;

@@ -541,25 +541,35 @@ describe('OrderDetailView', () => {
     ).toBeTruthy();
   });
 
+  const box = (n: number, o: Partial<AdminOrderBox>): AdminOrderBox => ({
+    id: id(n),
+    boxNo: n,
+    status: 'waiting',
+    items: [{ lineId: id(6), title: `Item ${n}`, qty: n }],
+    packedAt: null,
+    pickedUpAt: null,
+    deliveredAt: null,
+    packBy: null,
+    late: false,
+    cancelledBy: null,
+    cancelReason: null,
+    refund: null,
+    canCancel: false,
+    canSplit: false,
+    canSendBack: false,
+    refundFailed: false,
+    warehouseName: `Store ${n}`,
+    parcelCode: null,
+    assignedTo: null,
+    attempts: [],
+    receivedBy: null,
+    withoutCodeReason: null,
+    flaggedAt: null,
+    flagCheckedAt: null,
+    ...o,
+  });
+
   it('lists two boxes with warehouse, code and staff, and prints a slip per box', async () => {
-    const box = (n: number, o: Partial<AdminOrderBox>): AdminOrderBox => ({
-      id: id(n),
-      boxNo: n,
-      status: 'waiting',
-      items: [{ lineId: id(6), title: `Item ${n}`, qty: n }],
-      packedAt: null,
-      pickedUpAt: null,
-      deliveredAt: null,
-      warehouseName: `Store ${n}`,
-      parcelCode: null,
-      assignedTo: null,
-      attempts: [],
-      receivedBy: null,
-      withoutCodeReason: null,
-      flaggedAt: null,
-      flagCheckedAt: null,
-      ...o,
-    });
     const p = parcel({
       status: 'picked_up',
       boxes: [
@@ -597,16 +607,68 @@ describe('OrderDetailView', () => {
     expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain(`/packing-slip?boxId=${id(2)}`);
   });
 
-  it('send back while a box is still at the shop: says why', async () => {
-    show(
-      json({ data: detail(parcel({ status: 'picked_up', canCancel: false, canSendBack: true })) }),
-    );
-    fireEvent.click(await screen.findByRole('button', { name: /Stop the parcel/ }));
-    const dialog = within(await screen.findByRole('dialog'));
-    fireEvent.click(dialog.getByRole('radio', { name: 'Buyer asked' }));
-    fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Buyer called' } });
-    fetchMock.mockResolvedValueOnce(fail('BOX_RETURN_NOT_READY', 409));
-    fireEvent.click(dialog.getByRole('button', { name: 'Send back' }));
-    expect(await dialog.findByText(/not all of them are with delivery/)).toBeTruthy();
+  describe('one of two boxes (plan/50 SH3)', () => {
+    const left = (two: Partial<AdminOrderBox>, one: Partial<AdminOrderBox> = {}) =>
+      detail(
+        parcel({
+          status: 'picked_up',
+          canCancel: false,
+          canSendBack: true,
+          boxes: [box(1, { status: 'picked_up', canSendBack: true, ...one }), box(2, two)],
+        }),
+      );
+    const bodyOf = (n: number): unknown => JSON.parse(String(fetchMock.mock.calls[n]?.[1]?.body));
+
+    it('cancels the box that waits; the other one stays', async () => {
+      show(json({ data: left({ canCancel: true, late: true }) }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Cancel box 2 from/ }));
+      const dialog = within(await screen.findByRole('dialog'));
+      expect(dialog.getByText(/for the items in this box/)).toBeTruthy();
+      fireEvent.click(dialog.getByRole('radio', { name: 'Late' }));
+      fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Shop is closed' } });
+      const after = left({
+        status: 'cancelled',
+        cancelledBy: 'staff',
+        cancelReason: 'late',
+        refund: { amountMinor: 2165, done: false, walletMinor: 0 },
+      });
+      fetchMock.mockResolvedValueOnce(json({ data: after }));
+      fireEvent.click(dialog.getByRole('button', { name: 'Cancel box' }));
+      const second = within(await screen.findByTestId('box-2'));
+      expect(await second.findByText('Refund of $21.65 is running')).toBeTruthy();
+      expect(second.getByText('Cancelled by staff: Late')).toBeTruthy();
+      expect(second.queryByRole('button')).toBeNull();
+      expect(bodyOf(1)).toMatchObject({ boxId: id(2), reason: 'late', note: 'Shop is closed' });
+    });
+
+    it('sends back only the box with delivery; there is no button for all', async () => {
+      show(json({ data: left({}) }));
+      const stop = await screen.findByRole('button', { name: /^Send box 1 from .* back$/ });
+      expect(screen.queryByRole('button', { name: /^Stop the parcel/ })).toBeNull();
+      fireEvent.click(stop);
+      const dialog = within(await screen.findByRole('dialog'));
+      fireEvent.click(dialog.getByRole('radio', { name: 'Buyer asked' }));
+      fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Buyer called' } });
+      fetchMock.mockResolvedValueOnce(
+        json({ data: left({}, { status: 'returning', canSendBack: false }) }),
+      );
+      fireEvent.click(dialog.getByRole('button', { name: 'Send box back' }));
+      expect(await within(screen.getByTestId('box-1')).findByText('Going back')).toBeTruthy();
+      expect(bodyOf(1)).toMatchObject({ boxId: id(1), reason: 'buyer_request' });
+    });
+
+    it('a declined refund of a box can be asked for again, once per click', async () => {
+      const refund = { amountMinor: 2165, done: false, walletMinor: 0 };
+      show(json({ data: left({ status: 'cancelled', refund, refundFailed: true }) }));
+      const again = await screen.findByRole('button', { name: /^Try the refund of box 2/ });
+      expect(screen.getByText('Refund of $21.65 was declined')).toBeTruthy();
+      fetchMock.mockResolvedValueOnce(fail('INTERNAL', 500));
+      fireEvent.click(again);
+      fireEvent.click(again);
+      await waitFor(() => expect(again.hasAttribute('disabled')).toBe(false));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(String(fetchMock.mock.calls[1]?.[0])).toContain(`/deliveries/${id(2)}/refund`);
+      expect(screen.getByText('Refund of $21.65 was declined')).toBeTruthy();
+    });
   });
 });

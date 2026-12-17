@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { actorTypeSchema, cancelReasonSchema, type ActorType } from './order-actors.js';
 import type { SubOrderStatus } from './orders.js';
 
 /**
@@ -16,6 +17,22 @@ export const parcelStatusSchema = z.enum([
 ]);
 export type ParcelStatus = z.infer<typeof parcelStatusSchema>;
 
+/** At most this many boxes per seller part (SH-T18). */
+export const MAX_BOXES_PER_PART = 5;
+/** "Send the rest later": the new box gets this many more days (SH-P6). */
+export const BOX_LATER_PACK_DAYS = 5;
+/** A box still not packed this long after its date is cancelled and refunded by itself (SH-P7). */
+export const BOX_LATE_CANCEL_DAYS = 7;
+
+/** Money going back for one box; the same shape as the refund of a whole part. */
+export const boxRefundSchema = z.object({
+  amountMinor: z.number().int().min(0),
+  done: z.boolean(),
+  walletMinor: z.number().int().min(0).default(0),
+});
+
+export type BoxRefund = z.infer<typeof boxRefundSchema>;
+
 /** What every order page shows of a box. */
 export const orderBoxSchema = z.object({
   id: z.string().uuid(),
@@ -27,6 +44,17 @@ export const orderBoxSchema = z.object({
   packedAt: z.string().datetime().nullable(),
   pickedUpAt: z.string().datetime().nullable(),
   deliveredAt: z.string().datetime().nullable(),
+  /** The day it must be packed. */
+  packBy: z.string().datetime().nullable().default(null),
+  /** Waiting although that day has passed. */
+  late: z.boolean().default(false),
+  /** Only when this box was cancelled by itself. */
+  cancelledBy: actorTypeSchema.nullable().default(null),
+  cancelReason: cancelReasonSchema.nullable().default(null),
+  /** null: nothing is refunded for this box by itself. */
+  refund: boxRefundSchema.nullable().default(null),
+  /** This reader may cancel this one box. */
+  canCancel: z.boolean().default(false),
 });
 export type OrderBox = z.infer<typeof orderBoxSchema>;
 
@@ -41,13 +69,15 @@ export const sellerOrderBoxSchema = orderBoxSchema.extend({
   warehouseName: z.string().nullable(),
   /** To write on the box; null until it is packed. */
   parcelCode: z.string().nullable(),
+  /** "Send the rest later" is possible (SH-P6). */
+  canSplit: z.boolean().default(false),
 });
 export type SellerOrderBox = z.infer<typeof sellerOrderBoxSchema>;
 
 /**
  * The status of a seller part, worked out from its boxes (SH-T13). `current` still decides between
  * pending and confirmed: accepting is done once for the whole part. A cancelled box no longer
- * counts and a returned one is finished.
+ * counts. One on its way back is refunded already, so the part does not wait for it (SH-P8).
  */
 export function partStatusFromBoxes(
   current: SubOrderStatus,
@@ -58,7 +88,9 @@ export function partStatusFromBoxes(
   if (live.length === 0) return 'cancelled';
   if (live.every((s) => s === 'returned')) return 'returned';
   if (live.every((s) => s === 'returning' || s === 'returned')) return 'returning';
-  if (live.every((s) => s === 'delivered' || s === 'returned')) return 'delivered';
+  if (live.every((s) => s === 'delivered' || s === 'returning' || s === 'returned')) {
+    return 'delivered';
+  }
   if (live.some((s) => s !== 'waiting' && s !== 'packed')) return 'picked_up';
   if (live.every((s) => s === 'packed')) return 'packed';
   return current === 'pending' ? 'pending' : 'confirmed';
@@ -73,7 +105,7 @@ export function orderStatusInputs(
 ): SubOrderStatus[] {
   return parts.flatMap((p): SubOrderStatus[] => {
     const live = p.boxes.filter((s) => s !== 'cancelled');
-    if (p.status === 'cancelled' || live.length < 2) return [p.status];
+    if (p.status === 'cancelled' || p.status === 'delivered' || live.length < 2) return [p.status];
     return live.map((s) => (s === 'waiting' ? 'confirmed' : s));
   });
 }
@@ -88,6 +120,60 @@ export function cancelStatusOf(
 ): SubOrderStatus {
   const early = status === 'pending' || status === 'confirmed';
   return early && boxes.includes('packed') ? 'packed' : status;
+}
+
+/** Units per order line the buyer has: what is in a delivered box. */
+export function arrivedUnits(
+  boxes: readonly {
+    status: ParcelStatus;
+    items: readonly { lineId: string; qty: number }[];
+  }[],
+): ReadonlyMap<string, number> {
+  const units = new Map<string, number>();
+  for (const { status, items } of boxes) {
+    if (status !== 'delivered') continue;
+    for (const { lineId, qty } of items) units.set(lineId, (units.get(lineId) ?? 0) + qty);
+  }
+  return units;
+}
+
+/** Still to be packed although its day has passed. */
+export function isBoxLate(box: { status: ParcelStatus; packBy: Date | null }, now: Date): boolean {
+  return box.status === 'waiting' && box.packBy !== null && box.packBy < now;
+}
+
+/**
+ * One box can be cancelled by itself after another one has left (SH-T16); before that the whole
+ * part is cancelled. The buyer only when the box is late.
+ */
+export function canCancelBox(
+  partHasLeft: boolean,
+  box: { status: ParcelStatus; packBy: Date | null },
+  by: ActorType,
+  now: Date,
+): boolean {
+  if (!partHasLeft) return false;
+  if (by === 'buyer' || by === 'system') return isBoxLate(box, now);
+  return box.status === 'waiting' || box.status === 'packed';
+}
+
+/**
+ * "Send the rest later" (SH-P6, SH-T18): an accepted part paid by card or wallet, a box that is not
+ * packed, was not made by a split itself and has more than one unit.
+ */
+export function canSplitBox(
+  part: { status: SubOrderStatus; isCod: boolean; isReplacement: boolean; boxCount: number },
+  box: { status: ParcelStatus; units: number; isSplit: boolean },
+): boolean {
+  return (
+    (part.status === 'confirmed' || part.status === 'picked_up') &&
+    !part.isCod &&
+    !part.isReplacement &&
+    part.boxCount < MAX_BOXES_PER_PART &&
+    box.status === 'waiting' &&
+    !box.isSplit &&
+    box.units > 1
+  );
 }
 
 /** The box an order event is about; null when the order is one box or the event is about all. */

@@ -188,7 +188,8 @@
           "damaged": "the parcel was damaged",
           "other": "problem at the address"
         },
-        "ofBox": "{text} (box {no})"
+        "ofBox": "{text} (box {no})",
+        "box_split": "Some items come later in another box"
       },
       "cancel": {
         "button": "Cancel parcel",
@@ -215,7 +216,12 @@
         "close": "Close",
         "done": "Parcel from {seller} cancelled. You are not charged for it.",
         "doneCod": "Parcel from {seller} cancelled.",
-        "doneWallet": "Parcel from {seller} cancelled. The wallet part is back in your Shopnetic wallet."
+        "doneWallet": "Parcel from {seller} cancelled. The wallet part is back in your Shopnetic wallet.",
+        "titleBox": "Cancel box {no} from {seller}?",
+        "bodyBox": "You get the money back for the items in this box. The delivery price stays, and the other boxes are not changed. This cannot be undone.",
+        "keepBox": "Keep box",
+        "confirmBox": "Cancel box",
+        "doneBox": "Box {no} cancelled. We refund its items."
       },
       "errors": {
         "changed": "This parcel was changed in the meantime. The latest state is shown.",
@@ -266,7 +272,17 @@
           "returned": "Returned to seller",
           "cancelled": "Cancelled"
         },
-        "heading": "Sent in {count} boxes"
+        "heading": "Sent in {count} boxes",
+        "cancel": "Cancel box",
+        "cancelNamed": "Cancel box {no} from {seller}",
+        "sentBy": "The seller sends it by {date}.",
+        "late": "The seller should have sent it by {date}.",
+        "cancelledBy": {
+          "buyer": "You cancelled this box.",
+          "seller": "The seller cancelled this box.",
+          "staff": "This box was cancelled.",
+          "system": "This box was cancelled because it was not sent in time."
+        }
       }
     },
     "messages": {

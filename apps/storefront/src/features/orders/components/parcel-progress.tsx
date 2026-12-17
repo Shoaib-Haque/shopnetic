@@ -92,6 +92,7 @@ const SIMPLE_EVENTS = [
   'returning',
   'returned',
   'cancelled',
+  'box_split',
 ] as const;
 
 /** Everything that happened to one parcel, oldest first. */

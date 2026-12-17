@@ -18,6 +18,8 @@ import {
   resolveProvider,
   saveResult,
 } from './common.js';
+import { beginRestRefund } from './box-refund.js';
+import { BOX_REFUND_REASON, PARTIAL_REFUND, WHOLE_PART_REFUND } from './partial-refund.js';
 import { RETURN_REFUND_REASON, runReturnRefund } from './return-refund.js';
 import { failReplacementParcel } from './return-replacement.js';
 import {
@@ -86,6 +88,11 @@ export async function beginRefund(
     });
     return null;
   }
+  // plan/50 SH3: a box was refunded before, so only what is left can be.
+  const boxRefunds = await tx.paymentRefund.count({
+    where: { subOrderId, parcelId: { not: null } },
+  });
+  if (boxRefunds > 0) return beginRestRefund(tx, locked, kind);
   const step1 = await prepare(tx, subOrderId, kind);
   return 'call' in step1 ? step1.call : null;
 }
@@ -101,13 +108,15 @@ async function prepare(
     locked.walletPaidMinor > 0n && locked.walletPaidMinor === locked.amounts.totalMinor;
   const authorization = walletOnly ? null : cardAuthorization(locked);
   const capture = await tx.paymentCapture.findUnique({ where: { subOrderId } });
-  const existing = await tx.paymentRefund.findFirst({ where: { subOrderId, returnId: null } });
-  // plan/47 RT3: after a return refund the parcel can no longer be refunded whole.
-  const returnRefunds = await tx.paymentRefund.count({
-    where: { subOrderId, returnId: { not: null }, status: { in: ['succeeded', 'pending'] } },
+  const existing = await tx.paymentRefund.findFirst({
+    where: { subOrderId, ...WHOLE_PART_REFUND },
   });
-  if (returnRefunds > 0) {
-    throw new PaymentError('INVALID_STATE', 'Part of the parcel was refunded for a return');
+  // plan/47 RT3: after a return or box refund the part can no longer be refunded whole.
+  const partialRefunds = await tx.paymentRefund.count({
+    where: { subOrderId, ...PARTIAL_REFUND, status: { in: ['succeeded', 'pending'] } },
+  });
+  if (partialRefunds > 0) {
+    throw new PaymentError('INVALID_STATE', 'Part of the parcel was refunded before');
   }
 
   if (capture?.status === 'pending' || existing?.status === 'pending') {
@@ -183,8 +192,10 @@ export async function runRefund(
   actor: PaymentActor = SYSTEM_ACTOR,
 ): Promise<PaymentOutcome> {
   const refund = await ctx.prisma.paymentRefund.findUnique({ where: { id: call.refundId } });
-  // Return refunds (plan/47 RT3) have their own steps; the settle sweeper comes through here.
-  if (refund?.reason === RETURN_REFUND_REASON) return runReturnRefund(ctx, call, actor);
+  // Return and box refunds have their own steps; the settle sweeper comes through here.
+  if (refund?.reason === RETURN_REFUND_REASON || refund?.reason === BOX_REFUND_REASON) {
+    return runReturnRefund(ctx, call, actor);
+  }
   const capture = await ctx.prisma.paymentCapture.findUnique({
     where: { subOrderId: call.subOrderId },
     include: { authorization: { select: { provider: true } } },

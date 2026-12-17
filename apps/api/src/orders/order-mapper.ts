@@ -5,6 +5,7 @@ import {
   deliverByDate,
   isLateForBuyer,
   type AddressView,
+  type BoxRefund,
   type CancelReason,
   type OrderDetailView,
   type OrderStatus,
@@ -108,6 +109,8 @@ export interface BuyerExtras {
   codes: ReadonlyMap<string, string>;
   paymentFailed: ReadonlySet<string>;
   refunds: ReadonlyMap<string, { amountMinor: number; done: boolean; walletMinor: number }>;
+  /** Per box, when it was refunded by itself (plan/50 SH3). */
+  boxRefunds?: ReadonlyMap<string, BoxRefund>;
   /** Sub-orders that may get an A-to-Z dispute now. */
   disputable: ReadonlySet<string>;
   spendTiers?: OrderDetailView['spendTiers'];
@@ -169,7 +172,12 @@ export function toOrderDetailView(
       const late = isLateForBuyer(s.status, s.shipBy, now);
       const paymentFailed = extras.paymentFailed.has(s.id);
       const boxes = (s.parcels ?? []).map((b) => ({
-        ...orderBox(b),
+        ...orderBox(b, {
+          by: 'buyer',
+          partStatus: s.status,
+          now,
+          refund: extras.boxRefunds?.get(b.id) ?? null,
+        }),
         deliveryCode: extras.codes.get(b.id) ?? null,
       }));
       const cancelStatus = cancelStatusOf(

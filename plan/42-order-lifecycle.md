@@ -414,6 +414,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-12-17 — `50` SH3: one box can be cancelled, sent back and refunded by itself, and a seller can send some items later. `delivered` now also means: the rest arrived and one box went back. Rules in `50` section 4.4.
 - 2026-12-16 — `50` SH2b: seller, delivery, admin and buyer pages list the boxes of a part when there are several.
 - 2026-12-16 — `50` SH2a: a seller part can have several boxes, each with its own pickup, attempts, code and delivery. The card is charged at the first pickup; points and escrow follow the last box. Where this file says "parcel" for delivery steps, read "box" (`50` section 4.4).
 - 2026-12-16 — `50` SH1: checkout prices a parcel from its zone, not from `orders.platform_shipping`; `admin/v1/shipping-price` is replaced by `admin/v1/shipping`.

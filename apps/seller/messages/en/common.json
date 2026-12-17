@@ -816,12 +816,20 @@
       "received": "Received back",
       "receivedNamed": "Received order {number} back",
       "packAll": "Mark all boxes as packed",
-      "packBox": "Mark box {no} as packed"
+      "packBox": "Mark box {no} as packed",
+      "split": "Send some items later",
+      "splitNamed": "Send some items of box {no} later",
+      "receivedBoxNamed": "Received box {no} back",
+      "cancelBox": "Cancel box",
+      "cancelBoxNamed": "Cancel box {no}"
     },
     "toast": {
       "confirmed": "Order {number} confirmed.",
       "cancelled": "Order {number} cancelled.",
-      "received": "Order {number} is back."
+      "received": "Order {number} is back.",
+      "cancelledBox": "Box {no} of order {number} cancelled.",
+      "receivedBox": "Box {no} of order {number} is back.",
+      "split": "Saved. The items now have a box of their own."
     },
     "autoAccept": {
       "label": "Accept new orders automatically",
@@ -842,7 +850,11 @@
       "restocked": "The items go back to your stock.",
       "notRestocked": "The items do not go back to your stock.",
       "keep": "Keep order",
-      "confirm": "Cancel order"
+      "confirm": "Cancel order",
+      "titleBox": "Cancel box {no} of order {number}?",
+      "bodyBox": "The buyer gets a refund for the items in this box. The rest of the order is not changed. This cannot be undone.",
+      "keepBox": "Keep box",
+      "confirmBox": "Cancel box"
     },
     "packedDialog": {
       "title": "{count, plural, one {Put this code on the box} other {Put these codes on the boxes}}",
@@ -883,7 +895,8 @@
       "delivered": "Delivered",
       "returning": "Coming back",
       "returned": "Returned",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "box_split": "Items to be sent later"
     },
     "actor": {
       "buyer": "buyer",
@@ -933,7 +946,8 @@
       "damaged": "Damaged. They do not go back to your stock.",
       "required": "Please choose one.",
       "notYet": "Not yet",
-      "confirm": "Received back"
+      "confirm": "Received back",
+      "titleBox": "Box {no} of order {number} is back?"
     },
     "sellerDeal": "Your deal “{name}” ({reward})",
     "lineDealSaving": "Deal saving {amount}",
@@ -946,7 +960,7 @@
       "hint": "Pack each box on its own. Each has its own code and is picked up on its own.",
       "name": "Box {no} of {count}",
       "warehouse": "Warehouse: {name}",
-      "packed": "{count} boxes, {packed} packed",
+      "packed": "{count, plural, one {# box} other {# boxes}}, {packed} packed",
       "status": {
         "waiting": "Not packed yet",
         "packed": "Packed",
@@ -956,7 +970,21 @@
         "returned": "Returned",
         "cancelled": "Cancelled"
       },
-      "short": "box {no}"
+      "short": "box {no}",
+      "cancelled": "{actor, select, buyer {Cancelled by the buyer} seller {Cancelled by you} staff {Cancelled by our staff} other {Cancelled automatically}}: {reason}",
+      "refunded": "The buyer gets a refund for these items. You do not pay commission on them.",
+      "earnHint": "Refunded boxes are not taken off here. Your balance has the exact amounts."
+    },
+    "splitDialog": {
+      "title": "Send some items later",
+      "body": "Choose what does not fit or is not ready. It gets a box of its own and {days} more days to be packed.",
+      "inBox": "{count} in this box",
+      "wrongNumber": "Enter whole numbers, not more than there are in the box.",
+      "none": "Choose at least one item to send later.",
+      "all": "Leave at least one item in this box.",
+      "buyerTold": "The buyer pays nothing extra and gets an email about it. The new box cannot be split again.",
+      "cancel": "Back",
+      "confirm": "Send later"
     }
   },
   "notifications": {

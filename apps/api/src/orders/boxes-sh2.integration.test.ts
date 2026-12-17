@@ -1,284 +1,66 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
-import { Permission, type Actor } from '@shopnetic/auth';
-import { FakePaymentProvider } from '@shopnetic/payments';
 import {
   adminParcelListQuerySchema,
   deliveryListQuerySchema,
   sellerOrdersListQuerySchema,
 } from '@shopnetic/contracts';
 import { sweepEscrowRelease } from '../../../workers/src/orders/escrow-release-sweeper.js';
-import { AuditService } from '../audit/audit.service.js';
-import { CheckoutService } from '../checkout/checkout.service.js';
-import type { ApiEnv } from '../config/env.js';
-import { CouponService } from '../coupons/coupon.service.js';
-import { SecretBoxService } from '../crypto/secret-box.service.js';
-import { AddressService } from '../identity/address.service.js';
-import { BuyboxService } from '../inventory/buybox.service.js';
-import { StockService } from '../inventory/stock.service.js';
-import { PaymentOperationsService } from '../payment/payment-operations.service.js';
-import type { PrismaService } from '../prisma/prisma.service.js';
-import { RedisService } from '../redis/redis.service.js';
-import { ShippingPriceService } from '../shipping/shipping-price.service.js';
-import { TaxService } from '../tax/tax.service.js';
-import { AdminDeliveriesService } from './admin-deliveries.service.js';
-import { AdminOrdersService } from './admin-orders.service.js';
-import { DeliveryCodeService } from './delivery-code.service.js';
-import { DeliveryService } from './delivery.service.js';
-import { OrdersService } from './orders.service.js';
-import { SellerOrdersService } from './seller-orders.service.js';
+import { createBoxesKit, type BoxesKit } from './boxes-test-kit.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
 const meta = {};
-const env = {
-  NODE_ENV: 'test',
-  PAYMENT_PROVIDER: 'fake',
-  TAX_PROVIDER: 'fake',
-  TAX_FAKE_RATE_BPS: 825,
-  CHECKOUT_HOLD_TTL_MINUTES: 15,
-  COMMISSION_DEFAULT_BPS: 1000,
-} as ApiEnv;
 
 describe.skipIf(!hasDb)('Boxes, plan/50 SH2 (integration)', () => {
-  const stamp = `itest-sh2-${randomUUID().slice(0, 8)}`;
-  let prisma: PrismaClient;
-  let redis: RedisService;
-  let checkout: CheckoutService;
-  let addresses: AddressService;
-  let sellerOrders: SellerOrdersService;
-  let delivery: DeliveryService;
-  let adminDeliveries: AdminDeliveriesService;
-  let adminOrders: AdminOrdersService;
-  let buyerOrders: OrdersService;
-  let seller: Actor;
-  let sellerId: string;
-  let staff: Actor;
-  let productId: string;
-  let dallas: string;
-  let reno: string;
+  let kit: BoxesKit;
+  let prisma: BoxesKit['prisma'];
+  let checkout: BoxesKit['checkout'];
+  let sellerOrders: BoxesKit['sellerOrders'];
+  let delivery: BoxesKit['delivery'];
+  let adminDeliveries: BoxesKit['adminDeliveries'];
+  let adminOrders: BoxesKit['adminOrders'];
+  let buyerOrders: BoxesKit['buyerOrders'];
+  let seller: BoxesKit['seller'];
+  let staff: BoxesKit['staff'];
+  let dallas: BoxesKit['dallas'];
+  let reno: BoxesKit['reno'];
+  let offer: BoxesKit['offer'];
+  let openCheckout: BoxesKit['openCheckout'];
+  let place: BoxesKit['place'];
+  let boxesOf: BoxesKit['boxesOf'];
+  let statusOf: BoxesKit['statusOf'];
+  let pack: BoxesKit['pack'];
+  let pickup: BoxesKit['pickup'];
+  let deliver: BoxesKit['deliver'];
+  let two: BoxesKit['two'];
 
   beforeAll(async () => {
-    prisma = getPrismaClient();
-    const pr = prisma as PrismaService;
-    const audit = new AuditService(pr);
-    const provider = new FakePaymentProvider();
-    provider.onModuleInit();
-    const payments = new PaymentOperationsService(pr, provider);
-    const stock = new StockService(pr, audit, new BuyboxService(pr));
-    const codes = new DeliveryCodeService(pr, new SecretBoxService(env));
-    addresses = new AddressService(pr, audit);
-    redis = new RedisService({
-      ...env,
-      REDIS_URL: process.env['REDIS_URL'] ?? 'redis://localhost:6380',
-    });
-    await redis.onModuleInit();
-    checkout = new CheckoutService(
-      pr,
-      new ShippingPriceService(pr),
-      new TaxService(env),
-      provider,
-      audit,
-      env,
-      redis,
-      new CouponService(pr, audit),
-    );
-    sellerOrders = new SellerOrdersService(pr, payments, stock);
-    delivery = new DeliveryService(pr, payments, codes);
-    adminDeliveries = new AdminDeliveriesService(pr, payments);
-    adminOrders = new AdminOrdersService(pr, payments, stock);
-    buyerOrders = new OrdersService(pr, codes, payments, stock);
-
-    const account = await prisma.account.create({
-      data: { email: `${stamp}-s@shopnetic.test`, plane: 'marketplace', status: 'active' },
-    });
-    const row = await prisma.seller.create({
-      data: {
-        accountId: account.id,
-        legalName: stamp,
-        country: 'US',
-        status: 'approved',
-        shop: { create: { slug: stamp, displayName: stamp, autoAcceptOrders: true } },
-      },
-    });
-    sellerId = row.id;
-    seller = {
-      accountId: account.id,
-      plane: 'marketplace',
-      grants: [
-        {
-          role: 'SELLER',
-          scopeType: 'seller',
-          scopeId: sellerId,
-          permissions: [Permission.SELLER_ORDER_FULFIL],
-        },
-      ],
-    };
-    const courier = await prisma.account.create({
-      data: { email: `${stamp}-d@shopnetic.test`, plane: 'staff', status: 'active' },
-    });
-    staff = {
-      accountId: courier.id,
-      plane: 'staff',
-      grants: [
-        {
-          role: 'DELIVERY_STAFF',
-          scopeType: 'global',
-          scopeId: null,
-          permissions: [Permission.ORDER_DELIVER],
-        },
-      ],
-    };
-    const address = { line1: '1 Main', city: 'Dallas', postalCode: '75001', country: 'US' };
-    const places = [];
-    for (const name of ['Dallas', 'Reno']) {
-      places.push(
-        await prisma.warehouse.create({
-          data: { sellerId, name, isDefault: name === 'Dallas', address },
-        }),
-      );
-    }
-    dallas = places[0]?.id ?? '';
-    reno = places[1]?.id ?? '';
-    const category = await prisma.category.create({
-      data: { slug: stamp, nameI18n: { en: stamp } },
-    });
-    productId = (
-      await prisma.product.create({
-        data: {
-          titleI18n: { en: stamp },
-          slug: stamp,
-          categoryId: category.id,
-          status: 'active',
-        },
-      })
-    ).id;
+    kit = await createBoxesKit('itest-sh2');
+    ({
+      prisma,
+      checkout,
+      sellerOrders,
+      delivery,
+      adminDeliveries,
+      adminOrders,
+      buyerOrders,
+      seller,
+      staff,
+      dallas,
+      reno,
+      offer,
+      openCheckout,
+      place,
+      boxesOf,
+      statusOf,
+      pack,
+      pickup,
+      deliver,
+      two,
+    } = kit);
   });
 
-  afterAll(async () => {
-    await prisma.account.updateMany({
-      where: { id: { in: [seller.accountId, staff.accountId] } },
-      data: { status: 'disabled' },
-    });
-    await redis.onModuleDestroy();
-  });
-
-  /** An offer with units in the two warehouses. */
-  async function offer(title: string, units: { dallas?: number; reno?: number }) {
-    const sku = `${stamp}-${randomUUID().slice(0, 8)}`;
-    const variant = await prisma.variant.create({
-      data: { productId, skuCode: sku, comboSignature: sku, status: 'active' },
-    });
-    const row = await prisma.offer.create({
-      data: {
-        variantId: variant.id,
-        sellerId,
-        priceMinor: 2000n,
-        currency: 'USD',
-        status: 'active',
-      },
-    });
-    for (const [warehouseId, onHand] of [
-      [dallas, units.dallas],
-      [reno, units.reno],
-    ] as const) {
-      if (onHand) await prisma.stock.create({ data: { offerId: row.id, warehouseId, onHand } });
-    }
-    return { offerId: row.id, variantId: variant.id, title };
-  }
-
-  /** A buyer with these items in an open checkout with an address. */
-  async function openCheckout(items: { item: Awaited<ReturnType<typeof offer>>; qty: number }[]) {
-    const buyer = await prisma.account.create({
-      data: {
-        email: `${stamp}-${randomUUID()}@shopnetic.test`,
-        plane: 'marketplace',
-        emailVerifiedAt: new Date(),
-      },
-    });
-    const address = await addresses.create(buyer.id, {
-      fullName: 'Test Buyer',
-      line1: '123 Main St',
-      city: 'Austin',
-      state: 'TX',
-      postalCode: '78701',
-      country: 'US',
-      isDefault: true,
-    });
-    await prisma.cart.create({
-      data: {
-        accountId: buyer.id,
-        currency: 'USD',
-        status: 'active',
-        items: {
-          create: items.map(({ item, qty }) => ({
-            offerId: item.offerId,
-            variantId: item.variantId,
-            sellerId,
-            qty,
-            addedPriceMinor: 2000n,
-            currency: 'USD',
-            snapshot: { productTitle: { en: item.title }, sellerName: stamp },
-          })),
-        },
-      },
-    });
-    const session = await checkout.createSession(buyer.id);
-    return {
-      buyerId: buyer.id,
-      view: await checkout.setAddress(buyer.id, session.id, address.id),
-    };
-  }
-
-  async function place(
-    items: Parameters<typeof openCheckout>[0],
-    paymentMethodType: 'card' | 'cod' = 'card',
-  ) {
-    const { buyerId, view } = await openCheckout(items);
-    await checkout.holdStock(buyerId, view.id);
-    const { order } = await checkout.placeOrder(buyerId, view.id, randomUUID(), {
-      paymentMethodType,
-      ...(paymentMethodType === 'card' ? { paymentMethodRef: 'pm_card_visa' } : {}),
-      expectedGrandTotalMinor: (await checkout.getSession(buyerId, view.id)).grandTotalMinor,
-    });
-    const part = order.subOrders[0];
-    if (!part) throw new Error('no seller part');
-    return { buyerId, order, partId: part.id, view };
-  }
-
-  const boxesOf = (subOrderId: string) =>
-    prisma.parcel.findMany({
-      where: { subOrderId },
-      orderBy: { boxNo: 'asc' },
-      include: { lines: { orderBy: { id: 'asc' } } },
-    });
-  const statusOf = async (subOrderId: string) => {
-    const part = await prisma.subOrder.findUniqueOrThrow({
-      where: { id: subOrderId },
-      include: { order: { select: { status: true } } },
-    });
-    return [part.order.status, part.status];
-  };
-  async function pack(partId: string, boxId?: string) {
-    const { updatedAt } = await sellerOrders.get(seller, partId);
-    return sellerOrders.pack(seller, partId, updatedAt, meta, boxId);
-  }
-  async function pickup(boxId: string) {
-    await delivery.take(staff, boxId, meta);
-    const { parcelCode } = await prisma.parcel.findUniqueOrThrow({ where: { id: boxId } });
-    return delivery.pickup(staff, boxId, parcelCode ?? '');
-  }
-  const deliver = async (o: { buyerId: string; order: { orderNumber: string } }, boxId: string) => {
-    const view = await buyerOrders.getMyOrderByNumber(o.buyerId, o.order.orderNumber);
-    const code = view.subOrders[0]?.boxes.find((b) => b.id === boxId)?.deliveryCode ?? '';
-    await delivery.deliver(staff, boxId, { receivedBy: 'Jane', code }, meta);
-    return code;
-  };
-  const two = async () =>
-    place([
-      { item: await offer('Tee', { dallas: 5 }), qty: 2 },
-      { item: await offer('Mug', { reno: 5 }), qty: 1 },
-    ]);
+  afterAll(() => kit.close());
 
   it('one warehouse with everything is one box, also when the other has some (SH-P5)', async () => {
     const o = await place([
@@ -323,17 +105,21 @@ describe.skipIf(!hasDb)('Boxes, plan/50 SH2 (integration)', () => {
     });
   });
 
-  it('cash on delivery stays one box until SH3 (SH-P9)', async () => {
-    const o = await place(
-      [
-        { item: await offer('Tee', { dallas: 5 }), qty: 1 },
-        { item: await offer('Mug', { reno: 5 }), qty: 1 },
-      ],
-      'cod',
-    );
-    const boxes = await boxesOf(o.partId);
-    expect(boxes).toHaveLength(1);
-    expect(boxes[0]?.lines).toHaveLength(2);
+  it('cash on delivery is refused when it takes two boxes (SH-P9)', async () => {
+    const { buyerId, view } = await openCheckout([
+      { item: await offer('Tee', { dallas: 5 }), qty: 1 },
+      { item: await offer('Mug', { reno: 5 }), qty: 1 },
+    ]);
+    expect(view.cod).toBe('several_boxes');
+    await checkout.holdStock(buyerId, view.id);
+    const { cod, grandTotalMinor } = await checkout.getSession(buyerId, view.id);
+    expect(cod).toBe('several_boxes');
+    await expect(
+      checkout.placeOrder(buyerId, view.id, randomUUID(), {
+        paymentMethodType: 'cod',
+        expectedGrandTotalMinor: grandTotalMinor,
+      }),
+    ).rejects.toMatchObject({ code: 'COD_NOT_AVAILABLE', extra: { cod: 'several_boxes' } });
   });
 
   it('the whole way of two boxes: one charge, own codes, delivered with the last (B2 to B6)', async () => {
@@ -434,16 +220,12 @@ describe.skipIf(!hasDb)('Boxes, plan/50 SH2 (integration)', () => {
     expect(await prisma.ledgerJournal.count({ where: { refId: o.partId, type: 'sale' } })).toBe(1);
   });
 
-  it('until SH3 one of two boxes cannot go back; a failed try that comes again is fine', async () => {
+  it('a failed try that comes again is fine', async () => {
     const o = await two();
     await pack(o.partId);
     const [first] = await boxesOf(o.partId);
     if (!first) throw new Error('a box expected');
     await pickup(first.id);
-    await expect(
-      delivery.attemptFailed(staff, first.id, { attemptNo: 1, reason: 'refused' }, meta),
-    ).rejects.toMatchObject({ code: 'BOX_RETURN_NOT_READY', status: 409 });
-    expect(await prisma.deliveryAttempt.count({ where: { parcelId: first.id } })).toBe(0);
     await delivery.attemptFailed(staff, first.id, { attemptNo: 1, reason: 'nobody_home' }, meta);
     expect(await statusOf(o.partId)).toEqual(['partially_shipped', 'picked_up']);
   });

@@ -163,8 +163,12 @@ describe('sweepOrderDeadlines', () => {
     subOrderUpdateMany.mockResolvedValueOnce({ count: 2 });
     // 1: dayBefore, 2: dayOf, 3: expiringAuth subs, 4: codSubs
     subOrderFindMany
-      .mockResolvedValueOnce([{ id: SUB_1, orderId: ORDER_1, sellerId: SELLER_1 }])
-      .mockResolvedValueOnce([{ id: SUB_2, orderId: ORDER_1, sellerId: SELLER_1 }])
+      .mockResolvedValueOnce([
+        { id: SUB_1, orderId: ORDER_1, sellerId: SELLER_1, parcels: [], _count: { parcels: 0 } },
+      ])
+      .mockResolvedValueOnce([
+        { id: SUB_2, orderId: ORDER_1, sellerId: SELLER_1, parcels: [], _count: { parcels: 0 } },
+      ])
       .mockResolvedValueOnce([
         { id: SUB_1, orderId: ORDER_1, sellerId: SELLER_1, status: 'confirmed', parcels: [] },
         { id: SUB_2, orderId: ORDER_1, sellerId: SELLER_1, status: 'packed', parcels: [] },
@@ -203,6 +207,7 @@ describe('sweepOrderDeadlines', () => {
       holdReminders: 1,
       cancelledCard: 0,
       cancelledCod: 0,
+      cancelledBoxes: 0,
     });
     expect(subOrderUpdateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -297,6 +302,7 @@ describe('sweepOrderDeadlines', () => {
       holdReminders: 0,
       cancelledCard: 1,
       cancelledCod: 1,
+      cancelledBoxes: 0,
     });
     expect(paymentMocks.runVoid).toHaveBeenCalledTimes(1);
     expect(stockMocks.returnCommittedStock).toHaveBeenCalledTimes(2);

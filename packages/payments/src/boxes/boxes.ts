@@ -22,8 +22,8 @@ interface BoxDraft {
 
 /**
  * One box per warehouse, from the units that were really taken. When they do not add up to the
- * lines, or `oneBox` is asked for (cash on delivery is booked once per seller part, SH-P9),
- * everything goes into one box.
+ * lines, or `oneBox` is asked for (a replacement parcel; cash on delivery, which checkout offers
+ * only when one box is enough, SH-P9), everything goes into one box.
  */
 export function draftBoxes(
   lines: readonly { id: string; offerId: string; qty: number }[],
@@ -107,8 +107,9 @@ export async function ensureBoxes(tx: LedgerTx, subOrderId: string): Promise<voi
       qty: r.qty,
       warehouseId: r.stock.warehouse.id,
     }));
-  const isCodSale = sub.order.paymentMethodType === 'cod' && sub.replacementOfReturnId === null;
-  const drafts = draftBoxes(sub.lines, taken, isCodSale);
+  // A replacement parcel replaces all its items or is refunded as a whole (plan/47 RT5).
+  const oneBox = sub.order.paymentMethodType === 'cod' || sub.replacementOfReturnId !== null;
+  const drafts = draftBoxes(sub.lines, taken, oneBox);
   for (const [i, box] of drafts.entries()) {
     await tx.parcel.create({
       data: {
@@ -212,6 +213,68 @@ async function syncPartStatus(
     },
   });
   return status;
+}
+
+/** Units of an order line that leave a box. */
+export interface BoxUnits {
+  lineId: string;
+  qty: number;
+}
+
+/**
+ * "Send the rest later" (SH-T18): moves units of a waiting box into a new one, with a later date.
+ * The caller holds the lock and checked `canSplitBox`. `false`: the box does not hold these units,
+ * or nothing would stay in it.
+ */
+export async function splitBox(
+  tx: LedgerTx,
+  boxId: string,
+  units: readonly BoxUnits[],
+  laterDays: number,
+): Promise<{ id: string; boxNo: number; packBy: Date } | false> {
+  const box = await tx.parcel.findUniqueOrThrow({
+    where: { id: boxId },
+    include: {
+      lines: { orderBy: { id: 'asc' } },
+      subOrder: { select: { shipBy: true, parcels: { select: { boxNo: true } } } },
+    },
+  });
+  const left = box.lines.map((l) => ({ ...l }));
+  const moved: BoxDraft['items'] = [];
+  for (const { lineId, qty } of units) {
+    let need = qty;
+    for (const l of left) {
+      const take = l.orderLineId === lineId ? Math.min(need, l.qty) : 0;
+      if (take === 0) continue;
+      l.qty -= take;
+      need -= take;
+      moved.push({ orderLineId: lineId, qty: take, stockId: l.stockId });
+    }
+    if (need > 0) return false;
+  }
+  if (moved.length === 0 || left.every((l) => l.qty === 0)) return false;
+
+  for (const l of left) {
+    if (l.qty === 0) await tx.parcelLine.delete({ where: { id: l.id } });
+    else await tx.parcelLine.update({ where: { id: l.id }, data: { qty: l.qty } });
+  }
+  const from = box.packBy ?? box.subOrder.shipBy ?? new Date();
+  const packBy = new Date(from.getTime() + laterDays * 86_400_000);
+  const boxNo = Math.max(...box.subOrder.parcels.map((p) => p.boxNo)) + 1;
+  const created = await tx.parcel.create({
+    data: {
+      subOrderId: box.subOrderId,
+      boxNo,
+      warehouseId: box.warehouseId,
+      way: box.way,
+      status: 'waiting',
+      packBy,
+      splitFromId: box.id,
+      lines: { create: mergeItems(moved) },
+    },
+    select: { id: true },
+  });
+  return { id: created.id, boxNo, packBy };
 }
 
 /** `null` for a part without box codes. Two boxes are written as "P-AAAAA, P-BBBBB". */

@@ -30,6 +30,7 @@ import {
   returnLineItemTaxes,
   returnRefundPreview,
   splitTax,
+  unitsNotArrived,
 } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
@@ -38,6 +39,7 @@ import { SecretBoxService } from '../crypto/secret-box.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import { StorageService } from '../storage/storage.service.js';
+import { arrivedBoxSelect, arrivedUnitsOfPart } from './arrived.js';
 import { generateDeliveryCode } from './delivery-code.service.js';
 import { makeCaseNumber } from '../reviews/case-number.js';
 import type { RequestMeta } from '../identity/identity.service.js';
@@ -149,6 +151,8 @@ export class ReturnsService {
     requested: readonly { orderLineId: string; qty: number }[],
     reasonKind: ReturnReasonKind,
     pickupFeeConfigMinor: bigint,
+    /** Units refunded because their box never arrived. */
+    notArrived: ReadonlyMap<string, number>,
   ): RefundBreakdown {
     const provShipTax = providerShippingTax(sub);
     const taxSplit = splitTax({
@@ -196,7 +200,8 @@ export class ReturnsService {
       reqByLineId.set(r.orderLineId, r.qty);
     }
     const isWholeParcel =
-      sub.lines.length > 0 && sub.lines.every((l) => reqByLineId.get(l.id) === l.qty);
+      sub.lines.length > 0 &&
+      sub.lines.every((l) => (reqByLineId.get(l.id) ?? 0) + (notArrived.get(l.id) ?? 0) === l.qty);
 
     const previewLines = requested.map((r) => {
       const l = lineById.get(r.orderLineId);
@@ -253,6 +258,7 @@ export class ReturnsService {
   private async moneyBreakdown(
     db: Prisma.TransactionClient,
     sub: Omit<Parameters<ReturnsService['computeParcelBreakdown']>[0], 'lines'> & {
+      id: string;
       replacementOfReturnId: string | null;
       lines: (Parameters<ReturnsService['computeParcelBreakdown']>[0]['lines'][number] & {
         replacementOfLineId: string | null;
@@ -263,7 +269,13 @@ export class ReturnsService {
     pickupFeeConfigMinor: bigint,
   ): Promise<RefundBreakdown> {
     if (!sub.replacementOfReturnId) {
-      return this.computeParcelBreakdown(sub, requested, reasonKind, pickupFeeConfigMinor);
+      return this.computeParcelBreakdown(
+        sub,
+        requested,
+        reasonKind,
+        pickupFeeConfigMinor,
+        await unitsNotArrived(db, sub.id),
+      );
     }
     const original = await db.returnRequest.findUniqueOrThrow({
       where: { id: sub.replacementOfReturnId },
@@ -278,6 +290,7 @@ export class ReturnsService {
       })),
       reasonKind,
       pickupFeeConfigMinor,
+      await unitsNotArrived(db, original.subOrder.id),
     );
   }
 
@@ -345,6 +358,7 @@ export class ReturnsService {
         include: {
           order: { select: { id: true, accountId: true, orderNumber: true } },
           lines: true,
+          parcels: { select: arrivedBoxSelect },
           returnRequests: {
             include: { lines: true },
           },
@@ -354,12 +368,16 @@ export class ReturnsService {
         throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'Parcel not found' });
       }
 
-      if (sub.status !== 'delivered' || sub.deliveredAt === null) {
+      const arrived = arrivedUnitsOfPart(sub);
+      if (body.lines.some((l) => (arrived.get(l.orderLineId) ?? 0) === 0)) {
         throwNotAllowed('not_delivered');
       }
 
-      const deadlineMs = sub.deliveredAt.getTime() + this.windowDays() * 86_400_000;
-      if (now.getTime() > deadlineMs) {
+      // The window starts with the last box (plan/50 SH-P8).
+      if (
+        sub.deliveredAt !== null &&
+        now.getTime() > sub.deliveredAt.getTime() + this.windowDays() * 86_400_000
+      ) {
         throwNotAllowed('window_closed');
       }
 
@@ -410,7 +428,7 @@ export class ReturnsService {
           throwNotAllowed('already_returned');
         }
         const usedQty = returnedQtyByLine.get(ol.id) ?? 0;
-        const remaining = ol.qty - usedQty;
+        const remaining = (arrived.get(ol.id) ?? 0) - usedQty;
         if (remaining <= 0) {
           throwNotAllowed('already_returned');
         }
@@ -1476,7 +1494,11 @@ export class ReturnsService {
     const ids = subs.map((s) => s.id);
     if (ids.length === 0) return out;
 
-    const [openDisputes, returns] = await Promise.all([
+    const [boxes, openDisputes, returns] = await Promise.all([
+      this.prisma.parcel.findMany({
+        where: { subOrderId: { in: ids } },
+        select: { subOrderId: true, ...arrivedBoxSelect },
+      }),
       this.prisma.disputeCase.findMany({
         where: { subOrderId: { in: ids }, status: { in: [...OPEN_DISPUTE_STATUSES] } },
         select: { subOrderId: true },
@@ -1499,17 +1521,22 @@ export class ReturnsService {
 
     const windowMs = this.windowDays() * 86_400_000;
     for (const s of subs) {
-      if (s.status !== 'delivered' || !s.deliveredAt) {
-        out.set(s.id, { canReturn: false, returnWindowEndsAt: null });
-        continue;
-      }
-      const endsAt = new Date(s.deliveredAt.getTime() + windowMs);
-      const inWindow = now.getTime() <= endsAt.getTime();
+      const arrived = arrivedUnitsOfPart({
+        ...s,
+        parcels: boxes.filter((b) => b.subOrderId === s.id),
+      });
+      // No end yet while another box is on its way.
+      const endsAt = s.deliveredAt === null ? null : new Date(s.deliveredAt.getTime() + windowMs);
+      const inWindow = endsAt === null || now.getTime() <= endsAt.getTime();
       const hasReturnableLine = s.lines.some(
-        (l) => !openLineIds.has(l.id) && l.qty - (returnedByLine.get(l.id) ?? 0) > 0,
+        (l) =>
+          !openLineIds.has(l.id) && (arrived.get(l.id) ?? 0) - (returnedByLine.get(l.id) ?? 0) > 0,
       );
       const canReturn = inWindow && !disputeSet.has(s.id) && hasReturnableLine;
-      out.set(s.id, { canReturn, returnWindowEndsAt: endsAt.toISOString() });
+      out.set(s.id, {
+        canReturn,
+        returnWindowEndsAt: arrived.size > 0 ? (endsAt?.toISOString() ?? null) : null,
+      });
     }
     return out;
   }

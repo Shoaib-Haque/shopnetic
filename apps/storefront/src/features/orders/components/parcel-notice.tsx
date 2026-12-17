@@ -123,7 +123,7 @@ export function ParcelNotice({
 }
 
 /** A refund names its card and wallet parts (plan/47 RT4); the wallet part is back at once. */
-function RefundLine({
+export function RefundLine({
   refund,
   money,
 }: {

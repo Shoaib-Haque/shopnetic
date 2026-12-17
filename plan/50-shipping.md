@@ -1,6 +1,6 @@
 # 50 — Shipping: zones, boxes from several warehouses, partial shipments, carriers
 
-Status: SH0 (tables and rules) and SH1 (zones, visible to admin and buyers) built 2026-12-16; review check of both pending. SH2 (boxes: SH2a data, API and jobs; SH2b screens) built 2026-12-16; review check pending. SH3–SH6 not started.
+Status: SH0 (tables and rules) and SH1 (zones, visible to admin and buyers) built 2026-12-16; review check of both pending. SH2 (boxes: SH2a data, API and jobs; SH2b screens) built 2026-12-16; review check pending. SH3 (partial shipments) built 2026-12-17; review check pending. SH4–SH6 not started.
 Phase: `21` Phase 2b #4 (after returns `47`, messaging `48` and campaigns `49`).
 Related: `42-order-lifecycle.md` (parcels, delivery staff, ledger), `39-shipping-and-delivery-rate-engine.md` (older rate design; where it differs, this file wins), `12-cart-checkout-orders.md` (checkout), `44-stripe-payments.md` (card holds), `45-payouts.md` (escrow release), `46-invoices.md` (packing slips), `47-returns.md` (refund per item, return pickup), `33-tax-and-vat-engine.md`, `34-coupons-and-promotions.md` (free-shipping codes).
 
@@ -138,6 +138,22 @@ Note on SH-P7: Stripe can charge one hold in several steps ("multicapture"), but
   - Buyer order page: boxes with items, status and own delivery code. The progress strip is hidden with several boxes, because one strip cannot be true for all. Checkout and confirmation: "Arrives in 2 boxes"; not on the review step when cash is chosen.
   - Events of one box carry `boxNo` in the seller and buyer answers (`boxNoOf` in `@shopnetic/contracts`).
 
+- **As built in SH3** (migration `20270117100000`, expand-only):
+  - **Refund of one box**: `payment.refund.parcel_id` (one per box) with reason `box` and `payment.refund_line` for its items. It uses the per-item amounts of `47`, with the commission given back in full, also the fixed part. `beginBoxRefund` is the only way in. The last refund of a part takes what is left, so the parts always add up to what was paid. A dispute that the buyer wins afterwards refunds the rest (`beginRestRefund`).
+  - **Shipping** goes back with the last box, only when no box arrived and none was refused.
+  - **Status of the part**: cancelled boxes do not count. Delivered plus going back or returned = `delivered`, because the refund is already decided. The seller still finds the order under "With delivery" until that box is confirmed as received.
+  - **Cancel one box**: `boxId` in the cancel request of seller, admin and buyer, only after another box has left; the buyer only when it is late. Before that the whole part is cancelled, as before. New event `suborder.box_cancelled`.
+  - **Back to the seller**: `BOX_RETURN_NOT_READY` is gone. Third failed try, refused and admin send back work per box. `received-back` takes a `boxId`; stock comes back only for that box.
+  - **Split**: `POST seller/v1/orders/:id/split` (`seller:shipments:manage`), event `suborder.box_split`, email `buyer.order_confirmed.box_later`. A box made by a split cannot be split again. `pack_by` counts per box: the list, the reminders and "late" go by the earliest box that waits.
+  - **SH-P7**: the deadline sweeper cancels and refunds a box 7 days after its `pack_by`, once another box has left.
+  - **Returns**: an item can be returned, reviewed and asked about once its own box arrived (`orders/arrived.ts`). The return window ends 14 days after the last box.
+  - **COD** (SH-P9): `several_boxes` in the checkout answer, shown as the reason why cash is off. A placement with cash is refused with 409 `COD_NOT_AVAILABLE`.
+  - Admin: a declined refund of a box is in "Needs attention" and can be asked again there or on the order page. With several boxes there is one "Stop and send back" per box and none for all.
+  - Credit note reason `box_not_delivered`; tax reversal, reports, statements and points read the refunded lines.
+  - The seller sees that a box is refunded, not how much the buyer gets. "You earn" on the order page stays the amount at placement, with a hint that the balance is exact.
+  - Not given back for a box refund: coupon uses, campaign budget and points that were used (they belong to the whole part).
+  - `orders.fill_boxes_from_sub_orders()` stays, a test uses it.
+
 ### 4.5 Carrier (SH4 to SH6)
 
 - **SH-T22** `CarrierProvider` interface with a fake provider (default, used by all tests) and one real provider in test mode. Methods: quote, buyLabel, voidLabel, buyReturnLabel, parseWebhook. The same shape as the payment provider. No test calls the network.
@@ -164,7 +180,7 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | SH0 | Foundation: migrations SH-T2 to SH-T5 with the fill of old rows, contracts, `resolveZone` / `zonePrice` / `planBoxes` with tests, permissions. Nothing visible changes. | Built 2026-12-16, review check pending |
 | SH1 | Zones: admin screen in `/settings/shipping`, price and "not delivered here" in cart and checkout, snapshot on the order, delivery date (SH-T7 to SH-T11), missing weights in Catalog health. | Built 2026-12-16, review check pending |
 | SH2 | Boxes: status per box, boxes by warehouse, delivery staff, seller, buyer and admin screens, packing slip per box, capture at first pickup, jobs (SH-T12 to SH-T15, SH-T19 to SH-T21). The largest and riskiest batch, in two parts: SH2a (data, API, jobs) built 2026-12-16; SH2b (screens) built 2026-12-16, review check pending. | SH1 |
-| SH3 | Partial shipments: split, cancel or failure of one box, refund of its items, returns per delivered box, COD rule (SH-T16 to SH-T18, SH-P8, SH-P9). | SH2 |
+| SH3 | Partial shipments: split, cancel or failure of one box, refund of its items, returns per delivered box, COD rule (SH-T16 to SH-T18, SH-P7 to SH-P9). Built 2026-12-17, review check pending. | SH2 |
 | **Part 2** | | |
 | SH4 | Carrier: probe, provider interface, label buy / void / print, capture at the label, ledger, admin cost list. | SH3, provider test account |
 | SH5 | Tracking: webhook, box moves, buyer tracking page and notices, "no scan" reminders, daily check. | SH4 |
@@ -200,7 +216,8 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 - C4 Second box late → the buyer can cancel just that box.
 - C5 Second box fails 3 times → only its items are refunded; stock comes back after "received".
 - C6 An item in the delivered box can be returned while the other box is still on its way.
-- C7 COD is hidden when a seller part needs 2 boxes.
+- C7 Cash on delivery is off with the reason when a seller part needs 2 boxes.
+- C8 The bank declines the refund of a box → "Needs attention", and the admin can ask again from the order page.
 
 ### Group D — Carrier (SH4, SH5)
 
@@ -244,6 +261,7 @@ A test account at the chosen service, its test key and webhook secret in `.env` 
 
 ## Changelog
 
+- 2026-12-17 — SH3 built: split, cancel, send back and refund of one box, returns per arrived box, no cash with several boxes. Group C1 to C7 and F1, F2, F3, F5 run on a local scratch stack in a headless browser with the fake payment provider (500 answered in the page; first two failed visits dated back). The 7-day job, the emails and C8 by tests only. Not yet on review.
 - 2026-12-16 — SH2b built: boxes on the seller, delivery, admin, buyer and checkout screens. Group B1 to B5 and F1, F2, F3, F5 run on a local scratch stack (offline simulated in the page; second box taken, picked up and delivered over the API); B6 by integration test; B7 only on review. Not yet on review.
 - 2026-12-16 — SH2a built: several boxes per seller part with their own status, code, courier and slip; one charge at the first pickup; jobs and emails per box. No screen changed yet. Integration tests only, not live.
 - 2026-12-16 — SH1 built: zones screen with preview, zone price and "not delivered" in cart and checkout, snapshot, delivery date on product, cart, checkout and order pages, missing weights. Group A and F1, F2, F3, F5 run on a local scratch stack (F3 offline simulated in the page); not yet on review.

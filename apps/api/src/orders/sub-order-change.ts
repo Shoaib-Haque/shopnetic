@@ -1,5 +1,6 @@
 import { Prisma } from '@shopnetic/db';
 import {
+  canCancelBox,
   canTransition,
   type ActorType,
   type CancelReason,
@@ -8,11 +9,13 @@ import {
 } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
 import {
+  NO_RESTOCK,
   returnSpentPoints,
   reverseCouponRedemptionsIfFullCancel,
   reverseCampaignUsesForSubOrder,
   stockSessionOf,
   syncOrderStatus,
+  type RefundCall,
   type VoidCall,
 } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
@@ -30,7 +33,7 @@ export interface LockedSubOrder {
   /** plan/47 RT5: set on a replacement parcel; its units are reserved under this return. */
   replacementOfReturnId: string | null;
   lines: { offerId: string }[];
-  parcels: { id: string; status: ParcelStatus }[];
+  parcels: { id: string; boxNo: number; status: ParcelStatus; packBy: Date | null }[];
 }
 
 export interface ChangeActor {
@@ -45,9 +48,6 @@ export interface ChangeOptions {
   /** In the event and the audit, never in the outbox: buyers and sellers never read it. */
   staffOnly?: Record<string, string>;
 }
-
-/** Not sellable any more, so these units do not go back to stock (plan/42 section 13, 1.4). */
-const NO_RESTOCK: readonly CancelReason[] = ['out_of_stock', 'damaged'];
 
 /** Locks the seller part a box belongs to; that lock guards all its boxes (plan/50 SH-T14). */
 export async function lockPartOfBox(tx: Prisma.TransactionClient, boxId: string): Promise<void> {
@@ -72,7 +72,10 @@ export async function lockSubOrder(
     include: {
       order: { select: { checkoutSessionId: true } },
       lines: { select: { offerId: true } },
-      parcels: { select: { id: true, status: true }, orderBy: { boxNo: 'asc' } },
+      parcels: {
+        select: { id: true, boxNo: true, status: true, packBy: true },
+        orderBy: { boxNo: 'asc' },
+      },
     },
   });
   if (!sub) throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'order not found' });
@@ -189,4 +192,35 @@ export async function cancelLocked(
     options,
   );
   return voidCall;
+}
+
+/**
+ * Cancels one box of a locked seller part after another one has left (plan/50 SH-T16). After the
+ * commit pass the returned call to `finishRefund`.
+ */
+export async function cancelOneBox(
+  tx: Prisma.TransactionClient,
+  deps: { payments: PaymentOperationsService; stock: StockService },
+  sub: LockedSubOrder,
+  boxId: string,
+  actor: ChangeActor,
+  cancel: { reason: CancelReason; note: string | null },
+  meta: RequestMeta,
+): Promise<RefundCall | null> {
+  const box = sub.parcels.find((p) => p.id === boxId);
+  if (!box) throw new AppError('PARCEL_NOT_FOUND', 404, { detail: 'no such box in this order' });
+  if (!canCancelBox(sub.status === 'picked_up', box, actor.type, new Date())) {
+    throw new AppError('INVALID_TRANSITION', 409, {
+      detail: `a ${box.status} box of a ${sub.status} order cannot be cancelled`,
+    });
+  }
+  const { call, variantIds } = await deps.payments.cancelBox(
+    tx,
+    boxId,
+    cancel.reason,
+    { ...actor, ip: meta.ip, correlationId: meta.correlationId },
+    cancel.note === null ? {} : { note: cancel.note },
+  );
+  await deps.stock.recalculate(tx, variantIds);
+  return call;
 }

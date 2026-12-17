@@ -1212,8 +1212,27 @@ Needs: the seller has two warehouses, product X only in one and product Y only i
 [ ] T520. Driver 1 (delivery@) takes and picks up box 1 -> card charged, buyer order "Partly shipped", a code at box 1 only. [50 B3, B4]
 [ ] T521. The seller can still pack box 2, but not cancel. Driver 2 (delivery2@) picks it up -> no second charge. [50 B4]
 [ ] T522. Code of box 2 at box 1 -> refused. Deliver box 1 -> "Partly delivered"; box 2 -> "Delivered". [50 B3, B4]
-[ ] T523. "Buyer refused it" for one of two boxes -> message, the button stays off (comes with SH3). [50 section 4.4]
+[ ] T523. "Buyer refused it" for one of two boxes -> see T532. [50 section 4.4]
 [ ] T524. Admin order page lists both boxes with warehouse, code and staff; the history names the box. [50 B5]
 [ ] T525. An order placed before the update opens, can be packed and delivered as before. [50 B7]
 [ ] T526. Slow API -> skeletons; 500 -> message with Try again; offline on pack -> offline message; double click -> one request;
         390 px and dark mode fit. [50 F1-F3, F5]
+
+========== 24. Partial shipments (written 2026-12-17 by Claude, plan/50 SH3) ==========
+Needs: the two warehouses of section 23. X costs about $20 in one, Y about $15 in the other.
+[ ] T527. Seller, confirmed card order with 3 of one item -> "Send some items later" -> 0 and 3 are refused with a message; 1 ->
+        box 2 with a date 5 days later. The buyer gets one email, no extra cost. [50 C1]
+[ ] T528. No "Send some items later" on a packed box, on box 2 of a split, on a cash order and on a replacement. [50 C2]
+[ ] T529. Order X and Y, deliver box 1. Seller: "Cancel box 2" -> order "Delivered"; buyer page shows the refund of Y and its tax,
+        no shipping; a credit note with Y only. Admin, Ledger: commission of Y given back. [50 C3]
+[ ] T530. Buyer: no "Cancel box" while box 2 is in time. After its pack day: "Late" and "Cancel box" at box 2 only. [50 C4]
+[ ] T531. Box 2 not packed 7 days after its day (change the date in the database) -> after the hourly job cancelled and refunded,
+        buyer and seller get an email. [50 SH-P7]
+[ ] T532. Driver: third failed visit for box 2 -> "Back to the shop", the buyer gets the money for its items. Seller: "Received
+        back" at box 2 -> the stock of Y goes up by one. [50 C5]
+[ ] T533. Return an item of box 1 while box 2 is on its way -> only items that arrived are in the form. [50 C6]
+[ ] T534. Checkout with X and Y -> Cash on delivery is off: "a seller sends it in more than one box". [50 C7]
+[ ] T535. Admin order page: cancel box 2 and send back box 1, each with reason and note; the history names the box. [50 C3]
+[ ] T536. Declined refund of a box (card that refuses refunds) -> "Try refund again" on the order page. [50 C8]
+[ ] T537. Slow API, 500, offline and double click on split, cancel and received back -> message, inputs stay, one request; 390 px
+        and dark mode fit. [50 F1-F3, F5]

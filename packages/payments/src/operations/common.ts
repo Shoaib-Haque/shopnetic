@@ -224,6 +224,10 @@ export async function recordResult(
     returnNumber?: string;
     /** plan/47 RT4: the part of a refund that went to the buyer's wallet. */
     walletMinor?: bigint;
+    /** plan/50 SH3: set on the refund of one box. */
+    parcelId?: string;
+    boxNo?: number;
+    boxCount?: number;
   },
 ): Promise<void> {
   const payload = {
@@ -234,6 +238,9 @@ export async function recordResult(
     ...(event.returnId !== undefined ? { returnId: event.returnId } : {}),
     ...(event.returnNumber !== undefined ? { returnNumber: event.returnNumber } : {}),
     ...(event.walletMinor ? { walletMinor: Number(event.walletMinor) } : {}),
+    ...(event.parcelId !== undefined ? { parcelId: event.parcelId } : {}),
+    ...(event.boxNo !== undefined ? { boxNo: event.boxNo } : {}),
+    ...(event.boxCount !== undefined ? { boxCount: event.boxCount } : {}),
   };
   const { subOrderId } = locked.parcel;
   await tx.orderEvent.create({

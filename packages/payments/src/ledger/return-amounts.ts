@@ -291,6 +291,8 @@ export function returnRefundAmounts(
   reasonKind: ReturnReasonKindValue,
   isWholeParcel: boolean,
   pickupFeeMinor: bigint,
+  /** `false`: the seller gets the whole commission back, as for a cancelled order (plan/50 SH3). */
+  withAdminFee = true,
 ): ReturnRefundAmounts {
   if (pickupFeeMinor < 0n)
     throw new LedgerError('INVALID_AMOUNT', 'Pickup fee must not be negative');
@@ -312,7 +314,7 @@ export function returnRefundAmounts(
       platformMinor: unitsPart(l.platformDiscountMinor, l.alreadyQty, l.qty, l.lineQty),
       taxMinor: unitsPart(l.itemTaxMinor, l.alreadyQty, l.qty, l.lineQty),
       commissionMinor,
-      adminFeeMinor: returnAdminFee(commissionMinor, l.qty),
+      adminFeeMinor: withAdminFee ? returnAdminFee(commissionMinor, l.qty) : 0n,
     });
   }
   const sum = (pick: (l: ReturnRefundLineAmounts) => bigint): bigint =>

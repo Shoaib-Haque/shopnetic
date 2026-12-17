@@ -4,12 +4,16 @@ import { Prisma, type OfferStatus } from '@shopnetic/db';
  * Releases committed stock reservations of a cancelled sub-order and puts units back on the
  * original warehouse stock rows, once (plan/42 section 2, OL-7b). Returns touched variant IDs
  * so each caller can run its own buy-box recalculation.
+ *
+ * `qtyByOfferId`: only so many units. `stockId`: the row they were taken from, when one box of
+ * several comes back (plan/50 SH3).
  */
 export async function returnCommittedStock(
   tx: Prisma.TransactionClient,
   checkoutSessionId: string,
   offerIds: string[],
   qtyByOfferId?: ReadonlyMap<string, number>,
+  stockId?: string,
 ): Promise<string[]> {
   if (offerIds.length === 0) return [];
   const byStock = new Map<string, number>();
@@ -34,6 +38,7 @@ export async function returnCommittedStock(
         WHERE "session_id" = ${checkoutSessionId}::uuid
           AND "offer_id" IN (${Prisma.join(offerIds.map((id) => Prisma.sql`${id}::uuid`))})
           AND "status" = 'committed'
+          ${stockId === undefined ? Prisma.empty : Prisma.sql`AND "stock_id" = ${stockId}::uuid`}
         ORDER BY "id"
         FOR UPDATE`,
     );
@@ -66,7 +71,7 @@ export async function returnCommittedStock(
     for (const [offerId, rem] of remainingByOffer) {
       if (rem <= 0) continue;
       const fallbackStock = await tx.stock.findFirst({
-        where: { offerId },
+        where: { offerId, ...(stockId === undefined ? {} : { id: stockId }) },
         orderBy: { createdAt: 'asc' },
         select: { id: true },
       });

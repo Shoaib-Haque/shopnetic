@@ -37,6 +37,7 @@ const refundedPayload = subOrderPayload.extend({
   /** plan/47 RT4: the part that went to the buyer's Shopnetic wallet. */
   walletMinor: z.number().int().nonnegative().optional(),
 });
+const boxCancelledPayload = subOrderPayload.extend({ reason: z.string().optional() });
 const returningPayload = subOrderPayload.extend({ sentBackReason: z.string().optional() });
 const shipByReminderPayload = subOrderPayload.extend({
   kind: z.enum(['tomorrow', 'today']),
@@ -58,6 +59,9 @@ const ATTEMPT_REASON: Record<DeliveryAttemptReason, string> = {
   damaged: 'the parcel was damaged',
   other: 'of a problem at the address',
 };
+
+/** One of several boxes: the others still come. */
+const BOX_REFUND_TEXT = 'We refund the items in this box and their tax.';
 
 const SELLER_CANCEL_REASON: Record<string, string> = {
   changed_mind: 'The buyer changed their mind.',
@@ -93,6 +97,8 @@ const DISPATCH_ORDER_EVENTS = new Set<string>([
   DomainEvent.SUBORDER_RETURNING,
   DomainEvent.SUBORDER_DELIVERED,
   DomainEvent.SUBORDER_CANCELLED,
+  DomainEvent.SUBORDER_BOX_CANCELLED,
+  DomainEvent.SUBORDER_BOX_SPLIT,
   DomainEvent.PAYMENT_REFUNDED,
   DomainEvent.PAYMENT_REFUND_FAILED,
   DomainEvent.PAYMENT_CAPTURE_FAILED,
@@ -349,17 +355,22 @@ export async function buildOrderDispatchJobs(
         ? 'You have nothing to pay.'
         : reason === 'refused'
           ? 'We refund the items and their tax. The shipping fee is not refunded.'
-          : 'We refund the full amount.';
+          : p.box
+            ? BOX_REFUND_TEXT
+            : 'We refund the full amount.';
       const back = goesBack(reason, attemptNo);
-      const attemptSubject = back
-        ? `Order ${order} could not be delivered`
-        : `Order ${order}: delivery attempt failed`;
+      const isBoxBack = back && p.box !== undefined;
+      const attemptSubject = isBoxBack
+        ? `Order ${order}: one box could not be delivered`
+        : back
+          ? `Order ${order} could not be delivered`
+          : `Order ${order}: delivery attempt failed`;
       const nextStepText = back
-        ? `The parcel goes back to the seller. ${refund}`
+        ? `The ${isBoxBack ? 'box' : 'parcel'} goes back to the seller. ${refund}`
         : 'We will try again.';
       const caseKey = !back
         ? 'buyer.attempt_failed.nobody_home_retry'
-        : `buyer.attempt_failed.${reason}_${p.isCard ? 'card' : 'cod'}`;
+        : `buyer.attempt_failed.${reason}_${p.box ? 'box' : p.isCard ? 'card' : 'cod'}`;
       const inApp: NotificationPayload = { ...baseInApp, attemptNo, reason };
       out.push(
         makeJob(
@@ -368,11 +379,13 @@ export async function buildOrderDispatchJobs(
           p.buyerAccountId,
           {
             ...inApp,
+            itemsText,
             buyerLink,
             _inAppPayload: inApp,
             _fallbackSubject: attemptSubject,
             _fallbackText: body(
-              `We could not deliver your parcel from ${p.sellerName} because ${whyReason}.`,
+              `We could not deliver ${isBoxBack ? 'one box of your order' : 'your parcel'} from ${p.sellerName} because ${whyReason}.`,
+              isBoxBack ? itemsText : null,
               nextStepText,
               buyerLink,
             ),
@@ -412,20 +425,24 @@ export async function buildOrderDispatchJobs(
         );
       }
       if (sentBack && p.buyerAccountId) {
-        const refundText = p.isCard ? 'We refund the full amount.' : 'You have nothing to pay.';
+        const refundText = p.box
+          ? BOX_REFUND_TEXT
+          : p.isCard
+            ? 'We refund the full amount.'
+            : 'You have nothing to pay.';
         out.push(
           makeJob(
             job.id,
-            p.isCard ? 'buyer.parcel_stopped.card' : 'buyer.parcel_stopped.cod',
+            `buyer.parcel_stopped.${p.box ? 'box' : p.isCard ? 'card' : 'cod'}`,
             p.buyerAccountId,
             {
               ...baseInApp,
               itemsText,
               buyerLink,
               _skipInApp: true,
-              _fallbackSubject: `Order ${order}: parcel from ${p.sellerName} stopped`,
+              _fallbackSubject: `Order ${order}: ${p.box ? 'one box' : 'parcel'} from ${p.sellerName} stopped`,
               _fallbackText: body(
-                `We stopped the delivery of your parcel from ${p.sellerName}. It goes back to the seller.`,
+                `We stopped the delivery of ${p.box ? 'one box of your order' : 'your parcel'} from ${p.sellerName}. It goes back to the seller.`,
                 itemsText,
                 refundText,
                 buyerLink,
@@ -538,6 +555,100 @@ export async function buildOrderDispatchJobs(
           ),
         );
       }
+      break;
+    }
+
+    case DomainEvent.SUBORDER_BOX_CANCELLED: {
+      const { reason } = boxCancelledPayload.parse(job.payload);
+      const by = p.box?.cancelledBy ?? null;
+      const inApp: NotificationPayload = { ...baseInApp, ...(reason ? { reason } : {}) };
+      if (p.buyerAccountId) {
+        const who = by === 'buyer' || by === 'seller' ? `by_${by}` : 'by_support';
+        out.push(
+          makeJob(
+            job.id,
+            `buyer.order_cancelled.box_${who}`,
+            p.buyerAccountId,
+            {
+              ...inApp,
+              itemsText,
+              buyerLink,
+              // The bell text is about the whole order.
+              _skipInApp: true,
+              _inAppPayload: inApp,
+              _fallbackSubject: `Order ${order}: one box cancelled`,
+              _fallbackText: body(
+                by === 'buyer'
+                  ? `You cancelled one box of your order from ${p.sellerName}.`
+                  : `One box of your order from ${p.sellerName} was cancelled.`,
+                itemsText,
+                `${BOX_REFUND_TEXT} The rest of your order is not changed.`,
+                buyerLink,
+              ),
+            },
+            correlationId,
+          ),
+        );
+      }
+      if (p.sellerAccountId && by !== 'seller') {
+        const who = by === 'buyer' ? 'by_buyer' : by === 'system' ? 'by_system' : 'by_support';
+        out.push(
+          makeJob(
+            job.id,
+            `seller.order_cancelled.box_${who}`,
+            p.sellerAccountId,
+            {
+              ...inApp,
+              itemsText,
+              sellerLink,
+              url: `/en/orders/${p.subOrderId}`,
+              _skipInApp: true,
+              _inAppPayload: inApp,
+              _fallbackSubject: `Order ${order}: one box cancelled`,
+              _fallbackText: body(
+                by === 'buyer'
+                  ? 'The buyer cancelled one box of this order. Please do not send it.'
+                  : by === 'system'
+                    ? 'One box of this order was not packed in time, so it was cancelled. Please do not send it.'
+                    : 'One box of this order was cancelled. Please do not send it.',
+                itemsText,
+                'The buyer gets a refund for these items. The rest of the order is not changed.',
+                sellerLink,
+              ),
+            },
+            correlationId,
+          ),
+        );
+      }
+      break;
+    }
+
+    case DomainEvent.SUBORDER_BOX_SPLIT: {
+      if (!p.buyerAccountId) break;
+      const shipByDate = p.shipBy ? dateText(p.shipBy) : '';
+      out.push(
+        makeJob(
+          job.id,
+          'buyer.order_confirmed.box_later',
+          p.buyerAccountId,
+          {
+            ...baseInApp,
+            shipByDate,
+            itemsText,
+            buyerLink,
+            _skipInApp: true,
+            _inAppPayload: baseInApp,
+            _fallbackSubject: `Order ${order}: some items come later`,
+            _fallbackText: body(
+              `${p.sellerName} sends some items of your order in another box. They leave the seller by ${shipByDate}.`,
+              itemsText,
+              'You do not pay more for delivery.',
+              buyerLink,
+            ),
+          },
+          correlationId,
+        ),
+      );
       break;
     }
 

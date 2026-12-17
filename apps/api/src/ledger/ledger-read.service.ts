@@ -45,6 +45,34 @@ export class LedgerReadService {
     };
   }
 
+  /** Which order and box a refund of one box belongs to (plan/50 SH3). */
+  private async boxRefundOrders(
+    refundIds: string[],
+  ): Promise<ReadonlyMap<string, { orderNumber: string; boxNo: number }>> {
+    if (refundIds.length === 0) return new Map();
+    const refunds = await this.prisma.paymentRefund.findMany({
+      where: { id: { in: refundIds }, parcelId: { not: null } },
+      select: { id: true, parcelId: true },
+    });
+    const boxes = await this.prisma.parcel.findMany({
+      where: { id: { in: refunds.flatMap((r) => r.parcelId ?? []) } },
+      select: {
+        id: true,
+        boxNo: true,
+        subOrder: { select: { order: { select: { orderNumber: true } } } },
+      },
+    });
+    const boxOf = new Map(boxes.map((b) => [b.id, b]));
+    return new Map(
+      refunds.flatMap((r) => {
+        const box = boxOf.get(r.parcelId ?? '');
+        return box
+          ? [[r.id, { orderNumber: box.subOrder.order.orderNumber, boxNo: box.boxNo }] as const]
+          : [];
+      }),
+    );
+  }
+
   async sellerEntries(
     actor: Actor,
     query: SellerBalanceEntriesQuery,
@@ -101,6 +129,7 @@ export class LedgerReadService {
       string,
       { orderNumber: string; info: NonNullable<SellerBalanceEntry['returnInfo']> }
     >();
+    const boxRefundOrderOf = await this.boxRefundOrders(refundIds);
     if (refundIds.length > 0) {
       const refunds = await this.prisma.paymentRefund.findMany({
         where: { id: { in: refundIds }, returnId: { not: null } },
@@ -145,7 +174,9 @@ export class LedgerReadService {
           r.journal.refType === 'sub_order'
             ? (orderNumberOf.get(r.journal.refId) ?? null)
             : r.journal.refType === 'refund'
-              ? (returnRefundOf.get(r.journal.refId)?.orderNumber ?? null)
+              ? (returnRefundOf.get(r.journal.refId)?.orderNumber ??
+                boxRefundOrderOf.get(r.journal.refId)?.orderNumber ??
+                null)
               : null,
         debitMinor,
         creditMinor,
@@ -407,6 +438,7 @@ export class LedgerReadService {
     const refundRefIds = [
       ...new Set(slice.filter((j) => j.refType === 'refund').map((j) => j.refId)),
     ];
+    const boxRefundOrderOf = await this.boxRefundOrders(refundRefIds);
     const refundRows =
       refundRefIds.length > 0 && this.prisma.paymentRefund
         ? await this.prisma.paymentRefund.findMany({
@@ -430,7 +462,10 @@ export class LedgerReadService {
     const refundLabelOf = new Map(
       refundRows.map((f) => {
         const ret = f.returnRequest;
-        if (!ret) return [f.id, 'Refund'];
+        if (!ret) {
+          const box = boxRefundOrderOf.get(f.id);
+          return [f.id, box ? `Refund of box ${box.boxNo} (Order #${box.orderNumber})` : 'Refund'];
+        }
         const parts = [`Return ${ret.returnNumber} refund (Order #${ret.order.orderNumber})`];
         if (f.pickupFeeMinor > 0n) {
           parts.push(

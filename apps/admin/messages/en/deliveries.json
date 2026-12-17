@@ -112,8 +112,7 @@
       "changed": "This parcel was changed in the meantime. The latest state is shown.",
       "wrongDeliveryCode": "This is not the code of this parcel. Ask the buyer again.",
       "codeLocked": "Too many wrong codes. Finish without a code and say why.",
-      "tooSoon": "The last visit was less than {hours} hours ago. Please come back later.",
-      "boxReturn": "One box of an order cannot go back on its own yet. Keep the box and tell the office."
+      "tooSoon": "The last visit was less than {hours} hours ago. Please come back later."
     },
     "attempt": "Attempt {no} of {max}",
     "nextAttempt": "next visit counts from",
@@ -157,7 +156,8 @@
       "refundFull": "The buyer gets all the money back.",
       "refundRefused": "The buyer gets the money back without the shipping.",
       "submit": "Save attempt",
-      "submitBack": "Back to the shop"
+      "submitBack": "Back to the shop",
+      "refundBox": "The buyer gets the money back for the items in this box."
     },
     "all": {
       "title": "All parcels",

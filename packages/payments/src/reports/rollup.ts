@@ -221,6 +221,7 @@ type ReadTx = Pick<
   | 'auditEvent'
   | 'variant'
   | 'returnLine'
+  | 'refundLine'
 >;
 
 /** Computes all section 2 & 3.1 rollup tables for one UTC day without writing. */
@@ -321,6 +322,7 @@ export async function computeDayRollup(tx: ReadTx, day: string | Date): Promise<
       amountMinor: true,
       reason: true,
       returnId: true,
+      parcelId: true,
       itemTaxMinor: true,
       shippingTaxMinor: true,
       commissionBackMinor: true,
@@ -341,6 +343,16 @@ export async function computeDayRollup(tx: ReadTx, day: string | Date): Promise<
             refundItemsMinor: true,
             orderLine: { select: { productId: true, variantId: true } },
           },
+        })
+      : [];
+
+  // plan/50 SH3: so do refunds of one box.
+  const boxRefundIds = rawRefunds.filter((r) => r.parcelId !== null).map((r) => r.id);
+  const boxLines =
+    boxRefundIds.length > 0
+      ? await tx.refundLine.findMany({
+          where: { refundId: { in: boxRefundIds } },
+          select: { refundId: true, orderLineId: true, qty: true, itemsMinor: true },
         })
       : [];
 
@@ -366,7 +378,13 @@ export async function computeDayRollup(tx: ReadTx, day: string | Date): Promise<
             commissionMinor: true,
             lines: {
               orderBy: { id: 'asc' },
-              select: { productId: true, variantId: true, qty: true, lineTotalMinor: true },
+              select: {
+                id: true,
+                productId: true,
+                variantId: true,
+                qty: true,
+                lineTotalMinor: true,
+              },
             },
           },
         })
@@ -465,7 +483,7 @@ export async function computeDayRollup(tx: ReadTx, day: string | Date): Promise<
       totalMinor: sub.totalMinor,
     };
     const s = getSeller(sub.sellerId);
-    if (r.returnId !== null) {
+    if (r.returnId !== null || r.parcelId !== null) {
       const taxPart = r.itemTaxMinor + r.shippingTaxMinor;
       s.refundsCount += 1;
       s.refundsMinor += r.amountMinor;
@@ -487,6 +505,21 @@ export async function computeDayRollup(tx: ReadTx, day: string | Date): Promise<
         );
         prod.refundedUnits += l.qty;
         prod.refundedItemMinor += l.refundItemsMinor ?? 0n;
+      }
+      for (const l of boxLines) {
+        if (l.refundId !== r.id) continue;
+        s.refundedUnits += l.qty;
+        platformRefundedUnits += l.qty;
+        const line = sub.lines.find((x) => x.id === l.orderLineId);
+        if (!line) continue;
+        const prod = getProduct(
+          sub.sellerId,
+          line.productId,
+          line.variantId,
+          variantCategories.get(line.variantId) ?? null,
+        );
+        prod.refundedUnits += l.qty;
+        prod.refundedItemMinor += l.itemsMinor;
       }
       continue;
     }

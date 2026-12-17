@@ -25,7 +25,6 @@ import {
   cashDueMinor,
   earnPointsForParcel,
   moveBoxes,
-  returnSpentPoints,
   syncOrderStatus,
   type RefundCall,
 } from '@shopnetic/payments';
@@ -219,8 +218,7 @@ export class DeliveryService {
 
   /**
    * Could not be delivered (OL-D9). The third failure, or a reason that is never tried again, sends
-   * the parcel back and starts the refund in the same transaction. That refund is for the whole
-   * seller part, so a part with another box is refused until SH3 refunds per box (plan/50 SH-T17).
+   * the box back and starts the refund of what is in it in the same transaction (plan/50 SH-T17).
    */
   async attemptFailed(
     actor: Actor,
@@ -251,12 +249,6 @@ export class DeliveryService {
         throw AppError.conflict('CONFLICT', 'the attempts were changed; reload and try again');
       }
       const back = goesBack(reason, attemptNo);
-      if (back && sub.parcels.some((p) => p.id !== id && p.status !== 'cancelled')) {
-        throw AppError.conflict(
-          'BOX_RETURN_NOT_READY',
-          'one of several boxes cannot be sent back yet',
-        );
-      }
       const tooSoon = last !== null && attemptAllowedAt(last.createdAt) > new Date();
       if (tooSoon && !goesBack(reason, 1)) {
         throw AppError.conflict('ATTEMPT_TOO_SOON', 'the last attempt was a short time ago');
@@ -292,15 +284,11 @@ export class DeliveryService {
         });
       }
 
-      await moveBoxes(tx, { subOrderId: sub.id, id, from: ['picked_up'] }, 'returning');
-      // Locks the authorization, so before the order.
-      const call = await this.payments.beginRefund(
+      const { call } = await this.payments.startBoxBack(
         tx,
-        sub.id,
-        reason === 'refused' ? 'buyer_refused' : 'full',
+        { id, subOrderId: sub.id, boxCount: sub.parcels.length },
+        reason === 'refused',
       );
-      // CP-D49: the parcel's points go back to the buyer (card and cash on delivery).
-      await returnSpentPoints(tx, sub.id);
       await syncOrderStatus(tx, sub.orderId);
       await this.changed(tx, box, actor, meta, {
         type: 'returning',

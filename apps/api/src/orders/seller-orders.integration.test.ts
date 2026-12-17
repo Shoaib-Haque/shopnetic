@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import { Permission, type Actor } from '@shopnetic/auth';
-import { FakePaymentProvider } from '@shopnetic/payments';
+import { FakePaymentProvider, ensureBoxes } from '@shopnetic/payments';
 import {
   PARCEL_CODE_PATTERN,
   buyerCancelRequestSchema,
@@ -469,6 +469,13 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
       const late = await place({ shipBy: past });
       const packed = await place({ shipBy: past, status: 'packed' });
       const none = await place({ shipBy: null });
+      for (const o of [late, packed, none]) {
+        await prisma.$transaction((tx) => ensureBoxes(tx, o.id));
+      }
+      await prisma.parcel.updateMany({
+        where: { subOrderId: packed.id },
+        data: { status: 'packed' },
+      });
       expect((await service.get(mine.actor, late.id)).late).toBe(true);
       expect((await service.get(mine.actor, packed.id)).late).toBe(false);
       expect((await service.get(mine.actor, none.id)).late).toBe(false);
@@ -943,9 +950,21 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
     const back = (id: string, stampOf: string, condition: 'ok' | 'damaged', actor = mine.actor) =>
       service.receivedBack(actor, id, { expectedUpdatedAt: stampOf, condition }, meta);
 
-    it('ok: the units go back once, the order is returned', async () => {
+    /** The part with its one box on the way back. */
+    const comingBack = async () => {
       const o = await place({ status: 'returning' });
-      await prisma.parcel.create({ data: { subOrderId: o.id, status: 'returning' } });
+      await prisma.$transaction(async (tx) => {
+        await ensureBoxes(tx, o.id);
+        await tx.parcel.updateMany({
+          where: { subOrderId: o.id },
+          data: { status: 'returning' },
+        });
+      });
+      return o;
+    };
+
+    it('ok: the units go back once, the order is returned', async () => {
+      const o = await comingBack();
       const before = await onHand();
       const after = await back(o.id, o.stampOf, 'ok');
       expect(after.status).toBe('returned');
@@ -960,7 +979,7 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
     });
 
     it('two clicks at once: the units go back once', async () => {
-      const o = await place({ status: 'returning' });
+      const o = await comingBack();
       const before = await onHand();
       const results = await Promise.allSettled([
         back(o.id, o.stampOf, 'ok'),

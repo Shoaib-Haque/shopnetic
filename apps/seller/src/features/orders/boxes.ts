@@ -15,8 +15,26 @@ export function waitingBoxes(order: Pick<SellerOrderSummary, 'boxes'>): SellerOr
   return order.boxes.filter((b) => b.status === 'waiting');
 }
 
+/** On the way back to the seller; another box of the order may have arrived. */
+export function boxesComingBack(order: Pick<SellerOrderSummary, 'boxes'>): SellerOrderBox[] {
+  return order.boxes.filter((b) => b.status === 'returning');
+}
+
 export function tabOfOrder(order: Pick<SellerOrderSummary, 'status' | 'boxes'>): SellerOrderTab {
-  return sellerOrderTabOf(order.status, waitingBoxes(order).length > 0);
+  return sellerOrderTabOf(
+    order.status,
+    waitingBoxes(order).length > 0,
+    boxesComingBack(order).length > 0,
+  );
+}
+
+/** Only this box is refunded; the rest of the order goes on (plan/50 SH3). */
+export function isBoxRefunded(
+  order: Pick<SellerOrderSummary, 'status' | 'boxes'>,
+  box: SellerOrderBox,
+): boolean {
+  if (!hasSeveralBoxes(order) || order.status === 'cancelled') return false;
+  return box.cancelledBy !== null || box.status === 'returning' || box.status === 'returned';
 }
 
 /** The pack-by time only matters until the last box is packed. */

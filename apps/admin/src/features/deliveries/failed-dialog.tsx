@@ -58,8 +58,7 @@ export function FailedDialog({
 
   const attemptNo = (parcel?.attempts ?? 0) + 1;
   const back = reason !== null && goesBack(reason, attemptNo);
-  // plan/50 SH3 adds the way back for one of several boxes; until then the server refuses it.
-  const stuck = back && (parcel?.boxCount ?? 1) > 1;
+  const isOneOfSeveral = (parcel?.boxCount ?? 1) > 1;
   const tooSoon =
     reason !== null &&
     !goesBack(reason, 1) &&
@@ -72,7 +71,7 @@ export function FailedDialog({
     event.preventDefault();
     if (busy || !online) return;
     setTried(true);
-    if (reason && !noteMissing && !tooSoon && !stuck) onFailed(reason, note.trim());
+    if (reason && !noteMissing && !tooSoon) onFailed(reason, note.trim());
   }
 
   return (
@@ -127,16 +126,18 @@ export function FailedDialog({
               <p role="alert" className="text-sm text-destructive">
                 {t('errors.tooSoon', { hours: DELIVERY_ATTEMPT_GAP_HOURS })}
               </p>
-            ) : stuck ? (
-              <p role="alert" className="text-sm text-destructive">
-                {t('errors.boxReturn')}
-              </p>
             ) : back ? (
               <p role="status" className="rounded-lg border border-warning bg-muted p-3 text-sm">
                 {t('failed.back')}{' '}
                 {cod
                   ? null
-                  : t(reason === 'refused' ? 'failed.refundRefused' : 'failed.refundFull')}
+                  : t(
+                      reason === 'refused'
+                        ? 'failed.refundRefused'
+                        : isOneOfSeveral
+                          ? 'failed.refundBox'
+                          : 'failed.refundFull',
+                    )}
               </p>
             ) : null}
             {errorKey ? (
@@ -159,7 +160,7 @@ export function FailedDialog({
               type="submit"
               variant={back ? 'destructive' : 'primary'}
               loading={busy}
-              disabled={busy || !online || tooSoon || stuck}
+              disabled={busy || !online || tooSoon}
               className="min-h-11 flex-1"
             >
               {t(back ? 'failed.submitBack' : 'failed.submit')}

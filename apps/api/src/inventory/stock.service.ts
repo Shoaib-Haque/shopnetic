@@ -1,7 +1,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@shopnetic/db';
 import { assertCan, Permission, type Actor } from '@shopnetic/auth';
-import { returnCommittedStock } from '@shopnetic/payments';
+import { restockBox, returnCommittedStock } from '@shopnetic/payments';
 import {
   isDateInPastUtc,
   isValidDateYearRange,
@@ -326,7 +326,16 @@ export class StockService {
     checkoutSessionId: string,
     offerIds: string[],
   ): Promise<void> {
-    const variantIds = await returnCommittedStock(tx, checkoutSessionId, offerIds);
+    await this.recalculate(tx, await returnCommittedStock(tx, checkoutSessionId, offerIds));
+  }
+
+  /** The units of one box (plan/50 SH3). */
+  async returnBoxToStock(tx: Prisma.TransactionClient, boxId: string): Promise<void> {
+    await this.recalculate(tx, await restockBox(tx, boxId));
+  }
+
+  /** Their stock changed outside this service. */
+  async recalculate(tx: Prisma.TransactionClient, variantIds: readonly string[]): Promise<void> {
     for (const variantId of variantIds) {
       await this.buybox.recalculate(variantId, tx);
     }

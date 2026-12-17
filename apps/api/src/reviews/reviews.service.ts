@@ -24,6 +24,7 @@ import {
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
+import { ARRIVED_LINE } from '../orders/arrived.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SearchIndexQueueService } from '../queue/search-index-queue.service.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -313,10 +314,8 @@ export class ReviewsService {
       this.prisma.orderLine.findFirst({
         where: {
           productId,
-          subOrder: {
-            status: 'delivered',
-            order: { accountId },
-          },
+          subOrder: { order: { accountId } },
+          ...ARRIVED_LINE,
         },
         orderBy: { createdAt: 'desc' },
         select: { id: true, variantId: true },
@@ -377,10 +376,8 @@ export class ReviewsService {
     const deliveredLine = await this.prisma.orderLine.findFirst({
       where: {
         productId: input.productId,
-        subOrder: {
-          status: 'delivered',
-          order: { accountId },
-        },
+        subOrder: { order: { accountId } },
+        ...ARRIVED_LINE,
       },
       orderBy: { createdAt: 'desc' },
       select: { id: true, variantId: true },

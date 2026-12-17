@@ -4,7 +4,8 @@ import { useTranslations } from 'next-intl';
 import type { SellerOrderBox, SellerOrderDetail } from '@shopnetic/contracts';
 import { Button, StatusBadge, type StatusTone } from '@shopnetic/ui';
 import { Package } from 'lucide-react';
-import { boxesToPack, hasSeveralBoxes } from './boxes';
+import { boxesToPack, hasSeveralBoxes, isBoxRefunded } from './boxes';
+import { LocalTime } from './local-time';
 import { CodeTag, PrintLabelLink } from './status';
 import { useOnline } from './use-online';
 import type { OrderActions } from './use-order-actions';
@@ -32,6 +33,7 @@ export function OrderBoxes({
   const t = useTranslations('orders');
   const online = useOnline();
   if (!hasSeveralBoxes(order)) return null;
+  const blocked = actions.busyId !== null || !online;
   const toPack = new Set(boxesToPack(order).map((b) => b.id));
 
   return (
@@ -79,19 +81,93 @@ export function OrderBoxes({
                 ) : null}
               </p>
             ) : null}
-            {toPack.has(box.id) ? (
-              <Button
-                onClick={() => actions.pack(order, box.id)}
-                disabled={actions.busyId !== null || !online}
-                loading={actions.busyId === box.id}
-                className="min-h-11"
-              >
-                {t('actions.packBox', { no: box.boxNo })}
-              </Button>
-            ) : null}
+            <BoxNotes order={order} box={box} locale={locale} />
+            <div className="flex flex-wrap items-center gap-2 empty:hidden">
+              {toPack.has(box.id) ? (
+                <Button
+                  onClick={() => actions.pack(order, box.id)}
+                  disabled={blocked}
+                  loading={
+                    actions.busyId === box.id &&
+                    actions.cancelling === null &&
+                    actions.splitting === null
+                  }
+                  className="min-h-11"
+                >
+                  {t('actions.packBox', { no: box.boxNo })}
+                </Button>
+              ) : null}
+              {box.canSplit ? (
+                <Button
+                  variant="outline"
+                  onClick={() => actions.askSplit({ order, box })}
+                  disabled={blocked}
+                  aria-label={t('actions.splitNamed', { no: box.boxNo })}
+                  className="min-h-11"
+                >
+                  {t('actions.split')}
+                </Button>
+              ) : null}
+              {box.status === 'returning' ? (
+                <Button
+                  onClick={() => actions.askReceived({ order, box })}
+                  disabled={blocked}
+                  aria-label={t('actions.receivedBoxNamed', { no: box.boxNo })}
+                  className="min-h-11"
+                >
+                  {t('actions.received')}
+                </Button>
+              ) : null}
+              {box.canCancel ? (
+                <Button
+                  variant="outline"
+                  onClick={() => actions.askCancel({ order, box })}
+                  disabled={blocked}
+                  aria-label={t('actions.cancelBoxNamed', { no: box.boxNo })}
+                  className="min-h-11"
+                >
+                  {t('actions.cancelBox')}
+                </Button>
+              ) : null}
+            </div>
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+/** The day it must be packed, why it was cancelled, and that the buyer is refunded for it. */
+function BoxNotes({
+  order,
+  box,
+  locale,
+}: {
+  order: SellerOrderDetail;
+  box: SellerOrderBox;
+  locale: string;
+}) {
+  const t = useTranslations('orders');
+  return (
+    <>
+      {box.status === 'waiting' && box.packBy ? (
+        <p
+          className={`text-sm ${box.late ? 'font-medium text-destructive' : 'text-muted-foreground'}`}
+        >
+          {t('shipBy')} <LocalTime iso={box.packBy} locale={locale} />
+        </p>
+      ) : null}
+      {box.cancelledBy && box.cancelReason ? (
+        <p className="text-sm text-muted-foreground">
+          {t('boxes.cancelled', {
+            actor: box.cancelledBy,
+            reason: t(`reason.${box.cancelReason}`),
+          })}
+        </p>
+      ) : null}
+      {isBoxRefunded(order, box) ? (
+        <p className="text-sm text-muted-foreground">{t('boxes.refunded')}</p>
+      ) : null}
+    </>
   );
 }

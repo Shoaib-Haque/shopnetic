@@ -426,6 +426,7 @@ Owner decisions CP-D27–CP-D34 (section 0). Deals apply automatically (no code)
 
 ## Changelog
 
+- 2026-12-17 — `50` SH3: the refund of one box does not give back coupon uses, campaign budget or used points; they belong to the whole seller part.
 - 2026-11-27 — Owner decisions CP-D1 to CP-D15 added (section 0); status DRAFT -> approved scope; batches C1–C6.
 - 2026-11-27 — Batch C1a backend built: `promotion` schema, `coupon:manage` permission, `coupon-eval` + `CouponService` + endpoints, checkout/order/cancel integration, `promotion_expense` ledger account & journals, section 7 design & UI test row 5.3 added.
 - 2026-11-27 — C1a-fix2: `paused_by` column (`403 COUPON_PAUSED_BY_ADMIN`), JS `Date` in raw SQL `updated_at` updates, `status=paused` & resume `COUPON_ENDED` guards, strengthened full-cancel assertions.

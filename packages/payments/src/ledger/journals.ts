@@ -646,7 +646,8 @@ function signed(account: AccountRef, minor: bigint): JournalLine {
  */
 export function returnRefundJournal(
   refundId: string,
-  returnNumber: string,
+  /** `return:<number>` or `box:<number>`, in the description. */
+  source: string,
   a: ReturnRefundAmounts,
   sellerSide: readonly SellerSidePart[],
   wallet: WalletBack | null = null,
@@ -661,7 +662,7 @@ export function returnRefundJournal(
     type: 'refund',
     refType: 'refund',
     refId: refundId,
-    description: `return:${returnNumber}`,
+    description: source,
     lines: [
       ...sellerSide.map((p) => signed(p.account, p.debitMinor)),
       debit(ledgerAccounts.taxPayable, a.itemTaxMinor + a.shippingTaxMinor),
@@ -679,7 +680,7 @@ export function returnRefundJournal(
  */
 export function returnCommissionReversalJournal(
   refundId: string,
-  returnNumber: string,
+  source: string,
   commissionBackMinor: bigint,
   sellerAccount: AccountRef,
 ): JournalDraft | null {
@@ -690,7 +691,7 @@ export function returnCommissionReversalJournal(
     type: 'commission_reversal',
     refType: 'refund',
     refId: refundId,
-    description: `return:${returnNumber}`,
+    description: source,
     lines: [
       debit(ledgerAccounts.commissionRevenue, commissionBackMinor),
       credit(sellerAccount, commissionBackMinor),

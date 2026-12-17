@@ -1581,6 +1581,7 @@ describe('Checkout Component Tests & Step State Machine', () => {
       for (const [cod, text] of [
         ['email_unverified', 'Verify your email address to pay in cash.'],
         ['over_limit', 'This order is too large to pay in cash.'],
+        ['several_boxes', 'Not possible for this order: a seller sends it in more than one box.'],
       ] as const) {
         const view = renderWithIntl(step(cod));
         expect(screen.getByRole('radio', { name: /Cash on delivery/ })).toHaveProperty(

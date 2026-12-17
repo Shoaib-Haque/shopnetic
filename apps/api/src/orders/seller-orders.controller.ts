@@ -18,6 +18,7 @@ import {
   sellerOrderActionRequestSchema,
   sellerOrderCancelRequestSchema,
   sellerOrderPackRequestSchema,
+  sellerOrderSplitRequestSchema,
   sellerOrderReceivedBackRequestSchema,
   sellerOrderSettingsSchema,
   sellerOrdersListQuerySchema,
@@ -26,6 +27,7 @@ import {
   type SellerOrderCancelRequest,
   type SellerOrderCounts,
   type SellerOrderPackRequest,
+  type SellerOrderSplitRequest,
   type SellerOrderReceivedBackRequest,
   type SellerOrderDetail,
   type SellerOrderSettings,
@@ -47,6 +49,7 @@ const listQuery = new ZodBodyPipe(sellerOrdersListQuerySchema);
 const actionBody = new ZodBodyPipe(sellerOrderActionRequestSchema);
 const packBody = new ZodBodyPipe(sellerOrderPackRequestSchema);
 const receivedBackBody = new ZodBodyPipe(sellerOrderReceivedBackRequestSchema);
+const splitBody = new ZodBodyPipe(sellerOrderSplitRequestSchema);
 const cancelBody = new ZodBodyPipe(sellerOrderCancelRequestSchema);
 const settingsBody = new ZodBodyPipe(sellerOrderSettingsSchema);
 /** A malformed id is simply not there. */
@@ -160,6 +163,17 @@ export class SellerOrdersController {
   ): Promise<Envelope<SellerOrderDetail>> {
     const { expectedUpdatedAt, boxId } = body;
     return ok(req, await this.orders.pack(actor, id, expectedUpdatedAt, meta(req), boxId));
+  }
+
+  @Post('orders/:id/split')
+  @HttpCode(200)
+  async split(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', orderId) id: string,
+    @Body(splitBody) body: SellerOrderSplitRequest,
+  ): Promise<Envelope<SellerOrderDetail>> {
+    return ok(req, await this.orders.split(actor, id, body, meta(req)));
   }
 
   @Post('orders/:id/received-back')

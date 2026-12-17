@@ -1,20 +1,25 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import type { CancelReason, SubOrderStatus } from '@shopnetic/contracts';
 import {
   beginRefund,
   beginReturnRefund,
   requestReturnRefund,
   beginVoid,
+  cancelBox,
   collectCash,
   PaymentError,
   receiveCash,
   requestPickup,
   requestRefund,
   requestVoid,
+  retryBoxRefund,
   runRefund,
   runVoid,
   settleAcceptedReturn,
+  startBoxBack,
   decideReturnEscalation,
   type AcceptedReturnOutcome,
+  type BoxActor,
   type EscalationDecision,
   type CashHandinRequest,
   type PaymentActor,
@@ -95,6 +100,31 @@ export class PaymentOperationsService {
   /** Writes the refund of a parcel that goes back, in the caller's transaction. */
   beginRefund(tx: PaymentTx, subOrderId: string, kind: RefundKind): Promise<RefundCall | null> {
     return this.mapped(() => beginRefund(tx, subOrderId, kind));
+  }
+
+  /** One box on its way back to the seller, with the refund of what is in it (plan/50 SH-T17). */
+  startBoxBack(
+    tx: PaymentTx,
+    box: { id: string; subOrderId: string; boxCount: number },
+    refused: boolean,
+  ): Promise<{ call: RefundCall | null; partStatus: SubOrderStatus }> {
+    return this.mapped(() => startBoxBack(tx, box, refused));
+  }
+
+  /** One box cancelled after another one has left (plan/50 SH-T16). */
+  cancelBox(
+    tx: PaymentTx,
+    boxId: string,
+    reason: CancelReason,
+    actor: BoxActor,
+    staffOnly?: Record<string, string>,
+  ): Promise<{ call: RefundCall | null; variantIds: string[] }> {
+    return this.mapped(() => cancelBox(tx, boxId, reason, actor, staffOnly));
+  }
+
+  /** Admin "Retry refund" of one box whose refund was refused for good. */
+  boxRefund(refundId: string, actor: PaymentActor): Promise<PaymentOutcome> {
+    return this.mapped(() => retryBoxRefund(this.ctx, refundId, actor));
   }
 
   /** After that transaction. Never throws: what is left open the settle job finishes. */

@@ -8,19 +8,25 @@ import {
   formatMoney,
   sendBackReasonSchema,
   staffCancelReasonSchema,
+  type AdminOrderBox,
   type AdminOrderDetail,
   type AdminOrderEvent,
   type AdminOrderParcel,
 } from '@shopnetic/contracts';
 import { Button, Skeleton, StatusBadge, notify } from '@shopnetic/ui';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { retryRefund } from '@/features/deliveries/admin-api';
 import { LocalTime } from '@/features/deliveries/local-time';
 import { useOnline } from '@/hooks/use-online';
 import { cancelParcel, fetchOrder, sendBackParcel } from './api';
 import { isStale, orderErrorKey, type OrderErrorKey } from './error-copy';
 import { toneOf } from './orders-view';
 import { useDealRewardText } from '@/features/bogo-deals/bogo-deals-view';
-import { ParcelActionDialog, type ParcelAction } from './parcel-action-dialog';
+import {
+  ParcelActionDialog,
+  type ParcelAction,
+  type ParcelActionTarget,
+} from './parcel-action-dialog';
 import { BoxFacts, FlagBadge, ParcelBoxes } from './parcel-boxes';
 import { ParcelDocuments } from './parcel-documents';
 import { ParcelTaxBlock } from './parcel-tax-block';
@@ -53,9 +59,8 @@ export function OrderDetailView({
   const online = useOnline();
   const [order, setOrder] = useState<AdminOrderDetail | null>(null);
   const [loadError, setLoadError] = useState<OrderErrorKey | null>(null);
-  const [acting, setActing] = useState<{ action: ParcelAction; parcel: AdminOrderParcel } | null>(
-    null,
-  );
+  const [acting, setActing] = useState<ParcelActionTarget | null>(null);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState<OrderErrorKey | null>(null);
   const requestNo = useRef(0);
@@ -90,7 +95,8 @@ export function OrderDetailView({
     running.current = true;
     setBusy(true);
     setDialogError(null);
-    const { action, parcel } = acting;
+    const { action, parcel, box } = acting;
+    const ofBox = box ? { boxId: box.id } : {};
     try {
       const after =
         action === 'cancel'
@@ -98,15 +104,21 @@ export function OrderDetailView({
               expectedUpdatedAt: parcel.updatedAt,
               reason: staffCancelReasonSchema.parse(reason),
               note,
+              ...ofBox,
             })
           : await sendBackParcel(parcel.id, {
               expectedUpdatedAt: parcel.updatedAt,
               reason: sendBackReasonSchema.parse(reason),
               note,
+              ...ofBox,
             });
       setOrder(after);
       setActing(null);
-      notify.saved(t(`${action}.done`, { shop: parcel.sellerName }));
+      notify.saved(
+        box
+          ? t(`${action}.doneBox`, { no: box.boxNo, shop: parcel.sellerName })
+          : t(`${action}.done`, { shop: parcel.sellerName }),
+      );
     } catch (err: unknown) {
       const key = orderErrorKey(err);
       if (isStale(key)) {
@@ -122,9 +134,29 @@ export function OrderDetailView({
     }
   }
 
-  const open = (action: ParcelAction, parcel: AdminOrderParcel): void => {
+  /** The bank declined the refund of this box: ask once more and show what it says. */
+  async function refundAgain(box: AdminOrderBox): Promise<void> {
+    if (running.current) return;
+    running.current = true;
+    setRetryingId(box.id);
+    try {
+      const { refund } = await retryRefund(box.id);
+      if (refund?.status === 'failed') notify.error(t('boxes.refundDeclined'), 5000);
+      else notify.saved(t('boxes.refundAsked'));
+      await load(true);
+    } catch (err: unknown) {
+      const key = orderErrorKey(err);
+      notify.error(t(`errors.${key}`), 5000);
+      if (isStale(key)) await load(true);
+    } finally {
+      running.current = false;
+      setRetryingId(null);
+    }
+  }
+
+  const open = (target: ParcelActionTarget): void => {
     setDialogError(null);
-    setActing({ action, parcel });
+    setActing(target);
   };
 
   return (
@@ -285,8 +317,10 @@ export function OrderDetailView({
                 parcel={p}
                 locale={locale}
                 money={money}
-                disabled={busy || !online}
-                onAction={(action) => open(action, p)}
+                disabled={busy || retryingId !== null || !online}
+                retryingId={retryingId}
+                onAction={(action, box) => open({ action, parcel: p, box })}
+                onRetryRefund={(box) => void refundAgain(box)}
               />
             ))}
           </ul>
@@ -301,8 +335,7 @@ export function OrderDetailView({
       )}
 
       <ParcelActionDialog
-        action={acting?.action ?? null}
-        parcel={acting?.parcel ?? null}
+        target={acting}
         isCard={order?.paymentMethodType === 'card'}
         busy={busy}
         online={online}
@@ -329,19 +362,25 @@ function ParcelCard({
   locale,
   money,
   disabled,
+  retryingId,
   onAction,
+  onRetryRefund,
 }: {
   orderId: string;
   parcel: AdminOrderParcel;
   locale: string;
   money: (minor: number) => string;
   disabled: boolean;
-  onAction: (action: ParcelAction) => void;
+  retryingId: string | null;
+  onAction: (action: ParcelAction, box: AdminOrderBox | null) => void;
+  onRetryRefund: (box: AdminOrderBox) => void;
 }) {
   const t = useTranslations('orders');
   const reasonText = (r: string): string =>
     t.has(`cancel.reasons.${r}`) ? t(`cancel.reasons.${r}`) : t('otherReason');
   const several = p.boxes.length > 1;
+  // With several boxes each one is sent back by itself.
+  const canSendBack = p.canSendBack && !several;
   const CHARGEBACK_REASONS = new Set([
     'fraudulent',
     'product_not_received',
@@ -472,7 +511,18 @@ function ParcelCard({
           <p>{t(`refund.${p.refund.status}`, { amount: money(p.refund.amountMinor) })}</p>
         ) : null}
       </div>
-      {several ? <ParcelBoxes boxes={p.boxes} /> : null}
+      {several ? (
+        <ParcelBoxes
+          boxes={p.boxes}
+          shop={p.sellerName}
+          locale={locale}
+          money={money}
+          disabled={disabled}
+          retryingId={retryingId}
+          onAction={onAction}
+          onRetryRefund={onRetryRefund}
+        />
+      ) : null}
       <ParcelDocuments orderId={orderId} parcel={p} locale={locale} />
       {(p.returns?.length ?? 0) > 0 ? (
         <div className="rounded-lg border bg-muted/30 p-3 space-y-2 text-xs">
@@ -498,12 +548,12 @@ function ParcelCard({
           ))}
         </div>
       ) : null}
-      {p.canCancel || p.canSendBack ? (
+      {p.canCancel || canSendBack ? (
         <div className="flex flex-wrap gap-2">
           {p.canCancel ? (
             <Button
               variant="outline"
-              onClick={() => onAction('cancel')}
+              onClick={() => onAction('cancel', null)}
               disabled={disabled}
               aria-label={t('cancel.named', { shop: p.sellerName })}
               className="min-h-11"
@@ -511,10 +561,10 @@ function ParcelCard({
               {t('cancel.open')}
             </Button>
           ) : null}
-          {p.canSendBack ? (
+          {canSendBack ? (
             <Button
               variant="outline"
-              onClick={() => onAction('sendBack')}
+              onClick={() => onAction('sendBack', null)}
               disabled={disabled}
               aria-label={t('sendBack.named', { shop: p.sellerName })}
               className="min-h-11"

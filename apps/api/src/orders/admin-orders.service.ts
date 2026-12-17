@@ -6,6 +6,7 @@ import {
   adminShippingAddressSchema,
   isLateForBuyer,
   type AdminCancelRequest,
+  type BoxRefund,
   type AdminOrderBox,
   type AdminOrderDetail,
   type AdminOrderListQuery,
@@ -15,12 +16,11 @@ import {
   type AdminTaxTransaction,
   type ParcelPayment,
   type ParcelReturnSummary,
-  type ParcelStatus,
   type SendBackRequest,
   type SubOrderStatus,
 } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
-import { moveBoxes, returnSpentPoints, type RefundCall, type VoidCall } from '@shopnetic/payments';
+import { boxOfPart, type RefundCall, type VoidCall } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { BogoDealService } from '../coupons/bogo-deal.service.js';
@@ -32,7 +32,7 @@ import { StockService } from '../inventory/stock.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { buildStripeTestDashboardUrl } from '../payment/reconciliation.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { boxSelect, orderBox, warehouseNames } from './box-view.js';
+import { boxRefunds, boxSelect, orderBox, warehouseNames } from './box-view.js';
 import { campaignEntrySelect, campaignLineView } from './campaign-line.js';
 import { lineTitle } from './line-title.js';
 import { OrderDocumentsService, type ParcelDocumentsSummary } from './order-documents.service.js';
@@ -41,6 +41,7 @@ import { parcelPayments } from './parcel-payment.js';
 import {
   assertTransition,
   cancelLocked,
+  cancelOneBox,
   lockSubOrder,
   recordSubOrderChange,
 } from './sub-order-change.js';
@@ -192,10 +193,15 @@ export class AdminOrdersService {
       taxTransactionsOf.set(t.subOrderId, list);
     }
     const refundOf = new Map(
-      refunds.map((r): [string, Refund] => [
-        r.subOrderId,
-        { status: r.status, amountMinor: Number(r.amountMinor) },
-      ]),
+      refunds.flatMap((r): [string, Refund][] =>
+        r.parcelId === null
+          ? [[r.subOrderId, { status: r.status, amountMinor: Number(r.amountMinor) }]]
+          : [],
+      ),
+    );
+    const refundOfBox = boxRefunds(refunds);
+    const failedBoxes = new Set(
+      refunds.flatMap((r) => (r.status === 'failed' ? (r.parcelId ?? []) : [])),
     );
     const chargebackOf = new Map<string, AdminOrderParcel['chargeback']>();
     for (const cb of chargebacks) {
@@ -240,6 +246,7 @@ export class AdminOrdersService {
           chargebackOf.get(s.id) ?? null,
           emails,
           warehouses,
+          { refunds: refundOfBox, failed: failedBoxes },
           now,
           taxTransactionsOf.get(s.id) ?? [],
           docs.get(s.id),
@@ -260,7 +267,10 @@ export class AdminOrdersService {
     };
   }
 
-  /** Before pickup (owner decision 2026-11-26). The hold is released after the commit. */
+  /**
+   * Before pickup (owner decision 2026-11-26). The hold is released after the commit. With a box id
+   * only that box, after another one has left: its items are refunded (plan/50 SH-T16).
+   */
   async cancel(
     actor: Actor,
     subOrderId: string,
@@ -268,6 +278,20 @@ export class AdminOrdersService {
     meta: RequestMeta,
   ): Promise<AdminOrderDetail> {
     const by = { type: 'staff', accountId: actor.accountId } as const;
+    const deps = { payments: this.payments, stock: this.stock };
+    const { boxId } = body;
+    if (boxId !== undefined) {
+      const { orderId, call } = await this.prisma.$transaction(
+        async (tx): Promise<{ orderId: string; call: RefundCall | null }> => {
+          const sub = await lockSubOrder(tx, { id: subOrderId }, body.expectedUpdatedAt);
+          const cancel = { reason: body.reason, note: body.note };
+          const call = await cancelOneBox(tx, deps, sub, boxId, by, cancel, meta);
+          return { orderId: sub.orderId, call };
+        },
+      );
+      if (call) void this.payments.finishRefund(call, by);
+      return this.get(orderId);
+    }
     const { orderId, call } = await this.prisma.$transaction(
       async (tx): Promise<{ orderId: string; call: VoidCall | null }> => {
         const sub = await lockSubOrder(tx, { id: subOrderId }, body.expectedUpdatedAt);
@@ -275,7 +299,7 @@ export class AdminOrdersService {
         // The note is for staff; the seller reads only the reason.
         const call = await cancelLocked(
           tx,
-          { payments: this.payments, stock: this.stock },
+          deps,
           sub,
           by,
           { reason: body.reason, note: null },
@@ -290,8 +314,9 @@ export class AdminOrdersService {
   }
 
   /**
-   * After pickup (owner decision 2026-11-26): the same way back as a failed delivery. The staff
-   * member keeps the parcel until the seller confirms it; the buyer gets everything back.
+   * After pickup (owner decision 2026-11-26): the same way back as a failed delivery, for one box or
+   * every box that is with delivery. The staff member keeps it until the seller confirms it; the
+   * buyer gets back all that was paid for it.
    */
   async sendBack(
     actor: Actor,
@@ -300,33 +325,40 @@ export class AdminOrdersService {
     meta: RequestMeta,
   ): Promise<AdminOrderDetail> {
     const by = { type: 'staff', accountId: actor.accountId } as const;
-    const { orderId, call } = await this.prisma.$transaction(
-      async (tx): Promise<{ orderId: string; call: RefundCall | null }> => {
+    const { orderId, calls } = await this.prisma.$transaction(
+      async (tx): Promise<{ orderId: string; calls: RefundCall[] }> => {
         const sub = await lockSubOrder(tx, { id: subOrderId }, body.expectedUpdatedAt);
         assertTransition(sub.status, 'returning', 'staff');
-        // The refund is for the whole part; one of several boxes follows in SH3 (plan/50 SH-T17).
-        if (!canAllComeBack(sub.parcels)) {
-          throw AppError.conflict('BOX_RETURN_NOT_READY', 'not every box is with delivery');
-        }
-        await moveBoxes(tx, { subOrderId: sub.id, from: ['picked_up'] }, 'returning');
-        // Locks the authorization, so before the order (plan/42 section 5).
-        const call = await this.payments.beginRefund(tx, sub.id, 'full');
-        // CP-D49: the parcel's points go back to the buyer.
-        await returnSpentPoints(tx, sub.id);
-        await recordSubOrderChange(
-          tx,
-          sub,
-          by,
-          meta,
-          'returning',
-          DomainEvent.SUBORDER_RETURNING,
-          { sentBackReason: body.reason },
-          { staffOnly: { note: body.note } },
+        const boxCount = sub.parcels.length;
+        const back = sub.parcels.filter(
+          (p) => p.status === 'picked_up' && (body.boxId === undefined || p.id === body.boxId),
         );
-        return { orderId: sub.orderId, call };
+        if (back.length === 0) {
+          throw new AppError('INVALID_TRANSITION', 409, { detail: 'the box is not with delivery' });
+        }
+        const calls: RefundCall[] = [];
+        for (const box of back) {
+          const { call } = await this.payments.startBoxBack(
+            tx,
+            { id: box.id, subOrderId: sub.id, boxCount },
+            false,
+          );
+          if (call) calls.push(call);
+          await recordSubOrderChange(
+            tx,
+            sub,
+            by,
+            meta,
+            'returning',
+            DomainEvent.SUBORDER_RETURNING,
+            { sentBackReason: body.reason, ...boxOfPart(box.boxNo, boxCount) },
+            { staffOnly: { note: body.note } },
+          );
+        }
+        return { orderId: sub.orderId, calls };
       },
     );
-    if (call) void this.payments.finishRefund(call, by);
+    for (const call of calls) void this.payments.finishRefund(call, by);
     return this.get(orderId);
   }
 
@@ -341,17 +373,27 @@ export class AdminOrdersService {
   }
 }
 
-function canAllComeBack(boxes: readonly { status: ParcelStatus }[]): boolean {
-  return boxes.every((b) => b.status === 'picked_up' || b.status === 'cancelled');
+interface BoxRefunds {
+  refunds: ReadonlyMap<string, BoxRefund>;
+  /** Refused by the bank. */
+  failed: ReadonlySet<string>;
 }
 
 function toBox(
   p: SubOrderRow['parcels'][number],
+  partStatus: SubOrderStatus,
   emails: ReadonlyMap<string, string>,
   warehouses: ReadonlyMap<string, string>,
+  refunds: BoxRefunds,
+  now: Date,
 ): AdminOrderBox {
   return {
-    ...orderBox(p),
+    ...orderBox(p, {
+      by: 'staff',
+      partStatus,
+      now,
+      refund: refunds.refunds.get(p.id) ?? null,
+    }),
     warehouseName: p.warehouseId === null ? null : (warehouses.get(p.warehouseId) ?? null),
     parcelCode: p.parcelCode,
     assignedTo:
@@ -373,6 +415,10 @@ function toBox(
     withoutCodeReason: p.withoutCodeReason,
     flaggedAt: p.flaggedAt?.toISOString() ?? null,
     flagCheckedAt: p.flagCheckedAt?.toISOString() ?? null,
+    canSendBack: p.status === 'picked_up',
+    // Only the seller splits a box.
+    canSplit: false,
+    refundFailed: refunds.failed.has(p.id),
   };
 }
 
@@ -383,12 +429,13 @@ function toParcel(
   chargeback: AdminOrderParcel['chargeback'],
   emails: ReadonlyMap<string, string>,
   warehouses: ReadonlyMap<string, string>,
+  boxRefund: BoxRefunds,
   now: Date,
   taxTransactions: AdminTaxTransaction[] = [],
   docSummary?: ParcelDocumentsSummary,
   returns: ParcelReturnSummary[] = [],
 ): AdminOrderParcel {
-  const boxes = s.parcels.map((p) => toBox(p, emails, warehouses));
+  const boxes = s.parcels.map((p) => toBox(p, s.status, emails, warehouses, boxRefund, now));
   const first = boxes[0];
   return {
     id: s.id,
@@ -396,7 +443,7 @@ function toParcel(
     sellerName: s.sellerNameSnapshot,
     status: s.status,
     shipBy: s.shipBy?.toISOString() ?? null,
-    late: isLateForBuyer(s.status, s.shipBy, now),
+    late: isLateForBuyer(s.status, s.shipBy, now) || boxes.some((b) => b.late),
     itemsSubtotalMinor: Number(s.itemsSubtotalMinor),
     platformDiscountMinor: Number(s.platformDiscountMinor),
     sellerDiscountMinor: Number(s.sellerDiscountMinor),
@@ -446,7 +493,7 @@ function toParcel(
     cancelNote: s.cancelNote,
     // The settle job finishes a running capture; until then nothing else may happen.
     canCancel: BEFORE_PICKUP.includes(s.status) && payment !== 'checking',
-    canSendBack: s.status === 'picked_up' && canAllComeBack(s.parcels),
+    canSendBack: s.parcels.some((p) => p.status === 'picked_up'),
     updatedAt: s.updatedAt.toISOString(),
     documents: docSummary?.documents ?? [],
     documentStatus: docSummary?.documentStatus ?? 'none',

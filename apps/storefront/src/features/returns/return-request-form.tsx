@@ -21,6 +21,7 @@ import {
 } from '@shopnetic/contracts';
 import { z } from 'zod';
 import { Button, Surface } from '@shopnetic/ui';
+import { arrivedLines } from '@/features/orders/arrived-lines';
 import { fetchOrder } from '@/features/orders/order-api';
 
 interface LineDraft {
@@ -668,10 +669,15 @@ export function ReturnRequestLoader({
         setError(t('errors.notFound'));
         return;
       }
+      const lines = arrivedLines(sub);
+      if (lines.length === 0) {
+        setError(t('errors.not_delivered'));
+        return;
+      }
       setOrder({
         orderNumber: data.orderNumber,
         currency: data.currency,
-        lines: sub.lines,
+        lines,
       });
     } catch {
       setError(

@@ -251,13 +251,13 @@ export function OrdersView({
       ) : null}
 
       <ReceivedBackDialog
-        order={actions.receiving}
+        target={actions.receiving}
         busy={actions.busyId !== null}
         onClose={() => actions.askReceived(null)}
         onReceived={actions.receive}
       />
       <CancelOrderDialog
-        order={actions.cancelling}
+        target={actions.cancelling}
         busy={actions.busyId !== null}
         onClose={() => actions.askCancel(null)}
         onCancelOrder={actions.cancel}

@@ -5,7 +5,6 @@ const KEYS = {
   CONFLICT: 'changed',
   INVALID_TRANSITION: 'changed',
   PAYMENT_PENDING: 'checking',
-  BOX_RETURN_NOT_READY: 'boxReturn',
   ORDER_NOT_FOUND: 'notFound',
   RATE_LIMITED: 'rateLimited',
   FORBIDDEN: 'forbidden',

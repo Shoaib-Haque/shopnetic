@@ -257,13 +257,13 @@ describe.skipIf(!mayRun)('Cash on delivery (integration)', () => {
 
     await fail(courier, await parcel(courier, buyer), ['nobody_home', 'unsafe', 'nobody_home']);
     expect(await unpaid()).toBe(1);
-    expect(await codStatus(prisma, buyer, 100n, undefined)).toBe('available');
+    expect(await codStatus(prisma, buyer, 100n, undefined, new Map())).toBe('available');
     // Sent twice, counted once.
     const refused = await parcel(courier, buyer);
     await fail(courier, refused, ['refused']);
     await delivery.attemptFailed(courier, refused, { attemptNo: 1, reason: 'refused' }, meta);
     expect(await unpaid()).toBe(2);
-    expect(await codStatus(prisma, buyer, 100n, undefined)).toBe('blocked');
+    expect(await codStatus(prisma, buyer, 100n, undefined, new Map())).toBe('blocked');
   });
 
   it('an admin lifts the block for the parcels seen, once', async () => {
@@ -280,7 +280,7 @@ describe.skipIf(!mayRun)('Cash on delivery (integration)', () => {
     await fail(courier, third, ['refused']);
     await blocks.clear(admin, buyer, body, meta);
     expect(await find()).toBeUndefined();
-    expect(await codStatus(prisma, buyer, 100n, undefined)).toBe('available');
+    expect(await codStatus(prisma, buyer, 100n, undefined, new Map())).toBe('available');
     expect(await prisma.codUnpaid.count({ where: { accountId: buyer, clearedAt: null } })).toBe(1);
     await expect(blocks.clear(admin, buyer, body, meta)).rejects.toMatchObject({
       code: 'CONFLICT',

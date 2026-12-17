@@ -995,6 +995,9 @@ function buildSellerOrderNewSeeds(): DefaultNotificationTemplateSeed[] {
   ]);
 }
 
+/** A box that does not arrive; the rest of the order goes on (plan/50 SH3). */
+const BOX_REFUND_TEXT = 'We refund the items in this box and their tax.';
+
 function buildBuyerAttemptFailedSeeds(): DefaultNotificationTemplateSeed[] {
   const out: DefaultNotificationTemplateSeed[] = [
     {
@@ -1029,6 +1032,27 @@ function buildBuyerAttemptFailedSeeds(): DefaultNotificationTemplateSeed[] {
         refund: 'You have nothing to pay.',
       },
     ];
+    // plan/50 SH3: one of several boxes; the others still come.
+    out.push(
+      {
+        eventKey: `buyer.attempt_failed.${r.key}_box`,
+        caseLabel: `${r.label} (one of several boxes)`,
+        channel: 'email',
+        locale: 'en',
+        subject: 'Order {{orderNumber}}: one box could not be delivered',
+        bodyTemplate: `We could not deliver one box of your order from {{sellerName}} because ${r.why}.\n\n{{itemsText}}\n\nThe box goes back to the seller. ${
+          r.key === 'refused' ? cardRefund : BOX_REFUND_TEXT
+        }\n\n{{buyerLink}}\n`,
+      },
+      {
+        eventKey: `buyer.attempt_failed.${r.key}_box`,
+        caseLabel: `${r.label} (one of several boxes)`,
+        channel: 'in_app',
+        locale: 'en',
+        subject: null,
+        bodyTemplate: 'Delivery attempt #{{attemptNo}} failed for order {{orderNumber}}.',
+      },
+    );
     for (const v of variants) {
       out.push(
         {
@@ -1315,6 +1339,78 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     subject: 'Order {{orderNumber}}: parcel from {{sellerName}} stopped',
     bodyTemplate:
       'We stopped the delivery of your parcel from {{sellerName}}. It goes back to the seller.\n\n{{itemsText}}\n\nWe refund the full amount.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.parcel_stopped.box',
+    caseLabel: 'One of several boxes',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}}: one box from {{sellerName}} stopped',
+    bodyTemplate:
+      'We stopped the delivery of one box of your order from {{sellerName}}. It goes back to the seller.\n\n{{itemsText}}\n\nWe refund the items in this box and their tax.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.order_cancelled.box_by_buyer',
+    caseLabel: 'One box by buyer',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}}: one box cancelled',
+    bodyTemplate:
+      'You cancelled one box of your order from {{sellerName}}.\n\n{{itemsText}}\n\nWe refund the items in this box and their tax. The rest of your order is not changed.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.order_cancelled.box_by_seller',
+    caseLabel: 'One box by seller',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}}: one box cancelled',
+    bodyTemplate:
+      'One box of your order from {{sellerName}} was cancelled.\n\n{{itemsText}}\n\nWe refund the items in this box and their tax. The rest of your order is not changed.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.order_cancelled.box_by_support',
+    caseLabel: 'One box by support',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}}: one box cancelled',
+    bodyTemplate:
+      'One box of your order from {{sellerName}} was cancelled.\n\n{{itemsText}}\n\nWe refund the items in this box and their tax. The rest of your order is not changed.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'seller.order_cancelled.box_by_buyer',
+    caseLabel: 'One box by buyer',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}}: one box cancelled',
+    bodyTemplate:
+      'The buyer cancelled one box of this order. Please do not send it.\n\n{{itemsText}}\n\nThe buyer gets a refund for these items. The rest of the order is not changed.\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.order_cancelled.box_by_system',
+    caseLabel: 'One box not packed in time',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}}: one box cancelled',
+    bodyTemplate:
+      'One box of this order was not packed in time, so it was cancelled. Please do not send it.\n\n{{itemsText}}\n\nThe buyer gets a refund for these items. The rest of the order is not changed.\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.order_cancelled.box_by_support',
+    caseLabel: 'One box by support',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}}: one box cancelled',
+    bodyTemplate:
+      'One box of this order was cancelled. Please do not send it.\n\n{{itemsText}}\n\nThe buyer gets a refund for these items. The rest of the order is not changed.\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.order_confirmed.box_later',
+    caseLabel: 'Some items sent later',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}}: some items come later',
+    bodyTemplate:
+      '{{sellerName}} sends some items of your order in another box. They leave the seller by {{shipByDate}}.\n\n{{itemsText}}\n\nYou do not pay more for delivery.\n\n{{buyerLink}}\n',
   },
   {
     eventKey: 'buyer.parcel_stopped.cod',

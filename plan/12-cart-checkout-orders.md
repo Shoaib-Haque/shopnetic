@@ -257,6 +257,7 @@ Verified in `apps/storefront` (port 3000) against `apps/api` Cart module (`/cart
 
 ## Changelog
 
+- 2026-12-17 — `50` SH3: cash on delivery is off (`several_boxes`) when a seller needs more than one box.
 - 2026-12-16 — `50` SH2b: checkout and confirmation say "Arrives in N boxes" for card orders.
 - 2026-12-16 — `50` SH2a: the stock hold plans as few boxes as possible per seller (`planBoxes`); boxes are made at placement; `boxCount` per seller in the checkout answer.
 - 2026-12-16 — `50` SH1: shipping comes from zones; the cart shows fee and day for the default address; 409 `ZONE_NOT_SERVED` with the fresh session at Place.

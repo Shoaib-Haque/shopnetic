@@ -101,6 +101,10 @@ export const adminOrderBoxSchema = sellerOrderBoxSchema.extend({
   withoutCodeReason: z.string().nullable(),
   flaggedAt: z.string().datetime().nullable(),
   flagCheckedAt: z.string().datetime().nullable(),
+  /** Picked up, not delivered: an admin may send this one box back. */
+  canSendBack: z.boolean().default(false),
+  /** The bank refused the refund of this box; an admin can ask again. */
+  refundFailed: z.boolean().default(false),
 });
 export type AdminOrderBox = z.infer<typeof adminOrderBoxSchema>;
 
@@ -253,16 +257,20 @@ const adminNoteSchema = z.string().trim().min(ADMIN_ORDER_NOTE_MIN).max(CANCEL_N
 export const adminCancelRequestSchema = z
   .object({
     expectedUpdatedAt: z.string().datetime(),
+    /** Only this box, after another one has left (plan/50 SH-T16). */
+    boxId: z.string().uuid().optional(),
     reason: staffCancelReasonSchema,
     note: adminNoteSchema,
   })
   .strict();
 export type AdminCancelRequest = z.infer<typeof adminCancelRequestSchema>;
 
-/** After pickup: the same way back as a failed delivery, with a full refund. */
+/** After pickup: the same way back as a failed delivery, with a full refund of what goes back. */
 export const sendBackRequestSchema = z
   .object({
     expectedUpdatedAt: z.string().datetime(),
+    /** Without it every box that is with delivery. */
+    boxId: z.string().uuid().optional(),
     reason: sendBackReasonSchema,
     note: adminNoteSchema,
   })

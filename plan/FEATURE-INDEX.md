@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-17 — `50` SH3 built (partial shipments: split, cancel, send back and refund per box). Review check pending. Done unchanged 130/245.
 - 2026-12-16 — `50` SH2b built (box screens). Review check pending. Done unchanged 130/245.
 - 2026-12-16 — `50` SH2a built (boxes: data, API, jobs; no screens). No row changes status before the screens. Done unchanged 130/245.
 - 2026-12-16 — `50` SH1 built (zones for admin and buyers); rows stay Building until the review check. Done unchanged 130/245.

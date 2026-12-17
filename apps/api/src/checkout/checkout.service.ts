@@ -916,6 +916,7 @@ export class CheckoutService {
       session.accountId,
       session.grandTotalMinor,
       this.env.COD_MAX_ORDER_MINOR,
+      boxCounts,
     );
     const appliedSpendTiers: AppliedSpendTierView[] = couponEval.appliedSpendTiers.map((t) => ({
       tierId: t.tierId,
@@ -2259,6 +2260,7 @@ export class CheckoutService {
           accountId,
           freshGrandTotal,
           this.env.COD_MAX_ORDER_MINOR,
+          await this.boxCounts(session),
         );
         if (cod !== 'available') {
           throw new AppError('COD_NOT_AVAILABLE', 409, {

@@ -4,9 +4,12 @@ import { assertCan, Permission, type Actor } from '@shopnetic/auth';
 import {
   SELLER_ORDER_TABS,
   SELLER_ORDER_TAB_STATUSES,
+  BOX_LATER_PACK_DAYS,
   addressViewSchema,
   boxNoOf,
+  canSplitBox,
   cancelStatusOf,
+  isBoxLate,
   sellerOrderEventSchema,
   type ParcelPayment,
   type SellerOrderCancelRequest,
@@ -14,6 +17,7 @@ import {
   type SellerOrderReceivedBackRequest,
   type SellerOrderDetail,
   type SellerOrderSettings,
+  type SellerOrderSplitRequest,
   type SellerOrderSummary,
   type SellerOrderTab,
   type SellerOrdersListQuery,
@@ -25,7 +29,9 @@ import {
   boxOfPart,
   ensureBoxes,
   moveBoxes,
-  stockSessionOf,
+  recordBoxChange,
+  splitBox,
+  type RefundCall,
   type VoidCall,
 } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
@@ -47,6 +53,7 @@ import { generateParcelCode } from './parcel-code.js';
 import {
   assertTransition,
   cancelLocked,
+  cancelOneBox,
   lockSubOrder,
   recordSubOrderChange,
   type LockedSubOrder,
@@ -72,6 +79,7 @@ const include = {
       ...boxSelect,
       parcelCode: true,
       warehouseId: true,
+      splitFromId: true,
       attempts: {
         select: { reason: true },
         where: { outcome: { not: 'delivered' } },
@@ -94,11 +102,20 @@ const STILL_TO_PACK = {
   parcels: { some: { status: 'waiting' } },
 } satisfies Prisma.SubOrderWhereInput;
 
+/** The others arrived, but the seller still has to get one back (plan/50 SH3). */
+const COMING_BACK = {
+  status: 'delivered',
+  parcels: { some: { status: 'returning' } },
+} satisfies Prisma.SubOrderWhereInput;
+
 /** The same rule as `sellerOrderTabOf`, for the database. */
 function tabWhere(tab: SellerOrderTab): Prisma.SubOrderWhereInput {
   const byStatus = { status: { in: SELLER_ORDER_TAB_STATUSES[tab] } };
   if (tab === 'to_pack') return { OR: [byStatus, STILL_TO_PACK] };
-  if (tab === 'with_delivery') return { AND: [byStatus, { NOT: STILL_TO_PACK }] };
+  if (tab === 'with_delivery') {
+    return { OR: [{ AND: [byStatus, { NOT: STILL_TO_PACK }] }, COMING_BACK] };
+  }
+  if (tab === 'delivered') return { AND: [byStatus, { NOT: COMING_BACK }] };
   return byStatus;
 }
 
@@ -118,7 +135,10 @@ export class SellerOrdersService {
    * The seller of this account. A suspended seller keeps fulfilling what was sold (plan/42 section
    * 10) although the suspension took the seller grant away, so ownership decides there.
    */
-  private async sellerIdOf(actor: Actor): Promise<string> {
+  private async sellerIdOf(
+    actor: Actor,
+    permission: Permission = Permission.SELLER_ORDER_FULFIL,
+  ): Promise<string> {
     const seller = await this.prisma.seller.findUnique({
       where: { accountId: actor.accountId },
       select: { id: true, status: true, deletedAt: true },
@@ -130,7 +150,7 @@ export class SellerOrdersService {
       throw new AppError('SELLER_NOT_APPROVED', 403, { detail: 'seller was never approved' });
     }
     if (seller.status === 'approved') {
-      assertCan(actor, Permission.SELLER_ORDER_FULFIL, { sellerId: seller.id });
+      assertCan(actor, permission, { sellerId: seller.id });
     }
     return seller.id;
   }
@@ -141,7 +161,7 @@ export class SellerOrdersService {
       ? { order: { orderNumber: { contains: escapeLike(query.q), mode: 'insensitive' } } }
       : {};
     const oldestFirst = OPEN_TABS.includes(query.tab);
-    const [rows, grouped, stillToPack] = await Promise.all([
+    const [rows, grouped, stillToPack, comingBack] = await Promise.all([
       this.prisma.subOrder.findMany({
         where: {
           sellerId,
@@ -162,6 +182,7 @@ export class SellerOrdersService {
         _count: { _all: true },
       }),
       this.prisma.subOrder.count({ where: { sellerId, ...STILL_TO_PACK, ...search } }),
+      this.prisma.subOrder.count({ where: { sellerId, ...COMING_BACK, ...search } }),
     ]);
     const perStatus = new Map(grouped.map((g) => [g.status, g._count._all]));
     const count = (tab: (typeof SELLER_ORDER_TABS)[number]): number =>
@@ -170,8 +191,8 @@ export class SellerOrdersService {
       to_confirm: count('to_confirm'),
       to_pack: count('to_pack') + stillToPack,
       waiting_pickup: count('waiting_pickup'),
-      with_delivery: count('with_delivery') - stillToPack,
-      delivered: count('delivered'),
+      with_delivery: count('with_delivery') - stillToPack + comingBack,
+      delivered: count('delivered') - comingBack,
       cancelled: count('cancelled'),
       returned: count('returned'),
     };
@@ -322,7 +343,87 @@ export class SellerOrdersService {
     return this.detail(sellerId, id);
   }
 
-  /** Owner decision 2026-11-25: cancelled at once; the card hold is released afterwards. */
+  /**
+   * "Send the rest later" (plan/50 SH-P6): units leave a waiting box and get one of their own, with
+   * a later date. No money moves; the delivery price stays.
+   */
+  async split(
+    actor: Actor,
+    id: string,
+    body: SellerOrderSplitRequest,
+    meta: RequestMeta,
+  ): Promise<SellerOrderDetail> {
+    const sellerId = await this.sellerIdOf(actor, Permission.SELLER_SHIPMENTS_MANAGE);
+    await this.prisma.$transaction(async (tx) => {
+      const sub = await lockSubOrder(tx, { id, sellerId }, body.expectedUpdatedAt);
+      const part = await tx.subOrder.findUniqueOrThrow({
+        where: { id },
+        select: {
+          order: { select: { paymentMethodType: true } },
+          parcels: {
+            select: {
+              id: true,
+              boxNo: true,
+              status: true,
+              splitFromId: true,
+              lines: { select: { qty: true } },
+            },
+          },
+        },
+      });
+      const box = part.parcels.find((p) => p.id === body.boxId);
+      if (!box) {
+        throw new AppError('PARCEL_NOT_FOUND', 404, { detail: 'no such box in this order' });
+      }
+      const allowed = canSplitBox(
+        {
+          status: sub.status,
+          isCod: part.order.paymentMethodType === 'cod',
+          isReplacement: sub.replacementOfReturnId !== null,
+          boxCount: part.parcels.length,
+        },
+        {
+          status: box.status,
+          units: box.lines.reduce((n, l) => n + l.qty, 0),
+          isSplit: box.splitFromId !== null,
+        },
+      );
+      if (!allowed) {
+        throw new AppError('INVALID_TRANSITION', 409, { detail: 'the box cannot be split' });
+      }
+      const later = await splitBox(tx, box.id, body.items, BOX_LATER_PACK_DAYS);
+      if (later === false) {
+        throw AppError.validation([
+          { field: 'items', rule: 'box_units', message: 'validation.box_units' },
+        ]);
+      }
+      // The version other screens check.
+      await tx.subOrder.update({ where: { id }, data: { updatedAt: new Date() } });
+      await recordBoxChange(tx, {
+        sub,
+        boxId: later.id,
+        actor: {
+          type: 'seller',
+          accountId: actor.accountId,
+          ip: meta.ip,
+          correlationId: meta.correlationId,
+        },
+        type: 'box_split',
+        eventName: DomainEvent.SUBORDER_BOX_SPLIT,
+        payload: {
+          ...boxOfPart(later.boxNo, part.parcels.length + 1),
+          packBy: later.packBy.toISOString(),
+        },
+        after: { fromBoxNo: box.boxNo, units: body.items.reduce((n, i) => n + i.qty, 0) },
+      });
+    });
+    return this.detail(sellerId, id);
+  }
+
+  /**
+   * Owner decision 2026-11-25: cancelled at once; the card hold is released afterwards. With a box
+   * id only that box, after another one has left: its items are refunded (plan/50 SH-T16).
+   */
   async cancel(
     actor: Actor,
     id: string,
@@ -330,25 +431,33 @@ export class SellerOrdersService {
     meta: RequestMeta,
   ): Promise<SellerOrderDetail> {
     const sellerId = await this.sellerIdOf(actor);
+    const by = { type: 'seller', accountId: actor.accountId } as const;
+    const cancel = { reason: body.reason, note: body.note ?? null };
+    const deps = { payments: this.payments, stock: this.stock };
+    const { boxId } = body;
+    if (boxId !== undefined) {
+      const refund = await this.prisma.$transaction(async (tx): Promise<RefundCall | null> => {
+        const sub = await lockSubOrder(tx, { id, sellerId }, body.expectedUpdatedAt);
+        return cancelOneBox(tx, deps, sub, boxId, by, cancel, meta);
+      });
+      if (refund) void this.payments.finishRefund(refund, by);
+      return this.detail(sellerId, id);
+    }
     const call = await this.prisma.$transaction(async (tx): Promise<VoidCall | null> => {
       const sub = await this.lock(tx, sellerId, id, body.expectedUpdatedAt, 'cancelled');
-      return cancelLocked(
-        tx,
-        { payments: this.payments, stock: this.stock },
-        sub,
-        { type: 'seller', accountId: actor.accountId },
-        { reason: body.reason, note: body.note ?? null },
-        meta,
-      );
+      return cancelLocked(tx, deps, sub, by, cancel, meta);
     });
     if (call) {
       // Not awaited: the seller does not wait for the bank.
-      void this.payments.finishVoid(call, { type: 'seller', accountId: actor.accountId });
+      void this.payments.finishVoid(call, by);
     }
     return this.detail(sellerId, id);
   }
 
-  /** The parcel that could not be delivered is in the seller's hands again (OL-D9). */
+  /**
+   * What could not be delivered is in the seller's hands again (OL-D9): one box, or every box that
+   * is on its way back.
+   */
   async receivedBack(
     actor: Actor,
     id: string,
@@ -357,19 +466,21 @@ export class SellerOrdersService {
   ): Promise<SellerOrderDetail> {
     const sellerId = await this.sellerIdOf(actor);
     await this.prisma.$transaction(async (tx) => {
-      const sub = await this.lock(tx, sellerId, id, body.expectedUpdatedAt, 'returned');
-      // Until SH3 a part only comes back as a whole, so every box of it is here now.
-      await moveBoxes(tx, { subOrderId: id, from: ['returning'] }, 'returned');
-      if (body.condition === 'ok') {
-        await this.stock.returnToStock(
-          tx,
-          stockSessionOf(sub),
-          sub.lines.map((l) => l.offerId),
-        );
+      const sub = await lockSubOrder(tx, { id, sellerId }, body.expectedUpdatedAt);
+      const back = sub.parcels.filter(
+        (p) => p.status === 'returning' && (body.boxId === undefined || p.id === body.boxId),
+      );
+      if (back.length === 0) {
+        throw new AppError('INVALID_TRANSITION', 409, { detail: 'nothing is on its way back' });
       }
-      await this.changed(tx, sub, actor, meta, 'returned', DomainEvent.SUBORDER_RETURNED, {
-        condition: body.condition,
-      });
+      for (const box of back) {
+        await moveBoxes(tx, { subOrderId: id, id: box.id, from: ['returning'] }, 'returned');
+        if (body.condition === 'ok') await this.stock.returnBoxToStock(tx, box.id);
+        await this.changed(tx, sub, actor, meta, 'returned', DomainEvent.SUBORDER_RETURNED, {
+          condition: body.condition,
+          ...boxOfPart(box.boxNo, sub.parcels.length),
+        });
+      }
     });
     return this.detail(sellerId, id);
   }
@@ -466,18 +577,26 @@ function toSummary(
   const address = addressViewSchema
     .pick({ fullName: true, city: true })
     .safeParse(sub.order.shippingAddress);
-  const open =
-    sub.status === 'pending' ||
-    sub.status === 'confirmed' ||
-    (sub.status === 'picked_up' && sub.parcels.some((p) => p.status === 'waiting'));
+  const now = new Date();
+  // What has to be packed next: a box that is sent later has its own day (plan/50 SH-P6).
+  const packBy = sub.parcels
+    .filter((p) => p.status === 'waiting')
+    .flatMap((p) => p.packBy ?? sub.shipBy ?? [])
+    .sort((a, b) => a.getTime() - b.getTime())[0];
+  const part = {
+    status: sub.status,
+    isCod: sub.order.paymentMethodType === 'cod',
+    isReplacement: sub.replacementOf !== null,
+    boxCount: sub.parcels.length,
+  };
   return {
     id: sub.id,
     replacementOfReturnNumber: sub.replacementOf?.returnNumber ?? null,
     orderNumber: sub.order.orderNumber,
     status: sub.status,
     placedAt: sub.order.placedAt.toISOString(),
-    shipBy: sub.shipBy ? sub.shipBy.toISOString() : null,
-    late: open && sub.shipBy !== null && sub.shipBy.getTime() < Date.now(),
+    shipBy: (packBy ?? sub.shipBy)?.toISOString() ?? null,
+    late: packBy !== undefined && isBoxLate({ status: 'waiting', packBy }, now),
     buyerName: address.success ? address.data.fullName : '',
     buyerCity: address.success ? address.data.city : '',
     itemCount: sub.lines.reduce((n, l) => n + l.qty, 0),
@@ -491,16 +610,23 @@ function toSummary(
     commissionMinor: sub.commissionMinor === null ? null : Number(sub.commissionMinor),
     parcelCode: sub.parcels[0]?.parcelCode ?? null,
     boxes: sub.parcels.map((p) => ({
-      ...orderBox(p),
+      // The seller does not see what the buyer pays or gets back.
+      ...orderBox(p, { by: 'seller', partStatus: sub.status, now, refund: null }),
       parcelCode: p.parcelCode,
       warehouseName: p.warehouseId === null ? null : (warehouses.get(p.warehouseId) ?? null),
+      canSplit: canSplitBox(part, {
+        status: p.status,
+        units: p.lines.reduce((n, l) => n + l.qty, 0),
+        isSplit: p.splitFromId !== null,
+      }),
     })),
     paymentFailed: payments.get(sub.id) === 'blocked',
     cancelReason: sub.cancelReason,
-    returnReason:
-      sub.status === 'returning' || sub.status === 'returned'
-        ? (sub.parcels.flatMap((p) => p.attempts)[0]?.reason ?? null)
-        : null,
+    returnReason: sub.parcels.some((p) => p.status === 'returning' || p.status === 'returned')
+      ? (sub.parcels
+          .filter((p) => p.status === 'returning' || p.status === 'returned')
+          .flatMap((p) => p.attempts)[0]?.reason ?? null)
+      : null,
     updatedAt: sub.updatedAt.toISOString(),
   };
 }

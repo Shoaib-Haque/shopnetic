@@ -7,6 +7,7 @@ import {
   CANCEL_NOTE_MAX,
   sendBackReasonSchema,
   staffCancelReasonSchema,
+  type AdminOrderBox,
   type AdminOrderParcel,
 } from '@shopnetic/contracts';
 import {
@@ -25,13 +26,19 @@ import type { OrderErrorKey } from './error-copy';
 
 export type ParcelAction = 'cancel' | 'sendBack';
 
+/** One shop's part of the order, or one of its boxes (plan/50 SH3). */
+export interface ParcelActionTarget {
+  action: ParcelAction;
+  parcel: AdminOrderParcel;
+  box: AdminOrderBox | null;
+}
+
 /**
  * Cancel before pickup, or send back after pickup (plan/42 section 8, OL-7a). Reason and note are
  * required; the note is for staff only.
  */
 export function ParcelActionDialog({
-  action,
-  parcel,
+  target,
   isCard,
   busy,
   online,
@@ -39,8 +46,7 @@ export function ParcelActionDialog({
   onSubmit,
   onClose,
 }: {
-  action: ParcelAction | null;
-  parcel: AdminOrderParcel | null;
+  target: ParcelActionTarget | null;
   isCard: boolean;
   busy: boolean;
   online: boolean;
@@ -53,7 +59,7 @@ export function ParcelActionDialog({
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [tried, setTried] = useState(false);
-  const key = `${action ?? ''}${parcel?.id ?? ''}`;
+  const key = `${target?.action ?? ''}${target?.box?.id ?? target?.parcel.id ?? ''}`;
 
   useEffect(() => {
     setReason(null);
@@ -61,11 +67,12 @@ export function ParcelActionDialog({
     setTried(false);
   }, [key]);
 
+  const kind = target?.action ?? 'cancel';
+  const box = target?.box ?? null;
+  const shop = target?.parcel.sellerName ?? '';
   const reasons =
-    action === 'sendBack' ? sendBackReasonSchema.options : staffCancelReasonSchema.options;
+    kind === 'sendBack' ? sendBackReasonSchema.options : staffCancelReasonSchema.options;
   const short = note.trim().length < ADMIN_ORDER_NOTE_MIN;
-  const open = action !== null && parcel !== null;
-  const kind = action ?? 'cancel';
 
   function submit(event: FormEvent): void {
     event.preventDefault();
@@ -75,12 +82,15 @@ export function ParcelActionDialog({
   }
 
   return (
-    <Modal open={open} onOpenChange={(o) => (!o && !busy ? onClose() : undefined)}>
+    <Modal open={target !== null} onOpenChange={(o) => (!o && !busy ? onClose() : undefined)}>
       <ModalContent size="sm" closeLabel={t('close')}>
         <ModalHeader>
-          <ModalTitle>{t(`${kind}.title`, { shop: parcel?.sellerName ?? '' })}</ModalTitle>
+          <ModalTitle>
+            {box ? t(`${kind}.titleBox`, { no: box.boxNo, shop }) : t(`${kind}.title`, { shop })}
+          </ModalTitle>
           <ModalDescription>
-            {t(`${kind}.body`)} {isCard ? t(`${kind}.card`) : t(`${kind}.cod`)}
+            {t(`${kind}.body`)}{' '}
+            {t(box ? 'boxes.refundHint' : isCard ? `${kind}.card` : `${kind}.cod`)}
           </ModalDescription>
         </ModalHeader>
         <form onSubmit={submit} noValidate>
@@ -146,7 +156,7 @@ export function ParcelActionDialog({
               disabled={busy || !online}
               className="min-h-11 flex-1"
             >
-              {t(`${kind}.submit`)}
+              {t(box ? `${kind}.submitBox` : `${kind}.submit`)}
             </Button>
           </ModalFooter>
         </form>

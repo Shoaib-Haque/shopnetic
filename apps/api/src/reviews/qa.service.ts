@@ -11,6 +11,7 @@ import {
   type ProductQuestionDto,
 } from '@shopnetic/contracts';
 import { AppError } from '../common/app-error.js';
+import { ARRIVED_LINE } from '../orders/arrived.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { localizedTitle, maskEmail } from './author-label.js';
 import { screenUserText } from '../common/text-screening.js';
@@ -168,7 +169,8 @@ export class QaService {
       const delivered = await this.prisma.orderLine.findFirst({
         where: {
           productId: question.productId,
-          subOrder: { status: 'delivered', order: { accountId } },
+          subOrder: { order: { accountId } },
+          ...ARRIVED_LINE,
         },
         select: { id: true },
       });

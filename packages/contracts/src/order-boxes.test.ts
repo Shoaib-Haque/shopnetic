@@ -23,7 +23,10 @@ describe('partStatusFromBoxes', () => {
     ['packed', ['picked_up', 'packed'], 'picked_up'],
     ['picked_up', ['delivered', 'waiting'], 'picked_up'],
     ['picked_up', ['delivered', 'picked_up'], 'picked_up'],
-    ['picked_up', ['delivered', 'returning'], 'picked_up'],
+    // It is refunded already, so the part does not wait for the seller to get it back (SH3).
+    ['picked_up', ['delivered', 'returning'], 'delivered'],
+    ['picked_up', ['returning', 'waiting'], 'picked_up'],
+    ['picked_up', ['returning', 'cancelled'], 'returning'],
     ['picked_up', ['delivered', 'delivered'], 'delivered'],
     ['picked_up', ['delivered', 'cancelled'], 'delivered'],
     ['picked_up', ['delivered', 'returned'], 'delivered'],

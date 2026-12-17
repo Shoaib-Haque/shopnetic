@@ -98,6 +98,8 @@ export const creditNoteReasonSchema = z.enum([
   'refused_at_door',
   'refund',
   'return',
+  // plan/50 SH3: one box was cancelled or not delivered.
+  'box_not_delivered',
 ]);
 export type CreditNoteReason = z.infer<typeof creditNoteReasonSchema>;
 

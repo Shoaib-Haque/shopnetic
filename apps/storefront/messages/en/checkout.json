@@ -67,7 +67,8 @@
         "codDesc": "Pay in cash when your parcel arrives.",
         "codUnavailable": {
           "email_unverified": "Verify your email address to pay in cash.",
-          "over_limit": "This order is too large to pay in cash."
+          "over_limit": "This order is too large to pay in cash.",
+          "several_boxes": "Not possible for this order: a seller sends it in more than one box."
         },
         "codSplit": "Each seller sends a parcel of its own. You pay each one when it arrives:",
         "codExact": "Please have the exact amount ready.",

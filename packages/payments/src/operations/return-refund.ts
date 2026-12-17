@@ -14,6 +14,8 @@ import {
   returnLineItemTaxes,
   returnRefundAmounts,
   type ReturnRefundAmounts,
+  type ReturnRefundLineInput,
+  type ReturnRefundParcelInput,
 } from '../ledger/return-amounts.js';
 import { refreshOwedSince } from '../payouts/owed.js';
 import { lockSellerPayouts } from '../payouts/state.js';
@@ -31,6 +33,12 @@ import {
   saveResult,
   type LockedParcel,
 } from './common.js';
+import {
+  BOX_REFUND_REASON,
+  PARTIAL_REFUND,
+  refundedUnits,
+  unitsNotArrived,
+} from './partial-refund.js';
 import type { RefundCall } from './refund.js';
 import {
   PaymentError,
@@ -163,7 +171,7 @@ async function prepareReturnRefund(
   const amounts = await computeReturnRefund(tx, ret, money, earlierOfReturn > 0);
   const walletPartMinor = toWallet
     ? amounts.totalMinor
-    : await walletPartOfReturn(tx, locked, amounts.totalMinor);
+    : await walletPartOfRefund(tx, locked, amounts.totalMinor);
   await guardCaptured(
     tx,
     money.subOrderId,
@@ -234,7 +242,7 @@ async function prepareReturnRefund(
       where: { id: refund.id },
       data: { status: 'succeeded', succeededAt: new Date() },
     });
-    await applySucceeded(tx, locked, refund.id, actor);
+    await applyPartialRefund(tx, locked, refund.id, actor);
     return { outcome: { status: 'succeeded' } };
   }
   return { call: { refundId: refund.id, subOrderId: money.subOrderId, idempotencyKey } };
@@ -276,7 +284,7 @@ export async function moneyParcelOf(tx: LedgerTx, subOrderId: string): Promise<M
  * RT-P5: the wallet share of this refund, pro rata over all refunds of the parcel so far, so the
  * card parts never pass what was captured and the wallet parts add up to what the wallet paid.
  */
-async function walletPartOfReturn(
+export async function walletPartOfRefund(
   tx: LedgerTx,
   locked: LockedParcel,
   totalMinor: bigint,
@@ -299,7 +307,7 @@ async function walletPartOfReturn(
  * Sum of the parcel's succeeded and pending refunds + this one: card parts ≤ captured, and all of
  * them ≤ what the buyer paid (RT-T8, RT4).
  */
-async function guardCaptured(
+export async function guardCaptured(
   tx: LedgerTx,
   subOrderId: string,
   refund: { amountMinor: bigint; walletPartMinor: bigint },
@@ -350,33 +358,64 @@ export async function computeReturnRefund(
   money: MoneyParcel,
   second: boolean,
 ): Promise<ReturnRefundAmounts> {
+  const basis = await refundBasis(tx, money.subOrderId);
+
+  const replaced = new Set(
+    ret.replacementSubOrderId
+      ? (
+          await tx.orderLine.findMany({
+            where: { subOrderId: ret.replacementSubOrderId },
+            select: { replacementOfLineId: true },
+          })
+        ).map((l) => l.replacementOfLineId)
+      : [],
+  );
+  const acceptedQty = new Map<string, number>();
+  // Whole parcel: every accepted line of this return, refunded now or before.
+  const returnQty = new Map<string, number>();
+  for (const l of ret.lines) {
+    if (!isAccepted(l.inspection) || replaced.has(l.orderLineId)) continue;
+    const paid = money.paidLineOf(l.orderLineId);
+    returnQty.set(paid, (returnQty.get(paid) ?? 0) + l.qty);
+    if (l.refundItemsMinor !== null) continue;
+    acceptedQty.set(paid, (acceptedQty.get(paid) ?? 0) + l.qty);
+  }
+  if (acceptedQty.size === 0) {
+    throw new PaymentError('INVALID_STATE', 'The return has no accepted lines');
+  }
+  // Items of a box that never arrived are refunded already; with them the buyer keeps nothing.
+  const notArrived = await unitsNotArrived(tx, money.subOrderId);
+  const isWholeParcel = basis.lines.every(
+    (l) => (returnQty.get(l.id) ?? 0) + (notArrived.get(l.id) ?? 0) === l.qty,
+  );
+  return returnRefundAmounts(
+    basis.parcel,
+    basis.inputs(acceptedQty),
+    ret.reasonKind,
+    isWholeParcel,
+    second ? 0n : ret.pickupFeeMinor,
+  );
+}
+
+/** What every partial refund of a seller part is worked out from, after the refunds so far. */
+export interface RefundBasis {
+  lines: readonly { id: string; qty: number }[];
+  parcel: ReturnRefundParcelInput;
+  /** Units per line covered already. */
+  alreadyQty: ReadonlyMap<string, number>;
+  inputs: (units: ReadonlyMap<string, number>) => ReturnRefundLineInput[];
+}
+
+export async function refundBasis(tx: LedgerTx, subOrderId: string): Promise<RefundBasis> {
   const sub = await tx.subOrder.findUniqueOrThrow({
-    where: { id: money.subOrderId },
+    where: { id: subOrderId },
     include: { lines: { orderBy: { id: 'asc' } } },
   });
-  // Every refunded unit of the paid lines, from the original parcel and from its replacement.
-  const earlierLines = await tx.returnLine.findMany({
-    where: {
-      refundItemsMinor: { not: null },
-      orderLine: {
-        OR: [
-          { subOrderId: money.subOrderId },
-          { replacementOf: { is: { subOrderId: money.subOrderId } } },
-        ],
-      },
-    },
-    select: { orderLineId: true, qty: true, orderLine: { select: { replacementOfLineId: true } } },
-  });
-  const alreadyQty = new Map<string, number>();
-  for (const l of earlierLines) {
-    const paid = l.orderLine.replacementOfLineId ?? l.orderLineId;
-    alreadyQty.set(paid, (alreadyQty.get(paid) ?? 0) + l.qty);
-  }
+  const alreadyQty = await refundedUnits(tx, subOrderId);
   const earlier = await tx.paymentRefund.aggregate({
-    where: { subOrderId: money.subOrderId, returnId: { not: null } },
+    where: { subOrderId, ...PARTIAL_REFUND },
     _sum: { platformDiscountMinor: true, pointsMinor: true },
   });
-
   const provShipTax = providerShippingTax(sub);
   const taxSplit = splitTax({
     itemsMinor: sub.itemsSubtotalMinor,
@@ -405,46 +444,10 @@ export async function computeReturnRefund(
     provShipTax !== null,
   );
   const commission = lineCommissionShares(sub.commissionMinor ?? 0n, sub.lines);
-
-  const replaced = new Set(
-    ret.replacementSubOrderId
-      ? (
-          await tx.orderLine.findMany({
-            where: { subOrderId: ret.replacementSubOrderId },
-            select: { replacementOfLineId: true },
-          })
-        ).map((l) => l.replacementOfLineId)
-      : [],
-  );
-  const acceptedQty = new Map<string, number>();
-  // Whole parcel: every accepted line of this return, refunded now or before.
-  const returnQty = new Map<string, number>();
-  for (const l of ret.lines) {
-    if (!isAccepted(l.inspection) || replaced.has(l.orderLineId)) continue;
-    const paid = money.paidLineOf(l.orderLineId);
-    returnQty.set(paid, (returnQty.get(paid) ?? 0) + l.qty);
-    if (l.refundItemsMinor !== null) continue;
-    acceptedQty.set(paid, (acceptedQty.get(paid) ?? 0) + l.qty);
-  }
-  if (acceptedQty.size === 0) {
-    throw new PaymentError('INVALID_STATE', 'The return has no accepted lines');
-  }
-  const isWholeParcel = sub.lines.every((l) => returnQty.get(l.id) === l.qty);
-  const inputs = sub.lines
-    .filter((l) => acceptedQty.has(l.id))
-    .map((l) => ({
-      orderLineId: l.id,
-      qty: acceptedQty.get(l.id) ?? 0,
-      alreadyQty: alreadyQty.get(l.id) ?? 0,
-      lineQty: l.qty,
-      lineTotalMinor: l.lineTotalMinor,
-      platformDiscountMinor: l.platformDiscountMinor,
-      sellerDiscountMinor: l.sellerDiscountMinor,
-      itemTaxMinor: itemTax.get(l.id) ?? 0n,
-      commissionMinor: commission.get(l.id) ?? 0n,
-    }));
-  return returnRefundAmounts(
-    {
+  return {
+    lines: sub.lines,
+    alreadyQty,
+    parcel: {
       shippingMinor: sub.shippingMinor,
       platformShippingDiscountMinor: sub.platformShippingDiscountMinor,
       sellerShippingDiscountMinor: sub.sellerShippingDiscountMinor,
@@ -454,14 +457,24 @@ export async function computeReturnRefund(
       platformAlreadyMinor: earlier._sum.platformDiscountMinor ?? 0n,
       pointsAlreadyMinor: earlier._sum.pointsMinor ?? 0n,
     },
-    inputs,
-    ret.reasonKind,
-    isWholeParcel,
-    second ? 0n : ret.pickupFeeMinor,
-  );
+    inputs: (units) =>
+      sub.lines
+        .filter((l) => units.has(l.id))
+        .map((l) => ({
+          orderLineId: l.id,
+          qty: units.get(l.id) ?? 0,
+          alreadyQty: alreadyQty.get(l.id) ?? 0,
+          lineQty: l.qty,
+          lineTotalMinor: l.lineTotalMinor,
+          platformDiscountMinor: l.platformDiscountMinor,
+          sellerDiscountMinor: l.sellerDiscountMinor,
+          itemTaxMinor: itemTax.get(l.id) ?? 0n,
+          commissionMinor: commission.get(l.id) ?? 0n,
+        })),
+  };
 }
 
-/** Steps 2 and 3, for the request and for the sweeper (`runRefund` hands return refunds here). */
+/** Steps 2 and 3 of a return or box refund, for the request and for the sweeper. */
 export async function runReturnRefund(
   ctx: PaymentContext,
   call: RefundCall,
@@ -474,7 +487,7 @@ export async function runReturnRefund(
   });
   const providerRef = capture?.chargeRef ?? capture?.providerRef;
   if (!refund || !providerRef) {
-    ctx.logger.error({ ...call }, 'return refund without captured payment');
+    ctx.logger.error({ ...call }, 'partial refund without captured payment');
     return { status: 'pending' };
   }
   if (refund.status !== 'pending') {
@@ -544,6 +557,7 @@ async function saveReturnRefund(
       code: result.code,
       refundId: refund.id,
       ...(ret ? { returnId: ret.id, returnNumber: ret.returnNumber } : {}),
+      ...(await boxOfRefund(tx, refund.parcelId)),
     });
     return { status: 'failed', code: result.code };
   }
@@ -552,22 +566,38 @@ async function saveReturnRefund(
     where: { id: refund.id },
     data: { status: 'succeeded', succeededAt: new Date(), providerRef: result.providerRef },
   });
-  await applySucceeded(tx, locked, refund.id, actor);
+  await applyPartialRefund(tx, locked, refund.id, actor);
   return { status: 'succeeded' };
 }
 
-/** Rebuilds the amounts of a prepared return refund from its stored lines and columns. */
+/** The box of a box refund, for its events; nothing for a return refund. */
+async function boxOfRefund(
+  tx: LedgerTx,
+  parcelId: string | null,
+): Promise<{ parcelId?: string; boxNo?: number; boxCount?: number }> {
+  if (parcelId === null) return {};
+  const box = await tx.parcel.findUniqueOrThrow({
+    where: { id: parcelId },
+    select: { boxNo: true, subOrder: { select: { _count: { select: { parcels: true } } } } },
+  });
+  return { parcelId, boxNo: box.boxNo, boxCount: box.subOrder._count.parcels };
+}
+
+/** Rebuilds the amounts of a prepared partial refund from its stored lines and columns. */
 async function storedAmounts(tx: LedgerTx, refundId: string): Promise<ReturnRefundAmounts> {
   const refund = await tx.paymentRefund.findUniqueOrThrow({
     where: { id: refundId },
     include: {
+      lines: true,
       returnRequest: {
         select: { reasonKind: true, lines: true },
       },
     },
   });
   const ret = refund.returnRequest;
-  if (!ret) throw new PaymentError('INVALID_STATE', 'Refund is not a return refund');
+  if (!ret && refund.reason !== BOX_REFUND_REASON) {
+    throw new PaymentError('INVALID_STATE', 'Refund is not a return or box refund');
+  }
   const sub = await tx.subOrder.findUniqueOrThrow({
     where: { id: refund.subOrderId },
     select: {
@@ -576,7 +606,17 @@ async function storedAmounts(tx: LedgerTx, refundId: string): Promise<ReturnRefu
       sellerShippingDiscountMinor: true,
     },
   });
-  const lines = ret.lines
+  const boxLines = refund.lines.map((l) => ({
+    orderLineId: l.orderLineId,
+    qty: l.qty,
+    grossMinor: l.grossMinor,
+    itemsMinor: l.itemsMinor,
+    platformMinor: l.platformMinor,
+    taxMinor: l.taxMinor,
+    commissionMinor: l.commissionMinor,
+    adminFeeMinor: 0n,
+  }));
+  const returnLines = (ret?.lines ?? [])
     .filter((l) => l.refundId === refund.id)
     .map((l) => ({
       orderLineId: l.orderLineId,
@@ -589,9 +629,9 @@ async function storedAmounts(tx: LedgerTx, refundId: string): Promise<ReturnRefu
       adminFeeMinor: l.refundAdminFeeMinor ?? 0n,
     }));
   const shippingRefunded = refund.shippingMinor > 0n || refund.shippingTaxMinor > 0n;
-  const sellerFault = ret.reasonKind === 'seller_fault';
+  const sellerFault = ret?.reasonKind !== 'changed_mind';
   return {
-    lines,
+    lines: ret ? returnLines : boxLines,
     itemsMinor: refund.itemsMinor,
     itemTaxMinor: refund.itemTaxMinor,
     shippingMinor: refund.shippingMinor,
@@ -611,12 +651,12 @@ async function storedAmounts(tx: LedgerTx, refundId: string): Promise<ReturnRefu
 }
 
 /**
- * The ledger, points and return status of a succeeded return refund (RT-T9, RT-T11), in the
+ * The ledger, points and return status of a succeeded partial refund (RT-T9, RT-T11), in the
  * transaction that records the success. Before release everything goes through escrow; after
  * release the commission comes back to seller available, then the refund takes from available
  * up to its balance and the rest becomes `seller_receivable` (owed, plan/45).
  */
-async function applySucceeded(
+export async function applyPartialRefund(
   tx: LedgerTx,
   locked: LockedParcel,
   refundId: string,
@@ -629,7 +669,8 @@ async function applySucceeded(
         select: { id: true, returnNumber: true, status: true },
       })
     : null;
-  if (!ret) throw new PaymentError('INVALID_STATE', 'Refund is not a return refund');
+  const box = await boxOfRefund(tx, refund.parcelId);
+  const source = ret ? `return:${ret.returnNumber}` : `box:${box.boxNo ?? ''}`;
   const a = await storedAmounts(tx, refundId);
   const { subOrderId, sellerId } = locked.parcel;
 
@@ -643,7 +684,7 @@ async function applySucceeded(
 
   const commissionJournal = returnCommissionReversalJournal(
     refund.id,
-    ret.returnNumber,
+    source,
     a.commissionBackMinor,
     released ? available : escrow,
   );
@@ -671,7 +712,7 @@ async function applySucceeded(
   }
   await postJournal(
     tx,
-    returnRefundJournal(refund.id, ret.returnNumber, a, sellerSide, {
+    returnRefundJournal(refund.id, source, a, sellerSide, {
       buyerAccountId: locked.buyerAccountId,
       minor: refund.walletPartMinor,
     }),
@@ -684,59 +725,46 @@ async function applySucceeded(
     refund.id,
     refund.walletPartMinor,
   );
-  if (walletEntryId) {
+  if (walletEntryId && ret) {
     await tx.returnRequest.update({ where: { id: ret.id }, data: { walletEntryId } });
   }
 
   // RT-T11: points in the same share as the returned items.
   await returnSpentPointsForRefund(tx, subOrderId, refund.id, Number(a.pointsMinor));
-  const cumulative = await tx.paymentRefund.aggregate({
-    where: { subOrderId, returnId: { not: null }, status: 'succeeded' },
-    _sum: { itemsMinor: true },
-  });
-  const sub = await tx.subOrder.findUniqueOrThrow({
-    where: { id: subOrderId },
-    select: { itemsSubtotalMinor: true, platformDiscountMinor: true, sellerDiscountMinor: true },
-  });
-  await reverseEarnedPointsForRefund(
-    tx,
-    subOrderId,
-    refund.id,
-    cumulative._sum.itemsMinor ?? 0n,
-    sub.itemsSubtotalMinor - sub.platformDiscountMinor - sub.sellerDiscountMinor,
-  );
-
-  if (ret.status === 'accepted') {
-    await tx.returnRequest.update({ where: { id: ret.id }, data: { status: 'refunded' } });
+  if (ret) {
+    await reverseEarnedPointsForRefund(tx, subOrderId, refund.id);
+    if (ret.status === 'accepted') {
+      await tx.returnRequest.update({ where: { id: ret.id }, data: { status: 'refunded' } });
+    }
+    // Refunded lines are done; the rest of the units of those lines can be returned later.
+    // Rejected lines stay open (escalation, RT-P10).
+    await tx.returnLine.updateMany({
+      where: { returnId: ret.id, isOpen: true, refundItemsMinor: { not: null } },
+      data: { isOpen: false },
+    });
+    await tx.returnEvent.create({
+      data: {
+        returnId: ret.id,
+        type: 'return.refunded',
+        payload: { refundId: refund.id, amountMinor: Number(refund.amountMinor) },
+        actorType: actor.type,
+        actorAccountId: actor.accountId,
+      },
+    });
   }
-  // Refunded lines are done; the rest of the units of those lines can be returned later.
-  // Rejected lines stay open (escalation, RT-P10).
-  await tx.returnLine.updateMany({
-    where: { returnId: ret.id, isOpen: true, refundItemsMinor: { not: null } },
-    data: { isOpen: false },
-  });
-  await tx.returnEvent.create({
-    data: {
-      returnId: ret.id,
-      type: 'return.refunded',
-      payload: { refundId: refund.id, amountMinor: Number(refund.amountMinor) },
-      actorType: actor.type,
-      actorAccountId: actor.accountId,
-    },
-  });
   await recordResult(tx, locked, actor, {
     name: DomainEvent.PAYMENT_REFUNDED,
     type: 'payment_refunded',
     amountMinor: refund.amountMinor,
     refundId: refund.id,
-    returnId: ret.id,
-    returnNumber: ret.returnNumber,
+    ...(ret ? { returnId: ret.id, returnNumber: ret.returnNumber } : {}),
+    ...box,
     walletMinor: refund.walletPartMinor,
   });
 }
 
 /**
- * What return refunds of a parcel took from escrow (net of the commission they gave back to
+ * What return and box refunds of a part took from escrow (net of the commission they gave back to
  * escrow), so the release pays out only the rest (RT-T9, RT-D2 timing unchanged).
  */
 export async function escrowTakenByReturns(
@@ -745,7 +773,7 @@ export async function escrowTakenByReturns(
   sellerId: string,
 ): Promise<bigint> {
   const refunds = await tx.paymentRefund.findMany({
-    where: { subOrderId, returnId: { not: null }, status: 'succeeded' },
+    where: { subOrderId, ...PARTIAL_REFUND, status: 'succeeded' },
     select: { id: true },
   });
   if (refunds.length === 0) return 0n;

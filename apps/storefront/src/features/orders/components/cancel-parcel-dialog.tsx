@@ -7,6 +7,7 @@ import {
   buyerCancelReasonSchema,
   formatMoney,
   type BuyerCancelReason,
+  type BuyerOrderBox,
   type SubOrderView,
 } from '@shopnetic/contracts';
 import {
@@ -43,9 +44,15 @@ function cancelBody(
   return isCard ? t('bodyCardWallet', { amount }) : t('bodyCodWallet', { amount });
 }
 
+/** A seller's parcel, or one box of it that is late (plan/50 SH3). */
+export interface CancelTarget {
+  parcel: SubOrderView;
+  box: BuyerOrderBox | null;
+}
+
 /** Reason required, note optional; says that nothing is charged (owner decision 2026-11-25). */
 export function CancelParcelDialog({
-  parcel,
+  target,
   isCard,
   hasOthers,
   busy,
@@ -53,13 +60,13 @@ export function CancelParcelDialog({
   onClose,
   onCancelParcel,
 }: {
-  parcel: SubOrderView | null;
+  target: CancelTarget | null;
   isCard: boolean;
   hasOthers: boolean;
   busy: boolean;
   error: string | null;
   onClose: () => void;
-  onCancelParcel: (parcel: SubOrderView, reason: BuyerCancelReason, note: string) => void;
+  onCancelParcel: (target: CancelTarget, reason: BuyerCancelReason, note: string) => void;
 }) {
   const t = useTranslations('orders.detail.cancel');
   const locale = useLocale();
@@ -67,28 +74,34 @@ export function CancelParcelDialog({
   const [reason, setReason] = useState<BuyerCancelReason | null>(null);
   const [note, setNote] = useState('');
   const [tried, setTried] = useState(false);
-  const parcelId = parcel?.id;
+  const parcel = target?.parcel ?? null;
+  const box = target?.box ?? null;
+  const targetId = box?.id ?? parcel?.id;
 
   useEffect(() => {
     setReason(null);
     setNote('');
     setTried(false);
-  }, [parcelId]);
+  }, [targetId]);
 
   const submit = () => {
     setTried(true);
-    if (!parcel || !reason || busy) return;
-    onCancelParcel(parcel, reason, note.trim());
+    if (!target || !reason || busy) return;
+    onCancelParcel(target, reason, note.trim());
   };
 
   return (
-    <Modal open={parcel !== null} onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
+    <Modal open={target !== null} onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
       <ModalContent size="md" closeLabel={t('close')}>
         <ModalHeader>
-          <ModalTitle>{t('title', { seller: parcel?.sellerName ?? '' })}</ModalTitle>
+          <ModalTitle>
+            {box
+              ? t('titleBox', { no: box.boxNo, seller: parcel?.sellerName ?? '' })
+              : t('title', { seller: parcel?.sellerName ?? '' })}
+          </ModalTitle>
           <ModalDescription>
-            {cancelBody(t, parcel, isCard, locale)}
-            {hasOthers ? ` ${t('others')}` : ''}
+            {box ? t('bodyBox') : cancelBody(t, parcel, isCard, locale)}
+            {hasOthers && !box ? ` ${t('others')}` : ''}
           </ModalDescription>
         </ModalHeader>
         <ModalBody className="space-y-4">
@@ -110,7 +123,7 @@ export function CancelParcelDialog({
               </SelectTrigger>
               <SelectContent>
                 {buyerCancelReasonSchema.options
-                  .filter((r) => r !== 'late' || parcel?.late)
+                  .filter((r) => r !== 'late' || parcel?.late || box?.late)
                   .map((r) => (
                     <SelectItem key={r} value={r}>
                       {t(`reasons.${r}`)}
@@ -142,7 +155,7 @@ export function CancelParcelDialog({
         </ModalBody>
         <ModalFooter className="gap-2">
           <Button variant="outline" onClick={onClose} disabled={busy} className="min-h-11">
-            {t('keep')}
+            {t(box ? 'keepBox' : 'keep')}
           </Button>
           <Button
             variant="destructive"
@@ -151,7 +164,7 @@ export function CancelParcelDialog({
             disabled={busy}
             className="min-h-11"
           >
-            {t('confirm')}
+            {t(box ? 'confirmBox' : 'confirm')}
           </Button>
         </ModalFooter>
       </ModalContent>
