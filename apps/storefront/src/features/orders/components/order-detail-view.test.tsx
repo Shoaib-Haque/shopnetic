@@ -812,4 +812,56 @@ describe('confirmation page', () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
     openSpy.mockRestore();
   });
+
+  it('lists two boxes with items, status and own code (plan/50 section 4.4)', async () => {
+    const box = {
+      items: [{ lineId: uuid(201), title: 'Tee 1', qty: 1 }],
+      packedAt: AT,
+      pickedUpAt: null,
+      deliveredAt: null,
+      deliveryCode: null,
+    };
+    await show(
+      order(
+        [
+          parcel(1, {
+            status: 'picked_up',
+            deliveryCode: '111111',
+            boxes: [
+              { ...box, id: uuid(301), boxNo: 1, status: 'picked_up', deliveryCode: '111111' },
+              {
+                ...box,
+                id: uuid(302),
+                boxNo: 2,
+                status: 'waiting',
+                items: [{ lineId: uuid(202), title: 'Case', qty: 3 }],
+              },
+            ],
+          }),
+        ],
+        {
+          events: [
+            {
+              id: uuid(401),
+              subOrderId: uuid(1),
+              type: 'picked_up',
+              actorType: 'staff',
+              payload: { boxNo: 1 },
+              createdAt: AT,
+            },
+          ],
+        },
+      ),
+    );
+    expect(screen.getByText('Sent in 2 boxes')).toBeDefined();
+    expect(screen.queryByRole('list', { name: 'Parcel progress' })).toBeNull();
+    const second = within(screen.getByTestId('box-2'));
+    expect(second.getByText('Box 2 of 2')).toBeDefined();
+    expect(second.getByText('Being prepared')).toBeDefined();
+    expect(second.getByText('3 × Case')).toBeDefined();
+    expect(second.queryByText('Delivery code')).toBeNull();
+    // Only with its box, not once more for the parcel.
+    expect(screen.getAllByText('111111')).toHaveLength(1);
+    expect(screen.getByText('Picked up, on its way (box 1)')).toBeDefined();
+  });
 });

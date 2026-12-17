@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { Check, ChevronDown } from 'lucide-react';
 import {
+  boxNoOf,
   deliveryAttemptReasonSchema,
   type OrderEventView,
   type SubOrderView,
@@ -116,7 +117,16 @@ export function ParcelHistory({
   const rows = events.flatMap((event) => {
     const mine = event.subOrderId === parcelId || event.subOrderId === null;
     const text = mine ? textOf(event) : null;
-    return text ? [{ id: event.id, text, at: event.createdAt }] : [];
+    const boxNo = boxNoOf(event.payload);
+    return text
+      ? [
+          {
+            id: event.id,
+            text: boxNo === null ? text : t('ofBox', { text, no: boxNo }),
+            at: event.createdAt,
+          },
+        ]
+      : [];
   });
   if (rows.length === 0) return null;
 

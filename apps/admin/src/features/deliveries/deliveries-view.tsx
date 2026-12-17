@@ -29,6 +29,7 @@ import { DeliverDialog } from './deliver-dialog';
 import { deliveryErrorKey, errorCode, isGone, type DeliveryErrorKey } from './error-copy';
 import { FailedDialog } from './failed-dialog';
 import { ParcelCard } from './parcel-card';
+import { useParcelName } from './parcel-name';
 import { PickupDialog, type PickupStage } from './pickup-dialog';
 import { ReturnPickupsPanel } from './return-pickups-panel';
 
@@ -46,6 +47,7 @@ export function DeliveriesView({
   initialView: DeliveryTab;
 }) {
   const t = useTranslations('deliveries');
+  const parcelName = useParcelName();
   const online = useOnline();
   const [tab, setTab] = useState(initialView);
   // Behind the cash tab the own parcels stay loaded: they bring the counts.
@@ -210,7 +212,7 @@ export function DeliveriesView({
       try {
         await takeParcel(parcel.id);
         remove(parcel.id, 'pickup', 'mine');
-        notify.saved(t('toast.taken', { number: parcel.orderNumber }));
+        notify.saved(t('toast.taken', { number: parcelName(parcel) }));
       } catch (err: unknown) {
         notify.error(t(`errors.${deliveryErrorKey(err)}`), 5000);
         if (isGone(err)) remove(parcel.id, 'pickup');
@@ -223,7 +225,7 @@ export function DeliveriesView({
       try {
         await releaseParcel(parcel.id);
         remove(parcel.id, 'mine', 'pickup');
-        notify.saved(t('toast.released', { number: parcel.orderNumber }));
+        notify.saved(t('toast.released', { number: parcelName(parcel) }));
       } catch (err: unknown) {
         notify.error(t(`errors.${deliveryErrorKey(err)}`), 5000);
         if (isGone(err) || errorCode(err) === 'PAYMENT_PENDING') await refreshQuietly(parcel.id);
@@ -268,13 +270,13 @@ export function DeliveriesView({
           setCounts((c) => c && { ...c, cashMinor: c.cashMinor + cashMinor });
           notify.saved(
             t('toast.deliveredCash', {
-              number: parcel.orderNumber,
+              number: parcelName(parcel),
               amount: formatMoney(cashMinor, 'USD', locale),
             }),
             5000,
           );
         } else {
-          notify.saved(t('toast.delivered', { number: parcel.orderNumber }));
+          notify.saved(t('toast.delivered', { number: parcelName(parcel) }));
         }
       } catch (err: unknown) {
         await doorFailed(parcel, err);
@@ -299,7 +301,7 @@ export function DeliveriesView({
         replace(after);
         const back = after.status === 'returning';
         notify.saved(
-          t(back ? 'toast.goesBack' : 'toast.attempt', { number: parcel.orderNumber }),
+          t(back ? 'toast.goesBack' : 'toast.attempt', { number: parcelName(parcel) }),
           back ? 5000 : undefined,
         );
       } catch (err: unknown) {

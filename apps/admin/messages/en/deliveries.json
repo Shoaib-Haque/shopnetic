@@ -27,7 +27,8 @@
       "checking": "Checking payment",
       "declined": "Payment declined",
       "cod": "Cash on delivery",
-      "replacement": "Replacement · no cash"
+      "replacement": "Replacement · no cash",
+      "box": "Box {no} of {count}"
     },
     "actions": {
       "take": "Take",
@@ -59,7 +60,8 @@
       "hintCod": "The code is on the box. The buyer pays cash when you deliver it.",
       "malformed": "A parcel code has 5 letters or digits after P-. It never has 0, 1, O, I or L.",
       "submit": "Pick up",
-      "notNow": "Not now"
+      "notNow": "Not now",
+      "hintBoxes": "The code is on the box. The buyer's card is charged once, when the first box of the order is picked up."
     },
     "scan": {
       "open": "Scan with camera",
@@ -110,7 +112,8 @@
       "changed": "This parcel was changed in the meantime. The latest state is shown.",
       "wrongDeliveryCode": "This is not the code of this parcel. Ask the buyer again.",
       "codeLocked": "Too many wrong codes. Finish without a code and say why.",
-      "tooSoon": "The last visit was less than {hours} hours ago. Please come back later."
+      "tooSoon": "The last visit was less than {hours} hours ago. Please come back later.",
+      "boxReturn": "One box of an order cannot go back on its own yet. Keep the box and tell the office."
     },
     "attempt": "Attempt {no} of {max}",
     "nextAttempt": "next visit counts from",
@@ -275,6 +278,7 @@
       "deliverToBuyer": "Deliver with buyer code",
       "submitDeliver": "Hand over",
       "buyerCodeLabel": "Buyer's 6-digit code"
-    }
+    },
+    "boxOfOrder": "{number}, box {no} of {count}"
   }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  boxNoOf,
   cancelStatusOf,
   orderStatusInputs,
   partStatusFromBoxes,
@@ -65,4 +66,11 @@ it('an order with a box to pack is in "to pack", also after another box left', (
   expect(sellerOrderTabOf('picked_up', true)).toBe('to_pack');
   expect(sellerOrderTabOf('picked_up')).toBe('with_delivery');
   expect(sellerOrderTabOf('delivered', false)).toBe('delivered');
+});
+
+it('reads the box of an event only when there is a valid one', () => {
+  expect(boxNoOf({ boxNo: 2, boxCount: 3 })).toBe(2);
+  for (const payload of [null, undefined, {}, { boxNo: '2' }, { boxNo: 0 }]) {
+    expect(boxNoOf(payload)).toBeNull();
+  }
 });

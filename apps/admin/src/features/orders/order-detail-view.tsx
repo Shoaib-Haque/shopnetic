@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import {
+  boxNoOf,
   formatMoney,
   sendBackReasonSchema,
   staffCancelReasonSchema,
@@ -20,6 +21,7 @@ import { isStale, orderErrorKey, type OrderErrorKey } from './error-copy';
 import { toneOf } from './orders-view';
 import { useDealRewardText } from '@/features/bogo-deals/bogo-deals-view';
 import { ParcelActionDialog, type ParcelAction } from './parcel-action-dialog';
+import { BoxFacts, FlagBadge, ParcelBoxes } from './parcel-boxes';
 import { ParcelDocuments } from './parcel-documents';
 import { ParcelTaxBlock } from './parcel-tax-block';
 
@@ -339,6 +341,7 @@ function ParcelCard({
   const t = useTranslations('orders');
   const reasonText = (r: string): string =>
     t.has(`cancel.reasons.${r}`) ? t(`cancel.reasons.${r}`) : t('otherReason');
+  const several = p.boxes.length > 1;
   const CHARGEBACK_REASONS = new Set([
     'fraudulent',
     'product_not_received',
@@ -364,16 +367,13 @@ function ParcelCard({
           </StatusBadge>
         ) : null}
         {p.late ? <StatusBadge tone="danger">{t('late')}</StatusBadge> : null}
-        {p.payment !== 'ok' && p.status === 'packed' ? (
+        {p.payment !== 'ok' &&
+        (p.status === 'packed' || p.boxes.some((b) => b.status === 'packed')) ? (
           <StatusBadge tone={p.payment === 'checking' ? 'warning' : 'danger'}>
             {t(`payment_${p.payment}`)}
           </StatusBadge>
         ) : null}
-        {p.flaggedAt ? (
-          <StatusBadge tone={p.flagCheckedAt ? 'neutral' : 'danger'}>
-            {t(p.flagCheckedAt ? 'flagChecked' : 'flagged')}
-          </StatusBadge>
-        ) : null}
+        {several ? null : <FlagBadge box={p} />}
         <span className="ms-auto font-semibold tabular-nums">{money(p.totalMinor)}</span>
       </div>
       {p.chargeback ? (
@@ -441,10 +441,7 @@ function ParcelCard({
             {t('shipBy')} <LocalTime iso={p.shipBy} locale={locale} />
           </p>
         ) : null}
-        {p.parcelCode ? <p>{t('parcelCode', { code: p.parcelCode })}</p> : null}
-        {p.assignedTo ? (
-          <p className="break-words">{t('with', { name: p.assignedTo.email })}</p>
-        ) : null}
+        {several ? null : <BoxFacts box={p} />}
         {p.commissionMinor !== null ? (
           <p>{t('commission', { amount: money(p.commissionMinor) })}</p>
         ) : null}
@@ -462,19 +459,6 @@ function ParcelCard({
             })}
           </p>
         ) : null}
-        {p.attempts.map((a) => (
-          <p key={a.attemptNo} className="break-words">
-            {t('attempt', { no: a.attemptNo, reason: t(`attemptReasons.${a.reason}`) })}
-            {a.note ? `: ${a.note}` : ''}
-            {a.staffEmail ? ` · ${a.staffEmail}` : ''}
-          </p>
-        ))}
-        {p.receivedBy ? (
-          <p className="break-words">{t('receivedBy', { name: p.receivedBy })}</p>
-        ) : null}
-        {p.withoutCodeReason ? (
-          <p className="break-words">{t('withoutCode', { reason: p.withoutCodeReason })}</p>
-        ) : null}
         {p.cancelReason ? (
           <p className="break-words">
             {t('cancelledBy', {
@@ -488,6 +472,7 @@ function ParcelCard({
           <p>{t(`refund.${p.refund.status}`, { amount: money(p.refund.amountMinor) })}</p>
         ) : null}
       </div>
+      {several ? <ParcelBoxes boxes={p.boxes} /> : null}
       <ParcelDocuments orderId={orderId} parcel={p} locale={locale} />
       {(p.returns?.length ?? 0) > 0 ? (
         <div className="rounded-lg border bg-muted/30 p-3 space-y-2 text-xs">
@@ -555,6 +540,7 @@ function EventRow({
   const t = useTranslations('orders');
   const shop = order.parcels.find((p) => p.id === e.subOrderId)?.sellerName;
   const note = typeof e.payload['note'] === 'string' ? e.payload['note'] : null;
+  const boxNo = boxNoOf(e.payload);
 
   return (
     <li className="break-words">
@@ -563,6 +549,7 @@ function EventRow({
         {t.has(`events.${e.type}`) ? t(`events.${e.type}`) : e.type}
       </span>
       {shop ? ` · ${shop}` : ''}
+      {boxNo === null ? '' : ` · ${t('boxes.short', { no: boxNo })}`}
       {e.actorEmail ? ` · ${e.actorEmail}` : e.actorType ? ` · ${t(`actors.${e.actorType}`)}` : ''}
       {note ? (
         <span className="block text-muted-foreground">{t('eventNote', { note })}</span>

@@ -9,6 +9,7 @@ const KEYS = {
   PAYMENT_PENDING: 'checking',
   CODE_INVALID: 'wrongCode',
   CODE_LOCKED: 'codeLocked',
+  BOX_RETURN_NOT_READY: 'boxReturn',
   ATTEMPT_TOO_SOON: 'tooSoon',
   VALIDATION_ERROR: 'wrongCode',
   RATE_LIMITED: 'rateLimited',

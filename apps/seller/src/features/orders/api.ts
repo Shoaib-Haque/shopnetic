@@ -99,8 +99,16 @@ export async function confirmOrder(
   return parsed(orderEnvelopeSchema, body).data;
 }
 
-export async function packOrder(id: string, expectedUpdatedAt: string): Promise<SellerOrderDetail> {
-  const body = await request(`/orders/${id}/pack`, sendJson('POST', { expectedUpdatedAt }));
+/** Packs one box, or every box that still waits. */
+export async function packOrder(
+  id: string,
+  expectedUpdatedAt: string,
+  boxId?: string,
+): Promise<SellerOrderDetail> {
+  const body = await request(
+    `/orders/${id}/pack`,
+    sendJson('POST', { expectedUpdatedAt, ...(boxId ? { boxId } : {}) }),
+  );
   return parsed(orderEnvelopeSchema, body).data;
 }
 
@@ -145,10 +153,13 @@ export async function downloadOrderDocument(orderId: string, documentId: string)
 
 export async function downloadPackingSlip(
   orderId: string,
+  boxId?: string,
 ): Promise<{ blob: Blob; filename: string }> {
   let res: Response;
   try {
-    res = await fetch(`/api/seller/orders/${encodeURIComponent(orderId)}/packing-slip`);
+    res = await fetch(
+      `/api/seller/orders/${encodeURIComponent(orderId)}/packing-slip${boxId ? `?boxId=${encodeURIComponent(boxId)}` : ''}`,
+    );
   } catch {
     throw new OrdersApiError('OFFLINE', 0);
   }

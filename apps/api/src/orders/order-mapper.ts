@@ -1,4 +1,5 @@
 import {
+  boxNoOf,
   cancelStatusOf,
   canTransition,
   deliverByDate,
@@ -134,8 +135,11 @@ const NO_EXTRAS: BuyerExtras = {
 
 /** The buyer only needs why a visit failed. Everything else (condition, notes) is internal. */
 function buyerPayload(type: string, payload: unknown): Record<string, unknown> {
-  if (type !== 'attempt_failed' || !isRecord(payload) || payload['reason'] === undefined) return {};
-  return { reason: payload['reason'] };
+  const boxNo = boxNoOf(payload);
+  const box = boxNo === null ? {} : { boxNo };
+  if (type !== 'attempt_failed' || !isRecord(payload) || payload['reason'] === undefined)
+    return box;
+  return { ...box, reason: payload['reason'] };
 }
 
 export function toOrderDetailView(

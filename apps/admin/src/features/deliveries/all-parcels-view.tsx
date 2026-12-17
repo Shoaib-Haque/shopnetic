@@ -25,6 +25,7 @@ import {
 } from './admin-api';
 import { deliveryErrorKey, isGone, type DeliveryErrorKey } from './error-copy';
 import { LocalTime } from './local-time';
+import { useParcelName } from './parcel-name';
 import { ReassignDialog } from './reassign-dialog';
 
 /** Every parcel, for staff with `order:manage` (plan/42 section 8, OL-4b). */
@@ -38,6 +39,7 @@ export function AllParcelsView({
   initialView?: AdminParcelView;
 }) {
   const t = useTranslations('deliveries');
+  const parcelName = useParcelName();
   const online = useOnline();
   const [view, setView] = useState<AdminParcelView>(initialView);
   const [page, setPage] = useState<AdminParcelPage | null>(null);
@@ -138,8 +140,8 @@ export function AllParcelsView({
       (after) =>
         notify.saved(
           after.assignedTo
-            ? t('all.toast.moved', { number: after.orderNumber, name: after.assignedTo.email })
-            : t('toast.released', { number: after.orderNumber }),
+            ? t('all.toast.moved', { number: parcelName(after), name: after.assignedTo.email })
+            : t('toast.released', { number: parcelName(after) }),
         ),
     );
 
@@ -158,7 +160,7 @@ export function AllParcelsView({
       parcel,
       () => checkFlag(parcel.id),
       (after) => {
-        notify.saved(t('all.toast.checked', { number: after.orderNumber }));
+        notify.saved(t('all.toast.checked', { number: parcelName(after) }));
         // A declined refund still needs attention.
         if (view !== 'attention' || after.refund?.status === 'failed') return;
         setPage((p) => p && { ...p, data: p.data.filter((x) => x.id !== after.id) });
@@ -300,6 +302,7 @@ function ParcelRow({
   onCheck: () => void;
 }) {
   const t = useTranslations('deliveries');
+  const name = useParcelName()(parcel);
   const { status, payment, refund } = parcel;
   const open = status === 'packed' || status === 'picked_up' || status === 'returning';
   const waiting = status === 'packed';
@@ -321,11 +324,16 @@ function ParcelRow({
       <div className="flex flex-wrap items-center gap-2">
         <Link
           href={orderHref}
-          aria-label={t('all.openOrder', { number: parcel.orderNumber })}
+          aria-label={t('all.openOrder', { number: name })}
           className="rounded font-mono text-sm font-semibold underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
           {parcel.orderNumber}
         </Link>
+        {parcel.boxCount > 1 ? (
+          <StatusBadge tone="neutral">
+            {t('badge.box', { no: parcel.boxNo, count: parcel.boxCount })}
+          </StatusBadge>
+        ) : null}
         {parcel.replacementOfReturnNumber ? (
           <StatusBadge tone="neutral">{t('badge.replacement')}</StatusBadge>
         ) : null}
@@ -411,7 +419,7 @@ function ParcelRow({
             variant="outline"
             onClick={onReassign}
             disabled={disabled || payment === 'checking'}
-            aria-label={t('all.reassignNamed', { number: parcel.orderNumber })}
+            aria-label={t('all.reassignNamed', { number: name })}
             className="min-h-11"
           >
             {t('all.reassign')}
@@ -423,7 +431,7 @@ function ParcelRow({
             onClick={onCheck}
             loading={busy}
             disabled={disabled}
-            aria-label={t('all.markCheckedNamed', { number: parcel.orderNumber })}
+            aria-label={t('all.markCheckedNamed', { number: name })}
             className="min-h-11"
           >
             {t('all.markChecked')}
@@ -434,7 +442,7 @@ function ParcelRow({
             onClick={onRefund}
             loading={busy}
             disabled={disabled}
-            aria-label={t('all.refundAgainNamed', { number: parcel.orderNumber })}
+            aria-label={t('all.refundAgainNamed', { number: name })}
             className="min-h-11"
           >
             {t('all.refundAgain')}

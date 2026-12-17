@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from '@shopnetic/ui';
 import { PrintLabelLink } from './status';
+import type { PackedOrder } from './use-order-actions';
 
 /** Reason is required, a note too for "other" (plan/42 section 13, 1.4). */
 export function CancelOrderDialog({
@@ -212,35 +213,58 @@ export function ReceivedBackDialog({
 
 /** Shown after packing: the label or the written code goes on the box, delivery staff scan or type it. */
 export function ParcelCodeDialog({
-  order,
+  packed,
   locale,
   onClose,
 }: {
-  order: SellerOrderSummary | null;
+  packed: PackedOrder | null;
   locale: string;
   onClose: () => void;
 }) {
   const t = useTranslations('orders');
+  const order = packed?.order;
+  const boxes = packed?.boxes ?? [];
   return (
-    <Modal open={order !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
+    <Modal open={packed !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
       <ModalContent size="sm" closeLabel={t('close')}>
         <ModalHeader>
-          <ModalTitle>{t('packedDialog.title')}</ModalTitle>
+          <ModalTitle>{t('packedDialog.title', { count: Math.max(1, boxes.length) })}</ModalTitle>
           <ModalDescription>{t('packedDialog.body')}</ModalDescription>
         </ModalHeader>
         <ModalBody>
-          <p
-            data-testid="parcel-code"
-            className="rounded-lg border bg-muted/40 py-6 text-center font-mono text-4xl font-bold tracking-widest"
-          >
-            {order?.parcelCode}
-          </p>
+          {boxes.length === 0 ? (
+            <BigCode code={order?.parcelCode ?? null} />
+          ) : (
+            <ul className="space-y-3">
+              {boxes.map((box) => (
+                <li key={box.id} className="space-y-1">
+                  <p className="text-sm font-medium">
+                    {t('boxes.name', { no: box.boxNo, count: order?.boxes.length ?? 0 })}
+                    {box.warehouseName ? (
+                      <span className="font-normal text-muted-foreground">
+                        {' · '}
+                        {box.warehouseName}
+                      </span>
+                    ) : null}
+                  </p>
+                  <BigCode code={box.parcelCode} />
+                </li>
+              ))}
+            </ul>
+          )}
           {order ? (
             <div className="mt-2 text-center">
-              <PrintLabelLink id={order.id} number={order.orderNumber} locale={locale} />
+              <PrintLabelLink
+                id={order.id}
+                number={order.orderNumber}
+                locale={locale}
+                {...(boxes.length === 1 && boxes[0] ? { box: boxes[0] } : {})}
+              />
             </div>
           ) : null}
-          <p className="mt-3 text-xs text-muted-foreground">{t('packedDialog.later')}</p>
+          <p className="mt-3 text-xs text-muted-foreground">
+            {t(boxes.length === 0 ? 'packedDialog.later' : 'packedDialog.laterBoxes')}
+          </p>
         </ModalBody>
         <ModalFooter>
           <Button onClick={onClose} className="min-h-11">
@@ -249,5 +273,16 @@ export function ParcelCodeDialog({
         </ModalFooter>
       </ModalContent>
     </Modal>
+  );
+}
+
+function BigCode({ code }: { code: string | null }) {
+  return (
+    <p
+      data-testid="parcel-code"
+      className="rounded-lg border bg-muted/40 py-6 text-center font-mono text-4xl font-bold tracking-widest"
+    >
+      {code}
+    </p>
   );
 }

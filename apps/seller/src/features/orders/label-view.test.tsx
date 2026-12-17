@@ -16,9 +16,9 @@ it('shows the code as text and QR, and prints', async () => {
           orderNumber: 'SN-1',
           buyerName: 'Jane Buyer',
           buyerCity: 'San Francisco',
-          itemCount: 2,
-          parcelCode: 'P-7F3K2',
+          boxes: [],
         }}
+        labels={[{ key: 'a', parcelCode: 'P-7F3K2', itemCount: 2, boxNo: null }]}
       />
     </NextIntlClientProvider>,
   );

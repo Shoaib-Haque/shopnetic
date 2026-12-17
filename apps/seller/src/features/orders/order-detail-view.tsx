@@ -4,12 +4,7 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  formatMoney,
-  sellerOrderTabOf,
-  type SellerOrderDetail,
-  type SellerOrderEvent,
-} from '@shopnetic/contracts';
+import { formatMoney, type SellerOrderDetail, type SellerOrderEvent } from '@shopnetic/contracts';
 import { SellerProductMedia } from '@/components/product-media';
 import { ArrowLeft, MessageSquare } from 'lucide-react';
 import { Button, Spinner, notify } from '@shopnetic/ui';
@@ -19,7 +14,9 @@ import { OrderButtons } from './order-buttons';
 import { useDealRewardText } from '@/features/bogo-deals/seller-bogo-deals-view';
 import { CancelOrderDialog, ParcelCodeDialog, ReceivedBackDialog } from './order-dialogs';
 import { ParcelDocuments } from './parcel-documents';
-import { OrderBadges, ParcelCode, PaymentFailed, ReturnReason, isToBePacked } from './status';
+import { OrderBadges, ParcelCode, PaymentFailed, ReturnReason } from './status';
+import { isToBePacked, tabOfOrder } from './boxes';
+import { OrderBoxes } from './order-boxes';
 import { useOrderActions } from './use-order-actions';
 
 export function OrderDetailView({
@@ -46,7 +43,7 @@ export function OrderDetailView({
   return (
     <div className="space-y-6">
       <Link
-        href={`/${locale}/orders?tab=${sellerOrderTabOf(order.status)}`}
+        href={`/${locale}/orders?tab=${tabOfOrder(order)}`}
         className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden />
@@ -62,7 +59,7 @@ export function OrderDetailView({
           ) : null}
           <p className="text-sm text-muted-foreground">
             {t('forBuyer', { name: order.buyerName, city: order.buyerCity })}
-            {order.shipBy && isToBePacked(order.status) ? (
+            {order.shipBy && isToBePacked(order) ? (
               <>
                 {' · '}
                 <span className={order.late ? 'font-medium text-destructive' : undefined}>
@@ -101,7 +98,7 @@ export function OrderDetailView({
             )}
             {t('messageBuyer')}
           </Button>
-          <OrderButtons order={order} actions={actions} />
+          <OrderButtons order={order} actions={actions} boxesBelow />
         </div>
       </div>
 
@@ -239,6 +236,7 @@ export function OrderDetailView({
             </p>
           ) : null}
 
+          <OrderBoxes order={order} actions={actions} locale={locale} />
           <ParcelDocuments order={order} locale={locale} />
         </section>
 
@@ -298,7 +296,7 @@ export function OrderDetailView({
         onClose={() => actions.askCancel(null)}
         onCancelOrder={actions.cancel}
       />
-      <ParcelCodeDialog order={actions.packed} locale={locale} onClose={actions.closePacked} />
+      <ParcelCodeDialog packed={actions.packed} locale={locale} onClose={actions.closePacked} />
     </div>
   );
 }
@@ -318,6 +316,7 @@ function TimelineRow({ event, locale }: { event: SellerOrderEvent; locale: strin
     <li className="flex items-baseline justify-between gap-3 text-sm">
       <span>
         {t(`timeline.${event.type}`)}
+        {event.boxNo === null ? null : ` · ${t('boxes.short', { no: event.boxNo })}`}
         {event.actorType && event.type !== 'placed' ? (
           <span className="text-muted-foreground"> · {t(`actor.${event.actorType}`)}</span>
         ) : null}

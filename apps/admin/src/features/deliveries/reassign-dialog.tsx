@@ -22,6 +22,7 @@ import {
 } from '@shopnetic/ui';
 import { fetchDeliveryStaff } from './admin-api';
 import { deliveryErrorKey, type DeliveryErrorKey } from './error-copy';
+import { useParcelName } from './parcel-name';
 
 const NOBODY = 'nobody';
 
@@ -39,6 +40,7 @@ export function ReassignDialog({
   onClose: () => void;
 }) {
   const t = useTranslations('deliveries');
+  const parcelName = useParcelName();
   const id = useId();
   const [staff, setStaff] = useState<DeliveryStaff[] | null>(null);
   const [loadError, setLoadError] = useState<DeliveryErrorKey | null>(null);
@@ -69,7 +71,7 @@ export function ReassignDialog({
     <Modal open={parcel !== null} onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
       <ModalContent size="sm" closeLabel={t('close')}>
         <ModalHeader>
-          <ModalTitle>{t('all.reassignTitle', { number: parcel?.orderNumber ?? '' })}</ModalTitle>
+          <ModalTitle>{t('all.reassignTitle', { number: parcelName(parcel) })}</ModalTitle>
           <ModalDescription>
             {parcel?.assignedTo
               ? t('all.with', { name: parcel.assignedTo.email })

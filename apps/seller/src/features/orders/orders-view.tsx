@@ -7,7 +7,6 @@ import {
   ORDER_SEARCH_MAX,
   SELLER_ORDER_TABS,
   formatMoney,
-  sellerOrderTabOf,
   type SellerOrderSummary,
   type SellerOrderTab,
   type SellerOrdersPage,
@@ -20,7 +19,8 @@ import { orderErrorKey } from './error-copy';
 import { LocalTime } from './local-time';
 import { OrderButtons } from './order-buttons';
 import { CancelOrderDialog, ParcelCodeDialog, ReceivedBackDialog } from './order-dialogs';
-import { OrderBadges, ParcelCode, PaymentFailed, ReturnReason, isToBePacked } from './status';
+import { OrderBadges, ParcelCode, PaymentFailed, ReturnReason } from './status';
+import { isToBePacked, tabOfOrder } from './boxes';
 import { useOnline } from './use-online';
 import { useOrderActions } from './use-order-actions';
 
@@ -112,8 +112,8 @@ export function OrdersView({
 
   const actions = useOrderActions(
     (before, after) => {
-      const from = sellerOrderTabOf(before.status);
-      const to = sellerOrderTabOf(after.status);
+      const from = tabOfOrder(before);
+      const to = tabOfOrder(after);
       setPage((p) =>
         p
           ? {
@@ -262,7 +262,7 @@ export function OrdersView({
         onClose={() => actions.askCancel(null)}
         onCancelOrder={actions.cancel}
       />
-      <ParcelCodeDialog order={actions.packed} locale={locale} onClose={actions.closePacked} />
+      <ParcelCodeDialog packed={actions.packed} locale={locale} onClose={actions.closePacked} />
     </div>
   );
 }
@@ -302,7 +302,7 @@ function OrderRow({
           {t('forBuyer', { name: order.buyerName, city: order.buyerCity })}
           {' · '}
           {t('placed')} <LocalTime iso={order.placedAt} locale={locale} />
-          {order.shipBy && isToBePacked(order.status) ? (
+          {order.shipBy && isToBePacked(order) ? (
             <>
               {' · '}
               <span className={order.late ? 'font-medium text-destructive' : undefined}>

@@ -1,20 +1,28 @@
 import { notFound, redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { cookies } from 'next/headers';
+import { z } from 'zod';
 import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
 import { canSeeOrders } from '@/features/orders/access';
 import { orderEnvelopeSchema } from '@/features/orders/api';
+import { labelBoxes } from '@/features/orders/boxes';
 import { LabelLoader } from '@/features/orders/label-view';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 
+/** One of several boxes; without it every packed box gets its label. */
+const boxParam = z.string().uuid().optional();
+
 interface LabelPageProps {
   params: Promise<{ locale: string; id: string }>;
+  searchParams: Promise<{ box?: string | string[] }>;
 }
 
-export default async function LabelPage({ params }: LabelPageProps) {
+export default async function LabelPage({ params, searchParams }: LabelPageProps) {
   const { locale, id } = await params;
   setRequestLocale(locale);
+  const box = boxParam.safeParse((await searchParams).box);
+  if (!box.success) notFound();
 
   const { actor, seller } = await getSellerSession();
   if (!actor) redirect(`/${locale}/login?returnTo=/${locale}/orders/${id}/label`);
@@ -31,12 +39,13 @@ export default async function LabelPage({ params }: LabelPageProps) {
   if (res?.status === 404) notFound();
   const parsed = orderEnvelopeSchema.safeParse(res?.body);
   // Only a packed parcel has something to stick on.
-  if (parsed.success && parsed.data.data.status !== 'packed') notFound();
+  if (parsed.success && labelBoxes(parsed.data.data, box.data).length === 0) notFound();
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
       <LabelLoader
         id={id}
+        boxId={box.data}
         shopName={seller.shop.displayName}
         initialOrder={parsed.success ? parsed.data.data : null}
       />

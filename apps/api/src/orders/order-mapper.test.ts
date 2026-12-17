@@ -24,7 +24,13 @@ describe('toOrderDetailView events', () => {
       id: type,
       subOrderId: null,
       type,
-      payload: { code: 'card_declined', condition: 'damaged', note: 'x', reason: 'refused' },
+      payload: {
+        code: 'card_declined',
+        condition: 'damaged',
+        note: 'x',
+        reason: 'refused',
+        ...(type === 'returned' ? { boxNo: 2, boxCount: 2 } : {}),
+      },
       actorType: 'system' as const,
       createdAt: at,
     });
@@ -56,7 +62,7 @@ describe('toOrderDetailView events', () => {
       ['placed', {}],
       ['confirmed', {}],
       ['attempt_failed', { reason: 'refused' }],
-      ['returned', {}],
+      ['returned', { boxNo: 2 }],
     ]);
   });
 });

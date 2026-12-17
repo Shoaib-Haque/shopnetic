@@ -89,3 +89,9 @@ export function cancelStatusOf(
   const early = status === 'pending' || status === 'confirmed';
   return early && boxes.includes('packed') ? 'packed' : status;
 }
+
+/** The box an order event is about; null when the order is one box or the event is about all. */
+export function boxNoOf(payload: unknown): number | null {
+  const parsed = z.object({ boxNo: z.number().int().min(1) }).safeParse(payload);
+  return parsed.success ? parsed.data.boxNo : null;
+}

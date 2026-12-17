@@ -181,7 +181,8 @@
       "generic": "Something went wrong. Try again.",
       "documentNotReady": "This document is still being prepared. Try again shortly.",
       "documentNotFound": "Document not found.",
-      "slipNotAvailable": "Packing slip is not available for this parcel status."
+      "slipNotAvailable": "Packing slip is not available for this parcel status.",
+      "boxReturn": "This order is sent in several boxes and not all of them are with delivery. It can go back only when they are."
     },
     "documents": {
       "title": "Documents",
@@ -192,7 +193,8 @@
       "download": "Download PDF",
       "downloading": "Downloading...",
       "printPackingSlip": "Print packing slip",
-      "printingSlip": "Preparing slip..."
+      "printingSlip": "Preparing slip...",
+      "printBoxSlip": "Packing slip, box {no}"
     },
     "parcelTax": {
       "title": "Sales tax",
@@ -396,6 +398,21 @@
         "staffFailed": "Could not load the drivers."
       }
     },
-    "replacementOf": "Replacement of {returnNumber}"
+    "replacementOf": "Replacement of {returnNumber}",
+    "boxes": {
+      "title": "Boxes",
+      "name": "Box {no} of {count}",
+      "short": "box {no}",
+      "warehouse": "Warehouse: {name}",
+      "status": {
+        "waiting": "Not packed yet",
+        "packed": "Waiting for pickup",
+        "picked_up": "Picked up",
+        "delivered": "Delivered",
+        "returning": "Going back",
+        "returned": "Back at the shop",
+        "cancelled": "Cancelled"
+      }
+    }
   }
 }

@@ -5,6 +5,7 @@ import {
   SELLER_ORDER_TABS,
   SELLER_ORDER_TAB_STATUSES,
   addressViewSchema,
+  boxNoOf,
   cancelStatusOf,
   sellerOrderEventSchema,
   type ParcelPayment,
@@ -240,6 +241,7 @@ export class SellerOrdersService {
                 id: e.id,
                 type: type.data,
                 actorType: e.actorType,
+                boxNo: boxNoOf(e.payload),
                 createdAt: e.createdAt.toISOString(),
               },
             ]

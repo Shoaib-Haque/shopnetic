@@ -26,6 +26,7 @@ import { CancelParcelDialog } from './cancel-parcel-dialog';
 import { ParcelHistory, ParcelSteps } from './parcel-progress';
 import { ParcelDocuments } from './parcel-documents';
 import { DeliverBy } from './deliver-by';
+import { DeliveryCode, OrderBoxes } from './order-boxes';
 import { CashNotice, ParcelNotice } from './parcel-notice';
 import { ReviewFormModal } from '@/features/reviews/review-modal';
 import { OpenDisputeModal } from '@/features/reviews/dispute-modal';
@@ -288,7 +289,10 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     </div>
                   </div>
 
-                  <ParcelSteps parcel={sub} placedAt={order.placedAt} locale={locale} />
+                  {/* One strip cannot tell the truth about several boxes; each has its own status. */}
+                  {sub.boxes.length > 1 ? null : (
+                    <ParcelSteps parcel={sub} placedAt={order.placedAt} locale={locale} />
+                  )}
                   <ParcelNotice
                     parcel={sub}
                     isCard={isCard}
@@ -306,16 +310,10 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     </p>
                   ) : null}
 
-                  {sub.deliveryCode ? (
-                    <div className="rounded-control bg-muted p-4 space-y-1">
-                      <p className="text-caption font-semibold text-foreground">
-                        {t('deliveryCode.title')}
-                      </p>
-                      <p className="text-h2 font-bold tabular-nums tracking-widest text-foreground">
-                        {sub.deliveryCode}
-                      </p>
-                      <p className="text-caption text-muted-foreground">{t('deliveryCode.body')}</p>
-                    </div>
+                  {sub.boxes.length > 1 ? (
+                    <OrderBoxes parcel={sub} locale={locale} />
+                  ) : sub.deliveryCode ? (
+                    <DeliveryCode code={sub.deliveryCode} />
                   ) : null}
 
                   <div className="divide-y divide-border/60">

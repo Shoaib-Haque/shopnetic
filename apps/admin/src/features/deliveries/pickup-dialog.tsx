@@ -19,6 +19,7 @@ import {
 import { Camera, CircleCheck, CircleX } from 'lucide-react';
 import { CodeScanner } from './code-scanner';
 import type { DeliveryErrorKey } from './error-copy';
+import { useParcelName } from './parcel-name';
 
 /** What staff have to do with the box in their hands. */
 export type PickupStage = 'code' | 'checking' | 'taken' | 'declined' | 'blocked' | 'gone';
@@ -43,6 +44,7 @@ export function PickupDialog({
   onClose: () => void;
 }) {
   const t = useTranslations('deliveries');
+  const parcelName = useParcelName();
   const id = useId();
   const [text, setText] = useState('');
   const [scanning, setScanning] = useState(false);
@@ -77,7 +79,7 @@ export function PickupDialog({
     <Modal open={parcel !== null} onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
       <ModalContent size="sm" closeLabel={t('close')}>
         <ModalHeader>
-          <ModalTitle>{t('pickup.title', { number: parcel?.orderNumber ?? '' })}</ModalTitle>
+          <ModalTitle>{t('pickup.title', { number: parcelName(parcel) })}</ModalTitle>
           <ModalDescription>{t('pickup.from', { shop: parcel?.shopName ?? '' })}</ModalDescription>
         </ModalHeader>
 
@@ -126,7 +128,13 @@ export function PickupDialog({
                 {t(scanning ? 'scan.close' : 'scan.open')}
               </Button>
               <p className="text-xs text-muted-foreground">
-                {t(cod ? 'pickup.hintCod' : 'pickup.hint')}
+                {t(
+                  cod
+                    ? 'pickup.hintCod'
+                    : (parcel?.boxCount ?? 1) > 1
+                      ? 'pickup.hintBoxes'
+                      : 'pickup.hint',
+                )}
               </p>
             </ModalBody>
             <ModalFooter className="gap-2">

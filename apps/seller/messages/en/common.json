@@ -790,7 +790,8 @@
       "qrAlt": "QR code of {code}",
       "from": "From: {shop}",
       "to": "To: {name}, {city}",
-      "items": "{count, plural, one {# item} other {# items}}"
+      "items": "{count, plural, one {# item} other {# items}}",
+      "linkBox": "Print label of box {no}, order {number}"
     },
     "placed": "Placed",
     "shipBy": "Pack by",
@@ -813,7 +814,9 @@
       "cancel": "Cancel order",
       "cancelNamed": "Cancel order {number}",
       "received": "Received back",
-      "receivedNamed": "Received order {number} back"
+      "receivedNamed": "Received order {number} back",
+      "packAll": "Mark all boxes as packed",
+      "packBox": "Mark box {no} as packed"
     },
     "toast": {
       "confirmed": "Order {number} confirmed.",
@@ -842,10 +845,11 @@
       "confirm": "Cancel order"
     },
     "packedDialog": {
-      "title": "Put this code on the box",
+      "title": "{count, plural, one {Put this code on the box} other {Put these codes on the boxes}}",
       "body": "Print the label or write the code by hand. Delivery staff need it at pickup.",
       "later": "You find the code again under \"Waiting for pickup\".",
-      "done": "Done"
+      "done": "Done",
+      "laterBoxes": "You find the codes again on the order page."
     },
     "reason": {
       "out_of_stock": "Out of stock",
@@ -909,7 +913,8 @@
       "download": "Download PDF",
       "downloading": "Downloading...",
       "printPackingSlip": "Print packing slip",
-      "printingSlip": "Preparing slip..."
+      "printingSlip": "Preparing slip...",
+      "printBoxSlip": "Packing slip, box {no}"
     },
     "notDelivered": "Not delivered: {reason}",
     "returnReason": {
@@ -935,7 +940,24 @@
     "lineVolumePrice": "Your volume price −{percent}%",
     "lineCampaign": "Campaign “{name}” (Shopnetic {platform}, you {seller})",
     "replacement": "Replacement of {returnNumber}",
-    "replacementHint": "Replacement at no charge: pack and hand it over as usual. Nothing is paid or invoiced."
+    "replacementHint": "Replacement at no charge: pack and hand it over as usual. Nothing is paid or invoiced.",
+    "boxes": {
+      "title": "Boxes",
+      "hint": "Pack each box on its own. Each has its own code and is picked up on its own.",
+      "name": "Box {no} of {count}",
+      "warehouse": "Warehouse: {name}",
+      "packed": "{count} boxes, {packed} packed",
+      "status": {
+        "waiting": "Not packed yet",
+        "packed": "Packed",
+        "picked_up": "Picked up",
+        "delivered": "Delivered",
+        "returning": "Coming back",
+        "returned": "Returned",
+        "cancelled": "Cancelled"
+      },
+      "short": "box {no}"
+    }
   },
   "notifications": {
     "title": "Notifications",

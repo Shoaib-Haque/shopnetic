@@ -26,6 +26,7 @@ import {
 } from '@shopnetic/ui';
 import type { DeliveryErrorKey } from './error-copy';
 import { NoteArea } from './note-area';
+import { useParcelName } from './parcel-name';
 
 /**
  * Receiver name plus the buyer's code, a reason why there is none, or the exact cash (plan/42 OL-D7,
@@ -52,6 +53,7 @@ export function DeliverDialog({
   onClose: () => void;
 }) {
   const t = useTranslations('deliveries');
+  const parcelName = useParcelName();
   const id = useId();
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
@@ -105,7 +107,7 @@ export function DeliverDialog({
     <Modal open={parcel !== null} onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
       <ModalContent size="sm" closeLabel={t('close')}>
         <ModalHeader>
-          <ModalTitle>{t('deliver.title', { number: parcel?.orderNumber ?? '' })}</ModalTitle>
+          <ModalTitle>{t('deliver.title', { number: parcelName(parcel) })}</ModalTitle>
           <ModalDescription>
             {t('deliver.to', { name: parcel?.receiver?.name ?? '' })}
           </ModalDescription>

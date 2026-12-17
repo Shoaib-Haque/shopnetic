@@ -498,4 +498,38 @@ describe('DeliveriesView', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
   });
+
+  it('two boxes of one order can be told apart (plan/50 SH-T14)', async () => {
+    show(
+      'pickup',
+      list([
+        parcel(1, { boxNo: 1, boxCount: 2 }),
+        parcel(2, { orderNumber: 'SN-1', boxNo: 2, boxCount: 2 }),
+      ]),
+    );
+    expect(await screen.findByText('Box 1 of 2')).toBeTruthy();
+    fetchMock.mockResolvedValueOnce(json({ data: own(2) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Take parcel SN-1, box 2 of 2' }));
+    await waitFor(() => expect(screen.queryByText('Box 2 of 2')).toBeNull());
+    expect(calls().at(-1)).toContain(`/parcels/${id(2)}/take`);
+    expect(await screen.findByText(/Parcel SN-1, box 2 of 2 is yours/)).toBeTruthy();
+  });
+
+  it('one of several boxes cannot be sent back yet: says so and sends nothing', async () => {
+    show(
+      'mine',
+      list([own(1, { status: 'picked_up', parcelCode: 'P-7F3K2', boxNo: 1, boxCount: 2 })]),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Could not deliver parcel SN-1, box 1 of 2' }),
+    );
+    const d = within(await screen.findByRole('dialog'));
+    fireEvent.click(d.getByLabelText('Buyer refused it'));
+    expect(d.getByText(/cannot go back on its own yet/)).toBeTruthy();
+    expect(d.queryByText(/gets the money back/)).toBeNull();
+    expect(d.getByRole('button', { name: 'Back to the shop' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(d.getByLabelText('Nobody home'));
+    expect(d.getByRole('button', { name: 'Save attempt' }).hasAttribute('disabled')).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

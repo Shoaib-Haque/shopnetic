@@ -3,6 +3,7 @@ import { useTranslations } from 'next-intl';
 import type {
   ReturnCondition,
   SellerCancelReason,
+  SellerOrderBox,
   SellerOrderDetail,
   SellerOrderSummary,
 } from '@shopnetic/contracts';
@@ -15,21 +16,30 @@ import {
   packOrder,
   receiveOrderBack,
 } from './api';
+import { hasSeveralBoxes, justPacked } from './boxes';
 import { isStale, orderErrorKey } from './error-copy';
 
+export interface PackedOrder {
+  order: SellerOrderSummary;
+  /** Which boxes, when the order has several. */
+  boxes: SellerOrderBox[];
+}
+
 export interface OrderActions {
+  /** The order, or the one box, that is being saved. */
   busyId: string | null;
   cancelling: SellerOrderSummary | null;
   askCancel: (order: SellerOrderSummary | null) => void;
-  /** Just packed: its code is shown. */
-  packed: SellerOrderSummary | null;
+  /** Just packed: the codes are shown. */
+  packed: PackedOrder | null;
   closePacked: () => void;
   /** Came back; asked whether it is still good. */
   receiving: SellerOrderSummary | null;
   askReceived: (order: SellerOrderSummary | null) => void;
   receive: (order: SellerOrderSummary, condition: ReturnCondition) => void;
   confirm: (order: SellerOrderSummary) => void;
-  pack: (order: SellerOrderSummary) => void;
+  /** One box, or everything that is still to be packed. */
+  pack: (order: SellerOrderSummary, boxId?: string) => void;
   cancel: (order: SellerOrderSummary, reason: SellerCancelReason, note: string) => void;
 }
 
@@ -41,7 +51,7 @@ export function useOrderActions(
   const t = useTranslations('orders');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<SellerOrderSummary | null>(null);
-  const [packed, setPacked] = useState<SellerOrderSummary | null>(null);
+  const [packed, setPacked] = useState<PackedOrder | null>(null);
   const [receiving, setReceiving] = useState<SellerOrderSummary | null>(null);
   // State is too late for a second click in the same frame.
   const running = useRef(false);
@@ -50,10 +60,11 @@ export function useOrderActions(
     order: SellerOrderSummary,
     call: () => Promise<SellerOrderDetail>,
     done: (after: SellerOrderDetail) => void,
+    busyKey: string = order.id,
   ): Promise<void> {
     if (running.current) return;
     running.current = true;
-    setBusyId(order.id);
+    setBusyId(busyKey);
     try {
       const after = await call();
       setCancelling(null);
@@ -101,11 +112,16 @@ export function useOrderActions(
         () => confirmOrder(order.id, order.updatedAt),
         () => notify.saved(t('toast.confirmed', { number: order.orderNumber })),
       ),
-    pack: (order) =>
+    pack: (order, boxId) =>
       void run(
         order,
-        () => packOrder(order.id, order.updatedAt),
-        (after) => setPacked(after),
+        () => packOrder(order.id, order.updatedAt, boxId),
+        (after) =>
+          setPacked({
+            order: after,
+            boxes: hasSeveralBoxes(after) ? justPacked(order, after) : [],
+          }),
+        boxId,
       ),
     cancel: (order, reason, note) =>
       void run(

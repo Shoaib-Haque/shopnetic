@@ -1,6 +1,11 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AdminOrderDetail, AdminOrderParcel, AdminOrderSummary } from '@shopnetic/contracts';
+import type {
+  AdminOrderBox,
+  AdminOrderDetail,
+  AdminOrderParcel,
+  AdminOrderSummary,
+} from '@shopnetic/contracts';
 import { renderAdmin } from '@/test/render';
 import { OrderDetailView } from './order-detail-view';
 import { OrdersView } from './orders-view';
@@ -534,5 +539,74 @@ describe('OrderDetailView', () => {
     expect(
       await screen.findByText('Campaign “12.12 Sale” (Shopnetic $1.50, seller $3.50)'),
     ).toBeTruthy();
+  });
+
+  it('lists two boxes with warehouse, code and staff, and prints a slip per box', async () => {
+    const box = (n: number, o: Partial<AdminOrderBox>): AdminOrderBox => ({
+      id: id(n),
+      boxNo: n,
+      status: 'waiting',
+      items: [{ lineId: id(6), title: `Item ${n}`, qty: n }],
+      packedAt: null,
+      pickedUpAt: null,
+      deliveredAt: null,
+      warehouseName: `Store ${n}`,
+      parcelCode: null,
+      assignedTo: null,
+      attempts: [],
+      receivedBy: null,
+      withoutCodeReason: null,
+      flaggedAt: null,
+      flagCheckedAt: null,
+      ...o,
+    });
+    const p = parcel({
+      status: 'picked_up',
+      boxes: [
+        box(1, {
+          status: 'picked_up',
+          parcelCode: 'P-AAAAA',
+          assignedTo: { id: id(5), email: 'anna@shopnetic.test' },
+        }),
+        box(2, {}),
+      ],
+    });
+    const order = detail(p);
+    const [placed] = order.events;
+    if (!placed) throw new Error('no event');
+    show(
+      json({
+        data: {
+          ...order,
+          events: [{ ...placed, subOrderId: p.id, type: 'packed', payload: { boxNo: 1 } }],
+        },
+      }),
+    );
+    const first = within(await screen.findByTestId('box-1'));
+    expect(first.getByText('Warehouse: Store 1')).toBeTruthy();
+    expect(first.getByText('Parcel code P-AAAAA')).toBeTruthy();
+    expect(first.getByText('With anna@shopnetic.test')).toBeTruthy();
+    expect(within(screen.getByTestId('box-2')).getByText('Not packed yet')).toBeTruthy();
+    // The top-level code is the first box only: not shown next to the list.
+    expect(screen.queryByText('Parcel code P-7F3K2')).toBeNull();
+    expect(screen.getByText(/· box 1/)).toBeTruthy();
+
+    fetchMock.mockResolvedValueOnce(fail('PACKING_SLIP_NOT_AVAILABLE', 409));
+    fireEvent.click(screen.getByRole('button', { name: 'Packing slip, box 2' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain(`/packing-slip?boxId=${id(2)}`);
+  });
+
+  it('send back while a box is still at the shop: says why', async () => {
+    show(
+      json({ data: detail(parcel({ status: 'picked_up', canCancel: false, canSendBack: true })) }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Stop the parcel/ }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('radio', { name: 'Buyer asked' }));
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Buyer called' } });
+    fetchMock.mockResolvedValueOnce(fail('BOX_RETURN_NOT_READY', 409));
+    fireEvent.click(dialog.getByRole('button', { name: 'Send back' }));
+    expect(await dialog.findByText(/not all of them are with delivery/)).toBeTruthy();
   });
 });

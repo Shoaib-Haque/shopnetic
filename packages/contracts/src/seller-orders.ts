@@ -118,6 +118,8 @@ export const sellerOrderEventSchema = z.object({
     'cancelled',
   ]),
   actorType: actorTypeSchema.nullable(),
+  /** Which of several boxes; null when it is about the whole order. */
+  boxNo: z.number().int().min(1).nullable().default(null),
   createdAt: z.string().datetime(),
 });
 export type SellerOrderEvent = z.infer<typeof sellerOrderEventSchema>;

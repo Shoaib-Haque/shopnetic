@@ -47,7 +47,8 @@
         "freeShippingWithCode": "Shipping: FREE with {code}",
         "freeOverThreshold": "Free shipping on orders over {amount}",
         "qtyLabel": "Qty: {qty}",
-        "continueToPayment": "Continue to payment"
+        "continueToPayment": "Continue to payment",
+        "boxes": "Arrives in {count} boxes"
       },
       "payment": {
         "title": "3. Payment Method",

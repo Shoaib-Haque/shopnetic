@@ -6,6 +6,7 @@ import { Download, FileText, Loader2, Printer } from 'lucide-react';
 import type { SellerOrderDetail } from '@shopnetic/contracts';
 import { Button, triggerFileDownload } from '@shopnetic/ui';
 import { OrdersApiError, downloadOrderDocument, downloadPackingSlip } from './api';
+import { hasSeveralBoxes } from './boxes';
 import { LocalTime } from './local-time';
 
 export function ParcelDocuments({ order, locale }: { order: SellerOrderDetail; locale: string }) {
@@ -17,6 +18,10 @@ export function ParcelDocuments({ order, locale }: { order: SellerOrderDetail; l
   const canPrintSlip = order.status !== 'pending' && order.status !== 'cancelled';
   const showSection = canPrintSlip || order.documentStatus !== 'none' || order.documents.length > 0;
   if (!showSection) return null;
+  // A slip names what is in its box, so every box has its own.
+  const slips: { id?: string; boxNo?: number }[] = hasSeveralBoxes(order)
+    ? order.boxes.filter((b) => b.status !== 'cancelled')
+    : [{}];
 
   function formatError(err: unknown): string {
     if (err instanceof OrdersApiError) {
@@ -46,13 +51,13 @@ export function ParcelDocuments({ order, locale }: { order: SellerOrderDetail; l
     }
   }
 
-  async function handlePrintSlip() {
+  async function handlePrintSlip(boxId?: string) {
     if (busyRef.current) return;
     busyRef.current = true;
-    setBusyKey('packing-slip');
+    setBusyKey(`slip-${boxId ?? ''}`);
     setError(null);
     try {
-      const { blob, filename } = await downloadPackingSlip(order.id);
+      const { blob, filename } = await downloadPackingSlip(order.id, boxId);
       const url = URL.createObjectURL(blob);
       triggerFileDownload(url, filename);
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
@@ -69,26 +74,33 @@ export function ParcelDocuments({ order, locale }: { order: SellerOrderDetail; l
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{t('documents.title')}</h2>
         {canPrintSlip ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11"
-            disabled={busyKey !== null}
-            onClick={handlePrintSlip}
-          >
-            {busyKey === 'packing-slip' ? (
-              <>
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />
-                {t('documents.printingSlip')}
-              </>
-            ) : (
-              <>
-                <Printer className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                {t('documents.printPackingSlip')}
-              </>
-            )}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {slips.map((slip) => (
+              <Button
+                key={slip.id ?? 'all'}
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-11"
+                disabled={busyKey !== null}
+                onClick={() => void handlePrintSlip(slip.id)}
+              >
+                {busyKey === `slip-${slip.id ?? ''}` ? (
+                  <>
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />
+                    {t('documents.printingSlip')}
+                  </>
+                ) : (
+                  <>
+                    <Printer className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                    {slip.boxNo === undefined
+                      ? t('documents.printPackingSlip')
+                      : t('documents.printBoxSlip', { no: slip.boxNo })}
+                  </>
+                )}
+              </Button>
+            ))}
+          </div>
         ) : null}
       </div>
 

@@ -33,6 +33,9 @@ export function ParcelDocuments({
   const showSection =
     canPrintSlip || parcel.documentStatus !== 'none' || parcel.documents.length > 0;
   if (!showSection) return null;
+  // A slip names what is in its box, so every box has its own.
+  const slips: { id?: string; boxNo?: number }[] =
+    parcel.boxes.length > 1 ? parcel.boxes.filter((b) => b.status !== 'cancelled') : [{}];
 
   function formatError(err: unknown): string {
     if (err instanceof AdminApiError) {
@@ -62,13 +65,13 @@ export function ParcelDocuments({
     }
   }
 
-  async function handlePrintSlip() {
+  async function handlePrintSlip(boxId?: string) {
     if (busyRef.current) return;
     busyRef.current = true;
-    setBusyKey('packing-slip');
+    setBusyKey(`slip-${boxId ?? ''}`);
     setError(null);
     try {
-      const { blob, filename } = await downloadPackingSlip(orderId, parcel.id);
+      const { blob, filename } = await downloadPackingSlip(orderId, parcel.id, boxId);
       const url = URL.createObjectURL(blob);
       triggerFileDownload(url, filename);
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
@@ -85,26 +88,33 @@ export function ParcelDocuments({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-medium text-muted-foreground">{t('documents.title')}</p>
         {canPrintSlip ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11"
-            disabled={busyKey !== null}
-            onClick={handlePrintSlip}
-          >
-            {busyKey === 'packing-slip' ? (
-              <>
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />
-                {t('documents.printingSlip')}
-              </>
-            ) : (
-              <>
-                <Printer className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                {t('documents.printPackingSlip')}
-              </>
-            )}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {slips.map((slip) => (
+              <Button
+                key={slip.id ?? 'all'}
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-11"
+                disabled={busyKey !== null}
+                onClick={() => void handlePrintSlip(slip.id)}
+              >
+                {busyKey === `slip-${slip.id ?? ''}` ? (
+                  <>
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />
+                    {t('documents.printingSlip')}
+                  </>
+                ) : (
+                  <>
+                    <Printer className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                    {slip.boxNo === undefined
+                      ? t('documents.printPackingSlip')
+                      : t('documents.printBoxSlip', { no: slip.boxNo })}
+                  </>
+                )}
+              </Button>
+            ))}
+          </div>
         ) : null}
       </div>
 

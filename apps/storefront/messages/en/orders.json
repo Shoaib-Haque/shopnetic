@@ -187,7 +187,8 @@
           "unsafe": "it was not safe to deliver",
           "damaged": "the parcel was damaged",
           "other": "problem at the address"
-        }
+        },
+        "ofBox": "{text} (box {no})"
       },
       "cancel": {
         "button": "Cancel parcel",
@@ -250,7 +251,23 @@
           "generic": "Could not download the document. Please try again."
         }
       },
-      "replacementBadge": "Replacement"
+      "replacementBadge": "Replacement",
+      "boxes": {
+        "title": "Boxes",
+        "arrives": "Arrives in {count} boxes",
+        "name": "Box {no} of {count}",
+        "item": "{qty} × {title}",
+        "status": {
+          "waiting": "Being prepared",
+          "packed": "Packed",
+          "picked_up": "On its way",
+          "delivered": "Delivered",
+          "returning": "Going back to seller",
+          "returned": "Returned to seller",
+          "cancelled": "Cancelled"
+        },
+        "heading": "Sent in {count} boxes"
+      }
     },
     "messages": {
       "title": "Messages",

@@ -162,7 +162,7 @@ export function StepReviewPlace({
                 <div className="flex items-center justify-between border-b border-border pb-2 text-caption">
                   <span className="font-bold text-foreground">{group.sellerName}</span>
                   <span className="text-muted-foreground">
-                    <DeliveryTime group={group} locale={locale} />
+                    <DeliveryTime group={group} locale={locale} isCod={isCod} />
                   </span>
                 </div>
 

@@ -347,6 +347,7 @@ describe.skipIf(!hasDb)('Boxes, plan/50 SH2 (integration)', () => {
       [1, 'packed', 'Dallas', 1],
       [2, 'waiting', 'Reno', 1],
     ]);
+    expect(packed.events.find((e) => e.type === 'packed')?.boxNo).toBe(1);
     expect(await statusOf(o.partId)).toEqual(['placed', 'confirmed']);
     await expect(delivery.get(staff, second.id)).rejects.toMatchObject({ status: 404 });
     expect(await delivery.get(staff, first.id)).toMatchObject({ boxNo: 1, boxCount: 2 });

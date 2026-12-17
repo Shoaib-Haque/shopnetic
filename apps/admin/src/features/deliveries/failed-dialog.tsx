@@ -24,6 +24,7 @@ import {
 } from '@shopnetic/ui';
 import type { DeliveryErrorKey } from './error-copy';
 import { NoteArea } from './note-area';
+import { useParcelName } from './parcel-name';
 
 /** Why it could not be delivered; says first when the parcel goes back (plan/42 OL-D9, OL-D25). */
 export function FailedDialog({
@@ -42,6 +43,7 @@ export function FailedDialog({
   onClose: () => void;
 }) {
   const t = useTranslations('deliveries');
+  const parcelName = useParcelName();
   const id = useId();
   const [reason, setReason] = useState<DeliveryAttemptReason | null>(null);
   const [note, setNote] = useState('');
@@ -56,6 +58,8 @@ export function FailedDialog({
 
   const attemptNo = (parcel?.attempts ?? 0) + 1;
   const back = reason !== null && goesBack(reason, attemptNo);
+  // plan/50 SH3 adds the way back for one of several boxes; until then the server refuses it.
+  const stuck = back && (parcel?.boxCount ?? 1) > 1;
   const tooSoon =
     reason !== null &&
     !goesBack(reason, 1) &&
@@ -68,14 +72,14 @@ export function FailedDialog({
     event.preventDefault();
     if (busy || !online) return;
     setTried(true);
-    if (reason && !noteMissing && !tooSoon) onFailed(reason, note.trim());
+    if (reason && !noteMissing && !tooSoon && !stuck) onFailed(reason, note.trim());
   }
 
   return (
     <Modal open={parcel !== null} onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
       <ModalContent size="sm" closeLabel={t('close')}>
         <ModalHeader>
-          <ModalTitle>{t('failed.title', { number: parcel?.orderNumber ?? '' })}</ModalTitle>
+          <ModalTitle>{t('failed.title', { number: parcelName(parcel) })}</ModalTitle>
           <ModalDescription>
             {t('attempt', { no: attemptNo, max: DELIVERY_MAX_ATTEMPTS })}
           </ModalDescription>
@@ -123,6 +127,10 @@ export function FailedDialog({
               <p role="alert" className="text-sm text-destructive">
                 {t('errors.tooSoon', { hours: DELIVERY_ATTEMPT_GAP_HOURS })}
               </p>
+            ) : stuck ? (
+              <p role="alert" className="text-sm text-destructive">
+                {t('errors.boxReturn')}
+              </p>
             ) : back ? (
               <p role="status" className="rounded-lg border border-warning bg-muted p-3 text-sm">
                 {t('failed.back')}{' '}
@@ -151,7 +159,7 @@ export function FailedDialog({
               type="submit"
               variant={back ? 'destructive' : 'primary'}
               loading={busy}
-              disabled={busy || !online || tooSoon}
+              disabled={busy || !online || tooSoon || stuck}
               className="min-h-11 flex-1"
             >
               {t(back ? 'failed.submitBack' : 'failed.submit')}

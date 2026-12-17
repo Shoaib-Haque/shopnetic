@@ -69,11 +69,12 @@ const errorBodySchema = z.object({ error: z.object({ code: z.string() }) });
 export async function downloadPackingSlip(
   orderId: string,
   subOrderId: string,
+  boxId?: string,
 ): Promise<{ blob: Blob; filename: string }> {
   let res: Response;
   try {
     res = await fetch(
-      `/api/admin/orders/${encodeURIComponent(orderId)}/parcels/${encodeURIComponent(subOrderId)}/packing-slip`,
+      `/api/admin/orders/${encodeURIComponent(orderId)}/parcels/${encodeURIComponent(subOrderId)}/packing-slip${boxId ? `?boxId=${encodeURIComponent(boxId)}` : ''}`,
     );
   } catch {
     throw new AdminApiError('OFFLINE', 0);

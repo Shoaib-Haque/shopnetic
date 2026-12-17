@@ -1202,3 +1202,18 @@ waiting. [49 XN] = plan/49 section 6 row.
 [ ] T516. Seller dashboard, Catalog health: offers without a weight are counted; the score does not change. [50 SH-T8]
 [ ] T517. Slow API -> skeletons, never $0 shipping; 500 -> message with Try again; offline save keeps the form; double click ->
         one zone; 390 px and dark mode fit. [50 F1-F3, F5]
+
+========== 23. Boxes (written 2026-12-16 by Claude, plan/50 SH2) ==========
+Needs: the seller has two warehouses, product X only in one and product Y only in the other.
+[ ] T518. Buyer buys X and Y by card -> checkout, review and confirmation say "Arrives in 2 boxes", one shipping fee. With cash on
+        delivery the review step does not say it. X alone -> no box text. [50 B1]
+[ ] T519. Seller, To confirm -> Confirm -> open the order: 2 boxes with warehouse and items. "Mark box 1 as packed" -> code and label
+        of box 1 only; the list says "2 boxes, 1 packed" and stays in To pack. Packing slip, box 2 has only Y. [50 B2]
+[ ] T520. Driver 1 (delivery@) takes and picks up box 1 -> card charged, buyer order "Partly shipped", a code at box 1 only. [50 B3, B4]
+[ ] T521. The seller can still pack box 2, but not cancel. Driver 2 (delivery2@) picks it up -> no second charge. [50 B4]
+[ ] T522. Code of box 2 at box 1 -> refused. Deliver box 1 -> "Partly delivered"; box 2 -> "Delivered". [50 B3, B4]
+[ ] T523. "Buyer refused it" for one of two boxes -> message, the button stays off (comes with SH3). [50 section 4.4]
+[ ] T524. Admin order page lists both boxes with warehouse, code and staff; the history names the box. [50 B5]
+[ ] T525. An order placed before the update opens, can be packed and delivered as before. [50 B7]
+[ ] T526. Slow API -> skeletons; 500 -> message with Try again; offline on pack -> offline message; double click -> one request;
+        390 px and dark mode fit. [50 F1-F3, F5]

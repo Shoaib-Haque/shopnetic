@@ -10,6 +10,7 @@ import {
 import { Button, StatusBadge } from '@shopnetic/ui';
 import { MapPin, Phone, Store } from 'lucide-react';
 import { LocalTime } from './local-time';
+import { useParcelName } from './parcel-name';
 
 export function ParcelCard({
   parcel,
@@ -33,6 +34,7 @@ export function ParcelCard({
   onFailed: () => void;
 }) {
   const t = useTranslations('deliveries');
+  const name = useParcelName()(parcel);
   const { receiver } = parcel;
   const waiting = parcel.status === 'packed';
   const onTheWay = parcel.mine && parcel.status === 'picked_up';
@@ -43,6 +45,11 @@ export function ParcelCard({
     <li className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-sm font-semibold">{parcel.orderNumber}</span>
+        {parcel.boxCount > 1 ? (
+          <StatusBadge tone="neutral">
+            {t('badge.box', { no: parcel.boxNo, count: parcel.boxCount })}
+          </StatusBadge>
+        ) : null}
         {parcel.replacementOfReturnNumber ? (
           <StatusBadge tone="neutral">{t('badge.replacement')}</StatusBadge>
         ) : null}
@@ -130,7 +137,7 @@ export function ParcelCard({
             onClick={onTake}
             loading={busy}
             disabled={disabled}
-            aria-label={t('actions.takeNamed', { number: parcel.orderNumber })}
+            aria-label={t('actions.takeNamed', { number: name })}
             className="min-h-12 flex-1"
           >
             {t('actions.take')}
@@ -141,7 +148,7 @@ export function ParcelCard({
             <Button
               onClick={onPickUp}
               disabled={disabled}
-              aria-label={t('actions.pickUpNamed', { number: parcel.orderNumber })}
+              aria-label={t('actions.pickUpNamed', { number: name })}
               className="min-h-12 flex-1"
             >
               {t(checking ? 'actions.seePayment' : 'actions.pickUp')}
@@ -151,7 +158,7 @@ export function ParcelCard({
               onClick={onRelease}
               loading={busy}
               disabled={disabled || checking}
-              aria-label={t('actions.releaseNamed', { number: parcel.orderNumber })}
+              aria-label={t('actions.releaseNamed', { number: name })}
               className="min-h-12"
             >
               {t('actions.release')}
@@ -163,7 +170,7 @@ export function ParcelCard({
             <Button
               onClick={onDeliver}
               disabled={disabled}
-              aria-label={t('actions.deliverNamed', { number: parcel.orderNumber })}
+              aria-label={t('actions.deliverNamed', { number: name })}
               className="min-h-12 flex-1"
             >
               {t('actions.deliver')}
@@ -172,7 +179,7 @@ export function ParcelCard({
               variant="outline"
               onClick={onFailed}
               disabled={disabled}
-              aria-label={t('actions.failedNamed', { number: parcel.orderNumber })}
+              aria-label={t('actions.failedNamed', { number: name })}
               className="min-h-12 flex-1"
             >
               {t('actions.failed')}
