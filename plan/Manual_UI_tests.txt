@@ -1182,12 +1182,12 @@ waiting. [49 XN] = plan/49 section 6 row.
 
 ========== 22. Shipping zones (written 2026-12-16 by Claude, plan/50 SH1) ==========
 --- Admin (admin@) > Shipping zones ---
-[ ] T507. Add a zone with CA, WA and ZIP 891 -> it is in the list. A second zone with CA -> "Already in another zone: CA (...)",
+[x] T507. (Passed by Claude on review 2026-12-17.) Add a zone with CA, WA and ZIP 891 -> it is in the list. A second zone with CA -> "Already in another zone: CA (...)",
         your inputs stay. [50 A1]
-[ ] T508. "Rest of USA" has Edit but no Delete. Delete another zone -> Undo brings it back. [50 A2]
+[x] T508. (Passed by Claude on review 2026-12-17.) "Rest of USA" has Edit but no Delete. Delete another zone -> Undo brings it back. [50 A2]
 [ ] T509. Rest of USA: $7.99 up to 1 kg, $1.50 per extra kg, free from $75. Try a price: NY, 10001, 3.2 kg, $20 -> $12.49;
         with $80 -> "free instead of $12.49". ZIP 89101 -> the zone with 891. [50 A3]
-[ ] T510. Open the same zone in two tabs, save both -> the second says someone else changed it; close, reopen, save works.
+[x] T510. (Passed by Claude on review 2026-12-17.) Open the same zone in two tabs, save both -> the second says someone else changed it; close, reopen, save works.
         [50 A7]
 [ ] T511. Zone changes are in the audit log; service@ gets no access to the page. [50 A1]
 --- Buyer (buyer@) ---
@@ -1195,7 +1195,7 @@ waiting. [49 XN] = plan/49 section 6 row.
         seller, fee in the total. [50 A6]
 [ ] T513. Checkout: another address -> other fee and day. Items over the free amount -> Free with the old fee struck through. Code
         SHIPFREE still works. [50 A4]
-[ ] T514. Set a zone to not delivered, choose an address there -> clear message, "Change address", Continue is off. [50 A2]
+[x] T514. (Passed by Claude on review 2026-12-17.) Set a zone to not delivered, choose an address there -> clear message, "Change address", Continue is off. [50 A2]
 [ ] T515. At the last step, admin changes the price -> Place shows old and new total first. Admin closes the zone -> back to the
         delivery step. The placed order keeps its price and day. [50 A5]
 --- Seller and resiliency ---
@@ -1214,7 +1214,7 @@ Needs: the seller has two warehouses, product X only in one and product Y only i
 [ ] T522. Code of box 2 at box 1 -> refused. Deliver box 1 -> "Partly delivered"; box 2 -> "Delivered". [50 B3, B4]
 [ ] T523. "Buyer refused it" for one of two boxes -> see T532. [50 section 4.4]
 [ ] T524. Admin order page lists both boxes with warehouse, code and staff; the history names the box. [50 B5]
-[ ] T525. An order placed before the update opens, can be packed and delivered as before. [50 B7]
+[x] T525. (Passed by Claude on review 2026-12-17.) An order placed before the update opens, can be packed and delivered as before. [50 B7]
 [ ] T526. Slow API -> skeletons; 500 -> message with Try again; offline on pack -> offline message; double click -> one request;
         390 px and dark mode fit. [50 F1-F3, F5]
 
@@ -1226,12 +1226,12 @@ Needs: the two warehouses of section 23. X costs about $20 in one, Y about $15 i
 [ ] T529. Order X and Y, deliver box 1. Seller: "Cancel box 2" -> order "Delivered"; buyer page shows the refund of Y and its tax,
         no shipping; a credit note with Y only. Admin, Ledger: commission of Y given back. [50 C3]
 [ ] T530. Buyer: no "Cancel box" while box 2 is in time. After its pack day: "Late" and "Cancel box" at box 2 only. [50 C4]
-[ ] T531. Box 2 not packed 7 days after its day (change the date in the database) -> after the hourly job cancelled and refunded,
+[x] T531. (Passed by Claude on review 2026-12-17.) Box 2 not packed 7 days after its day (change the date in the database) -> after the hourly job cancelled and refunded,
         buyer and seller get an email. [50 SH-P7]
-[ ] T532. Driver: third failed visit for box 2 -> "Back to the shop", the buyer gets the money for its items. Seller: "Received
+[x] T532. (Passed by Claude on review 2026-12-17.) Driver: third failed visit for box 2 -> "Back to the shop", the buyer gets the money for its items. Seller: "Received
         back" at box 2 -> the stock of Y goes up by one. [50 C5]
-[ ] T533. Return an item of box 1 while box 2 is on its way -> only items that arrived are in the form. [50 C6]
-[ ] T534. Checkout with X and Y -> Cash on delivery is off: "a seller sends it in more than one box". [50 C7]
+[x] T533. (Passed by Claude on review 2026-12-17.) Return an item of box 1 while box 2 is on its way -> only items that arrived are in the form. [50 C6]
+[x] T534. (Passed by Claude on review 2026-12-17.) Checkout with X and Y -> Cash on delivery is off: "a seller sends it in more than one box". [50 C7]
 [ ] T535. Admin order page: cancel box 2 and send back box 1, each with reason and note; the history names the box. [50 C3]
 [ ] T536. Declined refund of a box (card that refuses refunds) -> "Try refund again" on the order page. [50 C8]
 [ ] T537. Slow API, 500, offline and double click on split, cancel and received back -> message, inputs stay, one request; 390 px

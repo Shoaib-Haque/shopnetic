@@ -9,10 +9,10 @@ not features and are left out of the totals.
 
 | | Rows |
 |---|---|
-| Shipped | 130 |
-| Shipped (partial) | 19 |
+| Shipped | 132 |
+| Shipped (partial) | 18 |
 | Built, review pending | 6 |
-| Building | 2 |
+| Building | 1 |
 | Planned, scheduled | 1 |
 | Planned, unscheduled | 42 |
 | Flagged gap | 30 |
@@ -20,8 +20,8 @@ not features and are left out of the totals.
 | **Features (total)** | **245** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 130 of 245 features = 53.1 %.**
-- **Done of the launch scope (Deferred left out): 130 of 230 = 56.5 %.**
+- **Done: 132 of 245 features = 53.9 %.**
+- **Done of the launch scope (Deferred left out): 132 of 230 = 57.4 %.**
 - **Before launch (Phase 2b, owner 2026-12-10):** rows marked "Before launch: `21` Phase 2b #N" — in the owner's order (2026-12-11): returns, messaging, platform campaigns, shipping, digital goods, recommendations v1, seller depth, fraud. Search for "Phase 2b #".
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
@@ -146,7 +146,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Consolidation-hub cross-docking manifests for sellers | Flagged gap | `05` section 11.8 / `38` section 3.5 | **Hold — Q37**. |
 | Shop policies (shipping/returns/cancellation/warranty) | Planned, unscheduled | `05` section 2 | **Before launch: `21` Phase 2b #7.** |
 | Team members / sub-users (seller-scoped staff) | Planned, unscheduled | `05` section 2 (Phase 3) | Same gap as "staff sub-accounts" above, listed twice in the doc. **Before launch: `21` Phase 2b #7.** |
-| Seller order fulfilment (accept/pack/ship/partial-ship/cancel/RMA) | Shipped (partial) | `05` section 4 / `42` | Confirm, pack and cancel (`42` OL-3) and returns (`47`, 2026-12-14) are shipped; delivery is by platform staff (OL-4). Partial ship is not built. **Before launch: `21` Phase 2b #4.** |
+| Seller order fulfilment (accept/pack/ship/partial-ship/cancel/RMA) | Shipped | `05` section 4 / `42` / `50` | Confirm, pack and cancel (`42` OL-3) and returns (`47`, 2026-12-14) are shipped; delivery is by platform staff (OL-4). Partial ship: `50` SH3, passed on review 2026-12-17. |
 | Seller-scoped promotions/coupons within platform rules | Shipped | `05` section 5 / `34` | Verified on review (C1). Seller `/coupons` UI built in C1b (own shop coupons, co-funded accept/stop, order earnings). |
 | Seller finance (balance, ledger view, fees, payout schedule, statements) | Shipped | `05` section 6 / `42` | Balance, ledger entries, payouts tab, next payout, reserve and monthly PDF + CSV statements passed on review 2026-12-07/08 (`45` P2–P5). Test mode. |
 | Seller analytics & insights (sales, traffic, quality metrics) | Shipped (partial) | `05` section 7 | Sales reports are shipped (`30`). Traffic and quality metrics are not built. **Before launch: `21` Phase 2b #7.** |
@@ -169,7 +169,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Impersonation / "view as" (read-only support, write-mode audited) | Planned, unscheduled | `06` | Deferred per doc header. |
 | Four-eyes approval workflow for platform config | Planned, unscheduled | `06` | Deferred per doc header. |
 | Customer support ticketing / dispute resolution queues | Planned, unscheduled | `06` | Ticketing not built (Phase 3). The A-to-Z dispute and fraud report queues exist in admin `/disputes` (`35`). |
-| Carrier/shipping config tables | Building | `06` / `50` | Zone table (`50` SH0), zones screen and checkout (SH1) built 2026-12-16, review check pending; carrier in SH4. **Before launch: `21` Phase 2b #4.** |
+| Carrier/shipping config tables | Building | `06` / `50` | Zone table (`50` SH0), zones screen and checkout (SH1) passed on review 2026-12-17; carrier in SH4. **Before launch: `21` Phase 2b #4.** |
 | Buyer management (search, suspend/ban, GDPR anonymize, self-serve delete) | Shipped | `06` / `43` | BM1–BM4 verified on review (2026-12-01/02); some manual steps left to the owner (`43` section 7). Admin buyers list and page, suspend/ban, anonymize (Super Admin), self-serve delete with 7-day cool-off and nightly `buyer-deletion` job; store credit dropped (`43` BM-D5). |
 | Seller rating (from verified product reviews, 12 months) | Shipped | `43` section 5 | BM4 verified on review 2026-12-02. Shop header, PDP "Sold by", admin seller window; "New seller" under 3 ratings; recalculated with each review change and by the nightly `seller-rating` job. |
 | Platform-wide promotions/campaigns admin UI | Shipped | `06` / `34` / `49` | **Before launch: `21` Phase 2b #3.** CM0–CM4 (`49`) passed on review 2026-12-16 after fixes: campaigns and flash sales with funding split and budget, seller applications and invitations, campaign prices up to orders and refunds, landing page, reminders, results with CSV, merchandising slots. |
@@ -483,7 +483,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Seller-defined shipping zones (country-code sets, priority-ranked) | Building | `50` SH1 / `39` section 2 | Platform zones by state and ZIP (`50` SH-P1), not seller zones. Built 2026-12-16 (SH1), review check pending. **Before launch: `21` Phase 2b #4.** |
+| Seller-defined shipping zones (country-code sets, priority-ranked) | Shipped | `50` SH1 / `39` section 2 | Platform zones by state and ZIP (`50` SH-P1), not seller zones. SH1, passed on review 2026-12-17. |
 | Platform shipping price: admin screen, API, audit event | Shipped | `42` OL-1b / `06` group 7 | `/settings/shipping`, `shipping:manage`. Replaced by the zones screen in `50` SH1. |
 | Flat / weight-tier / price-threshold rate rules | Shipped (partial) | `39` section 3,4 | Flat rate and free-over threshold built, platform-wide. No weight tiers. |
 | Per-sub-order shipping calculation (multi-seller cart split) | Shipped | `39` section 2,4 | Calculated per parcel, from the address's zone since `50` SH1. |
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-17 — `50` SH0 to SH3 passed on review: zones Building → Shipped, seller fulfilment Shipped (partial) → Shipped (partial ship built). Done 130 → 132/245 = 53.9 % (launch 132/230 = 57.4 %). Config tables stay Building until the carrier (SH4).
 - 2026-12-17 — `50` SH3 built (partial shipments: split, cancel, send back and refund per box). Review check pending. Done unchanged 130/245.
 - 2026-12-16 — `50` SH2b built (box screens). Review check pending. Done unchanged 130/245.
 - 2026-12-16 — `50` SH2a built (boxes: data, API, jobs; no screens). No row changes status before the screens. Done unchanged 130/245.

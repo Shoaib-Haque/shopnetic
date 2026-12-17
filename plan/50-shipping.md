@@ -1,6 +1,6 @@
 # 50 — Shipping: zones, boxes from several warehouses, partial shipments, carriers
 
-Status: SH0 (tables and rules) and SH1 (zones, visible to admin and buyers) built 2026-12-16; review check of both pending. SH2 (boxes: SH2a data, API and jobs; SH2b screens) built 2026-12-16; review check pending. SH3 (partial shipments) built 2026-12-17; review check pending. SH4–SH6 not started.
+Status: part 1 (SH0 to SH3: zones, boxes, partial shipments, own staff) passed on review 2026-12-17. Open from it: a declined refund of a box (C8) live. SH4–SH6 (carrier) not started.
 Phase: `21` Phase 2b #4 (after returns `47`, messaging `48` and campaigns `49`).
 Related: `42-order-lifecycle.md` (parcels, delivery staff, ledger), `39-shipping-and-delivery-rate-engine.md` (older rate design; where it differs, this file wins), `12-cart-checkout-orders.md` (checkout), `44-stripe-payments.md` (card holds), `45-payouts.md` (escrow release), `46-invoices.md` (packing slips), `47-returns.md` (refund per item, return pickup), `33-tax-and-vat-engine.md`, `34-coupons-and-promotions.md` (free-shipping codes).
 
@@ -177,10 +177,10 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | Batch | Contents | Needs |
 | --- | --- | --- |
 | **Part 1** | | |
-| SH0 | Foundation: migrations SH-T2 to SH-T5 with the fill of old rows, contracts, `resolveZone` / `zonePrice` / `planBoxes` with tests, permissions. Nothing visible changes. | Built 2026-12-16, review check pending |
-| SH1 | Zones: admin screen in `/settings/shipping`, price and "not delivered here" in cart and checkout, snapshot on the order, delivery date (SH-T7 to SH-T11), missing weights in Catalog health. | Built 2026-12-16, review check pending |
-| SH2 | Boxes: status per box, boxes by warehouse, delivery staff, seller, buyer and admin screens, packing slip per box, capture at first pickup, jobs (SH-T12 to SH-T15, SH-T19 to SH-T21). The largest and riskiest batch, in two parts: SH2a (data, API, jobs) built 2026-12-16; SH2b (screens) built 2026-12-16, review check pending. | SH1 |
-| SH3 | Partial shipments: split, cancel or failure of one box, refund of its items, returns per delivered box, COD rule (SH-T16 to SH-T18, SH-P7 to SH-P9). Built 2026-12-17, review check pending. | SH2 |
+| SH0 | Foundation: migrations SH-T2 to SH-T5 with the fill of old rows, contracts, `resolveZone` / `zonePrice` / `planBoxes` with tests, permissions. Nothing visible changes. | Built 2026-12-16, passed on review 2026-12-17 |
+| SH1 | Zones: admin screen in `/settings/shipping`, price and "not delivered here" in cart and checkout, snapshot on the order, delivery date (SH-T7 to SH-T11), missing weights in Catalog health. | Built 2026-12-16, passed on review 2026-12-17 |
+| SH2 | Boxes: status per box, boxes by warehouse, delivery staff, seller, buyer and admin screens, packing slip per box, capture at first pickup, jobs (SH-T12 to SH-T15, SH-T19 to SH-T21). The largest and riskiest batch, in two parts: SH2a (data, API, jobs) built 2026-12-16; SH2b (screens) built 2026-12-16; passed on review 2026-12-17. | SH1 |
+| SH3 | Partial shipments: split, cancel or failure of one box, refund of its items, returns per delivered box, COD rule (SH-T16 to SH-T18, SH-P7 to SH-P9). Built 2026-12-17, passed on review the same day. | SH2 |
 | **Part 2** | | |
 | SH4 | Carrier: probe, provider interface, label buy / void / print, capture at the label, ledger, admin cost list. | SH3, provider test account |
 | SH5 | Tracking: webhook, box moves, buyer tracking page and notices, "no scan" reminders, daily check. | SH4 |
@@ -261,6 +261,7 @@ A test account at the chosen service, its test key and webhook secret in `.env` 
 
 ## Changelog
 
+- 2026-12-17 — SH0 to SH3 checked on review (edee6b1d, Claude) with Stripe test mode: no fixes needed. Live: A1 to A7 (A5 over the API), B1 to B5, B7 (an old cash order), C1, C3 to C7, the 7-day rule, emails, credit notes, ledger balance, 500 and offline on the return form. B6, C2 and the slow API by tests or the local run. Not run: C8, because it needs the Stripe CLI to pass on the webhook. The storefront ran from main against the review API: its dev cache on review hangs.
 - 2026-12-17 — SH3 built: split, cancel, send back and refund of one box, returns per arrived box, no cash with several boxes. Group C1 to C7 and F1, F2, F3, F5 run on a local scratch stack in a headless browser with the fake payment provider (500 answered in the page; first two failed visits dated back). The 7-day job, the emails and C8 by tests only. Not yet on review.
 - 2026-12-16 — SH2b built: boxes on the seller, delivery, admin, buyer and checkout screens. Group B1 to B5 and F1, F2, F3, F5 run on a local scratch stack (offline simulated in the page; second box taken, picked up and delivered over the API); B6 by integration test; B7 only on review. Not yet on review.
 - 2026-12-16 — SH2a built: several boxes per seller part with their own status, code, courier and slip; one charge at the first pickup; jobs and emails per box. No screen changed yet. Integration tests only, not live.
