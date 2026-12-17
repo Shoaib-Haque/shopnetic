@@ -1,6 +1,6 @@
 # 50 — Shipping: zones, boxes from several warehouses, partial shipments, carriers
 
-Status: part 1 (SH0 to SH3: zones, boxes, partial shipments, own staff) passed on review 2026-12-17. Open from it: a declined refund of a box (C8) live. SH4–SH6 (carrier) not started.
+Status: part 1 (SH0 to SH3: zones, boxes, partial shipments, own staff) passed on review 2026-12-17. Open from it: a declined refund of a box (C8) live. SH4–SH6 (carrier) confirmed for launch by the owner 2026-12-17; details in section 4.5a, not built yet.
 Phase: `21` Phase 2b #4 (after returns `47`, messaging `48` and campaigns `49`).
 Related: `42-order-lifecycle.md` (parcels, delivery staff, ledger), `39-shipping-and-delivery-rate-engine.md` (older rate design; where it differs, this file wins), `12-cart-checkout-orders.md` (checkout), `44-stripe-payments.md` (card holds), `45-payouts.md` (escrow release), `46-invoices.md` (packing slips), `47-returns.md` (refund per item, return pickup), `33-tax-and-vat-engine.md`, `34-coupons-and-promotions.md` (free-shipping codes).
 
@@ -165,6 +165,58 @@ Note on SH-P7: Stripe can charge one hold in several steps ("multicapture"), but
 - **SH-T28** Carrier returns (`47`): an approved return in a carrier zone gives the buyer a label instead of a pickup. First scan = "picked up", delivered to the seller = "arrived", which starts the inspection clock. The return price ($4.99) and who pays stay as in RT-D3. Send-back trips and replacement parcels follow the zone too.
 - **SH-T29** Switch: `CARRIER_PROVIDER` = `none` / `fake` / `shippo`. With `none` a zone cannot be set to "carrier". So part 1 can go live alone.
 
+### 4.5a Carrier details (2026-12-17, final for SH4; they win over 4.5 where they differ)
+
+Checked in Shippo's documentation on 2026-12-17, to be confirmed by the probe: buying a label has no idempotency key, but labels can be listed by rate id; a refund (void) can take 14 days and a label must be voided within 90 days; test labels get tracking numbers but **no tracking updates**; signed webhooks (HMAC) must be requested from Shippo and can take 10 business days; return labels exist for USPS, UPS and FedEx only and are paid when used; the parcel size is required; there is no message about weight corrections.
+
+**Switch and provider**
+
+- **SH-T32** `CARRIER_PROVIDER` = `none` (default) / `fake` / `shippo`, for `apps/api` and `apps/workers`. `shippo` needs `SHIPPO_API_KEY`; only `shippo_test_` keys are accepted in this phase, any other key stops the boot, like Stripe. `fake` is refused when `NODE_ENV=production`. With `none`, label calls answer 409 `CARRIER_NOT_AVAILABLE`.
+- **SH-T33** Plain `fetch` with a timeout (20 s for buying, 10 s otherwise), no SDK. Every answer is parsed with Zod. Units are `g` and `mm`, sent as text. The price text is turned into cents without floats; a currency other than USD is an error.
+- **SH-T34** The carrier gets the buyer's name, address and phone, and as sender the shop name, the warehouse address and Shopnetic's support email and phone (`CARRIER_SENDER_EMAIL`, `CARRIER_SENDER_PHONE`). The buyer's email is never sent. `metadata` holds only our label id.
+
+**Label**
+
+- **SH-T35** Table `shipping.label`: `kind` (`outbound`, later `return` and `send_back`), `parcel_id`, `seller_id`, `status`, provider, rate and transaction refs, carrier, service, tracking number and link, `cost_minor`, weight and size, file key, failure code, tries, next try, dates. At most one open label per box (partial unique index).
+- **SH-T36** States: `pending` (waits for the card) → `buying` → `bought`; `failed`; `void_pending` → `voided` or `void_refused`.
+- **SH-T37** "Get label" order: (1) **quote first**, without a lock or money: no price or a wrong address → nothing is charged; (2) lock the seller part, check it again, write the label as `pending` with the chosen rate, start the capture if the part is not paid yet, commit; (3) capture; (4) `buying`, buy with the stored rate; (5) save the label, store the file, box → `packed`, ledger, event. No network call inside a transaction.
+- **SH-T38** What "paid" means is decided in one function, used by the driver's pickup and by the label: replacement parcel → nothing to pay; already captured → nothing; wallet only → the capture of 0; card → capture. A capture for a label must not mark a box as picked up.
+- **SH-T39** **No answer when buying:** the label stays `buying`. A job looks the rate up in the provider's label list. Found → it is taken over. Not found in two looks at least 10 minutes apart → `failed`, and the seller can try again. Never buy a second time while the first answer is unknown.
+- **SH-T40** Declined card → label `failed`, box stays `waiting`, same limit of tries as today. A bank without an answer → label stays `pending`; when the settle job finishes the capture, the label job goes on.
+- **SH-T41** The seller enters the weight and size of the packed box. The weight is filled in from the items; the size from the item when the box holds one unit with a size, otherwise empty. Limits: 1 g to 68 kg, each side 10 to 2,740 mm.
+- **SH-T42** Choice of label: the cheapest rate whose estimated days fit the zone's last day; if none fits, the fastest one. Rates without days count as not fitting. The seller sees carrier, service and days, not the price.
+- **SH-T43** Upper limit for one label: `label_max_minor` in "Other settings", $50.00 at the start. Above it no label is bought (`LABEL_TOO_EXPENSIVE`), nothing is charged, and the box is on the admin list.
+- **SH-T44** The label file is copied to private storage and opened through a link that lives 5 minutes. Deleted 30 days after delivery, or after the void.
+
+**Charged, but nothing has left yet** (new with SH-P10)
+
+- **SH-T45** From the first capture on, the buyer can no longer cancel the part, also when no box is packed (one shared rule next to `cancelStatusOf`). Seller and admin still can: the whole part is refunded (`beginRefund` `full`), all boxes are cancelled, stock goes back, open labels are voided. `beginVoid` is for parts that are not captured.
+- **SH-T46** The "hold runs out" job skips captured parts. The 7-day rule (SH-P7) also counts for waiting boxes of a captured part of which nothing has left; when that closes the last box, the part is refunded as a whole, with shipping.
+- **SH-T47** Cancelling a carrier box with a bought label voids the label too.
+- **SH-T48** A box with a label that shows no scan is never cancelled by a job; it goes to the list (SH-P13).
+
+**Void**
+
+- **SH-T49** Seller or admin, only while the box is `packed` and has no scan: box → `waiting`, label → `void_pending`, money stays captured. A daily job asks for the result. Success → `voided` and the cost journal is reversed. Refused → `void_refused`, the cost stays, admin list. A scan on a voided label → admin list.
+
+**Ledger**
+
+- **SH-T50** New accounts `carrier_cost_expense` (expense), `carrier_payable` (liability), `carrier_paid_clearing` (asset). Journals: `carrier_label` Dr expense / Cr payable at the purchase; `carrier_label_void` the opposite; `carrier_adjustment` either way; `carrier_bill_paid` Dr payable / Cr clearing. Sellers and buyers are never part of these journals.
+- **SH-T51** Weight corrections and the provider's bill are entered by admin by hand (amount, reference, note, audited): a correction belongs to a label, a payment to the bill. There is no message from the provider for them.
+
+**Who sees what**
+
+- **SH-T52** Boxes with `way = carrier` are in no list of delivery staff, cannot be taken, get no delivery code and no staff reminders. One shared filter, not a copy per query.
+- **SH-T53** Admin can set a waiting carrier box without an open label to **own staff** ("Switch to own staff"). This is the way out when no label can be bought. The opposite direction does not exist.
+- **SH-T54** A zone can be set to carrier only when the provider is not `none`. A carrier zone has no cash on delivery: reason `carrier_zone` next to `several_boxes`; refused at placement too. Placed orders keep their way.
+- **SH-T55** Admin list "Labels" (`shipping:labels:read`): all labels with cost and the buyer's fee, plus "Needs attention": failed for 24 hours, too expensive, void refused. Corrections and bill payments need `shipping:manage`.
+
+**For SH5 and SH6 (direction; details are written after SH4 passed on review)**
+
+- **SH-T56** Webhook address with a secret token (constant-time check, never logged), plus the HMAC signature when its secret is set. With a live key the HMAC secret is required. Because test labels never move, a script for test mode sends signed example events to our own webhook.
+- **SH-T57** Marking a box as delivered moves from the API to `packages/payments`, so that workers can do it too.
+- **SH-T58** The way back follows the way out: items that came by carrier go back with a label, the others are picked up by own staff.
+
 ### 4.6 Permissions and tests
 
 - **SH-T30** `shipping:manage` (exists) for zones. New `seller:shipments:manage` for split, label and void, checked in the service with the seller's id (`CODING-RULES` I1). New `shipping:labels:read` for the admin cost list.
@@ -182,7 +234,7 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | SH2 | Boxes: status per box, boxes by warehouse, delivery staff, seller, buyer and admin screens, packing slip per box, capture at first pickup, jobs (SH-T12 to SH-T15, SH-T19 to SH-T21). The largest and riskiest batch, in two parts: SH2a (data, API, jobs) built 2026-12-16; SH2b (screens) built 2026-12-16; passed on review 2026-12-17. | SH1 |
 | SH3 | Partial shipments: split, cancel or failure of one box, refund of its items, returns per delivered box, COD rule (SH-T16 to SH-T18, SH-P7 to SH-P9). Built 2026-12-17, passed on review the same day. | SH2 |
 | **Part 2** | | |
-| SH4 | Carrier: probe, provider interface, label buy / void / print, capture at the label, ledger, admin cost list. | SH3, provider test account |
+| SH4 | Carrier: in two parts. **SH4a** probe, provider, label table and operations, capture at the label, ledger, jobs, API (SH-T32 to SH-T53 without screens). **SH4b** screens: zone way, no cash, seller "Get label" and void, admin labels and costs, texts for the buyer (SH-T54, SH-T55). | SH3, provider test account |
 | SH5 | Tracking: webhook, box moves, buyer tracking page and notices, "no scan" reminders, daily check. | SH4 |
 | SH6 | Carrier returns, replacements and send-backs (SH-T28), reports fee against cost, full re-test of orders, returns and payouts. | SH5 |
 
@@ -227,6 +279,8 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 - D4 Void an unused label → cost reversed; a new label can be made.
 - D5 Tracking test numbers: in transit, delivered, returned, failed → buyer page, seller page and bells follow; a repeated event changes nothing.
 - D6 No scan in 3 days → seller reminder; 7 days → admin list.
+- D7 Wrong address or no price → clear message, nothing charged. D8 Label above the limit → not bought, on the admin list.
+- D9 Charged but not shipped: the buyer cannot cancel, the seller can and the buyer gets everything back. D10 Switch to own staff → the driver can take it, no second charge.
 
 ### Group E — Carrier returns (SH6)
 
@@ -251,6 +305,11 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 5. **Missing weights** give wrong prices. Default weight and the Catalog health list reduce this.
 6. **Tax origin:** the tax quote keeps using the default warehouse even when a box leaves from another one. Check with a tax adviser before launch.
 
+7. **A label may be bought twice** when the provider does not answer. SH-T39 looks first and never buys blindly; the admin cost list shows every label.
+8. **Signed webhooks need Shippo's sales team** (up to 10 business days). Ask early; needed before live mode.
+
+Open for the owner before SH5: **who pays when the carrier loses a box?** The buyer is refunded in every case. Proposal: Shopnetic pays the seller, because Shopnetic bought the transport.
+
 ## 8. Not in this phase
 
 Express or same-day delivery; delivery time slots; pickup points and hubs (`22` Q37); shipping abroad and customs (`38`, `22` Q38); seller-owned carrier accounts and seller prices; live carrier prices at checkout; box size (dimensional) pricing in our own zones; one box with items of several sellers; insurance.
@@ -261,6 +320,7 @@ A test account at the chosen service, its test key and webhook secret in `.env` 
 
 ## Changelog
 
+- 2026-12-17 — Owner: the carrier part is wanted before launch. Section 4.5a written (SH-T32 to SH-T58) after reading Shippo's documentation; SH4 split into SH4a and SH4b. Changes to 4.5: the price is asked before the card is charged, weight corrections are entered by hand, events in test mode come from a script.
 - 2026-12-17 — SH0 to SH3 checked on review (edee6b1d, Claude) with Stripe test mode: no fixes needed. Live: A1 to A7 (A5 over the API), B1 to B5, B7 (an old cash order), C1, C3 to C7, the 7-day rule, emails, credit notes, ledger balance, 500 and offline on the return form. B6, C2 and the slow API by tests or the local run. Not run: C8, because it needs the Stripe CLI to pass on the webhook. The storefront ran from main against the review API: its dev cache on review hangs.
 - 2026-12-17 — SH3 built: split, cancel, send back and refund of one box, returns per arrived box, no cash with several boxes. Group C1 to C7 and F1, F2, F3, F5 run on a local scratch stack in a headless browser with the fake payment provider (500 answered in the page; first two failed visits dated back). The 7-day job, the emails and C8 by tests only. Not yet on review.
 - 2026-12-16 — SH2b built: boxes on the seller, delivery, admin, buyer and checkout screens. Group B1 to B5 and F1, F2, F3, F5 run on a local scratch stack (offline simulated in the page; second box taken, picked up and delivered over the API); B6 by integration test; B7 only on review. Not yet on review.
