@@ -1,6 +1,6 @@
 # 50 — Shipping: zones, boxes from several warehouses, partial shipments, carriers
 
-Status: part 1 (SH0 to SH3: zones, boxes, partial shipments, own staff) passed on review 2026-12-17. Open from it: a declined refund of a box (C8) live. SH4–SH6 (carrier) confirmed for launch by the owner 2026-12-17; details in section 4.5a, not built yet.
+Status: part 1 (SH0 to SH3: zones, boxes, partial shipments, own staff) passed on review 2026-12-17. Open from it: a declined refund of a box (C8) live. SH4–SH6 (carrier) confirmed for launch by the owner 2026-12-17; details in section 4.5a. SH4a steps 1 to 3 (probe, label table, provider) built 2026-12-17, not yet checked on review; steps 4 to 6 next.
 Phase: `21` Phase 2b #4 (after returns `47`, messaging `48` and campaigns `49`).
 Related: `42-order-lifecycle.md` (parcels, delivery staff, ledger), `39-shipping-and-delivery-rate-engine.md` (older rate design; where it differs, this file wins), `12-cart-checkout-orders.md` (checkout), `44-stripe-payments.md` (card holds), `45-payouts.md` (escrow release), `46-invoices.md` (packing slips), `47-returns.md` (refund per item, return pickup), `33-tax-and-vat-engine.md`, `34-coupons-and-promotions.md` (free-shipping codes).
 
@@ -217,6 +217,42 @@ Checked in Shippo's documentation on 2026-12-17, to be confirmed by the probe: b
 - **SH-T57** Marking a box as delivered moves from the API to `packages/payments`, so that workers can do it too.
 - **SH-T58** The way back follows the way out: items that came by carrier go back with a label, the others are picked up by own staff.
 
+**Probe results** (`pnpm --filter @shopnetic/payments carrier:probe`, Shippo test key, 2026-12-17, Claude; Shippo's public sample addresses in San Francisco):
+
+| Check | Must-have | Result |
+| --- | --- | --- |
+| a) Rates in the same answer, USD, with days, box in g and mm | yes | Passed: 11 USD rates, all with days, UPS and USPS, about 2.5–3 s. Shippo gives the size back as `250.0000 mm`. |
+| b) Buy by rate: tracking number, file, our metadata back | yes | Passed with USPS: 22-digit tracking number, PDF of about 180 KB on `deliver.goshippo.com`, metadata `label:<id>` back, about 1.7 s. |
+| b) The cheapest rate was UPS: buying it was refused | — | `ups_registration_error`: UPS is not activated in this Shippo account. See SH-T42a. |
+| b) Refused purchase: sender without email and phone | yes | Passed: answer with status `ERROR`, code `sender_info_missing` (USPS needs both). Nothing bought. |
+| b) Unknown rate | yes | Passed: 400 `{"rate":[…not found]}` → `not_found`. |
+| c) Label found by its rate right after buying | yes | Passed: found at once (about 0.4 s). |
+| c) Buying the same rate twice | yes | **Buys a second label** with a new id; the list by rate then shows both. See SH-T39. |
+| d) Void, its state, reading it again | yes | Passed: test mode answers `SUCCESS` at once and reads `SUCCESS` again; the label becomes `REFUNDED`. A second void: 400 "not available for refunded labels" → `void_refused`. |
+| e) Wrong address | no | Without a check Shippo gives rates for an address that does not exist. With `validate: true` on the buyer's address in the same call: `is_valid: false`, "Address Not Found" → `address_invalid`. A wrong state gives "Invalid State". |
+| e) Return labels (`is_return`) | no | USPS refused (`user_input_problem`), UPS not activated, no FedEx rate. To be solved in SH6. |
+| e) Test tracking numbers, carrier `shippo` | no | All registered: `SHIPPO_PRE_TRANSIT`, `SHIPPO_TRANSIT`, `SHIPPO_DELIVERED`, `SHIPPO_RETURNED`, `SHIPPO_FAILURE`. |
+
+Other answers: a wrong key gives 401 "Token does not exist" (→ `auth`); an unknown void id 404 (→ `not_found`); a 68 kg box with a 2,740 mm side still gets UPS rates (from $310.11).
+
+**Changes from the probe** (Claude, 2026-12-17):
+
+- **SH-T39 (addition)** Because the same rate can be bought twice, the label job takes over only the label whose metadata is ours (`label:<id>`). Any other label found for the same rate is voided and goes to the admin list.
+- **SH-T42a** If the provider refuses the chosen rate because of the carrier account (for example UPS not activated), the next choice without that carrier is tried, at most 3 carriers, with no new quote. Any other refusal → `failed`. The owner can also activate UPS in Shippo's settings.
+- **SH-T34 (confirmed)** USPS refuses a label without the sender's email and phone. So `CARRIER_SENDER_EMAIL` and `CARRIER_SENDER_PHONE` are required with `shippo`.
+
+**As built in SH4a, steps 1 to 3** (Claude, 2026-12-17; migrations `20270118100000`, `20270118100100`):
+
+- **Probe:** `packages/payments/src/scripts/carrier-probe.ts`, run by `pnpm --filter @shopnetic/payments carrier:probe`. It uses our own Shippo provider, not separate calls. It prints ids, states and amounts, never the key, an address or a phone. Exit code 1 if a must-have fails.
+- **Data:** `shipping.label` as in SH-T35 and SH-T36. One open label per box: a partial unique index for `pending`, `buying` and `bought`. Checks: amounts ≥ 0, weight 1 g to 68 kg, each side 10 to 2,740 mm, outbound needs a box, a bought label has its provider id. The provider id is unique per provider. Indexes for the label job and the void job. Box, seller part, seller and capture are id-only. Extra fields: `capture_id`, `lookups` (looks while an answer is unknown, SH-T39), `provider_file_url` (Shippo's short-lived link until the file is copied), `void_ref`, `est_days`. Also `orders.platform_shipping.label_max_minor`, default 5000, the journal types `carrier_label`, `carrier_label_void`, `carrier_adjustment` and `carrier_bill_paid`, and the accounts `carrier_cost_expense`, `carrier_payable` and `carrier_paid_clearing`.
+- **Provider** (`packages/payments/src/carrier`): `CarrierProvider` with `quote`, `buyLabel`, `findLabelsByRate` (a list, see SH-T39), `voidLabel`, `voidStatus` and `downloadFile`. Every call returns `ok`, `refused` with a code (`address_invalid`, `no_rate`, `purchase_refused`, `not_found`, `void_refused`, `auth`) or `unknown` (timeout, network, 5xx, 429, unreadable answer, label still queued). Nothing throws.
+  - **Shippo:** plain `fetch` with 20 s / 10 s timeouts and Zod for every answer. The buyer's address is checked in the quote itself. Rates in another currency, or with an unreadable price, are dropped. Error texts are never kept, only message codes, because a text can repeat an address. The file is downloaded only over https from `goshippo.com`, without the key.
+  - **Fake:** steered by `fake:<scenario>` in the buyer's address line 2. The list is in `fake-carrier.ts`. The scenario travels in the ids, so the API and the workers see the same outcome.
+- **One rule, one place:** `chooseRate` (SH-T42: cheapest that fits the zone's last day, otherwise fastest; rates without days never fit; equal rates by price, days, id) and `moneyTextToMinor` (price text to cents, no floats).
+- **Switch:** `carrierConfigFromEnv` reads `CARRIER_PROVIDER` (`none` by default, `fake`, `shippo`), `SHIPPO_API_KEY` (only `shippo_test_`; a live key stops the boot), `CARRIER_SENDER_EMAIL` and `CARRIER_SENDER_PHONE`. `fake` is refused with `NODE_ENV=production`. `createCarrierProvider` gives `null` for `none`. **Not wired into `apps/api` and `apps/workers` yet:** that comes with steps 4 to 6, so nothing behaves differently today.
+- **Ledger names:** the admin ledger lists the four journal types and the three accounts by name, as do seller statements.
+- **Not in steps 1 to 3:** operations, API, jobs, error codes, SH-T42a, the metadata check of SH-T39, and the boot check of api and workers. All of these are in SH4a steps 4 to 6.
+
 ### 4.6 Permissions and tests
 
 - **SH-T30** `shipping:manage` (exists) for zones. New `seller:shipments:manage` for split, label and void, checked in the service with the seller's id (`CODING-RULES` I1). New `shipping:labels:read` for the admin cost list.
@@ -234,7 +270,7 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | SH2 | Boxes: status per box, boxes by warehouse, delivery staff, seller, buyer and admin screens, packing slip per box, capture at first pickup, jobs (SH-T12 to SH-T15, SH-T19 to SH-T21). The largest and riskiest batch, in two parts: SH2a (data, API, jobs) built 2026-12-16; SH2b (screens) built 2026-12-16; passed on review 2026-12-17. | SH1 |
 | SH3 | Partial shipments: split, cancel or failure of one box, refund of its items, returns per delivered box, COD rule (SH-T16 to SH-T18, SH-P7 to SH-P9). Built 2026-12-17, passed on review the same day. | SH2 |
 | **Part 2** | | |
-| SH4 | Carrier: in two parts. **SH4a** probe, provider, label table and operations, capture at the label, ledger, jobs, API (SH-T32 to SH-T53 without screens). **SH4b** screens: zone way, no cash, seller "Get label" and void, admin labels and costs, texts for the buyer (SH-T54, SH-T55). | SH3, provider test account |
+| SH4 | Carrier: in two parts. **SH4a** probe, provider, label table and operations, capture at the label, ledger, jobs, API (SH-T32 to SH-T53 without screens). **SH4b** screens: zone way, no cash, seller "Get label" and void, admin labels and costs, texts for the buyer (SH-T54, SH-T55). SH4a is built in two runs: steps 1 to 3 (probe, data, provider) built 2026-12-17 by Claude, all must-haves of the probe passed; steps 4 to 6 (operations, API, jobs) next. | SH3, provider test account |
 | SH5 | Tracking: webhook, box moves, buyer tracking page and notices, "no scan" reminders, daily check. | SH4 |
 | SH6 | Carrier returns, replacements and send-backs (SH-T28), reports fee against cost, full re-test of orders, returns and payouts. | SH5 |
 
@@ -320,6 +356,7 @@ A test account at the chosen service, its test key and webhook secret in `.env` 
 
 ## Changelog
 
+- 2026-12-17 — SH4a steps 1 to 3 built (Claude): probe against Shippo's test API (every must-have passed), table `shipping.label`, label limit, carrier journal types and accounts, `CarrierProvider` with Shippo and a fake, `chooseRate`, the switch. From the probe: SH-T39 addition (the same rate can be bought twice), SH-T42a (try the next carrier when the carrier account refuses), the sender email and phone are required. Not wired into api and workers yet.
 - 2026-12-17 — Owner: the carrier part is wanted before launch. Section 4.5a written (SH-T32 to SH-T58) after reading Shippo's documentation; SH4 split into SH4a and SH4b. Changes to 4.5: the price is asked before the card is charged, weight corrections are entered by hand, events in test mode come from a script.
 - 2026-12-17 — SH0 to SH3 checked on review (edee6b1d, Claude) with Stripe test mode: no fixes needed. Live: A1 to A7 (A5 over the API), B1 to B5, B7 (an old cash order), C1, C3 to C7, the 7-day rule, emails, credit notes, ledger balance, 500 and offline on the return form. B6, C2 and the slow API by tests or the local run. Not run: C8, because it needs the Stripe CLI to pass on the webhook. The storefront ran from main against the review API: its dev cache on review hangs.
 - 2026-12-17 — SH3 built: split, cancel, send back and refund of one box, returns per arrived box, no cash with several boxes. Group C1 to C7 and F1, F2, F3, F5 run on a local scratch stack in a headless browser with the fake payment provider (500 answered in the page; first two failed visits dated back). The 7-day job, the emails and C8 by tests only. Not yet on review.

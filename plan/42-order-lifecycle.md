@@ -84,7 +84,7 @@ Parent order status is calculated from its sub-order statuses via `rollupOrderSt
 
 ## 4. Ledger
 
-Accounts: gateway_clearing, cash_with_staff:{account}, cash_office, cash_difference, escrow:{seller}, seller_available:{seller}, seller_receivable:{seller}, seller_reserve:{seller} (payout reserve, `45` PO-T2), commission_revenue, shipping_revenue, tax_payable, promotion_expense (`expense`), card_fee_expense (`expense`), chargeback_hold, dispute_fee_expense (`expense`), buyer_wallet:{buyer} (`liability`, the buyer's Shopnetic wallet), wallet_reserved (`liability`, wallet money of placed parcels before their paid moment), wallet_cashout_clearing (`asset`, cash-outs paid by hand outside Shopnetic) — wallet accounts from `47` RT4.
+Accounts: gateway_clearing, cash_with_staff:{account}, cash_office, cash_difference, escrow:{seller}, seller_available:{seller}, seller_receivable:{seller}, seller_reserve:{seller} (payout reserve, `45` PO-T2), commission_revenue, shipping_revenue, tax_payable, promotion_expense (`expense`), card_fee_expense (`expense`), chargeback_hold, dispute_fee_expense (`expense`), buyer_wallet:{buyer} (`liability`, the buyer's Shopnetic wallet), wallet_reserved (`liability`, wallet money of placed parcels before their paid moment), wallet_cashout_clearing (`asset`, cash-outs paid by hand outside Shopnetic) — wallet accounts from `47` RT4. Carrier accounts from `50` SH4a: carrier_cost_expense (`expense`), carrier_payable (`liability`), carrier_paid_clearing (`asset`), with the journals carrier_label, carrier_label_void, carrier_adjustment and carrier_bill_paid (`50` SH-T50; no seller or buyer account takes part). Booked from SH4a steps 4 to 6 on.
 Every journal balances (checked in code AND by a database constraint trigger); entries are never updated or deleted; corrections are reversal journals.
 
 Example SN-261124-A0VA52 (items 19.99, shipping 4.99, tax 2.06 = 27.04):
@@ -414,6 +414,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-12-17 — `50` SH4a: carrier cost accounts and journal types added to the ledger (section 4). Not booked yet.
 - 2026-12-17 — `50` SH3: one box can be cancelled, sent back and refunded by itself, and a seller can send some items later. `delivered` now also means: the rest arrived and one box went back. Rules in `50` section 4.4.
 - 2026-12-16 — `50` SH2b: seller, delivery, admin and buyer pages list the boxes of a part when there are several.
 - 2026-12-16 — `50` SH2a: a seller part can have several boxes, each with its own pickup, attempts, code and delivery. The card is charged at the first pickup; points and escrow follow the last box. Where this file says "parcel" for delivery steps, read "box" (`50` section 4.4).

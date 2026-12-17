@@ -86,6 +86,10 @@ export const statementMessagesEn = {
     wallet_spend: 'Wallet payment',
     wallet_spend_reversal: 'Wallet payment returned',
     wallet_cashout: 'Wallet cash-out',
+    carrier_label: 'Carrier label',
+    carrier_label_void: 'Carrier label voided',
+    carrier_adjustment: 'Carrier cost correction',
+    carrier_bill_paid: 'Carrier bill paid',
   },
 } as const;
 

@@ -248,3 +248,19 @@ export {
   walletSpendable,
   type WalletErrorCode,
 } from './wallet/wallet.js';
+export * from './carrier/types.js';
+export { chooseRate, moneyTextToMinor } from './carrier/rates.js';
+export {
+  assertTestShippoKey,
+  carrierConfigFromEnv,
+  createCarrierProvider,
+  type CarrierConfig,
+  type CarrierSender,
+} from './carrier/config.js';
+export {
+  FAKE_CARRIER_SCENARIOS,
+  FakeCarrierProvider,
+  fakeScenarioOf,
+  type FakeCarrierScenario,
+} from './carrier/fake-carrier.js';
+export { ShippoCarrierProvider, type FetchLike } from './carrier/shippo-carrier.js';

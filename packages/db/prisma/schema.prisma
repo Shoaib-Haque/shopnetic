@@ -1979,6 +1979,8 @@ model PlatformShipping {
   currency       String   @default("USD") @db.Char(3)
   /// Weight of a variant that has none (plan/50 SH-T8).
   defaultWeightG Int      @default(500) @map("default_weight_g")
+  /// Upper limit for one carrier label (plan/50 SH-T43).
+  labelMaxMinor  BigInt   @default(5000) @map("label_max_minor")
   updatedBy      String?  @map("updated_by") @db.Uuid
   updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -2835,6 +2837,10 @@ enum LedgerJournalType {
   wallet_spend
   wallet_spend_reversal
   wallet_cashout
+  carrier_label
+  carrier_label_void
+  carrier_adjustment
+  carrier_bill_paid
 
   @@schema("ledger")
 }
@@ -4353,5 +4359,82 @@ model ShippingZone {
   archivedAt    DateTime?   @map("archived_at") @db.Timestamptz(6)
 
   @@map("zone")
+  @@schema("shipping")
+}
+
+/// What a carrier label is for (plan/50 SH-T35). `return` and `send_back` come with SH6.
+enum LabelKind {
+  outbound
+  return
+  send_back
+
+  @@schema("shipping")
+}
+
+/// plan/50 SH-T36: pending (waits for the card) → buying → bought; failed; void_pending →
+/// voided or void_refused.
+enum LabelStatus {
+  pending
+  buying
+  bought
+  failed
+  void_pending
+  voided
+  void_refused
+
+  @@schema("shipping")
+}
+
+/// A label bought (or being bought) from the carrier service (plan/50 SH-T35). At most one open
+/// label per box (partial unique index on `parcel_id` for pending, buying, bought). Parcel,
+/// sub-order, seller and capture ids are id-only.
+model ShippingLabel {
+  id              String      @id @default(uuid(7)) @db.Uuid
+  kind            LabelKind   @default(outbound)
+  parcelId        String?     @map("parcel_id") @db.Uuid
+  subOrderId      String      @map("sub_order_id") @db.Uuid
+  sellerId        String      @map("seller_id") @db.Uuid
+  status          LabelStatus @default(pending)
+  provider        String      @db.VarChar(16)
+  shipmentRef     String?     @map("shipment_ref") @db.VarChar(64)
+  rateRef         String      @map("rate_ref") @db.VarChar(64)
+  transactionRef  String?     @map("transaction_ref") @db.VarChar(64)
+  voidRef         String?     @map("void_ref") @db.VarChar(64)
+  carrier         String      @db.VarChar(40)
+  service         String      @db.VarChar(80)
+  estDays         Int?        @map("est_days")
+  trackingNo      String?     @map("tracking_no") @db.VarChar(64)
+  trackingUrl     String?     @map("tracking_url") @db.VarChar(500)
+  costMinor       BigInt      @map("cost_minor")
+  currency        String      @default("USD") @db.Char(3)
+  weightG         Int         @map("weight_g")
+  lengthMm        Int         @map("length_mm")
+  widthMm         Int         @map("width_mm")
+  heightMm        Int         @map("height_mm")
+  /// The provider's short-lived file link, until the file is copied to private storage.
+  providerFileUrl String?     @map("provider_file_url") @db.VarChar(1000)
+  fileKey         String?     @map("file_key") @db.VarChar(255)
+  fileDeletedAt   DateTime?   @map("file_deleted_at") @db.Timestamptz(6)
+  /// The capture this label started for its seller part (SH-T37 step 2).
+  captureId       String?     @map("capture_id") @db.Uuid
+  failureCode     String?     @map("failure_code") @db.VarChar(48)
+  tries           Int         @default(0)
+  /// Looks into the provider's label list while a purchase answer is unknown (SH-T39).
+  lookups         Int         @default(0)
+  nextTryAt       DateTime?   @map("next_try_at") @db.Timestamptz(6)
+  createdBy       String?     @map("created_by") @db.Uuid
+  boughtAt        DateTime?   @map("bought_at") @db.Timestamptz(6)
+  failedAt        DateTime?   @map("failed_at") @db.Timestamptz(6)
+  voidRequestedAt DateTime?   @map("void_requested_at") @db.Timestamptz(6)
+  voidedAt        DateTime?   @map("voided_at") @db.Timestamptz(6)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([provider, transactionRef], map: "label_provider_transaction_key")
+  @@index([parcelId], map: "label_parcel_id_idx")
+  @@index([subOrderId], map: "label_sub_order_id_idx")
+  @@index([sellerId, createdAt], map: "label_seller_created_idx")
+  @@index([status, createdAt], map: "label_status_created_idx")
+  @@map("label")
   @@schema("shipping")
 }

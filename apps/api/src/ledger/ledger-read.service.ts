@@ -401,6 +401,9 @@ export class LedgerReadService {
         card_fee_expense: 'Card processing fee',
         chargeback_hold: 'Chargeback hold',
         dispute_fee_expense: 'Dispute fee expense',
+        carrier_cost_expense: 'Carrier cost expense',
+        carrier_payable: 'Owed to the carrier service',
+        carrier_paid_clearing: 'Carrier bills paid',
       };
       return platformLabels[code] ?? code;
     };

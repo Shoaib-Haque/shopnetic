@@ -43,3 +43,17 @@ Both refuse a missing key and any live key (`sk_live_` / `rk_live_`), and never 
   goods in NY and PA, another ship-from state), records one as a tax transaction, tries the same reference
   again, makes a partial and a full reversal, and prints call times. Creates TEST tax records only. Exit 0
   done, 1 bad input / key / error, 2 Stripe Tax not set up (run `stripe:tax-setup`).
+
+## Carrier labels (`plan/50` section 4.5a)
+
+`src/carrier`: the `CarrierProvider` interface with a Shippo provider (plain `fetch`, test keys only)
+and a fake one, `chooseRate` (the one rule for the label choice, SH-T42), `moneyTextToMinor` and
+`carrierConfigFromEnv` (`CARRIER_PROVIDER` = `none` / `fake` / `shippo`). Calls return `ok`,
+`refused` or `unknown` and never throw. No test calls Shippo.
+
+The fake is steered by `fake:<scenario>` in the buyer's address line 2 (list in `fake-carrier.ts`).
+
+Opt-in probe (calls Shippo's test API, buys and voids test labels): put a `shippo_test_` key in
+`SHIPPO_API_KEY` (environment or `packages/payments/.env`) and run
+`pnpm --filter @shopnetic/payments carrier:probe`. It refuses a missing or live key and never prints
+the key, an address or a phone. Results are in `plan/50` section 4.5a, "Probe results".

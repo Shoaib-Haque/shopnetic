@@ -43,7 +43,11 @@
       "stripe_topup": "Stripe top-up",
       "wallet_spend": "Wallet used at checkout",
       "wallet_spend_reversal": "Wallet use given back",
-      "wallet_cashout": "Wallet cash-out"
+      "wallet_cashout": "Wallet cash-out",
+      "carrier_label": "Carrier label bought",
+      "carrier_label_void": "Carrier label voided",
+      "carrier_adjustment": "Carrier cost correction",
+      "carrier_bill_paid": "Carrier bill paid"
     }
   }
 }

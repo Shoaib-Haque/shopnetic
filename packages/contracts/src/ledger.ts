@@ -32,6 +32,10 @@ export const LEDGER_JOURNAL_TYPES = [
   'wallet_spend',
   'wallet_spend_reversal',
   'wallet_cashout',
+  'carrier_label',
+  'carrier_label_void',
+  'carrier_adjustment',
+  'carrier_bill_paid',
 ] as const;
 
 export const ledgerJournalTypeSchema = z.enum(LEDGER_JOURNAL_TYPES);

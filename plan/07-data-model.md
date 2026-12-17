@@ -211,7 +211,7 @@ Price resolution for (seller, variant):
 | `parcel` | id, sub_order_id + box_no (unique), warehouse_id, way, status (`waiting/packed/picked_up/delivered/returning/returned/cancelled`), pack_by and a date per step, parcel_code (unique), assigned_to, assigned_at, code_hash, code_encrypted, code_tries, received_by, without_code_reason, flagged_at, flag_checked_at, flag_checked_by, proof_type (`code/override/cod_cash`) | One box of a seller part; several since `50` SH2 (plan/42 section 3.3, `50` section 4.4). The status of the part is worked out from its boxes. |
 | `delivery_attempt` | id, parcel_id, attempt_no, staff_account_id, outcome (`delivered/failed/refused`), reason, note | Delivery attempt log per parcel (plan/42 section 3.4). |
 | `cod_unpaid` | sub_order_id (PK), account_id, reason, cleared_at, cleared_by, clear_note | Cash parcel the buyer did not take; 2 that are not cleared hide cash on delivery (plan/42 OL-D24). |
-| `platform_shipping` | id (always 1), flat_rate_minor (0..100000), free_over_minor (nullable, 1..100000000), currency (`USD`), updated_by, updated_at | Exactly one row. Since `50` SH1: flat_rate_minor is the return pickup price, default_weight_g the weight of a variant without one; free_over_minor is no longer read. Buyer prices are in `shipping.zone`. Changed by staff with `shipping:manage`. |
+| `platform_shipping` | id (always 1), flat_rate_minor (0..100000), free_over_minor (nullable, 1..100000000), currency (`USD`), updated_by, updated_at | Exactly one row. Since `50` SH1: flat_rate_minor is the return pickup price, default_weight_g the weight of a variant without one; free_over_minor is no longer read. label_max_minor (> 0, default 5000) is the upper limit for one carrier label (`50` SH-T43). Buyer prices are in `shipping.zone`. Changed by staff with `shipping:manage`. |
 | `order_line` | sub_order_id, offer_id, variant_id, product_snapshot (jsonb: title/attrs/image), unit_price, qty, discount_alloc, tax_alloc, tax_code (`33` TX-T3 snapshot), seller_id | Immutable snapshot. |
 | `order_event` | order_id/sub_order_id, type, payload, actor_type (`buyer/seller/staff/system`), actor_account_id, created_at | Status timeline. |
 | `shipment` | sub_order_id, carrier, tracking_no, status, shipped_at, delivered_at, line_qtys (jsonb) | Supports partial shipments. |
@@ -253,7 +253,11 @@ As built in `45` (schema `payment`; full columns and checks in `45` section 3.5)
 
 ## Context: Shipping (`shipping`)
 
-`zone` is built (`50` SH0): name, states, zip_prefixes, is_rest (exactly one row), delivers, way (`own_staff/carrier`), base_fee_minor, base_weight_g, extra_kg_minor, free_over_minor, days_min, days_max, archived_at. The table below is the older design and is not built.
+`zone` is built (`50` SH0): name, states, zip_prefixes, is_rest (exactly one row), delivers, way (`own_staff/carrier`), base_fee_minor, base_weight_g, extra_kg_minor, free_over_minor, days_min, days_max, archived_at.
+
+`label` is built (`50` SH4a, SH-T35): kind (`outbound/return/send_back`), parcel_id (required for outbound), sub_order_id, seller_id, status (`pending/buying/bought/failed/void_pending/voided/void_refused`), provider, shipment_ref, rate_ref, transaction_ref (unique per provider), void_ref, carrier, service, est_days, tracking_no, tracking_url, cost_minor (≥ 0), currency, weight_g (1..68000), length_mm / width_mm / height_mm (10..2740), provider_file_url, file_key, file_deleted_at, capture_id, failure_code, tries, lookups, next_try_at, created_by and dates. At most one open label (pending, buying, bought) per box: partial unique index. Parcel, sub-order, seller and capture are id-only.
+
+The table below is the older design and is not built.
 
 | Entity | Key fields |
 |--------|-----------|
@@ -345,6 +349,7 @@ As built in `45` (schema `payment`; full columns and checks in `45` section 3.5)
 
 ## Changelog
 
+- 2026-12-17 — `50` SH4a: `shipping.label`, `orders.platform_shipping.label_max_minor` (default 5000), ledger journal types and accounts for carrier costs (migrations `20270118100000`, `20270118100100`).
 - 2026-12-17 — `50` SH3: `payment.refund.parcel_id` (unique; never together with `return_id`), table `payment.refund_line`, `orders.parcel.cancelled_by`, `cancel_reason`, `split_from_id` (migration `20270117100000`).
 - 2026-12-16 — `50` SH2a: several `orders.parcel` per seller part, `status` required, index on status and courier; `payment.capture.parcel_id` (migrations `20270116100000`, `20270116100100`).
 - 2026-12-16 — `50` SH1: migration `20270115100000` copies the platform price into the rest zone; checkout reads `shipping.zone`; `platform_shipping` keeps return pickup price and default weight.
