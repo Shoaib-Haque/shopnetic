@@ -16,6 +16,7 @@ export type CancelError =
   | 'changed'
   | 'notAllowed'
   | 'paymentPending'
+  | 'paidNoCancel'
   | 'rateLimited'
   | 'signedOut'
   | 'generic';
@@ -62,6 +63,8 @@ function cancelError(status: number, code: string): CancelError {
   // Also when "late" is no longer true.
   if (code === 'INVALID_TRANSITION' || code === 'VALIDATION_ERROR') return 'notAllowed';
   if (code === 'PAYMENT_PENDING') return 'paymentPending';
+  // plan/50 SH-T45: the seller part was charged for a carrier label.
+  if (code === 'PAID_NO_CANCEL') return 'paidNoCancel';
   if (status === 429) return 'rateLimited';
   if (status === 401) return 'signedOut';
   return 'generic';

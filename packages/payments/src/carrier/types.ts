@@ -11,8 +11,13 @@ export type CarrierRefusal =
   | 'address_invalid'
   /** No carrier offered a rate for this box and address. */
   | 'no_rate'
-  /** The provider refused the purchase (sender data, carrier account, rate gone). */
+  /** The provider refused the purchase (sender data, rate gone). */
   | 'purchase_refused'
+  /**
+   * The carrier account refused the rate, e.g. UPS is not activated (probe 2026-12-17). The next
+   * choice without that carrier is tried (SH-T42a).
+   */
+  | 'carrier_account'
   /** The provider does not know the id (rate, label, void request). */
   | 'not_found'
   /** The label can no longer be voided (already voided, or too old). */

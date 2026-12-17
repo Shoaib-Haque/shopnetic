@@ -1,0 +1,155 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@shopnetic/db';
+import type { Actor } from '@shopnetic/auth';
+import {
+  LABEL_ATTENTION_FAILED_HOURS,
+  labelFailureCodeSchema,
+  type AdminLabelList,
+  type AdminLabelListQuery,
+  type AdminLabelRow,
+  type CarrierBill,
+  type LabelCorrection,
+  type SwitchToOwnStaff,
+} from '@shopnetic/contracts';
+import { AppError } from '../common/app-error.js';
+import { LabelOperationsService } from '../payment/label-operations.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+
+/**
+ * Admin "Labels" (plan/50 SH-T55): every label with its cost and the buyer's shipping fee, and
+ * "Needs attention": failed for 24 hours with no newer label for the box, too expensive, a second
+ * label of the same rate, void refused. Corrections, bills and "own staff" need `shipping:manage`.
+ */
+@Injectable()
+export class LabelsAdminService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly labels: LabelOperationsService,
+  ) {}
+
+  async list(query: AdminLabelListQuery, now: Date = new Date()): Promise<AdminLabelList> {
+    const cutoff = new Date(now.getTime() - LABEL_ATTENTION_FAILED_HOURS * 3_600_000);
+    const where: Prisma.Sql[] = [Prisma.sql`TRUE`];
+    if (query.cursor) where.push(Prisma.sql`l."id" < ${query.cursor}::uuid`);
+    if (query.status) where.push(Prisma.sql`l."status"::text = ${query.status}`);
+    if (query.carrier) where.push(Prisma.sql`l."carrier" = ${query.carrier}`);
+    if (query.day) {
+      const from = new Date(`${query.day}T00:00:00.000Z`);
+      const to = new Date(from.getTime() + 86_400_000);
+      where.push(Prisma.sql`l."created_at" >= ${from} AND l."created_at" < ${to}`);
+    }
+    if (query.attention) where.push(attentionSql(cutoff));
+    const ids = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT l."id" FROM "shipping"."label" l
+      WHERE ${Prisma.join(where, ' AND ')}
+      ORDER BY l."id" DESC
+      LIMIT ${query.limit + 1}`);
+    const page = ids.slice(0, query.limit).map((r) => r.id);
+    const flagged = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT l."id" FROM "shipping"."label" l
+      WHERE l."id" = ANY(${page}::uuid[]) AND ${attentionSql(cutoff)}`);
+    const attention = new Set(flagged.map((r) => r.id));
+    const rows = await this.prisma.shippingLabel.findMany({
+      where: { id: { in: page } },
+      orderBy: { id: 'desc' },
+    });
+    const [subs, boxes] = await Promise.all([
+      this.prisma.subOrder.findMany({
+        where: { id: { in: [...new Set(rows.map((r) => r.subOrderId))] } },
+        select: {
+          id: true,
+          orderId: true,
+          shippingMinor: true,
+          sellerNameSnapshot: true,
+          order: { select: { orderNumber: true } },
+        },
+      }),
+      this.prisma.parcel.findMany({
+        where: { id: { in: rows.flatMap((r) => (r.parcelId === null ? [] : [r.parcelId])) } },
+        select: { id: true, boxNo: true },
+      }),
+    ]);
+    const subOf = new Map(subs.map((s) => [s.id, s]));
+    const boxNoOf = new Map(boxes.map((b) => [b.id, b.boxNo]));
+    const items = rows.flatMap((r): AdminLabelRow[] => {
+      const sub = subOf.get(r.subOrderId);
+      if (!sub) return [];
+      const failure = labelFailureCodeSchema.safeParse(r.failureCode);
+      return [
+        {
+          id: r.id,
+          kind: r.kind,
+          status: r.status,
+          parcelId: r.parcelId,
+          boxNo: r.parcelId === null ? null : (boxNoOf.get(r.parcelId) ?? null),
+          subOrderId: r.subOrderId,
+          orderId: sub.orderId,
+          orderNumber: sub.order.orderNumber,
+          sellerId: r.sellerId,
+          shopName: sub.sellerNameSnapshot,
+          carrier: r.carrier,
+          service: r.service,
+          estDays: r.estDays,
+          trackingNo: r.trackingNo,
+          costMinor: Number(r.costMinor),
+          shippingFeeMinor: Number(sub.shippingMinor),
+          weightG: r.weightG,
+          failureCode: failure.success ? failure.data : null,
+          tries: r.tries,
+          attention: attention.has(r.id),
+          createdAt: r.createdAt.toISOString(),
+          boughtAt: r.boughtAt?.toISOString() ?? null,
+          failedAt: r.failedAt?.toISOString() ?? null,
+          voidRequestedAt: r.voidRequestedAt?.toISOString() ?? null,
+          voidedAt: r.voidedAt?.toISOString() ?? null,
+        },
+      ];
+    });
+    return { items, nextCursor: ids.length > query.limit ? (page.at(-1) ?? null) : null };
+  }
+
+  /** Admin void of a bought label whose box has not left (SH-T49). */
+  async void(labelId: string, actor: Actor): Promise<void> {
+    const label = await this.prisma.shippingLabel.findUnique({
+      where: { id: labelId },
+      select: { parcelId: true, status: true },
+    });
+    if (!label) throw new AppError('LABEL_NOT_FOUND', 404, { detail: 'label not found' });
+    if (label.status !== 'bought' || label.parcelId === null) {
+      throw AppError.conflict('CONFLICT', `the label is ${label.status}`);
+    }
+    await this.labels.void(label.parcelId, staff(actor));
+  }
+
+  async correction(labelId: string, body: LabelCorrection, actor: Actor): Promise<string> {
+    return this.labels.correction(labelId, body, staff(actor));
+  }
+
+  async bill(body: CarrierBill, actor: Actor): Promise<string> {
+    return this.labels.bill(body, staff(actor));
+  }
+
+  async ownStaff(boxId: string, body: SwitchToOwnStaff, actor: Actor): Promise<void> {
+    await this.labels.switchToOwnStaff(boxId, staff(actor), body.note);
+  }
+}
+
+function staff(actor: Actor): { type: 'staff'; accountId: string } {
+  return { type: 'staff', accountId: actor.accountId };
+}
+
+/** The rule of "Needs attention" (SH-T55), one place for the filter and the flag. */
+function attentionSql(cutoff: Date): Prisma.Sql {
+  return Prisma.sql`(
+    l."status" = 'void_refused'
+    OR (l."failure_code" = 'duplicate' AND l."status" = 'void_pending')
+    OR (
+      l."status" = 'failed'
+      AND (l."failure_code" = 'too_expensive' OR l."failed_at" <= ${cutoff})
+      AND NOT EXISTS (
+        SELECT 1 FROM "shipping"."label" n
+        WHERE n."parcel_id" = l."parcel_id" AND n."created_at" > l."created_at"
+      )
+    )
+  )`;
+}

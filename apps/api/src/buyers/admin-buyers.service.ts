@@ -31,7 +31,7 @@ import {
   clearBuyerData,
   collectBuyerMessagingAttachmentKeys,
   deleteBuyerMessagingFiles,
-  type VoidCall,
+  type PartCancelCall,
 } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { escapeLike } from '../common/escape-like.js';
@@ -487,7 +487,7 @@ export class AdminBuyersService {
     const blocking = input.action === 'suspend' || input.action === 'ban';
     const staff = { type: 'staff', accountId: actor.accountId } as const;
 
-    const voids = await this.prisma.$transaction(async (tx): Promise<VoidCall[]> => {
+    const voids = await this.prisma.$transaction(async (tx): Promise<PartCancelCall[]> => {
       let cancelled = 0;
       await tx.$queryRaw(
         Prisma.sql`SELECT "id" FROM "identity"."account" WHERE "id" = ${id}::uuid FOR UPDATE`,
@@ -506,7 +506,7 @@ export class AdminBuyersService {
         });
       }
 
-      const calls: VoidCall[] = [];
+      const calls: PartCancelCall[] = [];
       if (blocking && input.cancelOpenParcels) {
         const parcels = await tx.subOrder.findMany({
           where: { order: { accountId: id }, status: { in: [...BEFORE_PICKUP] } },
@@ -588,7 +588,7 @@ export class AdminBuyersService {
       return calls;
     });
 
-    for (const call of voids) void this.payments.finishVoid(call, staff);
+    for (const call of voids) void this.payments.finishCancel(call, staff);
     return this.get(actor, id);
   }
 

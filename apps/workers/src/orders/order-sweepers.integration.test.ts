@@ -235,6 +235,7 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
       cancelledCard: 1,
       cancelledCod: 1,
       cancelledBoxes: 0,
+      refundedParts: 0,
     });
 
     // Running again immediately must not duplicate reminders or cancellations.
@@ -246,6 +247,7 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
       cancelledCard: 0,
       cancelledCod: 0,
       cancelledBoxes: 0,
+      refundedParts: 0,
     });
 
     const lateRow = await prisma.subOrder.findUniqueOrThrow({ where: { id: lateUnpacked.subId } });

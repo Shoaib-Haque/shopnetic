@@ -255,7 +255,7 @@ As built in `45` (schema `payment`; full columns and checks in `45` section 3.5)
 
 `zone` is built (`50` SH0): name, states, zip_prefixes, is_rest (exactly one row), delivers, way (`own_staff/carrier`), base_fee_minor, base_weight_g, extra_kg_minor, free_over_minor, days_min, days_max, archived_at.
 
-`label` is built (`50` SH4a, SH-T35): kind (`outbound/return/send_back`), parcel_id (required for outbound), sub_order_id, seller_id, status (`pending/buying/bought/failed/void_pending/voided/void_refused`), provider, shipment_ref, rate_ref, transaction_ref (unique per provider), void_ref, carrier, service, est_days, tracking_no, tracking_url, cost_minor (≥ 0), currency, weight_g (1..68000), length_mm / width_mm / height_mm (10..2740), provider_file_url, file_key, file_deleted_at, capture_id, failure_code, tries, lookups, next_try_at, created_by and dates. At most one open label (pending, buying, bought) per box: partial unique index. Parcel, sub-order, seller and capture are id-only.
+`label` is built (`50` SH4a, SH-T35): kind (`outbound/return/send_back`), parcel_id (required for outbound), sub_order_id, seller_id, status (`pending/buying/bought/failed/void_pending/voided/void_refused`), provider, shipment_ref, rate_ref, transaction_ref (unique per provider), void_ref, carrier, service, est_days, tracking_no, tracking_url, cost_minor (≥ 0), currency, weight_g (1..68000), length_mm / width_mm / height_mm (10..2740), provider_file_url, file_key, file_deleted_at, fallback_rates (JSON list of backup rates of other carriers, SH-T42a), capture_id, failure_code, tries, lookups, next_try_at, created_by and dates. At most one open label (pending, buying, bought) per box: partial unique index. Parcel, sub-order, seller and capture are id-only.
 
 The table below is the older design and is not built.
 
@@ -349,6 +349,7 @@ The table below is the older design and is not built.
 
 ## Changelog
 
+- 2026-12-17 — `50` SH4a steps 4 to 6: `shipping.label.fallback_rates` (JSON, default `[]`, backup rates of other carriers for SH-T42a; migration `20270118100200`).
 - 2026-12-17 — `50` SH4a: `shipping.label`, `orders.platform_shipping.label_max_minor` (default 5000), ledger journal types and accounts for carrier costs (migrations `20270118100000`, `20270118100100`).
 - 2026-12-17 — `50` SH3: `payment.refund.parcel_id` (unique; never together with `return_id`), table `payment.refund_line`, `orders.parcel.cancelled_by`, `cancel_reason`, `split_from_id` (migration `20270117100000`).
 - 2026-12-16 — `50` SH2a: several `orders.parcel` per seller part, `status` required, index on status and courier; `payment.capture.parcel_id` (migrations `20270116100000`, `20270116100100`).

@@ -19,6 +19,11 @@ vi.mock('@shopnetic/payments', async (importOriginal) => {
   return {
     ...actual,
     beginVoid: paymentMocks.beginVoid,
+    // plan/50 SH-T45: a part that was not charged takes the void path, as before.
+    beginPartCancel: async (tx: unknown, id: string) => {
+      const call = await paymentMocks.beginVoid(tx, id);
+      return call ? { kind: 'void', call } : null;
+    },
     returnCommittedStock: stockMocks.returnCommittedStock,
     reverseCouponRedemptionsIfFullCancel: vi.fn().mockResolvedValue(0),
     reverseCampaignUsesForSubOrder: stockMocks.reverseCampaignUses,
@@ -98,6 +103,11 @@ function makePrisma() {
     auditEvent: {
       create: auditEventCreate,
     } as Partial<Prisma.TransactionClient['auditEvent']> as Prisma.TransactionClient['auditEvent'],
+    shippingLabel: {
+      count: vi.fn().mockResolvedValue(0),
+    } as Partial<
+      Prisma.TransactionClient['shippingLabel']
+    > as Prisma.TransactionClient['shippingLabel'],
   };
 
   const prisma: Partial<PrismaClient> = {
@@ -208,6 +218,7 @@ describe('sweepOrderDeadlines', () => {
       cancelledCard: 0,
       cancelledCod: 0,
       cancelledBoxes: 0,
+      refundedParts: 0,
     });
     expect(subOrderUpdateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -303,6 +314,7 @@ describe('sweepOrderDeadlines', () => {
       cancelledCard: 1,
       cancelledCod: 1,
       cancelledBoxes: 0,
+      refundedParts: 0,
     });
     expect(paymentMocks.runVoid).toHaveBeenCalledTimes(1);
     expect(stockMocks.returnCommittedStock).toHaveBeenCalledTimes(2);

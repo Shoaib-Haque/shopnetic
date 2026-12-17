@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import type { CancelReason, SubOrderStatus } from '@shopnetic/contracts';
+import type { ActorType, CancelReason, SubOrderStatus } from '@shopnetic/contracts';
 import {
+  beginPartCancel,
   beginRefund,
   beginReturnRefund,
   requestReturnRefund,
@@ -22,6 +23,7 @@ import {
   type BoxActor,
   type EscalationDecision,
   type CashHandinRequest,
+  type PartCancelCall,
   type PaymentActor,
   type PaymentContext,
   type PaymentOutcome,
@@ -80,6 +82,24 @@ export class PaymentOperationsService {
   /** Marks the hold of a parcel that is being cancelled, in the caller's transaction. */
   beginVoid(tx: PaymentTx, subOrderId: string): Promise<VoidCall | null> {
     return this.mapped(() => beginVoid(tx, subOrderId));
+  }
+
+  /**
+   * Money and labels of a whole part that is being cancelled (plan/50 SH-T45), in the caller's
+   * transaction: the hold is released, or a part that was charged is refunded whole.
+   */
+  beginPartCancel(
+    tx: PaymentTx,
+    subOrderId: string,
+    by: ActorType,
+  ): Promise<PartCancelCall | null> {
+    return this.mapped(() => beginPartCancel(tx, subOrderId, by));
+  }
+
+  /** After that transaction. Never throws: what is left open the settle job finishes. */
+  async finishCancel(call: PartCancelCall, actor: PaymentActor): Promise<void> {
+    if (call.kind === 'void') return this.finishVoid(call.call, actor);
+    return this.finishRefund(call.call, actor);
   }
 
   /** After that transaction. Never throws: what is left open the settle job finishes. */
@@ -177,34 +197,52 @@ export class PaymentOperationsService {
   }
 
   private async mapped<T>(run: () => Promise<T>): Promise<T> {
-    try {
-      return await run();
-    } catch (err: unknown) {
-      if (!(err instanceof PaymentError)) throw err;
-      switch (err.code) {
-        case 'NOT_FOUND':
-          throw new AppError('NOT_FOUND', 404, { detail: err.message });
-        case 'PAYMENT_PENDING':
-          throw AppError.conflict('PAYMENT_PENDING', err.message);
-        case 'CAPTURE_LIMIT':
-          throw new AppError('CAPTURE_FAILED', 402, {
-            detail: err.message,
-            extra: { final: true },
-          });
-        case 'NOT_ASSIGNED':
-          throw new AppError('PARCEL_NOT_FOUND', 404, { detail: 'parcel not found' });
-        case 'CODE_INVALID':
-          throw new AppError('CODE_INVALID', 422, { detail: err.message });
-        case 'OWN_CASH':
-          throw AppError.forbidden('OWN_CASH', err.message);
-        case 'CASH_CHANGED':
-        case 'INVALID_STATE':
-          throw AppError.conflict('CONFLICT', err.message);
-        case 'REFUND_EXCEEDS_CAPTURED':
-          throw AppError.conflict('REFUND_EXCEEDS_CAPTURED', err.message);
-        case 'AMOUNT_MISMATCH':
-          throw err;
-      }
+    return mapPaymentErrors(run);
+  }
+}
+
+/** A payment or label refusal as an HTTP error (plan/42 section 7, plan/50 SH4a). */
+export async function mapPaymentErrors<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (err: unknown) {
+    if (!(err instanceof PaymentError)) throw err;
+    switch (err.code) {
+      case 'NOT_FOUND':
+        throw new AppError('NOT_FOUND', 404, { detail: err.message });
+      case 'PAYMENT_PENDING':
+        throw AppError.conflict('PAYMENT_PENDING', err.message);
+      case 'CAPTURE_LIMIT':
+        throw new AppError('CAPTURE_FAILED', 402, {
+          detail: err.message,
+          extra: { final: true },
+        });
+      case 'NOT_ASSIGNED':
+        throw new AppError('PARCEL_NOT_FOUND', 404, { detail: 'parcel not found' });
+      case 'CODE_INVALID':
+        throw new AppError('CODE_INVALID', 422, { detail: err.message });
+      case 'OWN_CASH':
+        throw AppError.forbidden('OWN_CASH', err.message);
+      case 'CASH_CHANGED':
+      case 'INVALID_STATE':
+        throw AppError.conflict('CONFLICT', err.message);
+      case 'REFUND_EXCEEDS_CAPTURED':
+        throw AppError.conflict('REFUND_EXCEEDS_CAPTURED', err.message);
+      case 'CARRIER_NOT_AVAILABLE':
+      case 'LABEL_NEEDED':
+      case 'LABEL_PENDING':
+      case 'LABEL_ALREADY_SCANNED':
+      case 'PAID_NO_CANCEL':
+        throw AppError.conflict(err.code, err.message);
+      case 'LABEL_ADDRESS_INVALID':
+      case 'LABEL_SENDER_INVALID':
+      case 'LABEL_NO_RATE':
+      case 'LABEL_TOO_EXPENSIVE':
+        throw new AppError(err.code, 422, { detail: err.message });
+      case 'LABEL_PROVIDER_DOWN':
+        throw new AppError('LABEL_PROVIDER_DOWN', 503, { detail: err.message });
+      case 'AMOUNT_MISMATCH':
+        throw err;
     }
   }
 }

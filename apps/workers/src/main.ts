@@ -16,6 +16,8 @@ import { getPrismaClient } from '@shopnetic/db';
 import { documentPdf } from '@shopnetic/documents';
 import { documentMessages } from '@shopnetic/i18n';
 import {
+  carrierConfigFromEnv,
+  createCarrierProvider,
   createPaymentProvider,
   createStripeClient,
   previousMonthStart,
@@ -209,6 +211,14 @@ import {
   MESSAGING_REPLY_STATS_SCHEDULER_ID,
   runMessagingReplyStats,
 } from './messaging/reply-stats.js';
+import {
+  CARRIER_LABEL_DAILY_QUEUE_NAME,
+  CARRIER_LABEL_DAILY_SCHEDULER_ID,
+  CARRIER_LABEL_QUEUE_NAME,
+  CARRIER_LABEL_SCHEDULER_ID,
+  sweepCarrierLabels,
+  sweepCarrierLabelsDaily,
+} from './shipping/carrier-label-sweeper.js';
 
 /**
  * Background job processors (BullMQ) — payouts, emails, exports, reindex,
@@ -570,6 +580,67 @@ function main(): void {
         removeOnComplete: { count: 50 },
         removeOnFail: { count: 200 },
       },
+    },
+  );
+
+  // plan/50 SH4a: carrier labels. Registered also with CARRIER_PROVIDER=none, so labels that wait
+  // for a carrier show up in the log; a bad setup already stopped the boot in loadWorkersEnv.
+  const carrierConfig = carrierConfigFromEnv(process.env);
+  const labelFiles = createBulkImportStorage(env);
+  const labelCtx = {
+    prisma,
+    provider: paymentProvider,
+    providers: paymentRegistry,
+    logger: log,
+    carrier: createCarrierProvider(carrierConfig),
+    sender: carrierConfig.provider === 'none' ? null : carrierConfig.sender,
+    files: {
+      async put(key: string, bytes: Uint8Array, contentType: string): Promise<void> {
+        if (!(await labelFiles.saveFile(key, Buffer.from(bytes), contentType))) {
+          throw new Error('label file not saved');
+        }
+      },
+      async remove(key: string): Promise<void> {
+        await storageCleaner.deleteFile(key);
+      },
+    },
+  };
+  const carrierLabelQueue = new Queue(CARRIER_LABEL_QUEUE_NAME, { connection });
+  const carrierLabelWorker = new Worker(
+    CARRIER_LABEL_QUEUE_NAME,
+    async () => {
+      await sweepCarrierLabels(labelCtx);
+    },
+    { connection, concurrency: 1 },
+  );
+  carrierLabelWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'carrier label sweeper worker failed'),
+  );
+  void carrierLabelQueue.upsertJobScheduler(
+    CARRIER_LABEL_SCHEDULER_ID,
+    { every: 60_000 },
+    {
+      name: 'sweep',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+  const carrierLabelDailyQueue = new Queue(CARRIER_LABEL_DAILY_QUEUE_NAME, { connection });
+  const carrierLabelDailyWorker = new Worker(
+    CARRIER_LABEL_DAILY_QUEUE_NAME,
+    async () => {
+      await sweepCarrierLabelsDaily(labelCtx);
+    },
+    { connection, concurrency: 1 },
+  );
+  carrierLabelDailyWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'carrier label daily worker failed'),
+  );
+  void carrierLabelDailyQueue.upsertJobScheduler(
+    CARRIER_LABEL_DAILY_SCHEDULER_ID,
+    { pattern: '40 3 * * *', tz: 'UTC' },
+    {
+      name: 'sweep',
+      opts: { removeOnComplete: { count: 30 }, removeOnFail: { count: 100 } },
     },
   );
 
@@ -1330,6 +1401,8 @@ function main(): void {
       cartPurgeWorker.close(),
       checkoutHoldSweepWorker.close(),
       paymentSettleWorker.close(),
+      carrierLabelWorker.close(),
+      carrierLabelDailyWorker.close(),
       orderDeadlineWorker.close(),
       returnSweeperWorker.close(),
       orderOverdueWorker.close(),
@@ -1379,6 +1452,8 @@ function main(): void {
       cartPurgeQueue.close(),
       checkoutHoldSweepQueue.close(),
       paymentSettleQueue.close(),
+      carrierLabelQueue.close(),
+      carrierLabelDailyQueue.close(),
       orderDeadlineQueue.close(),
       returnSweeperQueue.close(),
       orderOverdueQueue.close(),

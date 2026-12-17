@@ -177,6 +177,27 @@ export async function moveBoxes(
 }
 
 /**
+ * A packed box goes back to waiting: its carrier label is being voided (plan/50 SH-T49). `false`:
+ * the box is not packed. The part loses its packed date when nothing is packed or gone any more.
+ */
+export async function unpackBox(
+  tx: LedgerTx,
+  subOrderId: string,
+  boxId: string,
+  now: Date = new Date(),
+): Promise<{ moved: boolean; partStatus: SubOrderStatus }> {
+  const { count } = await tx.parcel.updateMany({
+    where: { id: boxId, subOrderId, status: 'packed' },
+    data: { status: 'waiting', packedAt: null },
+  });
+  const partStatus = await syncPartStatus(tx, subOrderId, now);
+  if (count > 0 && (partStatus === 'confirmed' || partStatus === 'pending')) {
+    await tx.subOrder.update({ where: { id: subOrderId }, data: { packedAt: null } });
+  }
+  return { moved: count > 0, partStatus };
+}
+
+/**
  * Works the status of the seller part out again after a box changed (SH-T13), with the dates other
  * code reads: picked up = the first box left, delivered = the last one arrived. Always written, so
  * `updated_at` tells an open screen that something changed.

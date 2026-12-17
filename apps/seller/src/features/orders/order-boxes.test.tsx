@@ -31,6 +31,9 @@ function box(n: number, over: Partial<SellerOrderBox> = {}): SellerOrderBox {
     canSplit: false,
     warehouseName: n === 1 ? 'Austin' : 'Reno',
     parcelCode: null,
+    way: 'own_staff',
+    trackingNo: null,
+    label: null,
     ...over,
   };
 }

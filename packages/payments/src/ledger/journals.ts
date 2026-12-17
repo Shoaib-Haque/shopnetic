@@ -752,3 +752,84 @@ export function walletCashoutJournal(
     ],
   };
 }
+
+// ─── Carrier labels (plan/50 SH-T50, SH-T51) ────────────────────────────────
+// Shopnetic buys the labels; sellers and buyers are never part of these journals.
+
+/** Reference of the label journals: one purchase and one void per label. */
+export const LABEL_REF = 'label';
+
+/** A label was bought: Dr carrier cost / Cr owed to the carrier service. */
+export function carrierLabelJournal(labelId: string, costMinor: bigint): JournalDraft {
+  const amount = positive(costMinor, 'Label cost');
+  return {
+    type: 'carrier_label',
+    refType: LABEL_REF,
+    refId: labelId,
+    lines: [
+      debit(ledgerAccounts.carrierCostExpense, amount),
+      credit(ledgerAccounts.carrierPayable, amount),
+    ],
+  };
+}
+
+/** The carrier gave the label money back (void succeeded): the purchase the other way round. */
+export function carrierLabelVoidJournal(labelId: string, costMinor: bigint): JournalDraft {
+  const amount = positive(costMinor, 'Label cost');
+  return {
+    type: 'carrier_label_void',
+    refType: LABEL_REF,
+    refId: labelId,
+    lines: [
+      debit(ledgerAccounts.carrierPayable, amount),
+      credit(ledgerAccounts.carrierCostExpense, amount),
+    ],
+  };
+}
+
+/**
+ * A weight correction entered by hand (SH-T51): positive = the carrier charges more, negative =
+ * money back. `adjustmentId` is new for each one; the label and the reference are in the text.
+ */
+export function carrierAdjustmentJournal(
+  adjustmentId: string,
+  amountMinor: bigint,
+  description: string,
+): JournalDraft {
+  if (amountMinor === 0n) throw new LedgerError('INVALID_AMOUNT', 'Correction must not be 0');
+  const amount = amountMinor < 0n ? -amountMinor : amountMinor;
+  const more = amountMinor > 0n;
+  return {
+    type: 'carrier_adjustment',
+    refType: 'carrier_adjustment',
+    refId: adjustmentId,
+    description,
+    lines: [
+      more
+        ? debit(ledgerAccounts.carrierCostExpense, amount)
+        : debit(ledgerAccounts.carrierPayable, amount),
+      more
+        ? credit(ledgerAccounts.carrierPayable, amount)
+        : credit(ledgerAccounts.carrierCostExpense, amount),
+    ],
+  };
+}
+
+/** A carrier bill paid outside Shopnetic (SH-T51): Dr owed to the carrier / Cr paid clearing. */
+export function carrierBillPaidJournal(
+  billId: string,
+  amountMinor: bigint,
+  description: string,
+): JournalDraft {
+  const amount = positive(amountMinor, 'Carrier bill');
+  return {
+    type: 'carrier_bill_paid',
+    refType: 'carrier_bill',
+    refId: billId,
+    description,
+    lines: [
+      debit(ledgerAccounts.carrierPayable, amount),
+      credit(ledgerAccounts.carrierPaidClearing, amount),
+    ],
+  };
+}

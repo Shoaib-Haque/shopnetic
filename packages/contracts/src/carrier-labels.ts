@@ -1,0 +1,197 @@
+import { z } from 'zod';
+
+/**
+ * Carrier labels (plan/50 section 4.5a, SH-T35 to SH-T55). Same bounds as the CHECK constraints of
+ * `shipping.label`.
+ */
+export const labelStatusSchema = z.enum([
+  'pending',
+  'buying',
+  'bought',
+  'failed',
+  'void_pending',
+  'voided',
+  'void_refused',
+]);
+export type LabelStatus = z.infer<typeof labelStatusSchema>;
+
+export const labelKindSchema = z.enum(['outbound', 'return', 'send_back']);
+export type LabelKind = z.infer<typeof labelKindSchema>;
+
+/** Waiting for the card, being bought, or bought: at most one per box (SH-T35). */
+export const OPEN_LABEL_STATUSES = ['pending', 'buying', 'bought'] as const satisfies LabelStatus[];
+
+/** Why a label was not bought, or why it was closed. One text per code (SH4b). */
+export const labelFailureCodeSchema = z.enum([
+  /** Above `label_max_minor` (SH-T43). */
+  'too_expensive',
+  /** The card was declined when the label charged it (SH-T40). */
+  'payment_declined',
+  /** The card hold had run out. */
+  'authorization_expired',
+  /** The carrier service refused the purchase. */
+  'purchase_refused',
+  /** No carrier account was left that accepts the box (SH-T42a). */
+  'carrier_account',
+  /** The answer was lost and the label was not found in two looks (SH-T39). */
+  'not_bought',
+  /** The rate was gone when it was bought. */
+  'rate_gone',
+  /** The box or the part was cancelled before the label was bought. */
+  'cancelled',
+  /** A second label of the same rate, bought by a lost answer; it is voided (SH-T39). */
+  'duplicate',
+]);
+export type LabelFailureCode = z.infer<typeof labelFailureCodeSchema>;
+
+export const LABEL_WEIGHT_MIN_G = 1;
+export const LABEL_WEIGHT_MAX_G = 68_000;
+export const LABEL_SIDE_MIN_MM = 10;
+export const LABEL_SIDE_MAX_MM = 2_740;
+/** A label that failed this long ago is on the admin list "Needs attention" (SH-T55). */
+export const LABEL_ATTENTION_FAILED_HOURS = 24;
+/** The link to the label file lives this long (SH-T44). */
+export const LABEL_FILE_LINK_SECONDS = 300;
+/** The file is deleted this long after delivery, or after a void (SH-T44). */
+export const LABEL_FILE_KEEP_DAYS = 30;
+
+const sideMmSchema = z.number().int().min(LABEL_SIDE_MIN_MM).max(LABEL_SIDE_MAX_MM);
+
+/** The packed box as the seller weighed and measured it (SH-T41). */
+export const labelBoxSizeSchema = z.object({
+  weightG: z.number().int().min(LABEL_WEIGHT_MIN_G).max(LABEL_WEIGHT_MAX_G),
+  lengthMm: sideMmSchema,
+  widthMm: sideMmSchema,
+  heightMm: sideMmSchema,
+});
+export type LabelBoxSize = z.infer<typeof labelBoxSizeSchema>;
+
+/** POST /seller/v1/orders/:id/boxes/:boxId/label */
+export const requestLabelSchema = labelBoxSizeSchema
+  .extend({ expectedUpdatedAt: z.string().datetime() })
+  .strict();
+export type RequestLabel = z.infer<typeof requestLabelSchema>;
+
+/** POST …/label/void */
+export const voidLabelSchema = z.object({ expectedUpdatedAt: z.string().datetime() }).strict();
+export type VoidLabel = z.infer<typeof voidLabelSchema>;
+
+/** What the seller sees of the label of a box. Never the cost (SH-T42). */
+export const sellerBoxLabelSchema = z.object({
+  id: z.string().uuid(),
+  status: labelStatusSchema,
+  carrier: z.string(),
+  service: z.string(),
+  estDays: z.number().int().nullable(),
+  trackingNo: z.string().nullable(),
+  failureCode: labelFailureCodeSchema.nullable(),
+  /** The file can be opened (it was copied to private storage). */
+  hasFile: z.boolean(),
+});
+export type SellerBoxLabel = z.infer<typeof sellerBoxLabelSchema>;
+
+/** GET …/label/file: a link that lives 5 minutes (SH-T44). */
+export const labelFileLinkSchema = z.object({
+  url: z.string().min(1),
+  expiresAt: z.string().datetime(),
+});
+export type LabelFileLink = z.infer<typeof labelFileLinkSchema>;
+
+// Admin (SH-T55)
+
+const dayRegex = /^\d{4}-\d{2}-\d{2}$/;
+
+export const adminLabelListQuerySchema = z
+  .object({
+    cursor: z.string().uuid().optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+    status: labelStatusSchema.optional(),
+    /** Failed for 24 hours, too expensive, or void refused. */
+    attention: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((v) => v === 'true'),
+    carrier: z.string().trim().min(1).max(40).optional(),
+    /** Created on this UTC day. */
+    day: z.string().regex(dayRegex).optional(),
+  })
+  .strict();
+export type AdminLabelListQuery = z.infer<typeof adminLabelListQuerySchema>;
+
+export const adminLabelRowSchema = z.object({
+  id: z.string().uuid(),
+  kind: labelKindSchema,
+  status: labelStatusSchema,
+  parcelId: z.string().uuid().nullable(),
+  boxNo: z.number().int().nullable(),
+  subOrderId: z.string().uuid(),
+  orderId: z.string().uuid(),
+  orderNumber: z.string(),
+  sellerId: z.string().uuid(),
+  shopName: z.string(),
+  carrier: z.string(),
+  service: z.string(),
+  estDays: z.number().int().nullable(),
+  trackingNo: z.string().nullable(),
+  /** What Shopnetic pays the carrier. */
+  costMinor: z.number().int().min(0),
+  /** What the buyer paid for shipping of this seller part. */
+  shippingFeeMinor: z.number().int().min(0),
+  weightG: z.number().int(),
+  failureCode: labelFailureCodeSchema.nullable(),
+  tries: z.number().int(),
+  attention: z.boolean(),
+  createdAt: z.string().datetime(),
+  boughtAt: z.string().datetime().nullable(),
+  failedAt: z.string().datetime().nullable(),
+  voidRequestedAt: z.string().datetime().nullable(),
+  voidedAt: z.string().datetime().nullable(),
+});
+export type AdminLabelRow = z.infer<typeof adminLabelRowSchema>;
+
+export const adminLabelListSchema = z.object({
+  items: z.array(adminLabelRowSchema),
+  nextCursor: z.string().uuid().nullable(),
+});
+export type AdminLabelList = z.infer<typeof adminLabelListSchema>;
+
+const referenceSchema = z.string().trim().min(1).max(64);
+const noteSchema = z.string().trim().max(500);
+/** Same bound as the flat rate: $1,000.00 per correction. */
+export const CARRIER_CORRECTION_MAX_MINOR = 100_000;
+/** One bill at most $100,000.00. */
+export const CARRIER_BILL_MAX_MINOR = 10_000_000;
+
+/** POST /admin/v1/shipping/labels/:id/correction: a weight correction by hand (SH-T51). */
+export const labelCorrectionSchema = z
+  .object({
+    /** More than the label cost: positive; money back from the carrier: negative. */
+    amountMinor: z
+      .number()
+      .int()
+      .min(-CARRIER_CORRECTION_MAX_MINOR)
+      .max(CARRIER_CORRECTION_MAX_MINOR)
+      .refine((v) => v !== 0, 'Not 0'),
+    reference: referenceSchema,
+    note: noteSchema.default(''),
+  })
+  .strict();
+export type LabelCorrection = z.infer<typeof labelCorrectionSchema>;
+
+/** POST /admin/v1/shipping/carrier-bills: a carrier bill paid outside Shopnetic (SH-T51). */
+export const carrierBillSchema = z
+  .object({
+    amountMinor: z.number().int().min(1).max(CARRIER_BILL_MAX_MINOR),
+    reference: referenceSchema,
+    note: noteSchema.default(''),
+  })
+  .strict();
+export type CarrierBill = z.infer<typeof carrierBillSchema>;
+
+/** POST /admin/v1/shipping/boxes/:id/own-staff (SH-T53). */
+export const switchToOwnStaffSchema = z.object({ note: noteSchema.default('') }).strict();
+export type SwitchToOwnStaff = z.infer<typeof switchToOwnStaffSchema>;
+
+/** Answer of the label void, correction and bill calls. */
+export const carrierBookingSchema = z.object({ journalId: z.string().uuid() });
+export type CarrierBooking = z.infer<typeof carrierBookingSchema>;

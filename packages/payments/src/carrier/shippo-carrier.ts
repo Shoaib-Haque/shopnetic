@@ -70,6 +70,10 @@ type Transaction = z.infer<typeof transactionSchema>;
 const METADATA_PREFIX = 'label:';
 
 /** Only the message codes, never their text: it can repeat parts of an address (SH-T34). */
+/** Message codes of a carrier account that cannot buy, e.g. `ups_registration_error` (probe). */
+const CARRIER_ACCOUNT_CODE =
+  /(^|,)[a-z0-9_]*(registration|carrier_account|account_not)[a-z0-9_]*(,|$)/;
+
 function codesOf(messages: Transaction['messages']): string | undefined {
   const codes = (messages ?? []).map((m) => m.code ?? '').filter((c) => c.length > 0);
   return codes.length > 0 ? codes.join(',').slice(0, 48) : undefined;
@@ -257,7 +261,9 @@ export class ShippoCarrierProvider implements CarrierProvider {
     const t = parsed.data;
     if (t.status === 'ERROR') {
       const detail = codesOf(t.messages);
-      return { status: 'refused', code: 'purchase_refused', ...(detail ? { detail } : {}) };
+      const code =
+        detail && CARRIER_ACCOUNT_CODE.test(detail) ? 'carrier_account' : 'purchase_refused';
+      return { status: 'refused', code, ...(detail ? { detail } : {}) };
     }
     const label = boughtOf(t);
     // QUEUED / WAITING or a success without a file: look it up later by rate (SH-T39).

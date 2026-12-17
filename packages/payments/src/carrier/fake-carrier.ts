@@ -25,6 +25,7 @@ import type {
  * | `buy_unknown_bought`     | buy answers `unknown`, but the label exists (found by rate)        |
  * | `buy_unknown_not_bought` | buy answers `unknown` and nothing was bought                       |
  * | `void_refused`           | void is accepted as pending, then its status is `refused`          |
+ * | `carrier_account`        | buying a UPS rate is refused `carrier_account` (SH-T42a)           |
  *
  * The scenario travels inside the rate, label and void ids, so the API and the workers (two
  * processes) see the same outcome. Labels bought normally are also kept in memory for
@@ -39,6 +40,7 @@ export const FAKE_CARRIER_SCENARIOS = [
   'buy_unknown_bought',
   'buy_unknown_not_bought',
   'void_refused',
+  'carrier_account',
 ] as const;
 export type FakeCarrierScenario = (typeof FAKE_CARRIER_SCENARIOS)[number] | 'ok';
 
@@ -111,7 +113,7 @@ export class FakeCarrierProvider implements CarrierProvider {
     const shipmentRef = `fake_shp.${scenario}.${randomUUID().replace(/-/g, '')}`;
     const services = scenario === 'too_expensive' ? EXPENSIVE : scenario === 'slow' ? SLOW : NORMAL;
     const rates: CarrierRate[] = services.map((s, i) => ({
-      rateRef: `fake_rate.${scenario}.${hash(`${shipmentRef}:${i}`)}`,
+      rateRef: `fake_rate.${scenario}.${s.carrier}.${hash(`${shipmentRef}:${i}`)}`,
       carrier: s.carrier,
       service: s.service,
       amountMinor: s.amountMinor,
@@ -139,6 +141,9 @@ export class FakeCarrierProvider implements CarrierProvider {
     this.calls.push({ method: 'buyLabel', ref: params.rateRef });
     if (!params.rateRef.startsWith('fake_rate.')) return { status: 'refused', code: 'not_found' };
     if (scenario === 'buy_refused') return { status: 'refused', code: 'purchase_refused' };
+    if (scenario === 'carrier_account' && params.rateRef.split('.')[2] === 'UPS') {
+      return { status: 'refused', code: 'carrier_account', detail: 'ups_registration_error' };
+    }
     if (scenario === 'buy_unknown_not_bought') return { status: 'unknown', reason: 'timeout' };
     const label = this.labelFor(params.rateRef, params.labelId);
     this.bought.set(params.rateRef, label);

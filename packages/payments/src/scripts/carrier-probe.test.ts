@@ -159,7 +159,7 @@ describe('runCarrierProbe', () => {
     const { fetch } = fakeShippo({ firstCarrierRefused: true });
     const { code, out } = await run({ SHIPPO_API_KEY: KEY }, fetch);
     expect(out).toContain(
-      'INFO  b) buy UPS Ground Saver: refused purchase_refused (ups_registration_error)',
+      'INFO  b) buy UPS Ground Saver: refused carrier_account (ups_registration_error)',
     );
     expect(out).toContain('PASS  b) buy by rate (USPS)');
     expect(code).toBe(0);

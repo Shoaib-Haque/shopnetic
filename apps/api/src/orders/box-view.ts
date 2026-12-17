@@ -2,9 +2,12 @@ import type { Prisma } from '@shopnetic/db';
 import {
   canCancelBox,
   isBoxLate,
+  labelFailureCodeSchema,
+  OPEN_LABEL_STATUSES,
   type ActorType,
   type BoxRefund,
   type OrderBox,
+  type SellerBoxLabel,
   type SubOrderStatus,
 } from '@shopnetic/contracts';
 import { lineTitle } from './line-title.js';
@@ -20,6 +23,7 @@ export const boxSelect = {
   packBy: true,
   cancelledBy: true,
   cancelReason: true,
+  way: true,
   lines: {
     orderBy: { id: 'asc' },
     select: { qty: true, orderLine: { select: { id: true, titleSnapshot: true } } },
@@ -46,6 +50,8 @@ export interface BoxReader {
   now: Date;
   /** `null`: not refunded by itself, or this reader does not see money. */
   refund: BoxRefund | null;
+  /** The label that counts for this box (`boxLabels`); none for own staff. */
+  label?: BoxLabelRow | null;
 }
 
 /** One box on an order page. */
@@ -65,6 +71,66 @@ export function orderBox(box: BoxRow, reader: BoxReader): OrderBox {
     refund: reader.refund,
     // Once one box has left; before that the whole part is cancelled.
     canCancel: canCancelBox(reader.partStatus === 'picked_up', box, reader.by, reader.now),
+    way: box.way,
+    trackingNo: reader.label?.status === 'bought' ? reader.label.trackingNo : null,
+  };
+}
+
+/** What the order pages need of a carrier label (plan/50 SH-T37). Never the cost. */
+export const boxLabelSelect = {
+  id: true,
+  parcelId: true,
+  status: true,
+  carrier: true,
+  service: true,
+  estDays: true,
+  trackingNo: true,
+  failureCode: true,
+  fileKey: true,
+  createdAt: true,
+} satisfies Prisma.ShippingLabelSelect;
+
+export type BoxLabelRow = Prisma.ShippingLabelGetPayload<{ select: typeof boxLabelSelect }>;
+
+/**
+ * The label that counts for each box: the open one, otherwise the newest one that was ours (a
+ * second label of the same rate, voided by the job, never counts).
+ */
+export async function boxLabels(
+  db: Pick<Prisma.TransactionClient, 'shippingLabel'>,
+  boxIds: readonly string[],
+): Promise<ReadonlyMap<string, BoxLabelRow>> {
+  if (boxIds.length === 0) return new Map();
+  const rows = await db.shippingLabel.findMany({
+    where: { parcelId: { in: [...boxIds] }, kind: 'outbound' },
+    select: boxLabelSelect,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  });
+  const open: readonly string[] = OPEN_LABEL_STATUSES;
+  const byBox = new Map<string, BoxLabelRow>();
+  for (const row of rows) {
+    if (row.parcelId === null || row.failureCode === 'duplicate') continue;
+    const known = byBox.get(row.parcelId);
+    if (!known || (!open.includes(known.status) && open.includes(row.status))) {
+      byBox.set(row.parcelId, row);
+    }
+  }
+  return byBox;
+}
+
+/** The seller's view of a label. */
+export function sellerBoxLabel(row: BoxLabelRow | null | undefined): SellerBoxLabel | null {
+  if (!row) return null;
+  const failure = labelFailureCodeSchema.safeParse(row.failureCode);
+  return {
+    id: row.id,
+    status: row.status,
+    carrier: row.carrier,
+    service: row.service,
+    estDays: row.estDays,
+    trackingNo: row.trackingNo,
+    failureCode: failure.success ? failure.data : null,
+    hasFile: row.fileKey !== null,
   };
 }
 

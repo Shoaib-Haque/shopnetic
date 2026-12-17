@@ -154,6 +154,7 @@ describe('toOrderDetailView wallet part (plan/47 RT4)', () => {
                 packBy: null,
                 cancelledBy: null,
                 cancelReason: null,
+                way: 'own_staff',
                 lines: [],
               },
             ],

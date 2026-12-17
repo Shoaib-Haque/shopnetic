@@ -10,9 +10,13 @@ import {
   canSplitBox,
   cancelStatusOf,
   isBoxLate,
+  OPEN_LABEL_STATUSES,
   sellerOrderEventSchema,
+  type LabelFileLink,
   type ParcelPayment,
+  type RequestLabel,
   type SellerOrderCancelRequest,
+  type VoidLabel,
   type SellerOrderCounts,
   type SellerOrderReceivedBackRequest,
   type SellerOrderDetail,
@@ -31,8 +35,8 @@ import {
   moveBoxes,
   recordBoxChange,
   splitBox,
+  type PartCancelCall,
   type RefundCall,
-  type VoidCall,
 } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
@@ -41,9 +45,17 @@ import { escapeLike } from '../common/escape-like.js';
 import { paginate } from '../common/pagination.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { StockService } from '../inventory/stock.service.js';
+import { LabelOperationsService } from '../payment/label-operations.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { boxSelect, orderBox, warehouseNames } from './box-view.js';
+import {
+  boxLabels,
+  boxSelect,
+  orderBox,
+  sellerBoxLabel,
+  warehouseNames,
+  type BoxLabelRow,
+} from './box-view.js';
 import { campaignEntrySelect, campaignLineView } from './campaign-line.js';
 import { lineTitle } from './line-title.js';
 import { OrderDocumentsService } from './order-documents.service.js';
@@ -129,6 +141,7 @@ export class SellerOrdersService {
     @Optional() private readonly bogoDeals?: BogoDealService,
     @Optional() private readonly documents?: OrderDocumentsService,
     @Optional() private readonly returns?: ReturnsService,
+    @Optional() private readonly labels?: LabelOperationsService,
   ) {}
 
   /**
@@ -197,12 +210,13 @@ export class SellerOrdersService {
       returned: count('returned'),
     };
     const { page, nextCursor } = paginate(rows, query.limit);
-    const [payments, warehouses] = await Promise.all([
+    const [payments, warehouses, labels] = await Promise.all([
       this.paymentsOf(page),
       this.warehousesOf(page),
+      this.labelsOf(page),
     ]);
     return {
-      data: page.map((sub) => toSummary(sub, payments, warehouses)),
+      data: page.map((sub) => toSummary(sub, payments, warehouses, labels)),
       nextCursor: nextCursor ?? null,
       counts,
     };
@@ -212,6 +226,14 @@ export class SellerOrdersService {
     return warehouseNames(
       this.prisma,
       rows.flatMap((r) => r.parcels),
+    );
+  }
+
+  /** The labels of the carrier boxes (plan/50 SH-T37). */
+  private labelsOf(rows: SubOrderRow[]): Promise<ReadonlyMap<string, BoxLabelRow>> {
+    return boxLabels(
+      this.prisma,
+      rows.flatMap((r) => r.parcels.filter((p) => p.way === 'carrier').map((p) => p.id)),
     );
   }
 
@@ -237,7 +259,12 @@ export class SellerOrdersService {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     return {
-      ...toSummary(sub, await this.paymentsOf([sub]), await this.warehousesOf([sub])),
+      ...toSummary(
+        sub,
+        await this.paymentsOf([sub]),
+        await this.warehousesOf([sub]),
+        await this.labelsOf([sub]),
+      ),
       paymentMethodType: sub.order.paymentMethodType,
       cancelledBy: sub.cancelledBy,
       cancelNote: sub.cancelNote,
@@ -319,7 +346,7 @@ export class SellerOrdersService {
       await ensureBoxes(tx, id);
       const boxes = await tx.parcel.findMany({
         where: { subOrderId: id },
-        select: { id: true, boxNo: true, status: true },
+        select: { id: true, boxNo: true, status: true, way: true },
         orderBy: { boxNo: 'asc' },
       });
       if (boxId !== undefined && !boxes.some((b) => b.id === boxId)) {
@@ -331,6 +358,11 @@ export class SellerOrdersService {
       if (sub.status !== 'picked_up') assertTransition(sub.status, 'packed', 'seller');
       if (toPack.length === 0) {
         throw new AppError('INVALID_TRANSITION', 409, { detail: 'the box is not waiting' });
+      }
+      // plan/50 SH-T37: a carrier box is packed by buying its label. Also in "pack all", and
+      // before anything moves, so the order is never half packed.
+      if (toPack.some((b) => b.way === 'carrier')) {
+        throw AppError.conflict('LABEL_NEEDED', 'a carrier box is packed by buying its label');
       }
       for (const box of toPack) {
         await this.giveCode(tx, box.id);
@@ -391,6 +423,13 @@ export class SellerOrdersService {
       if (!allowed) {
         throw new AppError('INVALID_TRANSITION', 409, { detail: 'the box cannot be split' });
       }
+      // Its label was quoted for what is in it now (plan/50 SH-T37).
+      const openLabel = await tx.shippingLabel.count({
+        where: { parcelId: box.id, status: { in: [...OPEN_LABEL_STATUSES] } },
+      });
+      if (openLabel > 0) {
+        throw AppError.conflict('LABEL_PENDING', 'the box has a label that is being bought');
+      }
       const later = await splitBox(tx, box.id, body.items, BOX_LATER_PACK_DAYS);
       if (later === false) {
         throw AppError.validation([
@@ -421,6 +460,75 @@ export class SellerOrdersService {
   }
 
   /**
+   * "Get label" of a waiting carrier box (plan/50 SH-T37): the card is charged if the part is not
+   * paid yet, the label bought, the box packed. A declined card or a refusal of the carrier shows
+   * on the box (`label.failureCode`); refusals before anything is written are errors.
+   */
+  async requestLabel(
+    actor: Actor,
+    id: string,
+    boxId: string,
+    body: RequestLabel,
+  ): Promise<SellerOrderDetail> {
+    const sellerId = await this.sellerIdOf(actor, Permission.SELLER_SHIPMENTS_MANAGE);
+    await this.boxOfSeller(sellerId, id, boxId, body.expectedUpdatedAt);
+    const { expectedUpdatedAt: _version, ...size } = body;
+    await this.carrierLabels().request(boxId, size, { type: 'seller', accountId: actor.accountId });
+    return this.detail(sellerId, id);
+  }
+
+  /** "Void label" of a packed carrier box that has not left (plan/50 SH-T49). */
+  async voidLabel(
+    actor: Actor,
+    id: string,
+    boxId: string,
+    body: VoidLabel,
+  ): Promise<SellerOrderDetail> {
+    const sellerId = await this.sellerIdOf(actor, Permission.SELLER_SHIPMENTS_MANAGE);
+    await this.boxOfSeller(sellerId, id, boxId, body.expectedUpdatedAt);
+    await this.carrierLabels().void(boxId, { type: 'seller', accountId: actor.accountId });
+    return this.detail(sellerId, id);
+  }
+
+  /** A 5-minute link to the label file of a box (plan/50 SH-T44). */
+  async labelFile(actor: Actor, id: string, boxId: string): Promise<LabelFileLink> {
+    const sellerId = await this.sellerIdOf(actor, Permission.SELLER_SHIPMENTS_MANAGE);
+    await this.boxOfSeller(sellerId, id, boxId, null);
+    const label = (await boxLabels(this.prisma, [boxId])).get(boxId);
+    if (!label || (label.status !== 'bought' && label.status !== 'void_pending')) {
+      throw new AppError('LABEL_NOT_FOUND', 404, { detail: 'the box has no label' });
+    }
+    return this.carrierLabels().fileLink(label.id);
+  }
+
+  private carrierLabels(): LabelOperationsService {
+    if (!this.labels) {
+      throw AppError.conflict('CARRIER_NOT_AVAILABLE', 'no carrier service is set up');
+    }
+    return this.labels;
+  }
+
+  /** Another shop's box is simply not there. `null`: no version check (a read). */
+  private async boxOfSeller(
+    sellerId: string,
+    id: string,
+    boxId: string,
+    expectedUpdatedAt: string | null,
+  ): Promise<void> {
+    const sub = await this.prisma.subOrder.findFirst({
+      where: { id, sellerId },
+      select: { updatedAt: true, parcels: { where: { id: boxId }, select: { id: true } } },
+    });
+    if (!sub) throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'order not found' });
+    if (sub.parcels.length === 0) {
+      throw new AppError('PARCEL_NOT_FOUND', 404, { detail: 'no such box in this order' });
+    }
+    if (expectedUpdatedAt !== null && sub.updatedAt.toISOString() !== expectedUpdatedAt) {
+      throw AppError.conflict('CONFLICT', 'the order was changed; reload and try again');
+    }
+  }
+
+  /**
    * Owner decision 2026-11-25: cancelled at once; the card hold is released afterwards. With a box
    * id only that box, after another one has left: its items are refunded (plan/50 SH-T16).
    */
@@ -443,13 +551,13 @@ export class SellerOrdersService {
       if (refund) void this.payments.finishRefund(refund, by);
       return this.detail(sellerId, id);
     }
-    const call = await this.prisma.$transaction(async (tx): Promise<VoidCall | null> => {
+    const call = await this.prisma.$transaction(async (tx): Promise<PartCancelCall | null> => {
       const sub = await this.lock(tx, sellerId, id, body.expectedUpdatedAt, 'cancelled');
       return cancelLocked(tx, deps, sub, by, cancel, meta);
     });
     if (call) {
       // Not awaited: the seller does not wait for the bank.
-      void this.payments.finishVoid(call, by);
+      void this.payments.finishCancel(call, by);
     }
     return this.detail(sellerId, id);
   }
@@ -572,6 +680,7 @@ function toSummary(
   sub: SubOrderRow,
   payments: Map<string, ParcelPayment>,
   warehouses: ReadonlyMap<string, string>,
+  labels: ReadonlyMap<string, BoxLabelRow>,
 ): SellerOrderSummary {
   // Name and city only: the platform delivers, the seller never needs the address.
   const address = addressViewSchema
@@ -611,7 +720,14 @@ function toSummary(
     parcelCode: sub.parcels[0]?.parcelCode ?? null,
     boxes: sub.parcels.map((p) => ({
       // The seller does not see what the buyer pays or gets back.
-      ...orderBox(p, { by: 'seller', partStatus: sub.status, now, refund: null }),
+      ...orderBox(p, {
+        by: 'seller',
+        partStatus: sub.status,
+        now,
+        refund: null,
+        label: labels.get(p.id) ?? null,
+      }),
+      label: sellerBoxLabel(labels.get(p.id)),
       parcelCode: p.parcelCode,
       warehouseName: p.warehouseId === null ? null : (warehouses.get(p.warehouseId) ?? null),
       canSplit: canSplitBox(part, {

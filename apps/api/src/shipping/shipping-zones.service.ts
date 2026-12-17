@@ -43,6 +43,7 @@ export class ShippingZonesService {
       settings: {
         returnPickupMinor: Number(settings.flatRateMinor),
         defaultWeightG: settings.defaultWeightG,
+        labelMaxMinor: Number(settings.labelMaxMinor),
         updatedBy: editorOf(settings.updatedBy, editors),
         updatedAt: settings.updatedAt.toISOString(),
       },
@@ -129,11 +130,7 @@ export class ShippingZonesService {
     actor: Actor,
     meta: RequestMeta,
   ): Promise<ShippingAdminView['settings']> {
-    const after = {
-      returnPickupMinor: input.returnPickupMinor,
-      defaultWeightG: input.defaultWeightG,
-    };
-    const before = await this.prisma.$transaction(async (tx) => {
+    const changed = await this.prisma.$transaction(async (tx) => {
       // Lock the row: two staff saving at once must not both pass the stale check.
       await tx.$queryRaw(
         Prisma.sql`SELECT id FROM orders.platform_shipping WHERE id = ${PLATFORM_SHIPPING_ID} FOR UPDATE`,
@@ -147,10 +144,18 @@ export class ShippingZonesService {
       const old = {
         returnPickupMinor: Number(current.flatRateMinor),
         defaultWeightG: current.defaultWeightG,
+        labelMaxMinor: Number(current.labelMaxMinor),
+      };
+      // The label limit is left out by screens from before SH4b: then it stays (plan/50 SH-T43).
+      const after = {
+        returnPickupMinor: input.returnPickupMinor,
+        defaultWeightG: input.defaultWeightG,
+        labelMaxMinor: input.labelMaxMinor ?? old.labelMaxMinor,
       };
       if (
         old.returnPickupMinor === after.returnPickupMinor &&
-        old.defaultWeightG === after.defaultWeightG
+        old.defaultWeightG === after.defaultWeightG &&
+        old.labelMaxMinor === after.labelMaxMinor
       ) {
         return null; // nothing changed: no write, no audit row
       }
@@ -159,12 +164,14 @@ export class ShippingZonesService {
         data: {
           flatRateMinor: BigInt(after.returnPickupMinor),
           defaultWeightG: after.defaultWeightG,
+          labelMaxMinor: BigInt(after.labelMaxMinor),
           updatedBy: actor.accountId,
         },
       });
-      return old;
+      return { before: old, after };
     });
-    if (before) {
+    if (changed) {
+      const { before, after } = changed;
       await this.audit.record({
         actorAccountId: actor.accountId,
         action: 'orders.shipping_settings_updated',

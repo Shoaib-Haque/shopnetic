@@ -30,7 +30,28 @@ export type PaymentErrorCode =
   | 'OWN_CASH'
   | 'CASH_CHANGED'
   /** plan/47 RT-T8: the refunds of a parcel would be more than was captured. */
-  | 'REFUND_EXCEEDS_CAPTURED';
+  | 'REFUND_EXCEEDS_CAPTURED'
+  // plan/50 SH4a: carrier labels, one code per failure mode.
+  /** `CARRIER_PROVIDER=none` (SH-T32). */
+  | 'CARRIER_NOT_AVAILABLE'
+  /** A carrier box is packed by buying its label, not by "Packed". */
+  | 'LABEL_NEEDED'
+  /** A label of this box is waiting for the card or being bought. */
+  | 'LABEL_PENDING'
+  /** The carrier did not find the buyer's address. */
+  | 'LABEL_ADDRESS_INVALID'
+  /** The warehouse address cannot be a US sender address. */
+  | 'LABEL_SENDER_INVALID'
+  /** No carrier offered a rate. */
+  | 'LABEL_NO_RATE'
+  /** Above `label_max_minor` (SH-T43). */
+  | 'LABEL_TOO_EXPENSIVE'
+  /** The carrier service did not answer. */
+  | 'LABEL_PROVIDER_DOWN'
+  /** The box has left; its label can no longer be voided (SH-T49). */
+  | 'LABEL_ALREADY_SCANNED'
+  /** From the first capture on the buyer can no longer cancel (SH-T45). */
+  | 'PAID_NO_CANCEL';
 
 /** The operation is not possible now; nothing was written and the provider was not called. */
 export class PaymentError extends Error {

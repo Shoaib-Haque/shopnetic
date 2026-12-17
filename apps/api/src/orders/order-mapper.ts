@@ -1,5 +1,6 @@
 import {
   boxNoOf,
+  cancelPathOf,
   cancelStatusOf,
   canTransition,
   deliverByDate,
@@ -17,7 +18,7 @@ import {
   type PaymentMethodType,
 } from '@shopnetic/contracts';
 import { isRecord } from '../common/is-record.js';
-import { orderBox, type BoxRow } from './box-view.js';
+import { orderBox, type BoxLabelRow, type BoxRow } from './box-view.js';
 import { campaignLineView, type CampaignLineSource } from './campaign-line.js';
 import { lineTitle } from './line-title.js';
 
@@ -108,6 +109,10 @@ export interface BuyerExtras {
   /** Per box. */
   codes: ReadonlyMap<string, string>;
   paymentFailed: ReadonlySet<string>;
+  /** Parts that were charged before anything left (a carrier label): no buyer cancel (SH-T45). */
+  captured?: ReadonlySet<string>;
+  /** The label of each carrier box, for its tracking number (plan/50 SH-T37). */
+  labels?: ReadonlyMap<string, BoxLabelRow>;
   refunds: ReadonlyMap<string, { amountMinor: number; done: boolean; walletMinor: number }>;
   /** Per box, when it was refunded by itself (plan/50 SH3). */
   boxRefunds?: ReadonlyMap<string, BoxRefund>;
@@ -177,6 +182,7 @@ export function toOrderDetailView(
           partStatus: s.status,
           now,
           refund: extras.boxRefunds?.get(b.id) ?? null,
+          label: extras.labels?.get(b.id) ?? null,
         }),
         deliveryCode: extras.codes.get(b.id) ?? null,
       }));
@@ -222,6 +228,7 @@ export function toOrderDetailView(
         // buyer with neither the item nor a refund, so only staff and the seller can stop it.
         canCancel:
           !s.replacementOf &&
+          cancelPathOf(extras.captured?.has(s.id) ?? false, 'buyer') !== null &&
           canTransition(cancelStatus, 'cancelled', 'buyer', { late, paymentFailed }).allowed,
         canDispute: extras.disputable.has(s.id),
         refund: extras.refunds.get(s.id) ?? null,

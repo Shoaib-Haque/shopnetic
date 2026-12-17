@@ -84,7 +84,7 @@ Parent order status is calculated from its sub-order statuses via `rollupOrderSt
 
 ## 4. Ledger
 
-Accounts: gateway_clearing, cash_with_staff:{account}, cash_office, cash_difference, escrow:{seller}, seller_available:{seller}, seller_receivable:{seller}, seller_reserve:{seller} (payout reserve, `45` PO-T2), commission_revenue, shipping_revenue, tax_payable, promotion_expense (`expense`), card_fee_expense (`expense`), chargeback_hold, dispute_fee_expense (`expense`), buyer_wallet:{buyer} (`liability`, the buyer's Shopnetic wallet), wallet_reserved (`liability`, wallet money of placed parcels before their paid moment), wallet_cashout_clearing (`asset`, cash-outs paid by hand outside Shopnetic) — wallet accounts from `47` RT4. Carrier accounts from `50` SH4a: carrier_cost_expense (`expense`), carrier_payable (`liability`), carrier_paid_clearing (`asset`), with the journals carrier_label, carrier_label_void, carrier_adjustment and carrier_bill_paid (`50` SH-T50; no seller or buyer account takes part). Booked from SH4a steps 4 to 6 on.
+Accounts: gateway_clearing, cash_with_staff:{account}, cash_office, cash_difference, escrow:{seller}, seller_available:{seller}, seller_receivable:{seller}, seller_reserve:{seller} (payout reserve, `45` PO-T2), commission_revenue, shipping_revenue, tax_payable, promotion_expense (`expense`), card_fee_expense (`expense`), chargeback_hold, dispute_fee_expense (`expense`), buyer_wallet:{buyer} (`liability`, the buyer's Shopnetic wallet), wallet_reserved (`liability`, wallet money of placed parcels before their paid moment), wallet_cashout_clearing (`asset`, cash-outs paid by hand outside Shopnetic) — wallet accounts from `47` RT4. Carrier accounts from `50` SH4a: carrier_cost_expense (`expense`), carrier_payable (`liability`), carrier_paid_clearing (`asset`), with the journals carrier_label, carrier_label_void, carrier_adjustment and carrier_bill_paid (`50` SH-T50; no seller or buyer account takes part). Booked since SH4a steps 4 to 6: carrier_label when a label is bought (refType `label`, one per label), carrier_label_void only when the carrier confirms the void, carrier_adjustment for a weight correction typed by an admin, carrier_bill_paid when an admin records a carrier bill paid outside Shopnetic.
 Every journal balances (checked in code AND by a database constraint trigger); entries are never updated or deleted; corrections are reversal journals.
 
 Example SN-261124-A0VA52 (items 19.99, shipping 4.99, tax 2.06 = 27.04):
@@ -132,6 +132,7 @@ Tax of a refused parcel: items tax = tax x items / (items + shipping), half-up; 
 
   The capture result also writes the pickup (same transaction, also when the settle job finishes it). Void and refund do not change the parcel status. Payment events are hidden from buyer views.
 - Ship vs cancel: the row lock decides; exactly one wins. All changes use `expectedUpdatedAt`.
+- A carrier label (`50` SH4a) charges the card before anything has left: capture on the carrier box, under the lock order sub-order, labels, authorization. `saveCapture` moves only own-staff boxes. Cancelling a part then follows `cancelPathOf`: not charged → void of the hold (as before); charged → the whole part is refunded with shipping and tax (seller, admin, deadline job); the buyer cannot cancel (`PAID_NO_CANCEL`). Open labels are closed or voided in the same transaction; a label being bought blocks the cancel (409).
 - Capture declined at pickup: staff are told NOT to take the parcel; it stays packed; seller, buyer and admin are notified (mails: OL-5); buyer may cancel.
   After the 3rd decline, or when the hold has run out, it leaves the delivery lists and the assignment is removed; the seller sees "Payment declined" and can cancel.
 - Delivery code: 6 digits, random, stored encrypted only (a hash of 6 digits is found by trying all; `code_hash` stays unused), max 5 wrong tries per attempt, never sent to staff or seller APIs.
@@ -413,6 +414,8 @@ Status column: Planned until the batch is built. Resiliency group last.
 | 6.7 | Crash mid-capture / refund | Kill API between steps | Sweeper finishes; one charge / refund | Passed integration tests 2026-11-26 (`operations.integration.test.ts` 67/67, `ledger.integration.test.ts` 36/36) |
 
 ## Changelog
+
+- 2026-12-17 — `50` SH4a steps 4 to 6: carrier journals are booked (section 4); cancel of a part charged for a carrier label refunds it whole, the buyer cannot cancel it (section 5). Not yet checked on review.
 
 - 2026-12-17 — `50` SH4a: carrier cost accounts and journal types added to the ledger (section 4). Not booked yet.
 - 2026-12-17 — `50` SH3: one box can be cancelled, sent back and refunded by itself, and a seller can send some items later. `delivered` now also means: the rest arrived and one box went back. Rules in `50` section 4.4.

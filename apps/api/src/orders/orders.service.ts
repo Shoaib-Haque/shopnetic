@@ -19,7 +19,7 @@ import { StockService } from '../inventory/stock.service.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { BogoDealService } from '../coupons/bogo-deal.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
-import { boxRefunds, boxSelect } from './box-view.js';
+import { boxLabels, boxRefunds, boxSelect } from './box-view.js';
 import { campaignEntrySelect } from './campaign-line.js';
 import { DeliveryCodeService } from './delivery-code.service.js';
 import { OrderDocumentsService } from './order-documents.service.js';
@@ -152,6 +152,8 @@ export class OrdersService {
       docs,
       returnEligibility,
       parcelReturns,
+      captures,
+      labels,
     ] = await Promise.all([
       this.deliveryCodes.forBuyer(
         waiting
@@ -185,9 +187,19 @@ export class OrdersService {
       this.returns
         ? this.returns.loadParcelReturns(o.subOrders.map((x) => x.id))
         : Promise.resolve(new Map()),
+      this.prisma.paymentCapture.findMany({
+        where: { subOrderId: { in: o.subOrders.map((x) => x.id) }, status: 'succeeded' },
+        select: { subOrderId: true },
+      }),
+      boxLabels(
+        this.prisma,
+        o.subOrders.flatMap((x) => x.parcels.flatMap((b) => (b.way === 'carrier' ? b.id : []))),
+      ),
     ]);
     return toOrderDetailView(o, {
       codes,
+      captured: new Set(captures.map((c) => c.subOrderId)),
+      labels,
       documents: docs,
       returnEligibility,
       returns: parcelReturns,
@@ -280,7 +292,7 @@ export class OrdersService {
       );
     });
     // Not awaited: the buyer does not wait for the bank.
-    if (call) void this.payments.finishVoid(call, by);
+    if (call) void this.payments.finishCancel(call, by);
     return this.getMyOrderByNumber(actor.accountId, orderNumber);
   }
 

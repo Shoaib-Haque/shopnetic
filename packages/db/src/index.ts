@@ -22,6 +22,7 @@ export {
 export type {
   Account,
   ShippingZone,
+  ShippingLabel,
   CashHandin,
   Credential,
   EmailVerification,

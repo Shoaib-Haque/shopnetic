@@ -1,6 +1,7 @@
 import type { ActorType, CancelReason, SubOrderStatus } from '@shopnetic/contracts';
 import { DomainEvent, type DomainEvent as DomainEventName } from '@shopnetic/events';
 import { boxOfPart, moveBoxes, stockSessionOf } from '../boxes/boxes.js';
+import { closeLabelsForCancel } from '../carrier/labels.js';
 import type { LedgerTx } from '../ledger/ledger.js';
 import { earnPointsForParcel, returnSpentPoints } from '../points/points.js';
 import { beginBoxRefund } from './box-refund.js';
@@ -110,6 +111,8 @@ export async function cancelBox(
     },
   });
   const { subOrderId, subOrder: sub } = box;
+  // plan/50 SH-T47: a bought label of the box is voided with it.
+  await closeLabelsForCancel(tx, subOrderId, boxId);
   const call = await beginBoxRefund(tx, subOrderId, boxId);
   const { partStatus } = await moveBoxes(
     tx,

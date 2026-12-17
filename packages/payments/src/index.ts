@@ -14,6 +14,15 @@ export * from './tax/tax-record.js';
 export * from './operations/types.js';
 export { requestPickup, type PickupRequest } from './operations/pickup.js';
 export {
+  isPartCaptured,
+  partPaymentOf,
+  payWalletOnly,
+  type PartPayment,
+} from './operations/part-payment.js';
+export { beginPartCancel, type PartCancelCall } from './operations/part-cancel.js';
+export * from './carrier/labels.js';
+export { isStaffBox, STAFF_BOX, STAFF_BOX_SQL } from './boxes/staff-boxes.js';
+export {
   cashDueMinor,
   collectCash,
   receiveCash,
@@ -24,6 +33,7 @@ export {
   boxOfPart,
   ensureBoxes,
   moveBoxes,
+  unpackBox,
   parcelCodesText,
   splitBox,
   stockSessionOf,

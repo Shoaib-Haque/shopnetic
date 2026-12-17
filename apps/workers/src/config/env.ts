@@ -1,3 +1,4 @@
+import { carrierConfigFromEnv } from '@shopnetic/payments';
 import { z } from 'zod';
 import { MEDIA_REKOGNITION_MIN_CONFIDENCE } from '@shopnetic/contracts';
 
@@ -101,6 +102,8 @@ export function loadWorkersEnv(source: NodeJS.ProcessEnv = process.env): Workers
       throw new Error('STRIPE_SECRET_KEY must be a test-mode key (sk_test_ or rk_test_)');
     }
   }
+  // plan/50 SH-T32: a bad carrier setup stops the boot (no live Shippo key, no fake in production).
+  carrierConfigFromEnv(source);
   if (parsed.data.PAYMENT_PROVIDER === 'stripe' && !parsed.data.STRIPE_SECRET_KEY) {
     throw new Error('STRIPE_SECRET_KEY is required when PAYMENT_PROVIDER=stripe');
   }

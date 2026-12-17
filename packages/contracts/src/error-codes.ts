@@ -203,6 +203,29 @@ export const ErrorCode = {
   CAPTURE_FAILED: 'CAPTURE_FAILED',
   ORDER_NOT_FOUND: 'ORDER_NOT_FOUND',
 
+  // Carrier labels (plan/50 SH4a), one per failure mode
+  /** `CARRIER_PROVIDER=none`: no label can be bought (SH-T32). */
+  CARRIER_NOT_AVAILABLE: 'CARRIER_NOT_AVAILABLE',
+  /** A carrier box is packed by buying its label. */
+  LABEL_NEEDED: 'LABEL_NEEDED',
+  /** A label of the box is waiting for the card or being bought. */
+  LABEL_PENDING: 'LABEL_PENDING',
+  /** The carrier did not find the buyer's address. */
+  LABEL_ADDRESS_INVALID: 'LABEL_ADDRESS_INVALID',
+  /** The warehouse address is not a US sender address. */
+  LABEL_SENDER_INVALID: 'LABEL_SENDER_INVALID',
+  /** No carrier offered a rate. */
+  LABEL_NO_RATE: 'LABEL_NO_RATE',
+  /** Above the label limit (SH-T43); the box is on the admin list. */
+  LABEL_TOO_EXPENSIVE: 'LABEL_TOO_EXPENSIVE',
+  /** The carrier service did not answer. */
+  LABEL_PROVIDER_DOWN: 'LABEL_PROVIDER_DOWN',
+  /** The box has left; its label can no longer be voided (SH-T49). */
+  LABEL_ALREADY_SCANNED: 'LABEL_ALREADY_SCANNED',
+  /** From the first capture on the buyer can no longer cancel (SH-T45). */
+  PAID_NO_CANCEL: 'PAID_NO_CANCEL',
+  LABEL_NOT_FOUND: 'LABEL_NOT_FOUND',
+
   // Documents & Packing Slips (plan/46)
   DOCUMENT_NOT_FOUND: 'DOCUMENT_NOT_FOUND',
   DOCUMENT_NOT_READY: 'DOCUMENT_NOT_READY',

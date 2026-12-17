@@ -15,8 +15,8 @@ import {
   reverseCampaignUsesForSubOrder,
   stockSessionOf,
   syncOrderStatus,
+  type PartCancelCall,
   type RefundCall,
-  type VoidCall,
 } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import type { RequestMeta } from '../identity/identity.service.js';
@@ -141,8 +141,10 @@ export async function recordSubOrderChange(
 }
 
 /**
- * Cancels a locked sub-order whose transition was already checked: hold, status, stock, event.
- * After the commit pass the returned call to `finishVoid`.
+ * Cancels a locked sub-order whose transition was already checked: money, labels, status, stock,
+ * event. The money follows `cancelPathOf` (plan/50 SH-T45): the hold is released, or a part that
+ * was charged for a carrier label is refunded whole. After the commit pass the returned call to
+ * `finishCancel`.
  */
 export async function cancelLocked(
   tx: Prisma.TransactionClient,
@@ -152,10 +154,10 @@ export async function cancelLocked(
   cancel: { reason: CancelReason; note: string | null },
   meta: RequestMeta,
   options: ChangeOptions = {},
-): Promise<VoidCall | null> {
+): Promise<PartCancelCall | null> {
   const now = new Date();
-  // First, because it refuses while a capture is running (409 PAYMENT_PENDING).
-  const voidCall = await deps.payments.beginVoid(tx, sub.id);
+  // First, because it refuses while a capture or a label purchase is running (409).
+  const call = await deps.payments.beginPartCancel(tx, sub.id, actor.type);
   await tx.parcel.updateMany({
     where: { subOrderId: sub.id },
     data: { status: 'cancelled', cancelledAt: now },
@@ -191,7 +193,7 @@ export async function cancelLocked(
     { reason: cancel.reason },
     options,
   );
-  return voidCall;
+  return call;
 }
 
 /**

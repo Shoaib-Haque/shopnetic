@@ -5,6 +5,7 @@ import {
   DELIVERY_OVERDUE_DAYS,
   HOLD_EXPIRY_CANCEL_HOURS,
   HOLD_EXPIRY_REMIND_HOURS,
+  OPEN_LABEL_STATUSES,
   canCancelBox,
   cancelStatusOf,
   canTransition,
@@ -12,7 +13,7 @@ import {
 } from '@shopnetic/contracts';
 import { DomainEvent, type MailSendJob } from '@shopnetic/events';
 import {
-  beginVoid,
+  beginPartCancel,
   cancelBox,
   returnCommittedStock,
   returnSpentPoints,
@@ -22,6 +23,7 @@ import {
   runVoid,
   stockSessionOf,
   syncOrderStatus,
+  STAFF_BOX,
   SYSTEM_ACTOR,
   type PaymentLogger,
   type PaymentProvider,
@@ -59,6 +61,11 @@ export interface DeadlineSweepResult {
   cancelledCod: number;
   /** Boxes never packed after another one had left (plan/50 SH-P7). */
   cancelledBoxes: number;
+  /**
+   * Parts charged for a carrier label with nothing gone, whose last waiting box was 7 days late:
+   * refunded whole, shipping included (plan/50 SH-T46).
+   */
+  refundedParts: number;
 }
 
 export interface DeadlineSweeperDeps {
@@ -105,6 +112,7 @@ export async function sweepOrderDeadlines({
     cancelledCard: 0,
     cancelledCod: 0,
     cancelledBoxes: 0,
+    refundedParts: 0,
   };
   const orderFilter: Prisma.OrderWhereInput = startAt ? { placedAt: { gte: startAt } } : {};
 
@@ -311,7 +319,22 @@ export async function sweepOrderDeadlines({
     select: { id: true, subOrderId: true },
     orderBy: { id: 'asc' },
   });
-  for (const box of lateBoxes) {
+  // plan/50 SH-T48: a box with an open label (waiting for the card or being bought) stays.
+  const labelled =
+    lateBoxes.length === 0
+      ? new Set<string>()
+      : new Set(
+          (
+            await prisma.shippingLabel.findMany({
+              where: {
+                parcelId: { in: lateBoxes.map((b) => b.id) },
+                status: { in: [...OPEN_LABEL_STATUSES] },
+              },
+              select: { parcelId: true },
+            })
+          ).flatMap((l) => (l.parcelId === null ? [] : [l.parcelId])),
+        );
+  for (const box of lateBoxes.filter((b) => !labelled.has(b.id))) {
     if (
       await autoCancelBox(
         { prisma, provider, ...(providers ? { providers } : {}), logger, now },
@@ -319,6 +342,40 @@ export async function sweepOrderDeadlines({
       )
     ) {
       result.cancelledBoxes++;
+    }
+  }
+
+  // 5b) plan/50 SH-T46: the same 7 days for a waiting box of a part that was charged for a carrier
+  // label although nothing has left. The last such box refunds the whole part. A box with an open
+  // label is never cancelled by a job (SH-T48).
+  const chargedBoxes = await prisma.$queryRaw<{ id: string; sub_order_id: string }[]>`
+    SELECT p.id, p.sub_order_id
+    FROM orders.parcel p
+    JOIN orders.sub_order s ON s.id = p.sub_order_id
+    JOIN orders."order" o ON o.id = s.order_id
+    JOIN payment.capture c ON c.sub_order_id = s.id AND c.status::text = 'succeeded'
+    WHERE p.status::text = 'waiting'
+      AND p.pack_by <= ${boxCutoff}
+      AND s.status::text = 'confirmed'
+      AND s.commission_minor IS NOT NULL
+      AND (${startAt ?? null}::timestamptz IS NULL OR o.placed_at >= ${startAt ?? null}::timestamptz)
+      AND NOT EXISTS (
+        SELECT 1 FROM shipping.label l
+        WHERE l.parcel_id = p.id AND l.status::text IN ('pending', 'buying', 'bought')
+      )
+    ORDER BY p.id ASC
+  `;
+  for (const box of chargedBoxes) {
+    const deps = { prisma, provider, ...(providers ? { providers } : {}), logger, now };
+    const live = await prisma.parcel.count({
+      where: { subOrderId: box.sub_order_id, status: { not: 'cancelled' } },
+    });
+    if (live > 1) {
+      if (await autoCancelBox(deps, { id: box.id, subOrderId: box.sub_order_id }, true)) {
+        result.cancelledBoxes++;
+      }
+    } else if (await autoCancelSubOrder(deps, box.sub_order_id, 'late', box.id)) {
+      result.refundedParts++;
     }
   }
 
@@ -340,6 +397,7 @@ interface AutoCancelDeps {
 async function autoCancelBox(
   { prisma, provider, providers, logger, now }: AutoCancelDeps,
   box: { id: string; subOrderId: string },
+  captured = false,
 ): Promise<boolean> {
   const { id: boxId, subOrderId } = box;
   try {
@@ -351,7 +409,8 @@ async function autoCancelBox(
         where: { id: boxId },
         select: { status: true, packBy: true, subOrder: { select: { status: true } } },
       });
-      if (!canCancelBox(locked.subOrder.status === 'picked_up', locked, 'system', now)) return null;
+      const left = locked.subOrder.status === 'picked_up';
+      if (!canCancelBox(left, locked, 'system', now, captured)) return null;
       return cancelBox(tx, boxId, 'late', { type: 'system', accountId: null }, {}, now);
     });
     if (!done) return false;
@@ -399,10 +458,15 @@ async function recalculateBuyboxes(
   }
 }
 
+/**
+ * `lastBox`: only when that box is the last live one and still 7 days late (plan/50 SH-T46). A
+ * part with a bought label is never cancelled by a job (SH-T48).
+ */
 async function autoCancelSubOrder(
   deps: AutoCancelDeps,
   subOrderId: string,
   reason: SystemCancelReason,
+  lastBox?: string,
 ): Promise<boolean> {
   const { prisma, provider, providers, logger, now } = deps;
   try {
@@ -420,8 +484,22 @@ async function autoCancelSubOrder(
       if (!sub || !canTransition(sub.status, 'cancelled', 'system').allowed) {
         return null;
       }
-      // Checks running capture (409 PAYMENT_PENDING) and marks void_pending under lock.
-      const voidCall = await beginVoid(tx, sub.id);
+      const labelled = await tx.shippingLabel.count({
+        where: { subOrderId, status: 'bought' },
+      });
+      if (labelled > 0) return null;
+      if (lastBox !== undefined) {
+        const live = await tx.parcel.findMany({
+          where: { subOrderId, status: { not: 'cancelled' } },
+          select: { id: true, status: true, packBy: true },
+        });
+        const [only] = live;
+        if (live.length !== 1 || !only || only.id !== lastBox) return null;
+        if (!canCancelBox(false, only, 'system', now, true)) return null;
+      }
+      // Checks a running capture or label (409) under the lock; a part that was charged is
+      // refunded whole, otherwise the hold is released (plan/50 SH-T45).
+      const call = await beginPartCancel(tx, sub.id, 'system');
       await tx.parcel.updateMany({
         where: { subOrderId: sub.id },
         data: { status: 'cancelled', cancelledAt: now },
@@ -479,22 +557,23 @@ async function autoCancelSubOrder(
           after: { status: 'cancelled', reason },
         },
       });
-      return { voidCall, variantIds };
+      return { call, variantIds };
     });
 
     if (!committed) return false;
     await recalculateBuyboxes(prisma, logger, subOrderId, committed.variantIds);
-    if (committed.voidCall) {
+    if (committed.call) {
+      const ctx = { prisma, provider, ...(providers ? { providers } : {}), logger };
       try {
-        await runVoid(
-          { prisma, provider, ...(providers ? { providers } : {}), logger },
-          committed.voidCall,
-          SYSTEM_ACTOR,
-        );
+        if (committed.call.kind === 'void') {
+          await runVoid(ctx, committed.call.call, SYSTEM_ACTOR);
+        } else {
+          await runRefund(ctx, committed.call.call, SYSTEM_ACTOR);
+        }
       } catch (err: unknown) {
         logger.warn(
           { subOrderId, err: err instanceof Error ? err.message : String(err) },
-          'auto-cancel void left to payment settle sweeper',
+          'auto-cancel money left to payment settle sweeper',
         );
       }
     }
@@ -532,6 +611,8 @@ export async function sendOverdueDailyMail({
   const cutoff = new Date(now.getTime() - DELIVERY_OVERDUE_DAYS * 86_400_000);
   const overdue = await prisma.parcel.findMany({
     where: {
+      // plan/50 SH-T52: our delivery staff's boxes only; the carrier has its own tracking (SH5).
+      ...STAFF_BOX,
       status: 'picked_up',
       pickedUpAt: { lte: cutoff },
       subOrder: {

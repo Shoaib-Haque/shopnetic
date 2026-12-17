@@ -1,3 +1,4 @@
+import { carrierConfigFromEnv } from '@shopnetic/payments';
 import { z } from 'zod';
 import { MEDIA_REKOGNITION_MIN_CONFIDENCE, PLATFORM_LINE_QTY_CAP } from '@shopnetic/contracts';
 
@@ -152,6 +153,12 @@ const envSchema = z.object({
   /** Return window in days from delivery (plan/47 RT-D1, default 14). */
   RETURN_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).optional(),
 
+  // Carrier labels (plan/50 SH-T32): none (default) / fake / shippo. Checked at boot below.
+  CARRIER_PROVIDER: z.string().optional(),
+  SHIPPO_API_KEY: z.string().optional(),
+  CARRIER_SENDER_EMAIL: z.string().optional(),
+  CARRIER_SENDER_PHONE: z.string().optional(),
+
   // Web Push (VAPID public key only — private key lives in apps/workers)
   VAPID_PUBLIC_KEY: z.string().optional(),
 });
@@ -159,6 +166,17 @@ const envSchema = z.object({
 export type ApiEnv = z.infer<typeof envSchema>;
 
 export const API_ENV = Symbol('API_ENV');
+
+/** The carrier switch of plan/50 SH-T32, for `carrierConfigFromEnv`. */
+export function carrierEnvOf(env: ApiEnv): Record<string, string | undefined> {
+  return {
+    NODE_ENV: env.NODE_ENV,
+    CARRIER_PROVIDER: env.CARRIER_PROVIDER,
+    SHIPPO_API_KEY: env.SHIPPO_API_KEY,
+    CARRIER_SENDER_EMAIL: env.CARRIER_SENDER_EMAIL,
+    CARRIER_SENDER_PHONE: env.CARRIER_SENDER_PHONE,
+  };
+}
 
 export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
   const parsed = envSchema.safeParse(source);
@@ -190,6 +208,8 @@ export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
   ) {
     throw new Error('STORAGE_HMAC_SECRET must be configured in production for local storage');
   }
+  // plan/50 SH-T32: a wrong carrier setup (live key, fake in production) stops the boot.
+  carrierConfigFromEnv(carrierEnvOf(parsed.data));
   if (parsed.data.NODE_ENV === 'production' && parsed.data.PAYMENT_PROVIDER === 'fake') {
     throw new Error('PAYMENT_PROVIDER=fake must not be used in production');
   }

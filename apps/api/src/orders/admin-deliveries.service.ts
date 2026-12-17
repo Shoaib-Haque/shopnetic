@@ -12,7 +12,14 @@ import {
   type ParcelPayment,
   type ReassignRequest,
 } from '@shopnetic/contracts';
-import { WHOLE_PART_REFUND, boxOfPart, cashDueMinor } from '@shopnetic/payments';
+import {
+  STAFF_BOX,
+  STAFF_BOX_SQL,
+  WHOLE_PART_REFUND,
+  boxOfPart,
+  cashDueMinor,
+  isStaffBox,
+} from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { paginate } from '../common/pagination.js';
 import type { RequestMeta } from '../identity/identity.service.js';
@@ -131,6 +138,7 @@ export class AdminDeliveriesService {
         LEFT JOIN "payment"."authorization" pa
           ON pa."sub_order_id" = p."sub_order_id" AND pa."status" <> 'captured'
         WHERE p."status" = 'packed'
+          AND ${STAFF_BOX_SQL}
           ${cursorClause}
         ORDER BY pa."auth_expires_at" ASC NULLS LAST, p."id" ASC
         LIMIT ${limit + 1}
@@ -162,15 +170,16 @@ export class AdminDeliveriesService {
    * overdue: picked up 5+ days ago and still not delivered.
    */
   private async where(view: AdminParcelView): Promise<Prisma.ParcelWhereInput> {
+    // plan/50 SH-T52: the lists of our delivery staff; carrier boxes are on the label list.
     if (view === 'active') {
-      return { status: { in: ['packed', 'picked_up', 'returning'] } };
+      return { ...STAFF_BOX, status: { in: ['packed', 'picked_up', 'returning'] } };
     }
     if (view === 'waiting_pickup') {
-      return { status: 'packed' };
+      return { ...STAFF_BOX, status: 'packed' };
     }
     if (view === 'overdue') {
       const cutoff = new Date(Date.now() - DELIVERY_OVERDUE_DAYS * 86_400_000);
-      return { status: 'picked_up', pickedUpAt: { lte: cutoff } };
+      return { ...STAFF_BOX, status: 'picked_up', pickedUpAt: { lte: cutoff } };
     }
     const failed = await this.prisma.paymentRefund.findMany({
       where: { status: 'failed', returnId: null },
@@ -218,6 +227,7 @@ export class AdminDeliveriesService {
         where: { id },
         select: {
           status: true,
+          way: true,
           assignedTo: true,
           boxNo: true,
           subOrderId: true,
@@ -230,7 +240,8 @@ export class AdminDeliveriesService {
           },
         },
       });
-      if (!box) throw notFound();
+      // A carrier box is never given to delivery staff (plan/50 SH-T52).
+      if (!box || !isStaffBox(box)) throw notFound();
       const { subOrderId, subOrder: sub } = box;
       const from = box.assignedTo;
       // The answer to the first request was lost.

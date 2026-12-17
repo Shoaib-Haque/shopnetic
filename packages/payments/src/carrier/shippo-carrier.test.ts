@@ -243,6 +243,25 @@ describe('ShippoCarrierProvider.buyLabel', () => {
     expect(JSON.stringify(res)).not.toContain('Warehouse');
   });
 
+  it('says carrier_account when the carrier account refuses (SH-T42a, probe)', async () => {
+    const { fetch } = fakeFetch(
+      json(
+        201,
+        transaction({
+          status: 'ERROR',
+          tracking_number: '',
+          label_url: '',
+          messages: [{ source: 'UPS', code: 'ups_registration_error', text: 'Not activated' }],
+        }),
+      ),
+    );
+    expect(await provider(fetch).buyLabel({ rateRef: 'rate_1', labelId: 'l1' })).toEqual({
+      status: 'refused',
+      code: 'carrier_account',
+      detail: 'ups_registration_error',
+    });
+  });
+
   it('says not_found when the rate is unknown', async () => {
     const { fetch } = fakeFetch(json(400, { rate: ['Rate with supplied object_id not found.'] }));
     expect(await provider(fetch).buyLabel({ rateRef: 'x', labelId: 'l1' })).toEqual({

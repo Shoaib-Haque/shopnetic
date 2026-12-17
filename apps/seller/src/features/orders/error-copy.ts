@@ -13,6 +13,25 @@ export function orderErrorKey(err: unknown) {
       return 'paymentPending';
     case 'ORDER_NOT_FOUND':
       return 'notFound';
+    // plan/50 SH4a: carrier labels.
+    case 'LABEL_NEEDED':
+      return 'labelNeeded';
+    case 'LABEL_PENDING':
+      return 'labelPending';
+    case 'CARRIER_NOT_AVAILABLE':
+      return 'carrierNotAvailable';
+    case 'LABEL_ADDRESS_INVALID':
+      return 'labelAddressInvalid';
+    case 'LABEL_SENDER_INVALID':
+      return 'labelSenderInvalid';
+    case 'LABEL_NO_RATE':
+      return 'labelNoRate';
+    case 'LABEL_TOO_EXPENSIVE':
+      return 'labelTooExpensive';
+    case 'LABEL_PROVIDER_DOWN':
+      return 'labelProviderDown';
+    case 'LABEL_ALREADY_SCANNED':
+      return 'labelAlreadyScanned';
     case 'RATE_LIMITED':
       return 'rateLimited';
     case 'UNAUTHENTICATED':

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { actorTypeSchema, cancelReasonSchema, type ActorType } from './order-actors.js';
 import type { SubOrderStatus } from './orders.js';
+import { sellerBoxLabelSchema } from './carrier-labels.js';
+import { deliveryWaySchema } from './shipping.js';
 
 /**
  * Boxes of a seller part (plan/50 section 4.4). Money stays on the seller part; what is packed,
@@ -55,6 +57,10 @@ export const orderBoxSchema = z.object({
   refund: boxRefundSchema.nullable().default(null),
   /** This reader may cancel this one box. */
   canCancel: z.boolean().default(false),
+  /** Own delivery staff or a carrier (plan/50 SH-T52). */
+  way: deliveryWaySchema.default('own_staff'),
+  /** The carrier's tracking number once its label is bought (SH-T37). */
+  trackingNo: z.string().nullable().default(null),
 });
 export type OrderBox = z.infer<typeof orderBoxSchema>;
 
@@ -71,6 +77,8 @@ export const sellerOrderBoxSchema = orderBoxSchema.extend({
   parcelCode: z.string().nullable(),
   /** "Send the rest later" is possible (SH-P6). */
   canSplit: z.boolean().default(false),
+  /** The latest label of a carrier box (SH-T37); null for own staff or before the first try. */
+  label: sellerBoxLabelSchema.nullable().default(null),
 });
 export type SellerOrderBox = z.infer<typeof sellerOrderBoxSchema>;
 
@@ -144,17 +152,33 @@ export function isBoxLate(box: { status: ParcelStatus; packBy: Date | null }, no
 
 /**
  * One box can be cancelled by itself after another one has left (SH-T16); before that the whole
- * part is cancelled. The buyer only when the box is late.
+ * part is cancelled. The buyer only when the box is late. A part that was charged although nothing
+ * has left (a carrier label, SH-T46): only the deadline job, for a box 7 days late (SH-P7).
  */
 export function canCancelBox(
   partHasLeft: boolean,
   box: { status: ParcelStatus; packBy: Date | null },
   by: ActorType,
   now: Date,
+  captured = false,
 ): boolean {
-  if (!partHasLeft) return false;
+  if (!partHasLeft) return captured && by === 'system' && isBoxLate(box, now);
   if (by === 'buyer' || by === 'system') return isBoxLate(box, now);
   return box.status === 'waiting' || box.status === 'packed';
+}
+
+/**
+ * How a whole seller part is cancelled (plan/50 SH-T45), the one rule for buyer, seller, admin and
+ * the jobs: `void` gives the card hold back; `refund_part` pays a part that was already charged
+ * (a carrier label) back as a whole, shipping and tax included. `null`: this actor may not cancel
+ * it; from the first capture on the buyer can no longer cancel. Whether the status allows a
+ * cancel at all is still `canTransition`.
+ */
+export type PartCancelPath = 'void' | 'refund_part';
+
+export function cancelPathOf(captured: boolean, by: ActorType): PartCancelPath | null {
+  if (!captured) return 'void';
+  return by === 'buyer' ? null : 'refund_part';
 }
 
 /**

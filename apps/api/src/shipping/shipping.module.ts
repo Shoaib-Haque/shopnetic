@@ -1,16 +1,19 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module.js';
 import { AuthModule } from '../auth/auth.module.js';
+import { PaymentModule } from '../payment/payment.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
+import { LabelsAdminController } from './labels-admin.controller.js';
+import { LabelsAdminService } from './labels-admin.service.js';
 import { DeliveryEstimateController } from './delivery-estimate.controller.js';
 import { ShippingPriceService } from './shipping-price.service.js';
 import { ShippingZonesController } from './shipping-zones.controller.js';
 import { ShippingZonesService } from './shipping-zones.service.js';
 
 @Module({
-  imports: [PrismaModule, AuditModule, AuthModule],
-  controllers: [ShippingZonesController, DeliveryEstimateController],
-  providers: [ShippingPriceService, ShippingZonesService],
+  imports: [PrismaModule, AuditModule, AuthModule, PaymentModule],
+  controllers: [ShippingZonesController, DeliveryEstimateController, LabelsAdminController],
+  providers: [ShippingPriceService, ShippingZonesService, LabelsAdminService],
   exports: [ShippingPriceService],
 })
 export class ShippingModule {}

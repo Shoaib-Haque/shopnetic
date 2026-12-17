@@ -299,6 +299,8 @@ export async function createBoxesKit(prefix: string) {
     returns,
     close,
     payments,
+    provider,
+    stock,
   };
 }
 

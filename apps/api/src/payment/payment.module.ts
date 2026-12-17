@@ -1,12 +1,15 @@
 import { Module } from '@nestjs/common';
 import {
+  carrierConfigFromEnv,
   createPaymentProvider,
+  type CarrierConfig,
   type PaymentProvider,
   type PaymentProviderRegistry,
 } from '@shopnetic/payments';
+import { CARRIER_CONFIG, LabelOperationsService } from './label-operations.service.js';
 import { AuditModule } from '../audit/audit.module.js';
 import { AuthModule } from '../auth/auth.module.js';
-import { API_ENV, type ApiEnv } from '../config/env.js';
+import { API_ENV, carrierEnvOf, type ApiEnv } from '../config/env.js';
 import { PaymentOperationsService } from './payment-operations.service.js';
 import { PAYMENT_PROVIDER, PAYMENT_PROVIDER_REGISTRY } from './payment-provider.interface.js';
 import { SavedCardsController } from './saved-cards.controller.js';
@@ -57,6 +60,14 @@ import { WalletService } from './wallet.service.js';
       inject: [PAYMENT_PROVIDER_REGISTRY],
     },
     PaymentOperationsService,
+    {
+      provide: CARRIER_CONFIG,
+      // plan/50 SH-T32: `none` without an environment (tests); the boot check is in loadApiEnv.
+      useFactory: (env?: ApiEnv): CarrierConfig =>
+        env ? carrierConfigFromEnv(carrierEnvOf(env)) : { provider: 'none' },
+      inject: [{ token: API_ENV, optional: true }],
+    },
+    LabelOperationsService,
     SavedCardsService,
     ReconciliationService,
     PayoutsAdminService,
@@ -68,6 +79,7 @@ import { WalletService } from './wallet.service.js';
     PAYMENT_PROVIDER,
     PAYMENT_PROVIDER_REGISTRY,
     PaymentOperationsService,
+    LabelOperationsService,
     SavedCardsService,
     ReconciliationService,
   ],

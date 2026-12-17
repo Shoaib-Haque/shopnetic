@@ -169,7 +169,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Impersonation / "view as" (read-only support, write-mode audited) | Planned, unscheduled | `06` | Deferred per doc header. |
 | Four-eyes approval workflow for platform config | Planned, unscheduled | `06` | Deferred per doc header. |
 | Customer support ticketing / dispute resolution queues | Planned, unscheduled | `06` | Ticketing not built (Phase 3). The A-to-Z dispute and fraud report queues exist in admin `/disputes` (`35`). |
-| Carrier/shipping config tables | Building | `06` / `50` | Zone table (`50` SH0), zones screen and checkout (SH1) passed on review 2026-12-17; carrier in SH4: label table and limit built 2026-12-17 (SH4a steps 1 to 3), not checked on review. **Before launch: `21` Phase 2b #4.** |
+| Carrier/shipping config tables | Building | `06` / `50` | Zone table (`50` SH0), zones screen and checkout (SH1) passed on review 2026-12-17; carrier in SH4: label table and limit built 2026-12-17 (SH4a steps 1 to 3, checked on review); `fallback_rates` and label limit in the settings call built in SH4a steps 4 to 6, not checked on review. **Before launch: `21` Phase 2b #4.** |
 | Buyer management (search, suspend/ban, GDPR anonymize, self-serve delete) | Shipped | `06` / `43` | BM1–BM4 verified on review (2026-12-01/02); some manual steps left to the owner (`43` section 7). Admin buyers list and page, suspend/ban, anonymize (Super Admin), self-serve delete with 7-day cool-off and nightly `buyer-deletion` job; store credit dropped (`43` BM-D5). |
 | Seller rating (from verified product reviews, 12 months) | Shipped | `43` section 5 | BM4 verified on review 2026-12-02. Shop header, PDP "Sold by", admin seller window; "New seller" under 3 ratings; recalculated with each review change and by the nightly `seller-rating` job. |
 | Platform-wide promotions/campaigns admin UI | Shipped | `06` / `34` / `49` | **Before launch: `21` Phase 2b #3.** CM0–CM4 (`49`) passed on review 2026-12-16 after fixes: campaigns and flash sales with funding split and budget, seller applications and invitations, campaign prices up to orders and refunds, landing page, reminders, results with CSV, merchandising slots. |
@@ -489,7 +489,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 | Per-sub-order shipping calculation (multi-seller cart split) | Shipped | `39` section 2,4 | Calculated per parcel, from the address's zone since `50` SH1. |
 | Immutable shipping quote snapshot on order placement | Shipped | `39` section 2,3 | Shipping amount is saved on the sub-order; zone, weight and days too since `50` SH1. |
 | Free-shipping / promo zeroing (struck-through original fee) | Shipped | `39` section 2,5 | Free-over threshold and free-shipping codes with the old fee struck through (`34` C2), passed on review 2026-11-30. |
-| Live carrier-rate API integration (FedEx/UPS/DHL-style) | Building | `50` SH4–SH6 / `39` section 6 | Owner 2026-12-16: carrier next to own staff, as part 2: labels, tracking, returns. SH4a steps 1 to 3 built 2026-12-17: Shippo probe passed (test mode), provider and fake, label table; not wired into the apps yet. The buyer pays the zone price, not a live rate (`50` SH-P12). **Before launch: `21` Phase 2b #4.** |
+| Live carrier-rate API integration (FedEx/UPS/DHL-style) | Building | `50` SH4–SH6 / `39` section 6 | Owner 2026-12-16: carrier next to own staff, as part 2: labels, tracking, returns. SH4a steps 1 to 3 built 2026-12-17: Shippo probe passed (test mode), provider and fake, label table. SH4a steps 4 to 6 built 2026-12-17: buy, void and file of labels with the card charge, cancel and refund rules, seller and admin API, label jobs; not checked on review, no screens yet (SH4b). The buyer pays the zone price, not a live rate (`50` SH-P12). **Before launch: `21` Phase 2b #4.** |
 
 ## 42 — Order lifecycle, delivery, COD and ledger
 
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-17 — `50` SH4a steps 4 to 6 built: status text of the config tables and carrier rows only; both stay Building. Done unchanged 132/245 = 53.9 % (launch 57.4 %).
 - 2026-12-17 — `50` SH4a steps 1 to 3 built: carrier integration Planned, scheduled → Building (Building 1 → 2, Planned, scheduled 1 → 0). Done unchanged 132/245 = 53.9 % (launch 57.4 %).
 - 2026-12-17 — `50` SH0 to SH3 passed on review: zones Building → Shipped, seller fulfilment Shipped (partial) → Shipped (partial ship built). Done 130 → 132/245 = 53.9 % (launch 132/230 = 57.4 %). Config tables stay Building until the carrier (SH4).
 - 2026-12-17 — `50` SH3 built (partial shipments: split, cancel, send back and refund per box). Review check pending. Done unchanged 130/245.

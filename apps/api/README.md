@@ -65,6 +65,11 @@ and `start` (`node dist/`) are unaffected.
 | GET/POST       | `/admin/v1/products/:productId/media`                                     | **staff Bearer** + `product:manage` — a product's photos/videos (`product`-owned only for now)                                                                                                                                                                                                                                                                                |
 | \*             | `/admin/v1/media/:id` (+ `…/tags/:optionTypeId`)                          | **staff Bearer** + `product:manage` — media metadata/status + option-value tags (per-variant gallery)                                                                                                                                                                                                                                                                         |
 
+## Carrier labels (`plan/50` SH4a)
+
+- `CARRIER_PROVIDER=none` (default): "Get label" answers 409 `CARRIER_NOT_AVAILABLE`, everything else works. `fake` (dev and tests only, refused with `NODE_ENV=production`) is steered by `fake:<scenario>` in the buyer's address line 2 (list in `packages/payments/src/carrier/fake-carrier.ts`). `shippo` needs `SHIPPO_API_KEY` (`shippo_test_` only; a live key stops the boot) plus `CARRIER_SENDER_EMAIL` and `CARRIER_SENDER_PHONE` (Shopnetic's contact on every label, never the buyer's). Set the same values in `apps/workers/.env`.
+- Seller: `POST /seller/v1/orders/:id/boxes/:boxId/label`, `POST …/label/void`, `GET …/label/file` (5-minute link). Admin: `GET /admin/v1/shipping/labels`, `POST …/labels/:id/void`, `POST …/labels/:id/correction`, `POST …/carrier-bills`, `POST …/boxes/:id/own-staff`.
+
 ## Stripe test mode (`plan/44`)
 
 - Set `PAYMENT_PROVIDER=stripe` and `STRIPE_SECRET_KEY=sk_test_...` in `apps/api/.env` and `apps/workers/.env`, and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...` in `apps/storefront/.env`. Live keys (`sk_live_` / `rk_live_`) are refused at boot.

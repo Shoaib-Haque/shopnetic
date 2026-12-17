@@ -828,6 +828,8 @@ describe('confirmation page', () => {
       refund: null,
       canCancel: false,
       deliveryCode: null,
+      way: 'own_staff' as const,
+      trackingNo: null,
     };
     await show(
       order(
@@ -890,6 +892,8 @@ describe('confirmation page', () => {
       refund: null,
       canCancel: false,
       deliveryCode: null,
+      way: 'own_staff',
+      trackingNo: null,
       ...over,
     });
     const part = (second: Partial<BuyerOrderBox>) =>

@@ -15,6 +15,11 @@ import {
 import type { Request, Response } from 'express';
 import type { Actor } from '@shopnetic/auth';
 import {
+  requestLabelSchema,
+  voidLabelSchema,
+  type LabelFileLink,
+  type RequestLabel,
+  type VoidLabel,
   sellerOrderActionRequestSchema,
   sellerOrderCancelRequestSchema,
   sellerOrderPackRequestSchema,
@@ -52,6 +57,11 @@ const receivedBackBody = new ZodBodyPipe(sellerOrderReceivedBackRequestSchema);
 const splitBody = new ZodBodyPipe(sellerOrderSplitRequestSchema);
 const cancelBody = new ZodBodyPipe(sellerOrderCancelRequestSchema);
 const settingsBody = new ZodBodyPipe(sellerOrderSettingsSchema);
+const labelBody = new ZodBodyPipe(requestLabelSchema);
+const voidLabelBody = new ZodBodyPipe(voidLabelSchema);
+const labelBoxId = new ParseUUIDPipe({
+  exceptionFactory: () => new AppError('PARCEL_NOT_FOUND', 404, { detail: 'no such box' }),
+});
 /** A malformed id is simply not there. */
 const orderId = new ParseUUIDPipe({
   exceptionFactory: () => new AppError('ORDER_NOT_FOUND', 404, { detail: 'order not found' }),
@@ -185,6 +195,43 @@ export class SellerOrdersController {
     @Body(receivedBackBody) body: SellerOrderReceivedBackRequest,
   ): Promise<Envelope<SellerOrderDetail>> {
     return ok(req, await this.orders.receivedBack(actor, id, body, meta(req)));
+  }
+
+  /** plan/50 SH-T37: buys the carrier label of one box; rate-limited like other paid actions. */
+  @Post('orders/:id/boxes/:boxId/label')
+  @HttpCode(200)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'seller:label', limit: 20, windowSeconds: 60 })
+  async requestLabel(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', orderId) id: string,
+    @Param('boxId', labelBoxId) boxId: string,
+    @Body(labelBody) body: RequestLabel,
+  ): Promise<Envelope<SellerOrderDetail>> {
+    return ok(req, await this.orders.requestLabel(actor, id, boxId, body));
+  }
+
+  @Post('orders/:id/boxes/:boxId/label/void')
+  @HttpCode(200)
+  async voidLabel(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', orderId) id: string,
+    @Param('boxId', labelBoxId) boxId: string,
+    @Body(voidLabelBody) body: VoidLabel,
+  ): Promise<Envelope<SellerOrderDetail>> {
+    return ok(req, await this.orders.voidLabel(actor, id, boxId, body));
+  }
+
+  @Get('orders/:id/boxes/:boxId/label/file')
+  async labelFile(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', orderId) id: string,
+    @Param('boxId', labelBoxId) boxId: string,
+  ): Promise<Envelope<LabelFileLink>> {
+    return ok(req, await this.orders.labelFile(actor, id, boxId));
   }
 
   @Post('orders/:id/cancel')

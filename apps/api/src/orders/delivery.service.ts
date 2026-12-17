@@ -21,9 +21,12 @@ import {
 import { DomainEvent } from '@shopnetic/events';
 import {
   CAPTURE_MAX_TRIES,
+  STAFF_BOX,
+  STAFF_BOX_SQL,
   boxOfPart,
   cashDueMinor,
   earnPointsForParcel,
+  isStaffBox,
   moveBoxes,
   syncOrderStatus,
   type RefundCall,
@@ -84,6 +87,7 @@ const POOL = Prisma.sql`
   LEFT JOIN "payment"."authorization" a ON a."sub_order_id" = s."id"
   LEFT JOIN "payment"."capture" c ON c."sub_order_id" = s."id"
   WHERE p."status" = 'packed'
+    AND ${STAFF_BOX_SQL}
     AND p."assigned_to" IS NULL
     AND p."parcel_code" IS NOT NULL
     AND (
@@ -110,6 +114,7 @@ export class DeliveryService {
 
   async list(actor: Actor, query: DeliveryListQuery): Promise<DeliveryPage> {
     const mine: Prisma.ParcelWhereInput = {
+      ...STAFF_BOX,
       status: { in: MINE_STATUSES },
       assignedTo: actor.accountId,
     };
@@ -148,7 +153,11 @@ export class DeliveryService {
   /** My own box or one that can be taken; everything else is not there. */
   async get(actor: Actor, id: string): Promise<DeliveryParcel> {
     const box = await this.prisma.parcel.findUnique({ where: { id }, include });
-    const own = box?.assignedTo === actor.accountId && MINE_STATUSES.includes(box.status);
+    const own =
+      box !== null &&
+      isStaffBox(box) &&
+      box.assignedTo === actor.accountId &&
+      MINE_STATUSES.includes(box.status);
     if (!box || (!own && !(await this.inPool(this.prisma, id)))) throw notFound();
     const [view] = await this.views(actor, [box]);
     if (!view) throw notFound();

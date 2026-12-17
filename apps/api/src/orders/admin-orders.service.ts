@@ -20,7 +20,7 @@ import {
   type SubOrderStatus,
 } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
-import { boxOfPart, type RefundCall, type VoidCall } from '@shopnetic/payments';
+import { boxOfPart, type PartCancelCall, type RefundCall } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { BogoDealService } from '../coupons/bogo-deal.service.js';
@@ -32,7 +32,15 @@ import { StockService } from '../inventory/stock.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { buildStripeTestDashboardUrl } from '../payment/reconciliation.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { boxRefunds, boxSelect, orderBox, warehouseNames } from './box-view.js';
+import {
+  boxLabels,
+  boxRefunds,
+  boxSelect,
+  orderBox,
+  sellerBoxLabel,
+  warehouseNames,
+  type BoxLabelRow,
+} from './box-view.js';
 import { campaignEntrySelect, campaignLineView } from './campaign-line.js';
 import { lineTitle } from './line-title.js';
 import { OrderDocumentsService, type ParcelDocumentsSummary } from './order-documents.service.js';
@@ -161,7 +169,7 @@ export class AdminOrdersService {
         .flatMap((p) => [p.assignedTo, ...p.attempts.map((a) => a.staffAccountId)]),
       ...order.events.map((e) => e.actorAccountId),
     ].filter((p): p is string => p !== null);
-    const [payments, refunds, chargebacks, emails, taxTransactions, docs, warehouses] =
+    const [payments, refunds, chargebacks, emails, taxTransactions, docs, warehouses, labels] =
       await Promise.all([
         parcelPayments(this.prisma, ids),
         this.prisma.paymentRefund.findMany({ where: { subOrderId: { in: ids }, returnId: null } }),
@@ -178,6 +186,12 @@ export class AdminOrdersService {
         warehouseNames(
           this.prisma,
           order.subOrders.flatMap((s) => s.parcels),
+        ),
+        boxLabels(
+          this.prisma,
+          order.subOrders.flatMap((s) =>
+            s.parcels.flatMap((p) => (p.way === 'carrier' ? p.id : [])),
+          ),
         ),
       ]);
     const taxTransactionsOf = new Map<string, AdminTaxTransaction[]>();
@@ -246,7 +260,7 @@ export class AdminOrdersService {
           chargebackOf.get(s.id) ?? null,
           emails,
           warehouses,
-          { refunds: refundOfBox, failed: failedBoxes },
+          { refunds: refundOfBox, failed: failedBoxes, labels },
           now,
           taxTransactionsOf.get(s.id) ?? [],
           docs.get(s.id),
@@ -293,7 +307,7 @@ export class AdminOrdersService {
       return this.get(orderId);
     }
     const { orderId, call } = await this.prisma.$transaction(
-      async (tx): Promise<{ orderId: string; call: VoidCall | null }> => {
+      async (tx): Promise<{ orderId: string; call: PartCancelCall | null }> => {
         const sub = await lockSubOrder(tx, { id: subOrderId }, body.expectedUpdatedAt);
         assertTransition(sub.status, 'cancelled', 'staff');
         // The note is for staff; the seller reads only the reason.
@@ -309,7 +323,7 @@ export class AdminOrdersService {
         return { orderId: sub.orderId, call };
       },
     );
-    if (call) void this.payments.finishVoid(call, by);
+    if (call) void this.payments.finishCancel(call, by);
     return this.get(orderId);
   }
 
@@ -377,6 +391,8 @@ interface BoxRefunds {
   refunds: ReadonlyMap<string, BoxRefund>;
   /** Refused by the bank. */
   failed: ReadonlySet<string>;
+  /** The label of each carrier box (plan/50 SH-T37). */
+  labels: ReadonlyMap<string, BoxLabelRow>;
 }
 
 function toBox(
@@ -393,7 +409,9 @@ function toBox(
       partStatus,
       now,
       refund: refunds.refunds.get(p.id) ?? null,
+      label: refunds.labels.get(p.id) ?? null,
     }),
+    label: sellerBoxLabel(refunds.labels.get(p.id)),
     warehouseName: p.warehouseId === null ? null : (warehouses.get(p.warehouseId) ?? null),
     parcelCode: p.parcelCode,
     assignedTo:

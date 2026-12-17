@@ -227,6 +227,7 @@
         "changed": "This parcel was changed in the meantime. The latest state is shown.",
         "notAllowed": "This parcel can no longer be cancelled. The latest state is shown.",
         "paymentPending": "A payment for this parcel is being processed. Please try again in a minute.",
+        "paidNoCancel": "This parcel was already paid and is being prepared, so it can no longer be cancelled here. You can return it after delivery or contact the seller.",
         "rateLimited": "Too many requests. Please wait a moment and try again.",
         "signedOut": "Your session has ended. Please sign in again.",
         "generic": "Something went wrong. Please try again."

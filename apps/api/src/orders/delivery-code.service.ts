@@ -1,3 +1,4 @@
+import { STAFF_BOX } from '@shopnetic/payments';
 import { randomInt, timingSafeEqual } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { DELIVERY_CODE_LENGTH } from '@shopnetic/contracts';
@@ -26,7 +27,8 @@ export class DeliveryCodeService {
       if (sealed === null) {
         // Of two at once one writes; both then read the same code.
         await this.prisma.parcel.updateMany({
-          where: { id: parcelId, codeEncrypted: null, status: 'picked_up' },
+          // plan/50 SH-T52: a carrier box gets no delivery code.
+          where: { id: parcelId, codeEncrypted: null, status: 'picked_up', ...STAFF_BOX },
           data: { codeEncrypted: this.secretBox.encrypt(generateDeliveryCode()) },
         });
         sealed = await this.read(parcelId);
@@ -38,8 +40,8 @@ export class DeliveryCodeService {
   }
 
   private async read(parcelId: string): Promise<string | null> {
-    const parcel = await this.prisma.parcel.findUnique({
-      where: { id: parcelId },
+    const parcel = await this.prisma.parcel.findFirst({
+      where: { id: parcelId, ...STAFF_BOX },
       select: { codeEncrypted: true },
     });
     return parcel?.codeEncrypted ?? null;

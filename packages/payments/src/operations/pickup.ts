@@ -1,8 +1,7 @@
 import { prepareCapture, runCapture } from './capture.js';
-import { commissionJournal, saleJournal } from '../ledger/journals.js';
-import { DomainEvent } from '@shopnetic/events';
-import { inTransaction, lockParcel, postAll, recordResult } from './common.js';
+import { inTransaction, lockParcel } from './common.js';
 import { markPickedUp } from './parcel.js';
+import { partPaymentOf, payWalletOnly } from './part-payment.js';
 import {
   PaymentError,
   type PaymentActor,
@@ -62,44 +61,14 @@ export async function requestPickup(
       where: { subOrderId },
       select: { status: true },
     });
-    // plan/47 RT5 (RT-P9): a replacement parcel was never paid; it is only picked up. The same for
-    // a box that leaves after the one that charged the card.
-    if (locked.isReplacement || capture?.status === 'succeeded') {
-      await markPickedUp(tx, locked, parcelId);
-      return { outcome: done };
-    }
+    // plan/50 SH-T38: one rule decides what is paid. A replacement parcel (plan/47 RT5) and a box
+    // that leaves after the part was charged only move.
+    const payment = partPaymentOf(locked, capture?.status);
+    if (payment === 'card') return prepareCapture(tx, subOrderId, parcelId);
+    await markPickedUp(tx, locked, parcelId);
     // plan/47 RT4: a card parcel paid wholly with the wallet has no hold; its wallet money is
     // paid at this moment.
-    const walletOnly =
-      locked.isCard &&
-      locked.walletPaidMinor > 0n &&
-      locked.walletPaidMinor === locked.amounts.totalMinor;
-    if (locked.isCard && !walletOnly) return prepareCapture(tx, subOrderId, parcelId);
-    await markPickedUp(tx, locked, parcelId);
-    if (walletOnly) {
-      // A capture of 0 on the card marks the paid moment, so invoices, tax records and reports
-      // see this parcel like any card parcel. No authorization: nothing here ever calls Stripe.
-      await tx.paymentCapture.create({
-        data: {
-          subOrderId,
-          parcelId,
-          amountMinor: 0n,
-          status: 'succeeded',
-          succeededAt: new Date(),
-          idempotencyKey: `wallet-capture:${subOrderId}`,
-        },
-      });
-      await postAll(tx, [
-        saleJournal(locked.parcel, locked.amounts, locked.walletPaidMinor),
-        commissionJournal(locked.parcel, locked.amounts, locked.commissionMinor),
-      ]);
-      await recordResult(tx, locked, actor, {
-        name: DomainEvent.PAYMENT_CAPTURED,
-        type: 'payment_captured',
-        amountMinor: 0n,
-        walletMinor: locked.walletPaidMinor,
-      });
-    }
+    if (payment === 'wallet_only') await payWalletOnly(tx, locked, parcelId, actor);
     return { outcome: done };
   });
   return 'outcome' in step1 ? step1.outcome : runCapture(ctx, step1.call, actor);

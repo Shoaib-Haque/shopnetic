@@ -4415,6 +4415,8 @@ model ShippingLabel {
   providerFileUrl String?     @map("provider_file_url") @db.VarChar(1000)
   fileKey         String?     @map("file_key") @db.VarChar(255)
   fileDeletedAt   DateTime?   @map("file_deleted_at") @db.Timestamptz(6)
+  /// Next choices of other carriers, tried when the carrier account refuses (SH-T42a).
+  fallbackRates   Json        @default("[]") @map("fallback_rates")
   /// The capture this label started for its seller part (SH-T37 step 2).
   captureId       String?     @map("capture_id") @db.Uuid
   failureCode     String?     @map("failure_code") @db.VarChar(48)

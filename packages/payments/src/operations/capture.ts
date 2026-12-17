@@ -41,7 +41,10 @@ export async function requestCapture(
   return 'outcome' in step1 ? step1.outcome : runCapture(ctx, step1.call, actor);
 }
 
-/** `parcelId`: the box whose pickup this is; `saveCapture` marks it. */
+/**
+ * `parcelId`: the box whose pickup this is; `saveCapture` marks it. For a carrier label it is the
+ * carrier box, which `saveCapture` never marks (plan/50 SH-T38).
+ */
 export async function prepareCapture(
   tx: LedgerTx,
   subOrderId: string,
@@ -194,11 +197,13 @@ async function saveCapture(
     amountMinor: capture.amountMinor,
   });
   // Also when the settle job finishes it: the box is in the hands of the one it is assigned to. A
-  // capture without a box was started before SH2, when a part had one.
+  // capture without a box was started before SH2, when a part had one. A carrier box leaves with
+  // its carrier, never by a capture (plan/50 SH-T38): its label charged the card.
   const box = await tx.parcel.findFirst({
     where: {
       subOrderId: call.subOrderId,
       status: 'packed',
+      way: 'own_staff',
       ...(capture.parcelId === null ? {} : { id: capture.parcelId }),
     },
     select: { id: true },

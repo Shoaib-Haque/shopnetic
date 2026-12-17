@@ -64,7 +64,7 @@ export async function cancelOldOrders(
           { notify: false, staffOnly: { note: 'Placed before the order lifecycle' } },
         );
       });
-      if (call) await payments.finishVoid(call, SYSTEM);
+      if (call) await payments.finishCancel(call, SYSTEM);
       result.cancelled.push(row.id);
     } catch (err: unknown) {
       result.skipped.push({ id: row.id, error: err instanceof Error ? err.message : String(err) });

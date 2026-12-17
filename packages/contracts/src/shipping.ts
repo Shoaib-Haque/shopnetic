@@ -16,6 +16,9 @@ export const shippingFreeOverMinorSchema = z
   .min(1)
   .max(SHIPPING_FREE_OVER_MAX_MINOR);
 
+/** Same bounds as `platform_shipping_label_max_check` (> 0), at most $1,000.00 (plan/50 SH-T43). */
+export const labelMaxMinorSchema = z.number().int().min(1).max(SHIPPING_FLAT_RATE_MAX_MINOR);
+
 // Shipping zones (plan/50 SH-T2, SH-T7, SH-T8). Same bounds as the `shipping.zone` CHECK constraints.
 
 export const deliveryWaySchema = z.enum(['own_staff', 'carrier']);
@@ -87,6 +90,8 @@ export type ShippingZoneView = z.infer<typeof shippingZoneViewSchema>;
 export const shippingSettingsViewSchema = z.object({
   returnPickupMinor: shippingFlatRateMinorSchema,
   defaultWeightG: weightGSchema,
+  /** Upper limit for one carrier label (SH-T43); $50.00 at the start. */
+  labelMaxMinor: labelMaxMinorSchema.default(5000),
   updatedBy: updatedBySchema,
   updatedAt: z.string().datetime(),
 });
@@ -96,6 +101,8 @@ export const updateShippingSettingsRequestSchema = z
   .object({
     returnPickupMinor: shippingFlatRateMinorSchema,
     defaultWeightG: weightGSchema,
+    /** Left out: unchanged (the screen for it comes with SH4b). */
+    labelMaxMinor: labelMaxMinorSchema.optional(),
     expectedUpdatedAt: z.string().datetime(),
   })
   .strict();
