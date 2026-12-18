@@ -1,6 +1,6 @@
 # 50 — Shipping: zones, boxes from several warehouses, partial shipments, carriers
 
-Status: part 1 (SH0 to SH3: zones, boxes, partial shipments, own staff) passed on review 2026-12-17. Open from it: a declined refund of a box (C8) live. SH4–SH6 (carrier) confirmed for launch by the owner 2026-12-17; details in section 4.5a. SH4a steps 1 to 3 (probe, label table, provider) built 2026-12-17 and checked on review; steps 4 to 6 (operations, API, jobs) built 2026-12-17 by Claude, not yet checked on review. SH4b (screens) built 2026-12-18 by Claude, not yet checked on review.
+Status: part 1 (SH0 to SH3: zones, boxes, partial shipments, own staff) passed on review 2026-12-17. Open from it: a declined refund of a box (C8) live. SH4–SH6 (carrier) confirmed for launch by the owner 2026-12-17; details in section 4.5a. SH4a steps 1 to 3 (probe, label table, provider) built 2026-12-17 and checked on review; steps 4 to 6 (operations, API, jobs) built 2026-12-17 by Claude; SH4b (screens) built 2026-12-18 by Claude; all of SH4 passed on review 2026-12-18. SH5 (tracking) planned in section 4.5b; SH-D7 (lost box) waits for the owner.
 Phase: `21` Phase 2b #4 (after returns `47`, messaging `48` and campaigns `49`).
 Related: `42-order-lifecycle.md` (parcels, delivery staff, ledger), `39-shipping-and-delivery-rate-engine.md` (older rate design; where it differs, this file wins), `12-cart-checkout-orders.md` (checkout), `44-stripe-payments.md` (card holds), `45-payouts.md` (escrow release), `46-invoices.md` (packing slips), `47-returns.md` (refund per item, return pickup), `33-tax-and-vat-engine.md`, `34-coupons-and-promotions.md` (free-shipping codes).
 
@@ -211,7 +211,7 @@ Checked in Shippo's documentation on 2026-12-17, to be confirmed by the probe: b
 - **SH-T54** A zone can be set to carrier only when the provider is not `none`. A carrier zone has no cash on delivery: reason `carrier_zone` next to `several_boxes`; refused at placement too. Placed orders keep their way.
 - **SH-T55** Admin list "Labels" (`shipping:labels:read`): all labels with cost and the buyer's fee, plus "Needs attention": failed for 24 hours, too expensive, void refused. Corrections and bill payments need `shipping:manage`.
 
-**For SH5 and SH6 (direction; details are written after SH4 passed on review)**
+**For SH5 and SH6 (direction; SH5 in detail in section 4.5b, SH6 written after SH5 passed on review)**
 
 - **SH-T56** Webhook address with a secret token (constant-time check, never logged), plus the HMAC signature when its secret is set. With a live key the HMAC secret is required. Because test labels never move, a script for test mode sends signed example events to our own webhook.
 - **SH-T57** Marking a box as delivered moves from the API to `packages/payments`, so that workers can do it too.
@@ -283,6 +283,50 @@ Other answers: a wrong key gives 401 "Token does not exist" (→ `auth`); an unk
 - **Buyer (SH-T45, SH-T52):** confirmation, order page and checkout say "Delivered by carrier", the order page adds the tracking number once bought; carrier boxes get no delivery code (shared staff filter). `paidNoCancel` on the part (charged before pickup, which only a label does): no Cancel and one line why. The wallet and replacement notices of a carrier part leave out the delivery code sentence.
 - **Emails (plan/15):** the notice reader sets `byCarrier` (the event's box, or every box of the part). New cases `buyer.order_confirmed.carrier` ("charged when the seller buys the shipping label") and `buyer.parcel_picked_up.carrier` (tracking on the order page), no driver or code; the label purchase itself sends no buyer email (`SUBORDER_PACKED` has none). Own-staff mails and their golden tests are unchanged. The review DB gets the two new templates with `db:seed`; until then the same text goes out as the fallback.
 
+### 4.5b Tracking (SH5, written 2026-12-18 after SH4 passed on review; wins over SH-T25 where they differ)
+
+From Shippo's documentation, to be confirmed in SH5a step 1 the way the SH4a probe did: a tracking status is one of `PRE_TRANSIT`, `TRANSIT`, `DELIVERED`, `RETURNED`, `FAILURE`, `UNKNOWN`, with a substatus and a place; labels bought through Shippo send `track_updated` webhooks to the address set in Shippo's dashboard; test labels send none; the test tracking numbers `SHIPPO_<STATUS>` with carrier `shippo` answer the tracking call with that status. If step 1 shows something else, the facts below are fixed in this section before coding goes on.
+
+**Owner decision (open, proposal)**
+
+- **SH-D7** The carrier loses or ruins a box: the buyer gets the items of that box back in full, as an SH3 box refund. **Shopnetic pays the seller** what the seller would have earned for those items, because Shopnetic bought the transport. Admin claims the money from the carrier by hand, outside Shopnetic. *Proposal by Claude, waits for the owner; only SH-T66 depends on it.*
+
+**Provider and webhook**
+
+- **SH-T59** `CarrierProvider` gets `parseTrackingEvent(rawBody, headers)` and `getTracking(carrier, trackingNo)`. Both answer the same parsed shape: event ref, tracking number, status, substatus, time, place (city, state, country only) and the test flag. Parsed with Zod; an unknown status is `UNKNOWN`. Names and street addresses are never kept. The fake provider answers from the tracking number, like its labels.
+- **SH-T60** (from SH-T56) Webhook `POST /shipping/v1/carrier/webhook/:token`: no login, raw body, rate limited. The token is compared in constant time with `CARRIER_WEBHOOK_TOKEN` (at least 32 characters); a wrong or unset token answers 404, so the route looks absent. When `CARRIER_WEBHOOK_HMAC_SECRET` is set, the signature of the raw body is checked too (bad → 400). A test key accepts only test events. The event is stored and answered with 200 at once; the work is done by a queue job. Token, body and places are never logged.
+- **SH-T61** Table `shipping.tracking_event`: provider, event ref (unique per provider), label (null when the tracking number is not ours: stored, ignored), tracking number, status, substatus, time, city, state, country, source (`webhook` or `check`), received, processed, error, tries. The label gets `tracking_status`, `tracking_substatus`, `first_scan_at`, `last_event_at`, `checked_at` and `no_scan_reminded_at`. Expand-only; a new enum value goes in its own migration.
+
+**What an event does** (one job per label at a time, the label row locked, events in the order of their time)
+
+- **SH-T62** A box never goes backwards; a late or repeated event only adds to the history.
+  - `PRE_TRANSIT`, `UNKNOWN`: history only.
+  - First `TRANSIT` while the box is `packed` → `picked_up` at the event's time. No capture: the part was charged at the label (SH-T38). Event `SUBORDER_PICKED_UP`, which sends the carrier mail of SH4b.
+  - `DELIVERED` → `delivered`, through `picked_up` when that scan was missed. The same as an own-staff delivery without code and without an attempt row: points, order status, escrow clock and return window. Event `SUBORDER_DELIVERED`.
+  - `RETURNED` → `returning` and the refund of the box's items, as after the third failed own-staff attempt (`startBoxBack`). The seller confirms "received" as today; the stock comes back then.
+  - `FAILURE` → no move. The label is in "Needs attention" with the reason `carrier_problem`, and the seller gets a bell. Admin decides: wait, or "Lost by carrier" (SH-T66).
+  - An event on a voided label, or on a box that is cancelled or returned → history only, and "Needs attention" (`scan_after_void`, `scan_after_close`).
+- **SH-T63** (from SH-T57) "Picked up without staff" and "delivered" each become ONE function in `packages/payments`, used by the API (own staff) and the tracking job. Own-staff delivery behaves exactly as before; its tests and the golden mail tests pass unchanged.
+
+**Jobs**
+
+- **SH-T64** Daily check: for carrier boxes `packed` or `picked_up` whose last event (or the label, when none) is older than 2 days and that were not checked in the last 20 hours, ask `getTracking` and store new events with source `check`; they go through the same job. At most 500 per run, timeout per call; no answer → tried the next day.
+- **SH-T65** No scan: a bought label whose box is still `packed` 3 days after the purchase → the seller gets one reminder (`seller.carrier_no_scan`: drop the box at the carrier, or void the label). After 7 days → "Needs attention" `no_scan`. In transit without any event for 7 days → `no_news`. No job cancels such a box (SH-T48).
+
+**Lost by carrier**
+
+- **SH-T66** (needs SH-D7) Admin, on a carrier box with a bought label that is not delivered: "Lost by carrier", with a note (audited, `shipping:manage`). The box → `cancelled` with the new reason `carrier_lost`. Its items are refunded to the buyer in full as an SH3 box refund (the whole part when it is the last box), with the credit note. Then journal `carrier_loss`: Dr new account `carrier_loss_expense` / Cr the seller's balance, by the amount the refund took from the seller for those items, so the seller ends as if the box had been delivered, released by the normal escrow rule. The label cost stays (no void). If the owner decides otherwise, only this journal changes.
+
+**Screens and notices**
+
+- **SH-T67** Buyer order page, per carrier box: the status in our words (label made, on its way, out for delivery, delivered, going back to the seller, a problem we are looking at), the time of the last news, the scans with time and place (newest first), and the carrier's own tracking link. Live through the existing order page updates. The seller and admin order pages show the same list; admin also sees the reason of "Needs attention" and the "Lost by carrier" button. The labels page gets the new reasons.
+- **SH-T68** Notices: new `seller.carrier_no_scan` (bell and email) and `seller.carrier_problem` (bell). The buyer's mails for picked up and delivered exist; a box going back uses the buyer notice that own-staff boxes already use, without a word about a driver. Lost by carrier sends the normal refund notice.
+
+**Testing in test mode**
+
+- **SH-T69** Script `pnpm --filter @shopnetic/payments carrier:send-event -- --label <id> --status TRANSIT|DELIVERED|RETURNED|FAILURE [--api <url>]`: builds an event in the provider's shape for that label's tracking number, adds token and signature, and posts it to our webhook. Refused with `NODE_ENV=production` or a live key. Prints ids and statuses only.
+- **SH-T70** New variables `CARRIER_WEBHOOK_TOKEN` and `CARRIER_WEBHOOK_HMAC_SECRET` (the second required later with a live key) for `apps/api`, and for the script. Before live mode the owner sets the webhook address in Shippo's dashboard and asks Shippo for signed webhooks (risk 8).
+
 ### 4.6 Permissions and tests
 
 - **SH-T30** `shipping:manage` (exists) for zones. New `seller:shipments:manage` for split, label and void, checked in the service with the seller's id (`CODING-RULES` I1). New `shipping:labels:read` for the admin cost list.
@@ -300,8 +344,8 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | SH2 | Boxes: status per box, boxes by warehouse, delivery staff, seller, buyer and admin screens, packing slip per box, capture at first pickup, jobs (SH-T12 to SH-T15, SH-T19 to SH-T21). The largest and riskiest batch, in two parts: SH2a (data, API, jobs) built 2026-12-16; SH2b (screens) built 2026-12-16; passed on review 2026-12-17. | SH1 |
 | SH3 | Partial shipments: split, cancel or failure of one box, refund of its items, returns per delivered box, COD rule (SH-T16 to SH-T18, SH-P7 to SH-P9). Built 2026-12-17, passed on review the same day. | SH2 |
 | **Part 2** | | |
-| SH4 | Carrier: in two parts. **SH4a** probe, provider, label table and operations, capture at the label, ledger, jobs, API (SH-T32 to SH-T53 without screens). **SH4b** screens: zone way, no cash, seller "Get label" and void, admin labels and costs, texts for the buyer (SH-T54, SH-T55). SH4a is built in two runs: steps 1 to 3 (probe, data, provider) built 2026-12-17 by Claude, all must-haves of the probe passed, checked on review; steps 4 to 6 (operations, API, jobs) built 2026-12-17 by Claude, not yet checked on review. SH4b built 2026-12-18 by Claude, not yet checked on review. | SH3, provider test account |
-| SH5 | Tracking: webhook, box moves, buyer tracking page and notices, "no scan" reminders, daily check. | SH4 |
+| SH4 | Carrier: in two parts. **SH4a** probe, provider, label table and operations, capture at the label, ledger, jobs, API (SH-T32 to SH-T53 without screens). **SH4b** screens: zone way, no cash, seller "Get label" and void, admin labels and costs, texts for the buyer (SH-T54, SH-T55). SH4a is built in two runs: steps 1 to 3 (probe, data, provider) built 2026-12-17 by Claude, all must-haves of the probe passed, checked on review; steps 4 to 6 (operations, API, jobs) built 2026-12-17 by Claude. SH4b built 2026-12-18 by Claude. All of SH4 passed on review 2026-12-18. | SH3, provider test account |
+| SH5 | Tracking (section 4.5b), in two parts. **SH5a** data, provider methods, webhook, tracking job, shared pick-up and delivered functions, daily check, no-scan jobs, "Lost by carrier" API and journal, test script (SH-T59 to SH-T66, SH-T69, SH-T70). **SH5b** tracking on the buyer, seller and admin order pages, new reasons and the "Lost by carrier" button, notices, manual tests (SH-T67, SH-T68). | SH4 passed (2026-12-18); SH-D7 for SH-T66 |
 | SH6 | Carrier returns, replacements and send-backs (SH-T28), reports fee against cost, full re-test of orders, returns and payouts. | SH5 |
 
 ## 6. UI Tests Specification
@@ -344,7 +388,7 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 - D3 Declined card → no label, "Payment declined", and the seller can cancel.
 - D4 Void an unused label → cost reversed; a new label can be made.
 - D5 Tracking test numbers: in transit, delivered, returned, failed → buyer page, seller page and bells follow; a repeated event changes nothing.
-- D6 No scan in 3 days → seller reminder; 7 days → admin list.
+- D6 No scan in 3 days → seller reminder; 7 days → admin list (`no_scan`); in transit without news for 7 days → `no_news`.
 - D7 Wrong address or no price → clear message, nothing charged. D8 Label above the limit → not bought, on the admin list.
 - D9 Charged but not shipped: the buyer cannot cancel, the seller can and the buyer gets everything back. D10 Switch to own staff → the driver can take it, no second charge.
 - D11 Seller "Pack" or "Pack all" on an order with a carrier box → "get the label for that box first"; nothing is packed.
@@ -354,6 +398,11 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 - D15 Delivery staff never see a carrier box in Pickup, Mine or the admin delivery lists.
 - D16 Admin "Carrier labels": list with cost and buyer fee, filters, "Needs attention (n)", still owed; Correction both ways; "Bill paid" of 0 or more than owed refused. Without `shipping:labels:read` no menu entry and the page is not found; without `shipping:manage` no buttons.
 - D17 Checkout to a carrier zone: "Delivered by carrier", no cash ("a carrier delivers here and takes no cash"); a buyer who had chosen cash is moved back to card.
+- D19 Scripted events on a bought label: TRANSIT → buyer, seller and admin pages say on its way and the carrier mail arrives; DELIVERED → delivered, points, return window; the same event again or an older one → nothing changes, only the history.
+- D20 RETURNED → the box goes back to the seller and its items are refunded; FAILURE → "Needs attention" with the reason and a seller bell, no move.
+- D21 Admin "Lost by carrier" with a note → the buyer is refunded for the box, the seller's balance stays as if delivered, the label cost stays; without `shipping:manage` no button and 403.
+- D22 Webhook with a wrong token → 404; with a bad signature → 400; a live event with a test key → refused; nothing stored in any case.
+- D23 Buyer order page of a carrier box: status in our words, scans with time and place, carrier link; it updates without a reload when an event arrives.
 - D18 Buyer page of a charged carrier box: tracking number, no delivery code, no Cancel and one line why; the confirmed and on-its-way emails mention no driver and no code.
 
 ### Group E — Carrier returns (SH6)
@@ -382,7 +431,9 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 7. **A label may be bought twice** when the provider does not answer. SH-T39 looks first and never buys blindly; the admin cost list shows every label.
 8. **Signed webhooks need Shippo's sales team** (up to 10 business days). Ask early; needed before live mode.
 
-Open for the owner before SH5: **who pays when the carrier loses a box?** The buyer is refunded in every case. Proposal: Shopnetic pays the seller, because Shopnetic bought the transport.
+Open for the owner before SH5a step 5: **who pays when the carrier loses a box?** Written as SH-D7 in section 4.5b with Claude's proposal (Shopnetic pays the seller).
+
+9. **Tracking can be late or missing.** Test labels never move, so SH5 is checked with scripted events; the daily check covers lost webhooks; real tracking is first seen in live mode.
 
 ## 8. Not in this phase
 
@@ -394,6 +445,7 @@ A test account at the chosen service, its test key and webhook secret in `.env` 
 
 ## Changelog
 
+- 2026-12-18 — SH4a and SH4b passed on review (Claude): API 29/29 and the screens (seller "Get label", admin "Carrier labels", order page and zones, buyer page in dark mode and at 390 px). SH5 written as section 4.5b (SH-T59 to SH-T70), split into SH5a and SH5b; open owner decision SH-D7 (lost box) with a proposal; UI tests D19 to D23 added.
 - 2026-12-18 — SH4b built (Claude): zone way and label limit screens, no cash in a carrier zone, seller "Get label" and void, admin "Carrier labels" with corrections and bills, "Switch to own staff", buyer texts and carrier emails. No migration. New error code `CARRIER_BILL_ABOVE_OWED`, new notice cases `buyer.order_confirmed.carrier` and `buyer.parcel_picked_up.carrier`. UI tests D16 to D18 added; manual tests T538 to T551. Not yet checked on review.
 - 2026-12-17 — SH4a steps 4 to 6 built (Claude): operations, cancel rule, API, shared staff filter, jobs, boot check; migration `20270118100200` (`fallback_rates`). New error codes `LABEL_SENDER_INVALID`, `PAID_NO_CANCEL`, `LABEL_NOT_FOUND`. UI tests D11 to D15 added. Not yet checked on review.
 
