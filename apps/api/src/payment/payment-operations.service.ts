@@ -224,6 +224,7 @@ export async function mapPaymentErrors<T>(run: () => Promise<T>): Promise<T> {
       case 'OWN_CASH':
         throw AppError.forbidden('OWN_CASH', err.message);
       case 'CASH_CHANGED':
+      case 'CONFLICT':
       case 'INVALID_STATE':
         throw AppError.conflict('CONFLICT', err.message);
       case 'REFUND_EXCEEDS_CAPTURED':

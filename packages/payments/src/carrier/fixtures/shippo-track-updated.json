@@ -1,0 +1,74 @@
+{
+  "event": "track_updated",
+  "test": true,
+  "data": {
+    "carrier": "shippo",
+    "tracking_number": "SHIPPO_TRANSIT",
+    "address_from": {
+      "city": "San Francisco",
+      "state": "CA",
+      "zip": "94117",
+      "country": "US"
+    },
+    "address_to": {
+      "city": "Chicago",
+      "state": "IL",
+      "zip": "60611",
+      "country": "US"
+    },
+    "eta": "2026-12-18T00:00:00Z",
+    "original_eta": "2026-12-18T00:00:00Z",
+    "tracking_status": {
+      "object_created": "2026-12-15T20:16:58.216Z",
+      "object_updated": "2026-12-15T20:16:58.216Z",
+      "object_id": "82d197e02c7545f68fdb15f87e1df2ff",
+      "status": "TRANSIT",
+      "substatus": {
+        "code": "information_received",
+        "text": "The package is in transit.",
+        "action_required": false
+      },
+      "status_date": "2026-12-15T20:16:58.216Z",
+      "status_details": "Your shipment has departed from the origin facility.",
+      "location": {
+        "city": "San Francisco",
+        "state": "CA",
+        "zip": "94103",
+        "country": "US"
+      }
+    },
+    "tracking_history": [
+      {
+        "object_created": "2026-12-14T16:16:58.216Z",
+        "object_updated": "2026-12-14T16:16:58.216Z",
+        "object_id": "16297897650d40589da1ba13e40146b7",
+        "status": "UNKNOWN",
+        "substatus": null,
+        "status_date": "2026-12-14T16:16:58.216Z",
+        "status_details": "Shipping label created.",
+        "location": null
+      },
+      {
+        "object_created": "2026-12-15T20:16:58.216Z",
+        "object_updated": "2026-12-15T20:16:58.216Z",
+        "object_id": "82d197e02c7545f68fdb15f87e1df2ff",
+        "status": "TRANSIT",
+        "substatus": {
+          "code": "information_received",
+          "text": "The package is in transit.",
+          "action_required": false
+        },
+        "status_date": "2026-12-15T20:16:58.216Z",
+        "status_details": "Your shipment has departed from the origin facility.",
+        "location": {
+          "city": "San Francisco",
+          "state": "CA",
+          "zip": "94103",
+          "country": "US"
+        }
+      }
+    ],
+    "metadata": "label:00000000-0000-0000-0000-000000000001",
+    "test": true
+  }
+}

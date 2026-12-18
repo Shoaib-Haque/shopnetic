@@ -21,6 +21,7 @@ export type PaymentOutcome =
 
 export type PaymentErrorCode =
   | 'NOT_FOUND'
+  | 'CONFLICT'
   | 'PAYMENT_PENDING'
   | 'INVALID_STATE'
   | 'CAPTURE_LIMIT'

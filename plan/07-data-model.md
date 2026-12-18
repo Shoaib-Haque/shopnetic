@@ -349,6 +349,7 @@ The table below is the older design and is not built.
 
 ## Changelog
 
+- 2026-12-18 — `50` SH5a: `orders.CancelReason` (`carrier_lost`), `ledger.LedgerJournalType` (`carrier_loss`), `shipping.label` tracking columns (`tracking_status`, `tracking_substatus`, `first_scan_at`, `last_event_at`, `checked_at`, `no_scan_reminded_at`), and `shipping.tracking_event` (migrations `20270119100000`, `20270119100100`).
 - 2026-12-17 — `50` SH4a steps 4 to 6: `shipping.label.fallback_rates` (JSON, default `[]`, backup rates of other carriers for SH-T42a; migration `20270118100200`).
 - 2026-12-17 — `50` SH4a: `shipping.label`, `orders.platform_shipping.label_max_minor` (default 5000), ledger journal types and accounts for carrier costs (migrations `20270118100000`, `20270118100100`).
 - 2026-12-17 — `50` SH3: `payment.refund.parcel_id` (unique; never together with `return_id`), table `payment.refund_line`, `orders.parcel.cancelled_by`, `cancel_reason`, `split_from_id` (migration `20270117100000`).

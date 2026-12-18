@@ -4,14 +4,16 @@ import type { Actor } from '@shopnetic/auth';
 import {
   LABEL_ATTENTION_FAILED_HOURS,
   labelFailureCodeSchema,
+  trackingStatusSchema,
   type AdminLabelList,
   type AdminLabelListQuery,
   type AdminLabelRow,
   type CarrierBill,
   type LabelCorrection,
+  type LostByCarrier,
   type SwitchToOwnStaff,
 } from '@shopnetic/contracts';
-import { carrierOwedMinor } from '@shopnetic/payments';
+import { carrierOwedMinor, resolveAttentionReason } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { LabelOperationsService } from '../payment/label-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -29,7 +31,8 @@ export class LabelsAdminService {
   ) {}
 
   async list(query: AdminLabelListQuery, now: Date = new Date()): Promise<AdminLabelList> {
-    const cutoff = new Date(now.getTime() - LABEL_ATTENTION_FAILED_HOURS * 3_600_000);
+    const cutoff24h = new Date(now.getTime() - LABEL_ATTENTION_FAILED_HOURS * 3_600_000);
+    const cutoff7d = new Date(now.getTime() - 7 * 86_400_000);
     const where: Prisma.Sql[] = [Prisma.sql`TRUE`];
     if (query.cursor) where.push(Prisma.sql`l."id" < ${query.cursor}::uuid`);
     if (query.status) where.push(Prisma.sql`l."status"::text = ${query.status}`);
@@ -39,7 +42,7 @@ export class LabelsAdminService {
       const to = new Date(from.getTime() + 86_400_000);
       where.push(Prisma.sql`l."created_at" >= ${from} AND l."created_at" < ${to}`);
     }
-    if (query.attention) where.push(attentionSql(cutoff));
+    if (query.attention) where.push(attentionSql(cutoff24h, cutoff7d));
     const ids = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
       SELECT l."id" FROM "shipping"."label" l
       WHERE ${Prisma.join(where, ' AND ')}
@@ -48,7 +51,7 @@ export class LabelsAdminService {
     const page = ids.slice(0, query.limit).map((r) => r.id);
     const flagged = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
       SELECT l."id" FROM "shipping"."label" l
-      WHERE l."id" = ANY(${page}::uuid[]) AND ${attentionSql(cutoff)}`);
+      WHERE l."id" = ANY(${page}::uuid[]) AND ${attentionSql(cutoff24h, cutoff7d)}`);
     const attention = new Set(flagged.map((r) => r.id));
     const rows = await this.prisma.shippingLabel.findMany({
       where: { id: { in: page } },
@@ -67,22 +70,40 @@ export class LabelsAdminService {
       }),
       this.prisma.parcel.findMany({
         where: { id: { in: rows.flatMap((r) => (r.parcelId === null ? [] : [r.parcelId])) } },
-        select: { id: true, boxNo: true },
+        select: { id: true, boxNo: true, status: true },
       }),
     ]);
     const subOf = new Map(subs.map((s) => [s.id, s]));
-    const boxNoOf = new Map(boxes.map((b) => [b.id, b.boxNo]));
+    const boxOf = new Map(boxes.map((b) => [b.id, b]));
     const items = rows.flatMap((r): AdminLabelRow[] => {
       const sub = subOf.get(r.subOrderId);
       if (!sub) return [];
+      const box = r.parcelId === null ? undefined : boxOf.get(r.parcelId);
       const failure = labelFailureCodeSchema.safeParse(r.failureCode);
+      const parsedTracking = r.trackingStatus
+        ? trackingStatusSchema.safeParse(r.trackingStatus)
+        : null;
+      const isAtt = attention.has(r.id);
+      const attentionReason = isAtt
+        ? resolveAttentionReason({
+            status: r.status,
+            failureCode: r.failureCode,
+            failedAt: r.failedAt,
+            boughtAt: r.boughtAt,
+            firstScanAt: r.firstScanAt,
+            lastEventAt: r.lastEventAt,
+            boxStatus: box?.status ?? null,
+            hasNewerLabel: false,
+            now,
+          })
+        : null;
       return [
         {
           id: r.id,
           kind: r.kind,
           status: r.status,
           parcelId: r.parcelId,
-          boxNo: r.parcelId === null ? null : (boxNoOf.get(r.parcelId) ?? null),
+          boxNo: box?.boxNo ?? null,
           subOrderId: r.subOrderId,
           orderId: sub.orderId,
           orderNumber: sub.order.orderNumber,
@@ -97,7 +118,12 @@ export class LabelsAdminService {
           weightG: r.weightG,
           failureCode: failure.success ? failure.data : null,
           tries: r.tries,
-          attention: attention.has(r.id),
+          attention: isAtt,
+          attentionReason,
+          trackingStatus: parsedTracking?.success ? parsedTracking.data : null,
+          trackingSubstatus: r.trackingSubstatus,
+          firstScanAt: r.firstScanAt?.toISOString() ?? null,
+          lastEventAt: r.lastEventAt?.toISOString() ?? null,
           createdAt: r.createdAt.toISOString(),
           boughtAt: r.boughtAt?.toISOString() ?? null,
           failedAt: r.failedAt?.toISOString() ?? null,
@@ -108,7 +134,7 @@ export class LabelsAdminService {
     });
     const [counted, owedMinor] = await Promise.all([
       this.prisma.$queryRaw<{ n: bigint }[]>(Prisma.sql`
-        SELECT count(*) AS n FROM "shipping"."label" l WHERE ${attentionSql(cutoff)}`),
+        SELECT count(*) AS n FROM "shipping"."label" l WHERE ${attentionSql(cutoff24h, cutoff7d)}`),
       carrierOwedMinor(this.prisma),
     ]);
     return {
@@ -143,23 +169,53 @@ export class LabelsAdminService {
   async ownStaff(boxId: string, body: SwitchToOwnStaff, actor: Actor): Promise<void> {
     await this.labels.switchToOwnStaff(boxId, staff(actor), body.note);
   }
+
+  async lostByCarrier(
+    boxId: string,
+    body: LostByCarrier,
+    actor: Actor,
+    meta: { ip?: string; correlationId?: string } = {},
+  ): Promise<{ boxId: string; sellerCompensationMinor: number }> {
+    const res = await this.labels.lostByCarrier(boxId, body.note, body.expectedUpdatedAt, {
+      type: 'staff',
+      accountId: actor.accountId,
+      ...(meta.ip ? { ip: meta.ip } : {}),
+      ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
+    });
+    return {
+      boxId: res.boxId,
+      sellerCompensationMinor: Number(res.sellerCompensationMinor),
+    };
+  }
 }
 
 function staff(actor: Actor): { type: 'staff'; accountId: string } {
   return { type: 'staff', accountId: actor.accountId };
 }
 
-/** The rule of "Needs attention" (SH-T55), one place for the filter and the flag. */
-function attentionSql(cutoff: Date): Prisma.Sql {
+/** The rule of "Needs attention" (SH-T55, SH-T62, SH-T65), one place for the filter and the flag. */
+export function attentionSql(cutoff24h: Date, cutoff7d: Date): Prisma.Sql {
   return Prisma.sql`(
-    l."status" = 'void_refused'
+    l."failure_code" IN ('scan_after_void', 'scan_after_close', 'carrier_problem')
+    OR l."status" = 'void_refused'
     OR (l."failure_code" = 'duplicate' AND l."status" = 'void_pending')
     OR (
       l."status" = 'failed'
-      AND (l."failure_code" = 'too_expensive' OR l."failed_at" <= ${cutoff})
+      AND (l."failure_code" = 'too_expensive' OR l."failed_at" <= ${cutoff24h})
       AND NOT EXISTS (
         SELECT 1 FROM "shipping"."label" n
         WHERE n."parcel_id" = l."parcel_id" AND n."created_at" > l."created_at"
+      )
+    )
+    OR (
+      l."status" = 'bought'
+      AND EXISTS (
+        SELECT 1 FROM "orders"."parcel" p
+        WHERE p."id" = l."parcel_id"
+          AND (
+            (p."status" = 'packed' AND l."first_scan_at" IS NULL AND l."bought_at" <= ${cutoff7d})
+            OR (p."status" = 'picked_up' AND l."last_event_at" <= ${cutoff7d})
+          )
       )
     )
   )`;

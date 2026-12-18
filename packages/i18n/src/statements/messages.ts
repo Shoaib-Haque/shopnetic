@@ -90,6 +90,7 @@ export const statementMessagesEn = {
     carrier_label_void: 'Carrier label voided',
     carrier_adjustment: 'Carrier cost correction',
     carrier_bill_paid: 'Carrier bill paid',
+    carrier_loss: 'Carrier loss',
   },
 } as const;
 

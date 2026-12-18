@@ -169,6 +169,7 @@
         "late": "Reason: it was late",
         "hold_expired": "Reason: the payment hold ran out",
         "capture_failed": "Reason: the payment failed",
+        "carrier_lost": "Reason: lost by carrier",
         "other": "Reason: other"
       },
       "history": {

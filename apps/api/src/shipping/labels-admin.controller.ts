@@ -16,12 +16,14 @@ import {
   adminLabelListQuerySchema,
   carrierBillSchema,
   labelCorrectionSchema,
+  lostByCarrierSchema,
   switchToOwnStaffSchema,
   type AdminLabelList,
   type AdminLabelListQuery,
   type CarrierBill,
   type CarrierBooking,
   type LabelCorrection,
+  type LostByCarrier,
   type SwitchToOwnStaff,
 } from '@shopnetic/contracts';
 import { AppError } from '../common/app-error.js';
@@ -39,6 +41,7 @@ const listQuery = new ZodBodyPipe(adminLabelListQuerySchema);
 const correctionBody = new ZodBodyPipe(labelCorrectionSchema);
 const billBody = new ZodBodyPipe(carrierBillSchema);
 const ownStaffBody = new ZodBodyPipe(switchToOwnStaffSchema);
+const lostBody = new ZodBodyPipe(lostByCarrierSchema);
 const labelId = new ParseUUIDPipe({
   exceptionFactory: () => new AppError('LABEL_NOT_FOUND', 404, { detail: 'label not found' }),
 });
@@ -118,5 +121,24 @@ export class LabelsAdminController {
   ): Promise<Envelope<{ ok: true }>> {
     await this.labels.ownStaff(id, body, actor);
     return ok(req, { ok: true });
+  }
+
+  @Post('boxes/:id/lost')
+  @HttpCode(200)
+  @RequirePermission(Permission.SHIPPING_MANAGE)
+  @UseGuards(RateLimitGuard)
+  @RateLimit(WRITE_LIMIT)
+  async lost(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', boxId) id: string,
+    @Body(lostBody) body: LostByCarrier,
+  ): Promise<Envelope<{ boxId: string; sellerCompensationMinor: number }>> {
+    const corr = req.header('x-correlation-id');
+    const res = await this.labels.lostByCarrier(id, body, actor, {
+      ...(req.ip ? { ip: req.ip } : {}),
+      ...(corr ? { correlationId: corr } : {}),
+    });
+    return ok(req, res);
   }
 }

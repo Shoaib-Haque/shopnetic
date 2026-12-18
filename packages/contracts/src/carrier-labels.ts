@@ -184,6 +184,27 @@ export const adminLabelRowSchema = z.object({
   failureCode: labelFailureCodeSchema.nullable(),
   tries: z.number().int(),
   attention: z.boolean(),
+  attentionReason: z
+    .enum([
+      'void_refused',
+      'duplicate',
+      'too_expensive',
+      'failed_stale',
+      'carrier_problem',
+      'scan_after_void',
+      'scan_after_close',
+      'no_scan',
+      'no_news',
+    ])
+    .nullable()
+    .default(null),
+  trackingStatus: z
+    .enum(['PRE_TRANSIT', 'TRANSIT', 'DELIVERED', 'RETURNED', 'FAILURE', 'UNKNOWN'])
+    .nullable()
+    .default(null),
+  trackingSubstatus: z.string().nullable().default(null),
+  firstScanAt: z.string().datetime().nullable().default(null),
+  lastEventAt: z.string().datetime().nullable().default(null),
   createdAt: z.string().datetime(),
   boughtAt: z.string().datetime().nullable(),
   failedAt: z.string().datetime().nullable(),
@@ -238,6 +259,57 @@ export type CarrierBill = z.infer<typeof carrierBillSchema>;
 /** POST /admin/v1/shipping/boxes/:id/own-staff (SH-T53). */
 export const switchToOwnStaffSchema = z.object({ note: noteSchema.default('') }).strict();
 export type SwitchToOwnStaff = z.infer<typeof switchToOwnStaffSchema>;
+
+/** Carrier tracking statuses (plan/50 SH-T59). Unknown statuses normalize to `UNKNOWN`. */
+export const trackingStatusSchema = z.enum([
+  'PRE_TRANSIT',
+  'TRANSIT',
+  'DELIVERED',
+  'RETURNED',
+  'FAILURE',
+  'UNKNOWN',
+]);
+export type TrackingStatus = z.infer<typeof trackingStatusSchema>;
+
+export const trackingPlaceSchema = z.object({
+  city: z.string().max(80).nullable(),
+  state: z.string().max(32).nullable(),
+  country: z.string().max(8).nullable(),
+});
+export type TrackingPlace = z.infer<typeof trackingPlaceSchema>;
+
+export const parsedTrackingEventSchema = z.object({
+  eventRef: z.string().min(1).max(128),
+  trackingNo: z.string().min(1).max(64),
+  status: trackingStatusSchema,
+  substatus: z.string().max(80).nullable(),
+  eventAt: z.string().datetime(),
+  place: trackingPlaceSchema,
+  isTest: z.boolean(),
+});
+export type ParsedTrackingEvent = z.infer<typeof parsedTrackingEventSchema>;
+
+export const labelAttentionReasonSchema = z.enum([
+  'void_refused',
+  'duplicate',
+  'too_expensive',
+  'failed_stale',
+  'carrier_problem',
+  'scan_after_void',
+  'scan_after_close',
+  'no_scan',
+  'no_news',
+]);
+export type LabelAttentionReason = z.infer<typeof labelAttentionReasonSchema>;
+
+/** POST /admin/v1/shipping/boxes/:id/lost (plan/50 SH-T66). */
+export const lostByCarrierSchema = z
+  .object({
+    note: z.string().trim().min(1).max(500),
+    expectedUpdatedAt: z.string().datetime(),
+  })
+  .strict();
+export type LostByCarrier = z.infer<typeof lostByCarrierSchema>;
 
 /** Answer of the label void, correction and bill calls. */
 export const carrierBookingSchema = z.object({ journalId: z.string().uuid() });

@@ -32,14 +32,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const correlationId = headerValue(req, 'x-correlation-id') ?? requestId;
 
     const mapped = this.map(exception);
+    const safeUrl = req.url.replace(/(\/shipping\/v1\/carrier\/webhook\/)[^/?]+/, '$1[REDACTED]');
 
     if (mapped.status >= 500) {
       this.logger.error(
-        `${req.method} ${req.url} → ${mapped.status} ${mapped.code}`,
+        `${req.method} ${safeUrl} → ${mapped.status} ${mapped.code}`,
         exception instanceof Error ? exception.stack : String(exception),
       );
     } else {
-      this.logger.warn(`${req.method} ${req.url} → ${mapped.status} ${mapped.code}`);
+      this.logger.warn(`${req.method} ${safeUrl} → ${mapped.status} ${mapped.code}`);
     }
 
     for (const [k, v] of Object.entries(mapped.headers ?? {})) res.setHeader(k, v);

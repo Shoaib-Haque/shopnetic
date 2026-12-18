@@ -3,6 +3,7 @@ import { Queue, Worker, type Job } from 'bullmq';
 import { createLogger } from '@shopnetic/observability';
 import {
   QueueName,
+  type CarrierTrackingJob,
   type DomainEventJob,
   type MailSendJob,
   type NotificationDispatchJob,
@@ -219,6 +220,7 @@ import {
   sweepCarrierLabels,
   sweepCarrierLabelsDaily,
 } from './shipping/carrier-label-sweeper.js';
+import { processCarrierTrackingJob } from './shipping/carrier-tracking-processor.js';
 
 /**
  * Background job processors (BullMQ) — payouts, emails, exports, reindex,
@@ -624,11 +626,33 @@ function main(): void {
       opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
     },
   );
+  const carrierTrackingQueue = new Queue<CarrierTrackingJob>(QueueName.CARRIER_TRACKING, {
+    connection,
+  });
+  const carrierTrackingWorker = new Worker<CarrierTrackingJob>(
+    QueueName.CARRIER_TRACKING,
+    async (job) => {
+      await processCarrierTrackingJob(labelCtx, job.data);
+    },
+    { connection, concurrency: 2 },
+  );
+  carrierTrackingWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'carrier tracking worker failed'),
+  );
+  const enqueueCarrierTracking = (job: CarrierTrackingJob) =>
+    carrierTrackingQueue.add('process', job, {
+      jobId: job.eventRef,
+      attempts: 5,
+      backoff: { type: 'exponential', delay: 5000 },
+      removeOnComplete: { count: 500 },
+      removeOnFail: { count: 5000 },
+    });
+
   const carrierLabelDailyQueue = new Queue(CARRIER_LABEL_DAILY_QUEUE_NAME, { connection });
   const carrierLabelDailyWorker = new Worker(
     CARRIER_LABEL_DAILY_QUEUE_NAME,
     async () => {
-      await sweepCarrierLabelsDaily(labelCtx);
+      await sweepCarrierLabelsDaily(labelCtx, new Date(), enqueueCarrierTracking);
     },
     { connection, concurrency: 1 },
   );
@@ -1403,6 +1427,8 @@ function main(): void {
       paymentSettleWorker.close(),
       carrierLabelWorker.close(),
       carrierLabelDailyWorker.close(),
+      carrierTrackingWorker.close(),
+      carrierTrackingQueue.close(),
       orderDeadlineWorker.close(),
       returnSweeperWorker.close(),
       orderOverdueWorker.close(),

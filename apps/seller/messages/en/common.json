@@ -873,6 +873,7 @@
       "late": "Too late",
       "hold_expired": "Payment hold ran out",
       "capture_failed": "Payment failed",
+      "carrier_lost": "Lost by carrier",
       "other": "Other reason"
     },
     "itemsTitle": "Items",

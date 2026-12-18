@@ -158,6 +158,8 @@ const envSchema = z.object({
   SHIPPO_API_KEY: z.string().optional(),
   CARRIER_SENDER_EMAIL: z.string().optional(),
   CARRIER_SENDER_PHONE: z.string().optional(),
+  CARRIER_WEBHOOK_TOKEN: z.string().optional(),
+  CARRIER_WEBHOOK_HMAC_SECRET: z.string().optional(),
 
   // Web Push (VAPID public key only — private key lives in apps/workers)
   VAPID_PUBLIC_KEY: z.string().optional(),
@@ -175,6 +177,8 @@ export function carrierEnvOf(env: ApiEnv): Record<string, string | undefined> {
     SHIPPO_API_KEY: env.SHIPPO_API_KEY,
     CARRIER_SENDER_EMAIL: env.CARRIER_SENDER_EMAIL,
     CARRIER_SENDER_PHONE: env.CARRIER_SENDER_PHONE,
+    CARRIER_WEBHOOK_TOKEN: env.CARRIER_WEBHOOK_TOKEN,
+    CARRIER_WEBHOOK_HMAC_SECRET: env.CARRIER_WEBHOOK_HMAC_SECRET,
   };
 }
 

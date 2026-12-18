@@ -1,7 +1,10 @@
+import type { ParsedTrackingEvent } from '@shopnetic/contracts';
+
 /**
- * Carrier service behind one interface (plan/50 SH-T22, SH-T32 to SH-T34). Every call returns a
- * result instead of throwing: `ok`, `refused` (the provider answered no; nothing was bought or
- * changed) or `unknown` (timeout, 5xx, network error, unreadable answer: the outcome is not known).
+ * Carrier service behind one interface (plan/50 SH-T22, SH-T32 to SH-T34, SH-T59). Every call
+ * returns a result instead of throwing: `ok`, `refused` (the provider answered no; nothing was
+ * bought or changed) or `unknown` (timeout, 5xx, network error, unreadable answer: the outcome is
+ * not known).
  */
 export type CarrierProviderName = 'fake' | 'shippo';
 
@@ -22,6 +25,8 @@ export type CarrierRefusal =
   | 'not_found'
   /** The label can no longer be voided (already voided, or too old). */
   | 'void_refused'
+  /** Webhook or tracking payload is malformed. */
+  | 'invalid_payload'
   /** The key was not accepted. */
   | 'auth';
 
@@ -112,4 +117,11 @@ export interface CarrierProvider {
   voidLabel(transactionRef: string): Promise<CarrierResult<VoidAnswer>>;
   voidStatus(voidRef: string): Promise<CarrierResult<VoidAnswer>>;
   downloadFile(fileUrl: string): Promise<CarrierResult<LabelFile>>;
+  /** Parses a raw webhook body into a normalized tracking event (SH-T59). */
+  parseTrackingEvent(
+    rawBody: string,
+    headers: Readonly<Record<string, string | string[] | undefined>>,
+  ): CarrierResult<ParsedTrackingEvent>;
+  /** Fetches current tracking history for a carrier tracking number (SH-T59, SH-T64). */
+  getTracking(carrier: string, trackingNo: string): Promise<CarrierResult<ParsedTrackingEvent[]>>;
 }

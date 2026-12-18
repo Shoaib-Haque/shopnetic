@@ -1,4 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
+import {
+  trackingStatusSchema,
+  type ParsedTrackingEvent,
+  type TrackingStatus,
+} from '@shopnetic/contracts';
+import { ShippoCarrierProvider } from './shippo-carrier.js';
 import type {
   BoughtLabel,
   BuyParams,
@@ -182,5 +188,52 @@ export class FakeCarrierProvider implements CarrierProvider {
     this.calls.push({ method: 'downloadFile', ref: fileUrl });
     if (!fileUrl.startsWith('fake://label/')) return { status: 'refused', code: 'not_found' };
     return { status: 'ok', value: { bytes: FAKE_PDF, contentType: 'application/pdf' } };
+  }
+
+  parseTrackingEvent(
+    rawBody: string,
+    headers: Readonly<Record<string, string | string[] | undefined>>,
+  ): CarrierResult<ParsedTrackingEvent> {
+    return new ShippoCarrierProvider({ apiKey: 'shippo_test_fake' }).parseTrackingEvent(
+      rawBody,
+      headers,
+    );
+  }
+
+  async getTracking(
+    carrier: string,
+    trackingNo: string,
+  ): Promise<CarrierResult<ParsedTrackingEvent[]>> {
+    this.calls.push({ method: 'getTracking', ref: `${carrier}:${trackingNo}` });
+    const upper = trackingNo.toUpperCase();
+    let status: TrackingStatus = 'PRE_TRANSIT';
+    for (const candidate of [
+      'DELIVERED',
+      'RETURNED',
+      'FAILURE',
+      'TRANSIT',
+      'PRE_TRANSIT',
+      'UNKNOWN',
+    ] as const) {
+      if (upper.includes(candidate)) {
+        status = trackingStatusSchema.parse(candidate);
+        break;
+      }
+    }
+    const eventAt = new Date('2026-12-18T12:00:00.000Z').toISOString();
+    return {
+      status: 'ok',
+      value: [
+        {
+          eventRef: `fake_chk.${hash(`${trackingNo}:${status}`)}`,
+          trackingNo,
+          status,
+          substatus: null,
+          eventAt,
+          place: { city: 'San Francisco', state: 'CA', country: 'US' },
+          isTest: true,
+        },
+      ],
+    };
   }
 }

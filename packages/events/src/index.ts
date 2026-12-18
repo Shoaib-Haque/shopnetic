@@ -75,6 +75,8 @@ export const DomainEvent = {
   SUBORDER_BOX_CANCELLED: 'suborder.box_cancelled',
   SUBORDER_BOX_SPLIT: 'suborder.box_split',
   SUBORDER_SHIP_BY_REMINDER: 'suborder.ship_by_reminder',
+  SUBORDER_CARRIER_NO_SCAN: 'suborder.carrier_no_scan',
+  SUBORDER_CARRIER_PROBLEM: 'suborder.carrier_problem',
   // returns (plan/47 RT1, RT2)
   RETURN_REQUESTED: 'return.requested',
   RETURN_CANCELLED: 'return.cancelled',
@@ -162,6 +164,8 @@ export const QueueName = {
   STRIPE_EVENTS: 'stripe-events',
   /** Weekly seller payouts and admin "Retry failed" (plan/45 PO-T12, PO-T16). */
   PAYOUT_RUN: 'payout-run',
+  /** Carrier tracking events from webhook or daily check (plan/50 SH-T60, SH-T62). */
+  CARRIER_TRACKING: 'carrier-tracking',
 } as const;
 
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
@@ -279,6 +283,12 @@ export interface PayoutRunJob {
 export interface StripeEventJob {
   providerEventId: string;
   eventRef: string;
+}
+
+export interface CarrierTrackingJob {
+  trackingEventId: string;
+  eventRef: string;
+  labelId: string | null;
 }
 
 /** plan/48 MS-T11: ids only, never message text. */

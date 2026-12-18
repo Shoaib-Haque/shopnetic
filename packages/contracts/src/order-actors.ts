@@ -14,6 +14,7 @@ export const cancelReasonSchema = z.enum([
   'late',
   'hold_expired',
   'capture_failed',
+  'carrier_lost',
   'other',
 ]);
 export type CancelReason = z.infer<typeof cancelReasonSchema>;

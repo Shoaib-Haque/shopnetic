@@ -47,6 +47,8 @@ export const ledgerAccounts = {
   carrierPayable: platform('carrier_payable', 'liability'),
   /** Carrier bills paid by hand outside Shopnetic (plan/50 SH-T51). */
   carrierPaidClearing: platform('carrier_paid_clearing', 'asset'),
+  /** Shopnetic's loss when the carrier loses or ruins a box (plan/50 SH-D7, SH-T66). */
+  carrierLossExpense: platform('carrier_loss_expense', 'expense'),
   /** The buyer's wallet: money Shopnetic owes the buyer (plan/47 RT-T6). */
   buyerWallet: (accountId: string): AccountRef => ({
     code: `buyer_wallet:${accountId}`,

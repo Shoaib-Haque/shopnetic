@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { assertTestShippoKey } from '../carrier/config.js';
 import { chooseRate } from '../carrier/rates.js';
 import {
@@ -259,30 +262,46 @@ export async function runCarrierProbe(deps: CarrierProbeDeps): Promise<number> {
     add('e) return labels (is_return)', false, false, 'no answer');
   }
   const tracks: string[] = [];
+  let trackingOk = true;
   for (const number of [
     'SHIPPO_PRE_TRANSIT',
     'SHIPPO_TRANSIT',
     'SHIPPO_DELIVERED',
     'SHIPPO_RETURNED',
     'SHIPPO_FAILURE',
+    'SHIPPO_UNKNOWN',
   ]) {
-    try {
-      const tr = await raw('POST', '/tracks/', { carrier: 'shippo', tracking_number: number });
-      const status =
-        typeof tr === 'object' &&
-        tr !== null &&
-        'tracking_status' in tr &&
-        typeof tr.tracking_status === 'object' &&
-        tr.tracking_status !== null &&
-        'status' in tr.tracking_status
-          ? String(tr.tracking_status.status)
-          : 'none';
-      tracks.push(`${number}=${status}`);
-    } catch {
-      tracks.push(`${number}=no answer`);
+    const tr = await shippo.getTracking('shippo', number);
+    if (tr.status !== 'ok' || tr.value.length === 0) {
+      trackingOk = false;
+      tracks.push(`${number}=${outcome(tr)}`);
+      continue;
     }
+    const latest = tr.value[tr.value.length - 1];
+    if (!latest || !latest.eventRef || !latest.eventAt) trackingOk = false;
+    tracks.push(
+      `${number}=${latest?.status ?? 'none'}(${tr.value.length},ref=${latest?.eventRef ? 'yes' : 'no'},test=${String(latest?.isTest)})`,
+    );
   }
-  add('e) test tracking numbers (carrier "shippo")', false, true, tracks.join(', '));
+  add('e) test tracking getTracking (carrier "shippo")', true, trackingOk, tracks.join(', '));
+
+  const here = dirname(fileURLToPath(import.meta.url));
+  const fixturePath = resolve(here, '../carrier/fixtures/shippo-track-updated.json');
+  const fixtureRaw = readFileSync(fixturePath, 'utf8');
+  const parsedWebhook = shippo.parseTrackingEvent(fixtureRaw, {});
+  const webhookOk =
+    parsedWebhook.status === 'ok' &&
+    parsedWebhook.value.eventRef.length > 0 &&
+    parsedWebhook.value.status === 'TRANSIT' &&
+    parsedWebhook.value.isTest === true;
+  add(
+    'e) parseTrackingEvent on track_updated fixture',
+    true,
+    webhookOk,
+    parsedWebhook.status === 'ok'
+      ? `status=${parsedWebhook.value.status}, sub=${parsedWebhook.value.substatus ?? 'none'}, ref=${short(parsedWebhook.value.eventRef)}, place=${parsedWebhook.value.place.city ?? '-'}/${parsedWebhook.value.place.state ?? '-'}/${parsedWebhook.value.place.country ?? '-'}, test=${String(parsedWebhook.value.isTest)}`
+      : outcome(parsedWebhook),
+  );
   return finish(write, rows);
 }
 

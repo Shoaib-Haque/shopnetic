@@ -1,10 +1,14 @@
 import type { PrismaClient } from '@shopnetic/db';
 import { LABEL_FILE_KEEP_DAYS } from '@shopnetic/contracts';
+import type { CarrierTrackingJob } from '@shopnetic/events';
 import {
   buyStoredLabel,
   checkLabelVoid,
   copyLabelFile,
+  findDailyTrackingCheckLabels,
   lookUpBuyingLabel,
+  recordTrackingEvents,
+  remindNoScanLabels,
   sendLabelVoid,
   type LabelContext,
 } from '@shopnetic/payments';
@@ -104,17 +108,28 @@ export async function sweepCarrierLabels(ctx: LabelContext): Promise<CarrierLabe
 export interface CarrierLabelDailyResult {
   voidsChecked: number;
   filesDeleted: number;
+  trackingChecked: number;
+  trackingEventsQueued: number;
+  noScanReminded: number;
 }
 
 /**
- * Daily (plan/50 SH-T44, SH-T49): asks for voids that were accepted but not finished, and deletes
- * our copy of a label file 30 days after its box was delivered or the label was voided.
+ * Daily (plan/50 SH-T44, SH-T49, SH-T64, SH-T65): asks for voids that were accepted but not
+ * finished, deletes our copy of a label file 30 days after delivery or void, checks tracking for
+ * quiet carrier boxes (up to 500), and sends the 3-day no-scan reminder.
  */
 export async function sweepCarrierLabelsDaily(
   ctx: LabelContext,
   now: Date = new Date(),
+  enqueueTracking?: (job: CarrierTrackingJob) => Promise<unknown>,
 ): Promise<CarrierLabelDailyResult> {
-  const result: CarrierLabelDailyResult = { voidsChecked: 0, filesDeleted: 0 };
+  const result: CarrierLabelDailyResult = {
+    voidsChecked: 0,
+    filesDeleted: 0,
+    trackingChecked: 0,
+    trackingEventsQueued: 0,
+    noScanReminded: 0,
+  };
   const { prisma } = ctx;
   if (ctx.carrier) {
     const open = await prisma.shippingLabel.findMany({
@@ -160,7 +175,43 @@ export async function sweepCarrierLabelsDaily(
       );
     }
   }
-  if (result.voidsChecked > 0 || result.filesDeleted > 0) {
+  if (ctx.carrier) {
+    const stale = await findDailyTrackingCheckLabels(prisma, now, 500);
+    for (const label of stale) {
+      try {
+        const res = await ctx.carrier.getTracking(label.carrier, label.trackingNo);
+        if (res.status === 'unknown') continue;
+        result.trackingChecked += 1;
+        await prisma.shippingLabel.update({
+          where: { id: label.id },
+          data: { checkedAt: now },
+        });
+        if (res.status === 'ok' && res.value.length > 0) {
+          const recorded = await recordTrackingEvents(prisma, {
+            provider: ctx.carrier.name,
+            source: 'check',
+            events: res.value,
+          });
+          for (const rec of recorded) {
+            if (!rec.isNew || !enqueueTracking) continue;
+            await enqueueTracking({
+              trackingEventId: rec.id,
+              eventRef: rec.eventRef,
+              labelId: rec.labelId,
+            });
+            result.trackingEventsQueued += 1;
+          }
+        }
+      } catch (err: unknown) {
+        ctx.logger.warn(
+          { labelId: label.id, err: err instanceof Error ? err.message : String(err) },
+          'daily tracking check failed',
+        );
+      }
+    }
+  }
+  result.noScanReminded = await remindNoScanLabels(prisma, now);
+  if (Object.values(result).some((n) => n > 0)) {
     ctx.logger.info({ ...result }, 'carrier label daily sweep finished');
   }
   return result;

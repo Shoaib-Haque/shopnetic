@@ -25,9 +25,8 @@ import {
   STAFF_BOX_SQL,
   boxOfPart,
   cashDueMinor,
-  earnPointsForParcel,
   isStaffBox,
-  moveBoxes,
+  markBoxDelivered,
   syncOrderStatus,
   type RefundCall,
 } from '@shopnetic/payments';
@@ -389,15 +388,12 @@ export class DeliveryService {
         // The sale is posted at delivery for every cash-on-delivery parcel, also with no cash due.
         // A cash part always has one box (plan/50 SH-P9).
         if (codSale) await this.payments.collectCash(tx, sub.id, actor.accountId);
-        const { partStatus } = await moveBoxes(
-          tx,
-          { subOrderId: sub.id, id, from: ['picked_up'] },
-          'delivered',
+        const { partStatus } = await markBoxDelivered(tx, {
+          boxId: id,
+          subOrderId: sub.id,
+          orderId: sub.orderId,
           now,
-        );
-        // LP2: points for the items the buyer paid, once per seller part: with its last box.
-        if (partStatus === 'delivered') await earnPointsForParcel(tx, sub.id, now);
-        await syncOrderStatus(tx, sub.orderId);
+        });
         await this.changed(tx, box, actor, meta, {
           type: 'delivered',
           name: DomainEvent.SUBORDER_DELIVERED,

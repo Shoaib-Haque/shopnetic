@@ -833,3 +833,26 @@ export function carrierBillPaidJournal(
     ],
   };
 }
+
+/**
+ * Carrier lost or ruined a box (plan/50 SH-D7, SH-T66): Shopnetic pays the seller what the box
+ * refund took from the seller's balance, so the seller ends as if the box had been delivered.
+ */
+export function carrierLossJournal(
+  boxId: string,
+  sellerId: string,
+  amountMinor: bigint,
+  description: string,
+): JournalDraft {
+  const amount = positive(amountMinor, 'Carrier loss');
+  return {
+    type: 'carrier_loss',
+    refType: 'parcel',
+    refId: boxId,
+    description,
+    lines: [
+      debit(ledgerAccounts.carrierLossExpense, amount),
+      credit(ledgerAccounts.escrow(sellerId), amount),
+    ],
+  };
+}

@@ -10,8 +10,11 @@ export interface CarrierSender {
 
 export type CarrierConfig =
   | { provider: 'none' }
-  | { provider: 'fake'; sender: CarrierSender }
-  | { provider: 'shippo'; apiKey: string; sender: CarrierSender };
+  | { provider: 'fake'; sender: CarrierSender; isTestKey?: true }
+  | { provider: 'shippo'; apiKey: string; sender: CarrierSender; isTestKey?: boolean };
+
+/** Minimum length for `CARRIER_WEBHOOK_TOKEN` (plan/50 SH-T60). */
+export const CARRIER_WEBHOOK_TOKEN_MIN_LEN = 32;
 
 /** Only test keys in this phase (plan/50 SH-T32), like Stripe. Never prints the key. */
 export function assertTestShippoKey(apiKey: string): void {
@@ -52,13 +55,18 @@ export function carrierConfigFromEnv(
     const apiKey = env['SHIPPO_API_KEY'] ?? '';
     if (!apiKey.trim()) throw new Error('CARRIER_PROVIDER=shippo needs SHIPPO_API_KEY');
     assertTestShippoKey(apiKey);
+    const trimmedKey = apiKey.trim();
+    const isTestKey = trimmedKey.startsWith('shippo_test_');
+    if (!isTestKey && !(env['CARRIER_WEBHOOK_HMAC_SECRET'] ?? '').trim()) {
+      throw new Error('Live Shippo key requires CARRIER_WEBHOOK_HMAC_SECRET');
+    }
     const sender = senderFrom(env);
     if (!sender) {
       throw new Error(
         'CARRIER_PROVIDER=shippo needs CARRIER_SENDER_EMAIL and CARRIER_SENDER_PHONE',
       );
     }
-    return { provider: 'shippo', apiKey: apiKey.trim(), sender };
+    return { provider: 'shippo', apiKey: trimmedKey, sender };
   }
   throw new Error('CARRIER_PROVIDER must be none, fake or shippo');
 }

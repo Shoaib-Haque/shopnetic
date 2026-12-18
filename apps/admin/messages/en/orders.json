@@ -152,6 +152,7 @@
         "changed_mind": "Buyer changed their mind",
         "hold_expired": "Payment hold ran out",
         "capture_failed": "Card capture failed",
+        "carrier_lost": "Lost by carrier",
         "late": "Late",
         "other": "Other reason"
       },

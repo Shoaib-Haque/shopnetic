@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  trackingStatusSchema,
+  type ParsedTrackingEvent,
+  type TrackingPlace,
+  type TrackingStatus,
+} from '@shopnetic/contracts';
 import { moneyTextToMinor } from './rates.js';
 import type {
   BoughtLabel,
@@ -64,6 +70,88 @@ const transactionListSchema = z.object({ results: z.array(transactionSchema) });
 const rateErrorSchema = z.object({ rate: z.array(z.string()).min(1) });
 
 const refundSchema = z.object({ object_id: z.string().min(1), status: z.string() });
+
+const shippoLocationSchema = z
+  .object({
+    city: z.string().nullish(),
+    state: z.string().nullish(),
+    country: z.string().nullish(),
+  })
+  .nullish();
+
+const shippoSubstatusSchema = z
+  .union([
+    z.string(),
+    z.object({
+      code: z.string().nullish(),
+      text: z.string().nullish(),
+    }),
+  ])
+  .nullish();
+
+const shippoTrackingStatusSchema = z.object({
+  object_id: z.string().min(1).max(128),
+  status: z.string().min(1),
+  substatus: shippoSubstatusSchema,
+  status_date: z.string().datetime({ offset: true }),
+  location: shippoLocationSchema,
+});
+
+const shippoTrackPayloadSchema = z.object({
+  tracking_number: z.string().min(1).max(64),
+  carrier: z.string().min(1).optional(),
+  test: z.boolean().nullish(),
+  tracking_status: shippoTrackingStatusSchema.nullish(),
+  tracking_history: z.array(shippoTrackingStatusSchema).nullish(),
+});
+
+const shippoWebhookEnvelopeSchema = z.object({
+  event: z.literal('track_updated'),
+  test: z.boolean().nullish(),
+  data: shippoTrackPayloadSchema,
+});
+
+function normalizeTrackingStatus(raw: string): TrackingStatus {
+  const upper = raw.trim().toUpperCase();
+  const parsed = trackingStatusSchema.safeParse(upper);
+  return parsed.success ? parsed.data : 'UNKNOWN';
+}
+
+function normalizeSubstatus(raw: z.infer<typeof shippoSubstatusSchema>): string | null {
+  if (!raw) return null;
+  const text = typeof raw === 'string' ? raw : (raw.code ?? raw.text ?? '');
+  const trimmed = text.trim();
+  return trimmed.length > 0 ? trimmed.slice(0, 80) : null;
+}
+
+function normalizePlace(loc: z.infer<typeof shippoLocationSchema>): TrackingPlace {
+  if (!loc) return { city: null, state: null, country: null };
+  const clean = (v: string | null | undefined, max: number): string | null => {
+    const t = v?.trim();
+    return t ? t.slice(0, max) : null;
+  };
+  return {
+    city: clean(loc.city, 80),
+    state: clean(loc.state, 32),
+    country: clean(loc.country, 8),
+  };
+}
+
+function toParsedTrackingEvent(
+  trackingNo: string,
+  item: z.infer<typeof shippoTrackingStatusSchema>,
+  isTest: boolean,
+): ParsedTrackingEvent {
+  return {
+    eventRef: item.object_id,
+    trackingNo,
+    status: normalizeTrackingStatus(item.status),
+    substatus: normalizeSubstatus(item.substatus),
+    eventAt: new Date(item.status_date).toISOString(),
+    place: normalizePlace(item.location),
+    isTest,
+  };
+}
 
 type Transaction = z.infer<typeof transactionSchema>;
 
@@ -354,5 +442,68 @@ export class ShippoCarrierProvider implements CarrierProvider {
     }
     const contentType = res.headers.get('content-type') ?? 'application/pdf';
     return { status: 'ok', value: { bytes: buffer, contentType } };
+  }
+
+  parseTrackingEvent(
+    rawBody: string,
+    _headers: Readonly<Record<string, string | string[] | undefined>>,
+  ): CarrierResult<ParsedTrackingEvent> {
+    let rawJson: unknown;
+    try {
+      rawJson = JSON.parse(rawBody);
+    } catch {
+      return { status: 'refused', code: 'invalid_payload', detail: 'malformed_json' };
+    }
+    const parsed = shippoWebhookEnvelopeSchema.safeParse(rawJson);
+    if (!parsed.success) {
+      return { status: 'refused', code: 'invalid_payload', detail: 'invalid_schema' };
+    }
+    const { data, test } = parsed.data;
+    const item =
+      data.tracking_status ??
+      (data.tracking_history && data.tracking_history.length > 0
+        ? data.tracking_history[data.tracking_history.length - 1]
+        : null);
+    if (!item) {
+      return { status: 'refused', code: 'invalid_payload', detail: 'missing_tracking_status' };
+    }
+    const isTest = Boolean(test ?? data.test ?? false);
+    return {
+      status: 'ok',
+      value: toParsedTrackingEvent(data.tracking_number, item, isTest),
+    };
+  }
+
+  async getTracking(
+    carrier: string,
+    trackingNo: string,
+  ): Promise<CarrierResult<ParsedTrackingEvent[]>> {
+    const http = await this.call(
+      'GET',
+      `/tracks/${encodeURIComponent(carrier)}/${encodeURIComponent(trackingNo)}`,
+      undefined,
+      SHIPPO_TIMEOUT_MS,
+    );
+    if (http.kind === 'unknown') return { status: 'unknown', reason: http.reason };
+    if (http.status >= 400) return this.refusal(http.status, 'not_found');
+    const parsed = shippoTrackPayloadSchema.safeParse(http.body);
+    if (!parsed.success) return { status: 'unknown', reason: 'unreadable' };
+    const isTest = Boolean(parsed.data.test ?? false);
+    const byRef = new Map<string, ParsedTrackingEvent>();
+    for (const h of parsed.data.tracking_history ?? []) {
+      byRef.set(h.object_id, toParsedTrackingEvent(parsed.data.tracking_number, h, isTest));
+    }
+    if (parsed.data.tracking_status) {
+      const curr = toParsedTrackingEvent(
+        parsed.data.tracking_number,
+        parsed.data.tracking_status,
+        isTest,
+      );
+      byRef.set(curr.eventRef, curr);
+    }
+    const events = [...byRef.values()].sort(
+      (a, b) => new Date(a.eventAt).getTime() - new Date(b.eventAt).getTime(),
+    );
+    return { status: 'ok', value: events };
   }
 }

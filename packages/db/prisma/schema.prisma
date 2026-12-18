@@ -1682,6 +1682,7 @@ enum CancelReason {
   late
   hold_expired
   capture_failed
+  carrier_lost
   other
 
   @@schema("orders")
@@ -2841,6 +2842,7 @@ enum LedgerJournalType {
   carrier_label_void
   carrier_adjustment
   carrier_bill_paid
+  carrier_loss
 
   @@schema("ledger")
 }
@@ -4427,16 +4429,49 @@ model ShippingLabel {
   createdBy       String?     @map("created_by") @db.Uuid
   boughtAt        DateTime?   @map("bought_at") @db.Timestamptz(6)
   failedAt        DateTime?   @map("failed_at") @db.Timestamptz(6)
-  voidRequestedAt DateTime?   @map("void_requested_at") @db.Timestamptz(6)
-  voidedAt        DateTime?   @map("voided_at") @db.Timestamptz(6)
-  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  voidRequestedAt    DateTime?   @map("void_requested_at") @db.Timestamptz(6)
+  voidedAt           DateTime?   @map("voided_at") @db.Timestamptz(6)
+  trackingStatus     String?     @map("tracking_status") @db.VarChar(24)
+  trackingSubstatus  String?     @map("tracking_substatus") @db.VarChar(80)
+  firstScanAt        DateTime?   @map("first_scan_at") @db.Timestamptz(6)
+  lastEventAt        DateTime?   @map("last_event_at") @db.Timestamptz(6)
+  checkedAt          DateTime?   @map("checked_at") @db.Timestamptz(6)
+  noScanRemindedAt   DateTime?   @map("no_scan_reminded_at") @db.Timestamptz(6)
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@unique([provider, transactionRef], map: "label_provider_transaction_key")
   @@index([parcelId], map: "label_parcel_id_idx")
   @@index([subOrderId], map: "label_sub_order_id_idx")
   @@index([sellerId, createdAt], map: "label_seller_created_idx")
   @@index([status, createdAt], map: "label_status_created_idx")
+  @@index([status, firstScanAt, lastEventAt, checkedAt], map: "label_tracking_check_idx")
   @@map("label")
+  @@schema("shipping")
+}
+
+/// Carrier tracking events from webhook or daily check (plan/50 SH-T61).
+model TrackingEvent {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  provider    String    @db.VarChar(16)
+  eventRef    String    @map("event_ref") @db.VarChar(128)
+  labelId     String?   @map("label_id") @db.Uuid
+  trackingNo  String    @map("tracking_no") @db.VarChar(64)
+  status      String    @db.VarChar(24)
+  substatus   String?   @db.VarChar(80)
+  eventAt     DateTime  @map("event_at") @db.Timestamptz(6)
+  city        String?   @db.VarChar(80)
+  state       String?   @db.VarChar(32)
+  country     String?   @db.VarChar(8)
+  source      String    @db.VarChar(16)
+  receivedAt  DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+  error       String?   @db.VarChar(255)
+  tries       Int       @default(0)
+
+  @@unique([provider, eventRef], map: "tracking_event_provider_ref_key")
+  @@index([labelId, eventAt], map: "tracking_event_label_event_idx")
+  @@index([trackingNo, receivedAt], map: "tracking_event_tracking_no_idx")
+  @@map("tracking_event")
   @@schema("shipping")
 }

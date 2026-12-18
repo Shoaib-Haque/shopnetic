@@ -109,6 +109,23 @@ function fakeShippo(opts: Options = {}): { fetch: FetchLike; calls: string[] } {
             }));
       return json(200, { results });
     }
+    if (method === 'GET' && url.pathname.startsWith('/tracks/shippo/')) {
+      const num = url.pathname.split('/').pop() ?? 'SHIPPO_UNKNOWN';
+      const status = num.replace('SHIPPO_', '');
+      return json(200, {
+        carrier: 'shippo',
+        tracking_number: num,
+        test: true,
+        tracking_status: {
+          object_id: `trk_${num}`,
+          status,
+          substatus: null,
+          status_date: '2026-12-18T10:00:00.000Z',
+          location: { city: 'San Francisco', state: 'CA', country: 'US' },
+        },
+        tracking_history: [],
+      });
+    }
     if (method === 'POST' && url.pathname === '/refunds/') {
       const tx = field('transaction');
       if (tx.endsWith('#voided')) return json(400, { detail: 'already refunded' });
