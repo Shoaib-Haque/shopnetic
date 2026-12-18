@@ -1,7 +1,12 @@
 import { useTranslations } from 'next-intl';
 import { Package } from 'lucide-react';
 import { Button, StatusBadge, type StatusTone } from '@shopnetic/ui';
-import { formatMoney, type BuyerOrderBox, type SubOrderView } from '@shopnetic/contracts';
+import {
+  formatMoney,
+  type BuyerOrderBox,
+  type OrderBox,
+  type SubOrderView,
+} from '@shopnetic/contracts';
 import { dateTime } from '../order-status';
 import { RefundLine } from './parcel-notice';
 
@@ -24,6 +29,21 @@ export function DeliveryCode({ code }: { code: string }) {
       <p className="text-h2 font-bold tabular-nums tracking-widest text-foreground">{code}</p>
       <p className="text-caption text-muted-foreground">{t('body')}</p>
     </div>
+  );
+}
+
+/** Every box of the part goes by carrier (plan/50 SH-T52): no driver and no delivery code. */
+export const partByCarrier = (parcel: Pick<SubOrderView, 'boxes'>): boolean =>
+  parcel.boxes.length > 0 && parcel.boxes.every((b) => b.way === 'carrier');
+
+/** "Delivered by carrier", with the tracking number once the label is bought. */
+export function CarrierLine({ box }: { box: Pick<OrderBox, 'way' | 'trackingNo'> }) {
+  const t = useTranslations('orders.detail.carrier');
+  if (box.way !== 'carrier') return null;
+  return (
+    <p className="break-words text-caption font-medium text-foreground">
+      {box.trackingNo ? t('tracking', { tracking: box.trackingNo }) : t('by')}
+    </p>
   );
 }
 
@@ -80,6 +100,7 @@ export function OrderBoxes({
                 </li>
               ))}
             </ul>
+            <CarrierLine box={box} />
             <BoxNotes box={box} money={money} locale={locale} />
             {box.deliveryCode ? <DeliveryCode code={box.deliveryCode} /> : null}
             {box.canCancel ? (

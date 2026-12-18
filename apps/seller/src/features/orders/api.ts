@@ -1,8 +1,10 @@
 import {
   documentDownloadSchema,
+  labelFileLinkSchema,
   sellerOrderDetailSchema,
   sellerOrderSettingsSchema,
   sellerOrdersListResponseSchema,
+  type LabelBoxSize,
   type ReturnCondition,
   type SellerCancelReason,
   type SellerOrderDetail,
@@ -158,6 +160,43 @@ export async function receiveOrderBack(
     sendJson('POST', { expectedUpdatedAt, condition, ...(boxId ? { boxId } : {}) }),
   );
   return parsed(orderEnvelopeSchema, body).data;
+}
+
+/** "Get label" (plan/50 SH-T37): may charge the buyer's card, buys the label, packs the box. */
+export async function requestBoxLabel(
+  id: string,
+  expectedUpdatedAt: string,
+  boxId: string,
+  size: LabelBoxSize,
+): Promise<SellerOrderDetail> {
+  const body = await request(
+    `/orders/${encodeURIComponent(id)}/boxes/${encodeURIComponent(boxId)}/label`,
+    sendJson('POST', { ...size, expectedUpdatedAt }),
+  );
+  return parsed(orderEnvelopeSchema, body).data;
+}
+
+/** "Void label" (SH-T49): the box waits again. */
+export async function voidBoxLabel(
+  id: string,
+  expectedUpdatedAt: string,
+  boxId: string,
+): Promise<SellerOrderDetail> {
+  const body = await request(
+    `/orders/${encodeURIComponent(id)}/boxes/${encodeURIComponent(boxId)}/label/void`,
+    sendJson('POST', { expectedUpdatedAt }),
+  );
+  return parsed(orderEnvelopeSchema, body).data;
+}
+
+const labelLinkEnvelopeSchema = z.object({ data: labelFileLinkSchema });
+
+/** A link to the label file that lives 5 minutes (SH-T44). */
+export async function boxLabelLink(id: string, boxId: string): Promise<string> {
+  const body = await request(
+    `/orders/${encodeURIComponent(id)}/boxes/${encodeURIComponent(boxId)}/label/file`,
+  );
+  return parsed(labelLinkEnvelopeSchema, body).data.url;
 }
 
 export async function saveOrderSettings(autoAcceptOrders: boolean): Promise<SellerOrderSettings> {

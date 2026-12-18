@@ -34,6 +34,8 @@ describe('createShippingZoneRequestSchema', () => {
     ['ZIP beginnings only', { states: [], zipPrefixes: ['750'] }],
     ['never free', { freeOverMinor: null }],
     ['not delivered', { delivers: false }],
+    // plan/50 SH4b: the API refuses carrier while the provider is none (CARRIER_NOT_AVAILABLE).
+    ['a carrier zone', { way: 'carrier' }],
   ])('accepts %s', (_name, patch) => expect(accepts(patch)).toBe(true));
 
   it.each([
@@ -41,7 +43,7 @@ describe('createShippingZoneRequestSchema', () => {
     ['last day before first day', { daysMin: 5, daysMax: 4 }],
     ['fee left out', { baseFeeMinor: undefined }],
     ['free from $0', { freeOverMinor: 0 }],
-    ['a carrier zone, as long as there is no carrier', { way: 'carrier' }],
+    ['an unknown way', { way: 'drone' }],
   ])('refuses %s', (_name, patch) => expect(accepts(patch)).toBe(false));
 });
 

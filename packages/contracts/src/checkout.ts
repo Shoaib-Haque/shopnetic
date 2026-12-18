@@ -6,6 +6,7 @@ import { appliedSpendTierViewSchema, spendTierNudgeViewSchema } from './spend-ti
 import { appliedDealViewSchema, dealNudgeViewSchema } from './bogo-deals.js';
 import { checkoutPointsViewSchema } from './points.js';
 import { checkoutWalletViewSchema } from './wallet.js';
+import { deliveryWaySchema } from './shipping.js';
 
 export const checkoutSessionStatusSchema = z.enum(['open', 'placed', 'abandoned', 'expired']);
 export type CheckoutSessionStatus = z.infer<typeof checkoutSessionStatusSchema>;
@@ -60,6 +61,8 @@ export const sellerCheckoutGroupSchema = z.object({
   deliverBy: z.string().date().nullable().default(null),
   /** plan/50 SH-P5: how many boxes a card order of these items arrives in, from today's stock. */
   boxCount: z.number().int().min(1).default(1),
+  /** plan/50 SH-T54: who delivers to this address, from its zone; own staff without an address. */
+  way: deliveryWaySchema.default('own_staff'),
   lines: z.array(checkoutLineViewSchema),
 });
 export type SellerCheckoutGroup = z.infer<typeof sellerCheckoutGroupSchema>;
@@ -72,6 +75,8 @@ export const codStatusSchema = z.enum([
   'over_limit',
   // plan/50 SH-P9: one seller sends more than one box.
   'several_boxes',
+  // plan/50 SH-T54: the address is in a zone a carrier delivers; a carrier takes no cash.
+  'carrier_zone',
 ]);
 export type CodStatus = z.infer<typeof codStatusSchema>;
 

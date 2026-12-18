@@ -8,17 +8,21 @@ import { FormModal } from '@/components/crud/form-modal';
 import { createZone, updateZone } from './api';
 import { parseZoneForm, shippingError, toZoneForm, type ZoneForm } from './zone-form';
 
-type TextField = Exclude<keyof ZoneForm, 'states' | 'delivers'>;
+type TextField = Exclude<keyof ZoneForm, 'states' | 'delivers' | 'way'>;
+const WAYS = ['own_staff', 'carrier'] as const;
 
 /** Create or change a zone. What was typed stays after any failed save (F2). */
 export function ZoneFormModal({
   zone,
+  carrierAvailable,
   onClose,
   onSaved,
   onStale,
 }: {
   /** `null` = new zone. */
   zone: ShippingZoneView | null;
+  /** False while no carrier is set up: "Carrier" stays off, with the reason (plan/50 SH-T29). */
+  carrierAvailable: boolean;
   onClose: () => void;
   onSaved: (zone: ShippingZoneView) => void;
   /** Someone else changed or deleted it: the list behind should be read again. */
@@ -173,6 +177,42 @@ export function ZoneFormModal({
             <span className="text-xs text-muted-foreground">{t('form.deliversHint')}</span>
           </span>
         </label>
+
+        <fieldset className="space-y-1.5" disabled={saving}>
+          <legend className="text-sm font-medium">{t('form.way')}</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {WAYS.map((way) => {
+              // A zone that is a carrier zone already may keep it (its orders still need labels).
+              const off = way === 'carrier' && !carrierAvailable && start.way !== 'carrier';
+              return (
+                <label
+                  key={way}
+                  className={cn(
+                    'flex min-h-11 items-start gap-3 rounded-lg border p-3 text-sm',
+                    form.way === way ? 'border-primary' : 'border-border',
+                    off ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="zone-way"
+                    value={way}
+                    checked={form.way === way}
+                    disabled={off}
+                    onChange={() => set({ way })}
+                    className="mt-0.5 h-4 w-4 accent-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  />
+                  <span>
+                    <span className="block font-medium">{t(`form.ways.${way}`)}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {t(off ? 'form.carrierOff' : `form.waysHint.${way}`)}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
 
         <div className="grid gap-4 sm:grid-cols-2">
           {textField('baseFee', { money: true, inputMode: 'decimal' })}

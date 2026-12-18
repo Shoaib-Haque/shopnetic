@@ -12,7 +12,8 @@ export default async function OrderPage({
 }) {
   const { locale, id } = await params;
   setRequestLocale(locale);
-  const roles = (await getCurrentStaff())?.roles ?? [];
+  const staff = await getCurrentStaff();
+  const roles = staff?.roles ?? [];
   // The API asks for `order:manage`.
   if (!roles.includes('ADMIN') && !roles.includes('SUPER_ADMIN')) notFound();
   if (!z.string().uuid().safeParse(id).success) notFound();
@@ -21,6 +22,7 @@ export default async function OrderPage({
       locale={locale}
       orderId={id}
       ordersPath={`/${locale}/${ADMIN_BASE_PATH}/orders`}
+      canManageShipping={(staff?.permissions ?? []).includes('shipping:manage')}
     />
   );
 }

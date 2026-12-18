@@ -59,8 +59,11 @@ const updatedBySchema = z
   .object({ id: z.string().uuid(), email: z.string().nullable() })
   .nullable();
 
-/** `way` is not asked for yet: without a carrier every zone is own staff (SH-T29). */
-const zoneRequestFields = shippingZoneFieldsSchema.omit({ way: true });
+/**
+ * `way` = carrier is refused while `CARRIER_PROVIDER` is `none` (SH-T29, SH-T54). Left out: own staff
+ * on create, unchanged on update.
+ */
+const zoneRequestFields = shippingZoneFieldsSchema.extend({ way: deliveryWaySchema.optional() });
 const daysInOrder = (z: { daysMin: number; daysMax: number }): boolean => z.daysMax >= z.daysMin;
 const DAYS_ORDER_ISSUE = { message: 'Last day before first day', path: ['daysMax'] };
 
@@ -101,7 +104,7 @@ export const updateShippingSettingsRequestSchema = z
   .object({
     returnPickupMinor: shippingFlatRateMinorSchema,
     defaultWeightG: weightGSchema,
-    /** Left out: unchanged (the screen for it comes with SH4b). */
+    /** Left out: unchanged. */
     labelMaxMinor: labelMaxMinorSchema.optional(),
     expectedUpdatedAt: z.string().datetime(),
   })
@@ -112,6 +115,8 @@ export type UpdateShippingSettingsRequest = z.infer<typeof updateShippingSetting
 export const shippingAdminViewSchema = z.object({
   zones: z.array(shippingZoneViewSchema),
   settings: shippingSettingsViewSchema,
+  /** False while `CARRIER_PROVIDER` is `none`: a zone cannot be set to carrier (SH-T29). */
+  carrierAvailable: z.boolean().default(false),
 });
 export type ShippingAdminView = z.infer<typeof shippingAdminViewSchema>;
 

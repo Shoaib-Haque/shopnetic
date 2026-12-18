@@ -95,4 +95,15 @@ describe('visibleNavSections', () => {
     const withPerm = visibleNavSections(['SERVICE_ADMIN'], ['report:read']);
     expect(withPerm.flatMap((x) => x.items.map((i) => i.key))).toContain('reports');
   });
+
+  it('shows Carrier labels only with shipping:labels:read (plan/50 SH-T55)', () => {
+    const keys = (perms: string[]) =>
+      visibleNavSections(['ADMIN'], perms)
+        .find((s) => s.key === 'operations')
+        ?.items.map((i) => i.key) ?? [];
+    expect(keys([])).not.toContain('carrierLabels');
+    expect(keys(['shipping:manage'])).not.toContain('carrierLabels');
+    const ops = keys(['shipping:labels:read']);
+    expect(ops.indexOf('carrierLabels')).toBe(ops.indexOf('shippingPrice') + 1);
+  });
 });

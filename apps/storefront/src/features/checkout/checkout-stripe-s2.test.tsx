@@ -130,6 +130,7 @@ function makeSession(paymentProvider: 'stripe' | 'fake' = 'stripe'): CheckoutSes
     groups: [
       {
         boxCount: 1,
+        way: 'own_staff',
         sellerId: line.sellerId,
         sellerName: 'Seller A',
         itemsSubtotalMinor: 2000,

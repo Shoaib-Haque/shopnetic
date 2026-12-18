@@ -164,6 +164,7 @@ function makeStripeSession(twoSellers = true): CheckoutSessionView {
           fullShippingMinor: 0,
           deliverBy: null,
           boxCount: 1,
+          way: 'own_staff' as const,
           lines: [line1],
         },
         {
@@ -183,6 +184,7 @@ function makeStripeSession(twoSellers = true): CheckoutSessionView {
           fullShippingMinor: 0,
           deliverBy: null,
           boxCount: 1,
+          way: 'own_staff' as const,
           lines: [line2],
         },
       ]
@@ -204,6 +206,7 @@ function makeStripeSession(twoSellers = true): CheckoutSessionView {
           fullShippingMinor: 0,
           deliverBy: null,
           boxCount: 1,
+          way: 'own_staff' as const,
           lines: [line1],
         },
       ];

@@ -87,6 +87,7 @@ export const boxLabelSelect = {
   trackingNo: true,
   failureCode: true,
   fileKey: true,
+  costMinor: true,
   createdAt: true,
 } satisfies Prisma.ShippingLabelSelect;
 

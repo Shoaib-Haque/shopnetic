@@ -924,7 +924,8 @@
       "generic": "Something went wrong. Please try again.",
       "documentNotReady": "This document is still being prepared. Please try again shortly.",
       "documentNotFound": "Document not found.",
-      "slipNotAvailable": "Packing slip is not available for this parcel status."
+      "slipNotAvailable": "Packing slip is not available for this parcel status.",
+      "labelFileMissing": "This label has no file yet. Please try again in a minute."
     },
     "documents": {
       "title": "Documents",
@@ -994,6 +995,69 @@
       "buyerTold": "The buyer pays nothing extra and gets an email about it. The new box cannot be split again.",
       "cancel": "Back",
       "confirm": "Send later"
+    },
+    "labels": {
+      "title": "Carrier label",
+      "byCarrier": "Goes by carrier",
+      "get": "Get label",
+      "getAll": "Get labels",
+      "getNamed": "Get label for box {no}",
+      "tryAgain": "Try again",
+      "open": "Open label",
+      "voidLabel": "Void label",
+      "voidNamed": "Void the label of box {no}",
+      "fileComing": "The label file is being saved. It can be opened in a minute.",
+      "carrierLine": "{carrier} {service}",
+      "carrierDays": "{carrier} {service}, about {days, plural, one {# day} other {# days}}",
+      "tracking": "Tracking number: {number}",
+      "packAllNote": "Boxes that go by carrier are packed by getting their label, one by one below.",
+      "state": {
+        "none": "Pack the box, weigh and measure it, then get its label. The box counts as packed once the label is bought.",
+        "pending": "Waiting for the buyer's bank. This page updates by itself.",
+        "buying": "Buying the label from the carrier. This page updates by itself.",
+        "void_pending": "Void sent to the carrier. Do not use this label.",
+        "voided": "The label was voided. Get a new one when the box is ready.",
+        "void_refused": "The carrier refused to void the label. Our team checks it; you need not do anything."
+      },
+      "failure": {
+        "too_expensive": "The label would cost more than the platform allows. Our team has been told; please contact support.",
+        "payment_declined": "The buyer's card was declined. You can try again later; we will tell you if the order is cancelled.",
+        "authorization_expired": "The buyer's payment has run out, so no label can be bought. Please contact support.",
+        "purchase_refused": "The carrier refused this label. Check the weight and size and try again.",
+        "carrier_account": "No carrier accepted this box. Check the weight and size and try again.",
+        "not_bought": "The carrier did not confirm the label. Nothing was charged twice; try again.",
+        "rate_gone": "The carrier's price was no longer valid. Try again.",
+        "cancelled": "The label was stopped because the box was cancelled.",
+        "duplicate": "A second copy of the label was voided.",
+        "unknown": "The label could not be bought. Try again."
+      },
+      "form": {
+        "title": "Get label",
+        "titleBox": "Get label for box {no}",
+        "body": "Weigh and measure the packed box. The carrier and service are chosen for you by delivery date and price.",
+        "weight": "Weight",
+        "length": "Length",
+        "width": "Width",
+        "height": "Height",
+        "inLb": "About {value} lb",
+        "inIn": "About {value} in",
+        "required": "Enter a value.",
+        "weightRange": "Enter 0.001 to 68 kg.",
+        "sideRange": "Enter 1 to 274 cm, with at most one decimal.",
+        "charges": "The buyer's card is charged now, when the label is bought.",
+        "cancel": "Cancel",
+        "submit": "Get label"
+      },
+      "void": {
+        "title": "Void this label?",
+        "body": "Do not use the old label after this. The box goes back to not packed and needs a new label.",
+        "keep": "Keep label",
+        "confirm": "Void label"
+      },
+      "toast": {
+        "bought": "Label bought for order {number}. Print it and stick it on the box.",
+        "voided": "Label of order {number} voided."
+      }
     }
   },
   "notifications": {

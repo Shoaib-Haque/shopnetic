@@ -424,6 +424,18 @@
       "refundAgainNamed": "Try the refund of box {no} from {shop} again",
       "refundAsked": "The refund was asked for again.",
       "refundDeclined": "The bank declined the refund again."
+    },
+    "carrier": {
+      "by": "Delivered by carrier",
+      "byTracking": "Delivered by carrier · tracking {tracking}",
+      "switch": "Switch to own staff",
+      "switchNamed": "Switch box {no} of {shop} to own staff",
+      "title": "Switch this box to own staff?",
+      "body": "Our delivery staff take this box instead of the carrier. The buyer pays nothing more.",
+      "note": "Note (optional)",
+      "noteHint": "Kept in the audit log, up to 500 characters.",
+      "confirm": "Switch to own staff",
+      "done": "The box now goes with our own staff."
     }
   }
 }

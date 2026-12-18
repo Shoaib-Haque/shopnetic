@@ -221,8 +221,27 @@ describe('ShippingView', () => {
       expect(updateShippingSettings).toHaveBeenCalledWith({
         returnPickupMinor: 499,
         defaultWeightG: 750,
+        // SH4b: the screen sends the label limit too (unchanged here).
+        labelMaxMinor: 5000,
         expectedUpdatedAt: AT,
       }),
+    );
+  });
+
+  it('sets the label limit: at least $0.01, in cents (plan/50 SH-T43)', async () => {
+    vi.mocked(updateShippingSettings).mockResolvedValue({ ...view.settings, labelMaxMinor: 7550 });
+    await open();
+    expect(screen.getByLabelText('Most a carrier label may cost ($)')).toHaveValue('50.00');
+    const save = screen.getByRole('button', { name: 'Save' });
+    type('Most a carrier label may cost ($)', '0');
+    expect(screen.getByText('Enter at least $0.01.')).toBeInTheDocument();
+    expect(save).toBeDisabled();
+    type('Most a carrier label may cost ($)', '75.50');
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(updateShippingSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ labelMaxMinor: 7550 }),
+      ),
     );
   });
 
@@ -232,5 +251,72 @@ describe('ShippingView', () => {
     expect(await screen.findByText('Could not load the shipping zones.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /again|retry/i }));
     expect(await screen.findByRole('button', { name: 'Edit Texas' })).toBeInTheDocument();
+  });
+
+  describe('Delivered by (plan/50 SH-T29, SH-T54)', () => {
+    const carrier = () => screen.getByRole('radio', { name: /^Carrier/ });
+    const staff = () => screen.getByRole('radio', { name: /^Our delivery staff/ });
+
+    it('without a carrier: Carrier is off with the reason; an old zone keeps own staff', async () => {
+      if (texas) vi.mocked(updateZone).mockResolvedValue(texas);
+      await open();
+      expect(screen.queryByText('By carrier')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Texas' }));
+      await screen.findByRole('dialog');
+      expect(staff()).toBeChecked();
+      expect(carrier()).toBeDisabled();
+      expect(
+        screen.getByText('No carrier is set up yet, so this zone cannot be delivered by carrier.'),
+      ).toBeInTheDocument();
+      type('Name', 'Big Texas');
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() =>
+        expect(updateZone).toHaveBeenCalledWith(
+          texas?.id,
+          expect.objectContaining({ way: 'own_staff' }),
+        ),
+      );
+    });
+
+    it('with a carrier: the way is saved and shown in the list', async () => {
+      vi.mocked(getShipping).mockResolvedValue({ ...view, carrierAvailable: true });
+      if (texas) vi.mocked(updateZone).mockResolvedValue({ ...texas, way: 'carrier' });
+      await open();
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Texas' }));
+      await screen.findByRole('dialog');
+      fireEvent.click(carrier());
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() =>
+        expect(updateZone).toHaveBeenCalledWith(
+          texas?.id,
+          expect.objectContaining({ way: 'carrier' }),
+        ),
+      );
+    });
+
+    it('a carrier zone stays editable when the carrier is switched off', async () => {
+      const carrierView = { ...view, zones: [{ ...view.zones[0]!, way: 'carrier' as const }] };
+      vi.mocked(getShipping).mockResolvedValue(carrierView);
+      await open();
+      expect(screen.getByText('By carrier')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Texas' }));
+      await screen.findByRole('dialog');
+      expect(carrier()).toBeChecked();
+      expect(carrier()).not.toBeDisabled();
+    });
+
+    it('names the reason when the API refuses the carrier', async () => {
+      vi.mocked(getShipping).mockResolvedValue({ ...view, carrierAvailable: true });
+      vi.mocked(updateZone).mockRejectedValue(new AdminApiError('CARRIER_NOT_AVAILABLE', 409));
+      await open();
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Texas' }));
+      await screen.findByRole('dialog');
+      fireEvent.click(carrier());
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(
+        await screen.findByText('No carrier is set up, so a zone cannot be delivered by carrier.'),
+      ).toBeInTheDocument();
+      expect(carrier()).toBeChecked();
+    });
   });
 });

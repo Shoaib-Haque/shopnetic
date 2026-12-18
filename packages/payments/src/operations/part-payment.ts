@@ -15,7 +15,9 @@ import type { PaymentActor } from './types.js';
 export type PartPayment = 'nothing' | 'wallet_only' | 'card' | 'cod';
 
 export function partPaymentOf(
-  locked: Pick<LockedParcel, 'isReplacement' | 'isCard' | 'walletPaidMinor' | 'amounts'>,
+  locked: Pick<LockedParcel, 'isReplacement' | 'isCard' | 'walletPaidMinor'> & {
+    amounts: Pick<LockedParcel['amounts'], 'totalMinor'>;
+  },
   captureStatus: string | null | undefined,
 ): PartPayment {
   if (locked.isReplacement || captureStatus === 'succeeded') return 'nothing';

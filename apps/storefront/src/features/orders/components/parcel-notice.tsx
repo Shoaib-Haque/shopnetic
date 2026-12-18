@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { formatMoney, type SubOrderView } from '@shopnetic/contracts';
+import { partByCarrier } from './order-boxes';
 
 /** Cash on delivery: what is to pay at the door, or was paid; a replacement parcel is free. */
 export function CashNotice({
@@ -20,7 +21,7 @@ export function CashNotice({
   if (parcel.replacementOfReturnNumber) {
     return (
       <Box>
-        <p>{t('replacementFree')}</p>
+        <p>{t(partByCarrier(parcel) ? 'replacementFreeCarrier' : 'replacementFree')}</p>
       </Box>
     );
   }
@@ -29,7 +30,15 @@ export function CashNotice({
   if (cashMinor === 0) {
     return (
       <Box>
-        <p>{t(parcel.status === 'delivered' ? 'walletPaidAllDone' : 'walletPaidAll')}</p>
+        <p>
+          {t(
+            parcel.status === 'delivered'
+              ? 'walletPaidAllDone'
+              : partByCarrier(parcel)
+                ? 'walletPaidAllCarrier'
+                : 'walletPaidAll',
+          )}
+        </p>
       </Box>
     );
   }

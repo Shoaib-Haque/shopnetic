@@ -155,7 +155,9 @@
         "walletPaidAll": "Paid with your Shopnetic wallet: you have nothing to pay. Give your delivery code to our delivery staff.",
         "walletPaidAllDone": "Paid with your Shopnetic wallet.",
         "replacementFree": "Replacement at no charge: you have nothing to pay. Give your delivery code to our delivery staff.",
-        "pointsBack": "Your {points, number} points for this parcel were given back."
+        "pointsBack": "Your {points, number} points for this parcel were given back.",
+        "walletPaidAllCarrier": "Paid with your Shopnetic wallet: you have nothing to pay.",
+        "replacementFreeCarrier": "Replacement at no charge: you have nothing to pay."
       },
       "cancelReason": {
         "out_of_stock": "Reason: out of stock",
@@ -221,7 +223,8 @@
         "bodyBox": "You get the money back for the items in this box. The delivery price stays, and the other boxes are not changed. This cannot be undone.",
         "keepBox": "Keep box",
         "confirmBox": "Cancel box",
-        "doneBox": "Box {no} cancelled. We refund its items."
+        "doneBox": "Box {no} cancelled. We refund its items.",
+        "paidNoCancel": "Your card was charged when the seller bought the shipping label, so you can no longer cancel here. Contact the seller, or return it after delivery."
       },
       "errors": {
         "changed": "This parcel was changed in the meantime. The latest state is shown.",
@@ -284,6 +287,10 @@
           "staff": "This box was cancelled.",
           "system": "This box was cancelled because it was not sent in time."
         }
+      },
+      "carrier": {
+        "by": "Delivered by carrier",
+        "tracking": "Delivered by carrier · tracking number {tracking}"
       }
     },
     "messages": {

@@ -125,6 +125,7 @@ export function ShippingView({ locale }: { locale: string }) {
       {form && (
         <ZoneFormModal
           zone={form.zone}
+          carrierAvailable={view?.carrierAvailable ?? false}
           onClose={() => setForm(null)}
           onStale={resync}
           onSaved={() => {
@@ -154,6 +155,9 @@ function ZoneSummary({ zone, locale }: { zone: ShippingZoneView; locale: string 
       <p className="flex flex-wrap items-center gap-2">
         <span className="break-words font-medium">{zone.name}</span>
         {!zone.delivers && <StatusBadge tone="danger">{t('notDelivered')}</StatusBadge>}
+        {zone.delivers && zone.way === 'carrier' && (
+          <StatusBadge tone="neutral">{t('byCarrier')}</StatusBadge>
+        )}
       </p>
       <p className="line-clamp-3 break-words text-sm text-muted-foreground">{area}</p>
       {zone.delivers && (

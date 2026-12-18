@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type {
+  LabelBoxSize,
   ReturnCondition,
   SellerCancelReason,
   SellerOrderBox,
@@ -16,7 +17,9 @@ import {
   fetchOrder,
   packOrder,
   receiveOrderBack,
+  requestBoxLabel,
   splitOrderBox,
+  voidBoxLabel,
 } from './api';
 import { hasSeveralBoxes, justPacked } from './boxes';
 import { isStale, orderErrorKey } from './error-copy';
@@ -57,6 +60,16 @@ export interface OrderActions {
   splitting: SplitTarget | null;
   askSplit: (target: SplitTarget | null) => void;
   split: (target: SplitTarget, items: SellerOrderSplitRequest['items']) => void;
+  /** "Get label" of a carrier box (plan/50 SH-T37); the dialog shows its own error. */
+  labelling: SplitTarget | null;
+  askLabel: (target: SplitTarget | null) => void;
+  /** Message key under `orders.errors` of the last failed "Get label"; null while none. */
+  labelError: string | null;
+  getLabel: (target: SplitTarget, size: LabelBoxSize) => void;
+  /** "Void label" asks first (SH-T49). */
+  voiding: SplitTarget | null;
+  askVoid: (target: SplitTarget | null) => void;
+  voidLabel: (target: SplitTarget) => void;
   confirm: (order: SellerOrderSummary) => void;
   /** One box, or everything that is still to be packed. */
   pack: (order: SellerOrderSummary, boxId?: string) => void;
@@ -74,6 +87,9 @@ export function useOrderActions(
   const [packed, setPacked] = useState<PackedOrder | null>(null);
   const [receiving, setReceiving] = useState<OrderTarget | null>(null);
   const [splitting, setSplitting] = useState<SplitTarget | null>(null);
+  const [labelling, setLabelling] = useState<SplitTarget | null>(null);
+  const [labelError, setLabelError] = useState<string | null>(null);
+  const [voiding, setVoiding] = useState<SplitTarget | null>(null);
   // State is too late for a second click in the same frame.
   const running = useRef(false);
 
@@ -81,6 +97,9 @@ export function useOrderActions(
     setCancelling(null);
     setReceiving(null);
     setSplitting(null);
+    setLabelling(null);
+    setLabelError(null);
+    setVoiding(null);
   }
 
   async function run(
@@ -88,6 +107,8 @@ export function useOrderActions(
     call: () => Promise<SellerOrderDetail>,
     done: (after: SellerOrderDetail) => void,
     busyKey: string = order.id,
+    /** Show the error in the open dialog instead of a toast; the dialog keeps what was typed. */
+    showError?: (key: string) => void,
   ): Promise<void> {
     if (running.current) return;
     running.current = true;
@@ -98,7 +119,9 @@ export function useOrderActions(
       onChanged(order, after);
       done(after);
     } catch (err: unknown) {
-      notify.error(t(`errors.${orderErrorKey(err)}`), 5000);
+      const key = orderErrorKey(err);
+      if (showError && !isStale(err)) showError(key);
+      else notify.error(t(`errors.${key}`), 5000);
       if (isStale(err)) {
         closeDialogs();
         try {
@@ -147,6 +170,39 @@ export function useOrderActions(
         () => splitOrderBox(order.id, order.updatedAt, box.id, items),
         () => notify.saved(t('toast.split')),
         busyKeyOf(target),
+      );
+    },
+    labelling,
+    askLabel: (target) => {
+      setLabelError(null);
+      setLabelling(target);
+    },
+    labelError,
+    getLabel: (target, size) => {
+      const { order, box } = target;
+      setLabelError(null);
+      void run(
+        order,
+        () => requestBoxLabel(order.id, order.updatedAt, box.id, size),
+        (after) => {
+          const label = after.boxes.find((b) => b.id === box.id)?.label;
+          if (label?.status === 'bought') {
+            notify.saved(t('labels.toast.bought', { number: order.orderNumber }));
+          }
+        },
+        box.id,
+        setLabelError,
+      );
+    },
+    voiding,
+    askVoid: setVoiding,
+    voidLabel: (target) => {
+      const { order, box } = target;
+      void run(
+        order,
+        () => voidBoxLabel(order.id, order.updatedAt, box.id),
+        () => notify.saved(t('labels.toast.voided', { number: order.orderNumber })),
+        box.id,
       );
     },
     confirm: (order) =>

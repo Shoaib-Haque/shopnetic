@@ -212,6 +212,11 @@ export function OrderConfirmationView({
                         {t('soldBy', { sellerName: sub.sellerName })}
                       </span>
                       <DeliverBy parcel={sub} locale={locale} />
+                      {sub.boxes.some((b) => b.way === 'carrier') ? (
+                        <p className="text-caption font-medium text-foreground">
+                          {tDetail('carrier.by')}
+                        </p>
+                      ) : null}
                       {sub.boxes.length > 1 ? (
                         <p className="text-caption text-muted-foreground">
                           {tDetail('boxes.arrives', { count: sub.boxes.length })}

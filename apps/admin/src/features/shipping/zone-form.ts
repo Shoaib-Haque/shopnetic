@@ -5,6 +5,7 @@ import {
   ZIP_PREFIX_REGEX,
   ZONE_DAYS_MAX,
   type CreateShippingZoneRequest,
+  type DeliveryWay,
   type ShippingZoneView,
   type UsState,
 } from '@shopnetic/contracts';
@@ -17,6 +18,7 @@ export interface ZoneForm {
   states: UsState[];
   zips: string;
   delivers: boolean;
+  way: DeliveryWay;
   baseFee: string;
   baseKg: string;
   extraKg: string;
@@ -63,6 +65,7 @@ export function toZoneForm(zone: ShippingZoneView | null): ZoneForm {
       states: [],
       zips: '',
       delivers: true,
+      way: 'own_staff',
       baseFee: '',
       baseKg: '1',
       extraKg: '0.00',
@@ -76,6 +79,7 @@ export function toZoneForm(zone: ShippingZoneView | null): ZoneForm {
     states: zone.states,
     zips: zone.zipPrefixes.join(', '),
     delivers: zone.delivers,
+    way: zone.way,
     baseFee: minorToDollars(zone.baseFeeMinor),
     baseKg: gramsToKg(zone.baseWeightG),
     extraKg: minorToDollars(zone.extraKgMinor),
@@ -137,6 +141,7 @@ export function parseZoneForm(
       states,
       zipPrefixes,
       delivers: form.delivers,
+      way: form.way,
       baseFeeMinor,
       baseWeightG,
       extraKgMinor,
@@ -154,6 +159,7 @@ const ERROR_KEYS: Partial<Record<string, string>> = {
   FORBIDDEN: 'forbidden',
   RATE_LIMITED: 'rateLimited',
   ZONE_AREA_TAKEN: 'areaTaken',
+  CARRIER_NOT_AVAILABLE: 'carrierOff',
 };
 
 /** Message key under `shipping.errors`; `taken` names each area and the zone that has it. */

@@ -10,7 +10,10 @@ import {
   canSplitBox,
   cancelStatusOf,
   isBoxLate,
+  labelSizeHint,
   OPEN_LABEL_STATUSES,
+  variantDimsSchema,
+  type LabelSizeHint,
   sellerOrderEventSchema,
   type LabelFileLink,
   type ParcelPayment,
@@ -33,6 +36,7 @@ import {
   boxOfPart,
   ensureBoxes,
   moveBoxes,
+  partPaymentOf,
   recordBoxChange,
   splitBox,
   type PartCancelCall,
@@ -48,6 +52,7 @@ import { StockService } from '../inventory/stock.service.js';
 import { LabelOperationsService } from '../payment/label-operations.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { PLATFORM_SHIPPING_ID } from '../shipping/shipping-price.service.js';
 import {
   boxLabels,
   boxSelect,
@@ -243,6 +248,58 @@ export class SellerOrdersService {
     return ids.length > 0 ? parcelPayments(this.prisma, ids) : Promise.resolve(new Map());
   }
 
+  /**
+   * For each carrier box that waits for its label: the start values of the form (SH-T41) and
+   * whether "Get label" charges the buyer's card now (SH-T38, `partPaymentOf`).
+   */
+  private async labelHintsOf(
+    sub: SubOrderRow,
+  ): Promise<ReadonlyMap<string, { size: LabelSizeHint; charges: boolean }>> {
+    const boxes = sub.parcels.filter((p) => p.way === 'carrier' && p.status === 'waiting');
+    if (boxes.length === 0 || sub.status === 'pending') return new Map();
+    const variantOf = new Map(sub.lines.map((l) => [l.id, l.variantId]));
+    const [variants, settings, capture] = await Promise.all([
+      this.prisma.variant.findMany({
+        where: { id: { in: [...new Set(variantOf.values())] } },
+        select: { id: true, weightG: true, dims: true },
+      }),
+      this.prisma.platformShipping.findUniqueOrThrow({
+        where: { id: PLATFORM_SHIPPING_ID },
+        select: { defaultWeightG: true },
+      }),
+      this.prisma.paymentCapture.findUnique({
+        where: { subOrderId: sub.id },
+        select: { status: true },
+      }),
+    ]);
+    const variantById = new Map(variants.map((v) => [v.id, v]));
+    const charges =
+      partPaymentOf(
+        {
+          isReplacement: sub.replacementOf !== null,
+          isCard: sub.order.paymentMethodType === 'card',
+          walletPaidMinor: sub.walletPaidMinor,
+          amounts: { totalMinor: sub.totalMinor },
+        },
+        capture?.status,
+      ) === 'card';
+    return new Map(
+      boxes.map((box) => {
+        const units = box.lines.map((l) => {
+          const variantId = variantOf.get(l.orderLine.id);
+          const variant = variantId === undefined ? undefined : variantById.get(variantId);
+          const dims = variantDimsSchema.safeParse(variant?.dims);
+          return {
+            qty: l.qty,
+            weightG: variant?.weightG ?? null,
+            dims: dims.success ? dims.data : null,
+          };
+        });
+        return [box.id, { size: labelSizeHint(units, settings.defaultWeightG), charges }];
+      }),
+    );
+  }
+
   async get(actor: Actor, id: string): Promise<SellerOrderDetail> {
     return this.detail(await this.sellerIdOf(actor), id);
   }
@@ -258,13 +315,19 @@ export class SellerOrdersService {
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
+    const summary = toSummary(
+      sub,
+      await this.paymentsOf([sub]),
+      await this.warehousesOf([sub]),
+      await this.labelsOf([sub]),
+    );
+    const hints = await this.labelHintsOf(sub);
     return {
-      ...toSummary(
-        sub,
-        await this.paymentsOf([sub]),
-        await this.warehousesOf([sub]),
-        await this.labelsOf([sub]),
-      ),
+      ...summary,
+      boxes: summary.boxes.map((b) => {
+        const hint = hints.get(b.id);
+        return hint ? { ...b, labelSize: hint.size, labelCharges: hint.charges } : b;
+      }),
       paymentMethodType: sub.order.paymentMethodType,
       cancelledBy: sub.cancelledBy,
       cancelNote: sub.cancelNote,
@@ -728,6 +791,9 @@ function toSummary(
         label: labels.get(p.id) ?? null,
       }),
       label: sellerBoxLabel(labels.get(p.id)),
+      // Filled in on the order page only (`labelHintsOf`).
+      labelSize: null,
+      labelCharges: false,
       parcelCode: p.parcelCode,
       warehouseName: p.warehouseId === null ? null : (warehouses.get(p.warehouseId) ?? null),
       canSplit: canSplitBox(part, {

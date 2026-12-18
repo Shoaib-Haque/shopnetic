@@ -138,6 +138,11 @@ export const subOrderViewSchema = z.object({
   /** The card was declined at pickup; the parcel is still with the seller. */
   paymentFailed: z.boolean(),
   canCancel: z.boolean(),
+  /**
+   * plan/50 SH-T45: charged before pickup (a carrier label), so only the seller or staff can stop
+   * it now. The page says why there is no Cancel button.
+   */
+  paidNoCancel: z.boolean().default(false),
   /** A-to-Z dispute possible: delivered card parcel whose money is still held (plan/35 section 4). */
   canDispute: z.boolean(),
   /**

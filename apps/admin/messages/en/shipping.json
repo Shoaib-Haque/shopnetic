@@ -31,6 +31,16 @@
       "zipsHint": "3 to 5 digits, separated by commas, e.g. 750, 751. A ZIP beginning wins over a state.",
       "delivers": "We deliver here",
       "deliversHint": "When off, buyers in this zone cannot place an order.",
+      "way": "Delivered by",
+      "ways": {
+        "own_staff": "Our delivery staff",
+        "carrier": "Carrier"
+      },
+      "waysHint": {
+        "own_staff": "Cash on delivery is possible.",
+        "carrier": "The seller buys a label per box. No cash on delivery. Orders already placed keep their way."
+      },
+      "carrierOff": "No carrier is set up yet, so this zone cannot be delivered by carrier.",
       "baseFee": "Base fee ($)",
       "baseKg": "Weight the base fee covers (kg)",
       "extraKg": "Fee per extra started kg ($)",
@@ -60,7 +70,9 @@
       "returnPickupHint": "Taken from the refund when a buyer returns something because they changed their mind.",
       "defaultWeight": "Default weight (kg)",
       "defaultWeightHint": "Used for a variant without a weight.",
-      "saved": "Shipping settings saved."
+      "saved": "Shipping settings saved.",
+      "labelMax": "Most a carrier label may cost ($)",
+      "labelMaxHint": "A dearer label is not bought; it shows on the Labels page for a person to decide."
     },
     "errors": {
       "failed": "Could not save. Please try again.",
@@ -84,7 +96,103 @@
       "amountMax": "This amount is too high.",
       "weightInvalid": "Enter a weight from 0.001 to 1,000 kg.",
       "daysInvalid": "Enter 0 to 60 days.",
-      "daysOrder": "This must not be lower than the first day."
+      "daysOrder": "This must not be lower than the first day.",
+      "carrierOff": "No carrier is set up, so a zone cannot be delivered by carrier."
+    },
+    "byCarrier": "By carrier",
+    "labels": {
+      "title": "Carrier labels",
+      "intro": "Every label sellers bought for boxes that go by carrier: what it cost Shopnetic and what the buyer paid for shipping.",
+      "owed": "Still owed to the carrier",
+      "views": "Which labels",
+      "all": "All labels",
+      "attention": "Needs attention ({count})",
+      "status": "Status",
+      "anyStatus": "Any status",
+      "carrier": "Carrier",
+      "day": "Created on",
+      "box": "box {no}",
+      "needsAttention": "Needs attention",
+      "cost": "Label cost",
+      "fee": "Buyer paid for shipping",
+      "more": "Load more",
+      "cancel": "Cancel",
+      "empty": "No labels match these filters.",
+      "emptyAttention": "Nothing needs attention.",
+      "states": {
+        "pending": "Waiting for the card",
+        "buying": "Being bought",
+        "bought": "Bought",
+        "failed": "Failed",
+        "void_pending": "Void sent",
+        "voided": "Voided",
+        "void_refused": "Void refused"
+      },
+      "failure": {
+        "too_expensive": "Above the label limit; nothing was bought or charged.",
+        "payment_declined": "The buyer's card was declined.",
+        "authorization_expired": "The buyer's card hold had run out.",
+        "purchase_refused": "The carrier refused the purchase.",
+        "carrier_account": "No carrier account accepted the box.",
+        "not_bought": "The carrier did not confirm the label.",
+        "rate_gone": "The rate was no longer valid.",
+        "cancelled": "Stopped: the box was cancelled.",
+        "duplicate": "A second copy of a label; it is being voided."
+      },
+      "void": {
+        "open": "Void",
+        "named": "Void the label of order {number}",
+        "title": "Void this label?",
+        "body": "The box goes back to not packed and the seller must get a new label. The cost is reversed once the carrier confirms.",
+        "confirm": "Void label",
+        "done": "Void of order {number} sent to the carrier."
+      },
+      "correction": {
+        "open": "Correction",
+        "named": "Correction for the label of order {number}",
+        "title": "Correction for {number}",
+        "body": "The label cost {cost}. Enter what the carrier charged on top, or gave back.",
+        "direction": "The carrier",
+        "more": "charged more",
+        "back": "gave money back",
+        "save": "Book correction",
+        "done": "Correction booked."
+      },
+      "bill": {
+        "open": "Bill paid",
+        "title": "Carrier bill paid",
+        "body": "Shopnetic still owes the carrier {owed}. Book a bill that was paid outside Shopnetic.",
+        "save": "Book payment",
+        "done": "Bill payment booked."
+      },
+      "form": {
+        "amount": "Amount ($)",
+        "reference": "Reference",
+        "referenceHint": "The carrier's adjustment number.",
+        "billReferenceHint": "The bill or payment number.",
+        "referenceRequired": "Enter a reference.",
+        "note": "Note (optional)",
+        "amountRequired": "Enter an amount.",
+        "amountInvalid": "Enter a valid amount.",
+        "amountDecimals": "Use 2 decimal places or fewer.",
+        "amountMin": "Enter at least $0.01.",
+        "amountMax": "This amount is too high.",
+        "aboveOwed": "This is more than is owed ({owed})."
+      },
+      "errors": {
+        "failed": "Could not do this. Please try again.",
+        "offline": "You are offline. Check your connection and try again.",
+        "stale": "This label changed in the meantime. The list shows its latest state.",
+        "gone": "This label or box no longer exists.",
+        "forbidden": "You do not have access to carrier labels.",
+        "rateLimited": "Too many changes at once. Wait a minute and try again.",
+        "carrierOff": "No carrier is set up right now.",
+        "aboveOwed": "This is more than is owed to the carrier ({owed}).",
+        "alreadyScanned": "The carrier already has this box, so its label cannot be voided.",
+        "labelPending": "A label of this box is being bought. Try again in a minute.",
+        "providerDown": "The carrier service does not answer. Try again in a few minutes.",
+        "invalid": "Some values are not valid. Check the form."
+      }
     }
   }
 }

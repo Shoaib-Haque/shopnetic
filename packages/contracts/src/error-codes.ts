@@ -225,6 +225,8 @@ export const ErrorCode = {
   /** From the first capture on the buyer can no longer cancel (SH-T45). */
   PAID_NO_CANCEL: 'PAID_NO_CANCEL',
   LABEL_NOT_FOUND: 'LABEL_NOT_FOUND',
+  /** A carrier bill above what Shopnetic still owes the carrier (SH-T51). */
+  CARRIER_BILL_ABOVE_OWED: 'CARRIER_BILL_ABOVE_OWED',
 
   // Documents & Packing Slips (plan/46)
   DOCUMENT_NOT_FOUND: 'DOCUMENT_NOT_FOUND',

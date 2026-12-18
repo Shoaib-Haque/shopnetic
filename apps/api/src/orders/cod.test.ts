@@ -37,4 +37,17 @@ describe('codStatus', () => {
     expect(await ask(1)).toBe('available');
     expect(await ask(2)).toBe('several_boxes');
   });
+
+  it('not in a carrier zone, alone and next to several boxes (plan/50 SH-T54)', async () => {
+    const ask = (boxes: number, way: 'own_staff' | 'carrier' | null) =>
+      codStatus(db(0), 'a', 100n, undefined, new Map([['one', boxes]]), way);
+    expect(await ask(1, 'own_staff')).toBe('available');
+    expect(await ask(1, null)).toBe('available');
+    expect(await ask(1, 'carrier')).toBe('carrier_zone');
+    expect(await ask(2, 'own_staff')).toBe('several_boxes');
+    // Together: the zone is named, since fewer boxes would not help.
+    expect(await ask(2, 'carrier')).toBe('carrier_zone');
+    // A buyer who may not pay cash at all hears that first.
+    expect(await codStatus(db(2), 'a', 100n, undefined, new Map(), 'carrier')).toBe('blocked');
+  });
 });

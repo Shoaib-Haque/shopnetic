@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { Actor } from '@shopnetic/auth';
 import {
   usStateSchema,
@@ -9,8 +9,10 @@ import {
   type UpdateShippingZoneRequest,
 } from '@shopnetic/contracts';
 import { Prisma, type ShippingZone } from '@shopnetic/db';
+import type { CarrierConfig } from '@shopnetic/payments';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
+import { CARRIER_CONFIG } from '../payment/label-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PLATFORM_SHIPPING_ID } from './shipping-price.service.js';
 
@@ -24,10 +26,25 @@ type Editors = ReadonlyMap<string, string | null>;
 /** Admin side of shipping zones and settings (plan/50 SH-T2). */
 @Injectable()
 export class ShippingZonesService {
+  private readonly carrierAvailable: boolean;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-  ) {}
+    @Optional() @Inject(CARRIER_CONFIG) carrier?: CarrierConfig,
+  ) {
+    this.carrierAvailable = carrier !== undefined && carrier.provider !== 'none';
+  }
+
+  /** plan/50 SH-T29: no zone becomes a carrier zone while there is no carrier. Kept as it is: fine. */
+  private assertWay(
+    way: ShippingZone['way'] | undefined,
+    before: ShippingZone['way'] | null,
+  ): void {
+    if (way === 'carrier' && before !== 'carrier' && !this.carrierAvailable) {
+      throw new AppError('CARRIER_NOT_AVAILABLE', 409, { detail: 'no carrier is set up' });
+    }
+  }
 
   async getAll(): Promise<ShippingAdminView> {
     const [zones, settings] = await Promise.all([
@@ -39,6 +56,7 @@ export class ShippingZonesService {
     ]);
     const editors = await this.editors([...zones, settings].map((r) => r.updatedBy));
     return {
+      carrierAvailable: this.carrierAvailable,
       zones: zones.map((z) => toView(z, editors)),
       settings: {
         returnPickupMinor: Number(settings.flatRateMinor),
@@ -55,6 +73,7 @@ export class ShippingZonesService {
     actor: Actor,
     meta: RequestMeta,
   ): Promise<ShippingZoneView> {
+    this.assertWay(input.way, null);
     const zone = await this.locked(async (tx) => {
       await assertAreaFree(tx, input);
       return tx.shippingZone.create({ data: { ...toData(input), updatedBy: actor.accountId } });
@@ -75,6 +94,7 @@ export class ShippingZonesService {
       if (Date.parse(expectedUpdatedAt) !== current.updatedAt.getTime()) {
         throw AppError.conflict('CONFLICT', 'zone changed since it was loaded');
       }
+      this.assertWay(input.way, current.way);
       // The rest zone is whatever no other zone names, so it never has an area of its own (SH-P2).
       if (current.isRest !== (input.states.length + input.zipPrefixes.length === 0)) {
         throw AppError.validation([
@@ -256,20 +276,26 @@ async function assertAreaFree(
   }
 }
 
-function toData(input: CreateShippingZoneRequest): Omit<Prisma.ShippingZoneCreateInput, 'isRest'> {
+function toData({
+  way,
+  ...input
+}: CreateShippingZoneRequest): Omit<Prisma.ShippingZoneCreateInput, 'isRest'> {
   return {
     ...input,
+    // Left out: the column default (own staff) on create, unchanged on update.
+    ...(way === undefined ? {} : { way }),
     baseFeeMinor: BigInt(input.baseFeeMinor),
     extraKgMinor: BigInt(input.extraKgMinor),
     freeOverMinor: input.freeOverMinor === null ? null : BigInt(input.freeOverMinor),
   };
 }
 
-function toSnapshot(z: ShippingZone): CreateShippingZoneRequest {
+function toSnapshot(z: ShippingZone): CreateShippingZoneRequest & Pick<ShippingZone, 'way'> {
   return {
     name: z.name,
     ...toArea(z),
     delivers: z.delivers,
+    way: z.way,
     baseFeeMinor: Number(z.baseFeeMinor),
     baseWeightG: z.baseWeightG,
     extraKgMinor: Number(z.extraKgMinor),
@@ -289,7 +315,6 @@ function toView(z: ShippingZone, editors: Editors): ShippingZoneView {
     ...toSnapshot(z),
     id: z.id,
     isRest: z.isRest,
-    way: z.way,
     updatedBy: editorOf(z.updatedBy, editors),
     updatedAt: z.updatedAt.toISOString(),
   };

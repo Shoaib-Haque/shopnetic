@@ -11,6 +11,7 @@ import {
   type LabelCorrection,
   type SwitchToOwnStaff,
 } from '@shopnetic/contracts';
+import { carrierOwedMinor } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { LabelOperationsService } from '../payment/label-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -105,7 +106,17 @@ export class LabelsAdminService {
         },
       ];
     });
-    return { items, nextCursor: ids.length > query.limit ? (page.at(-1) ?? null) : null };
+    const [counted, owedMinor] = await Promise.all([
+      this.prisma.$queryRaw<{ n: bigint }[]>(Prisma.sql`
+        SELECT count(*) AS n FROM "shipping"."label" l WHERE ${attentionSql(cutoff)}`),
+      carrierOwedMinor(this.prisma),
+    ]);
+    return {
+      items,
+      nextCursor: ids.length > query.limit ? (page.at(-1) ?? null) : null,
+      attentionCount: Number(counted[0]?.n ?? 0n),
+      owedMinor: Number(owedMinor),
+    };
   }
 
   /** Admin void of a bought label whose box has not left (SH-T49). */

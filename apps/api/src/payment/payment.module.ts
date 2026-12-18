@@ -80,6 +80,7 @@ import { WalletService } from './wallet.service.js';
     PAYMENT_PROVIDER_REGISTRY,
     PaymentOperationsService,
     LabelOperationsService,
+    CARRIER_CONFIG,
     SavedCardsService,
     ReconciliationService,
   ],

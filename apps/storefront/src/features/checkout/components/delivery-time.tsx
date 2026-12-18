@@ -28,6 +28,7 @@ export function DeliveryTime({
         ? t('deliverBy', { date: formatDeliverBy(group.deliverBy, locale) })
         : t('handling', { days: group.handlingDays })}
       {/* A cash order is one box until plan/50 SH3. One delivery fee all the same (plan/50 section 6, B1). */}
+      {group.way === 'carrier' ? <span className="block">{t('byCarrier')}</span> : null}
       {group.boxCount > 1 && !isCod ? (
         <span className="block">{t('boxes', { count: group.boxCount })}</span>
       ) : null}

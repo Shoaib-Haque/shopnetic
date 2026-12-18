@@ -48,7 +48,8 @@
         "freeOverThreshold": "Free shipping on orders over {amount}",
         "qtyLabel": "Qty: {qty}",
         "continueToPayment": "Continue to payment",
-        "boxes": "Arrives in {count} boxes"
+        "boxes": "Arrives in {count} boxes",
+        "byCarrier": "Delivered by carrier"
       },
       "payment": {
         "title": "3. Payment Method",
@@ -68,7 +69,8 @@
         "codUnavailable": {
           "email_unverified": "Verify your email address to pay in cash.",
           "over_limit": "This order is too large to pay in cash.",
-          "several_boxes": "Not possible for this order: a seller sends it in more than one box."
+          "several_boxes": "Not possible for this order: a seller sends it in more than one box.",
+          "carrier_zone": "Not possible at this address: a carrier delivers here and takes no cash."
         },
         "codSplit": "Each seller sends a parcel of its own. You pay each one when it arrives:",
         "codExact": "Please have the exact amount ready.",

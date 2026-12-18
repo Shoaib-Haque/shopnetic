@@ -51,7 +51,9 @@ export type PaymentErrorCode =
   /** The box has left; its label can no longer be voided (SH-T49). */
   | 'LABEL_ALREADY_SCANNED'
   /** From the first capture on the buyer can no longer cancel (SH-T45). */
-  | 'PAID_NO_CANCEL';
+  | 'PAID_NO_CANCEL'
+  /** A carrier bill above what is owed to the carrier (SH-T51). */
+  | 'BILL_ABOVE_OWED';
 
 /** The operation is not possible now; nothing was written and the provider was not called. */
 export class PaymentError extends Error {

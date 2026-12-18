@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { actorTypeSchema, cancelReasonSchema, type ActorType } from './order-actors.js';
 import type { SubOrderStatus } from './orders.js';
-import { sellerBoxLabelSchema } from './carrier-labels.js';
+import { labelSizeHintSchema, sellerBoxLabelSchema } from './carrier-labels.js';
 import { deliveryWaySchema } from './shipping.js';
 
 /**
@@ -79,6 +79,10 @@ export const sellerOrderBoxSchema = orderBoxSchema.extend({
   canSplit: z.boolean().default(false),
   /** The latest label of a carrier box (SH-T37); null for own staff or before the first try. */
   label: sellerBoxLabelSchema.nullable().default(null),
+  /** Order page only, a carrier box that waits: what the "Get label" form starts with (SH-T41). */
+  labelSize: labelSizeHintSchema.nullable().default(null),
+  /** Order page only: "Get label" charges the buyer's card now (SH-T38). Never an amount. */
+  labelCharges: z.boolean().default(false),
 });
 export type SellerOrderBox = z.infer<typeof sellerOrderBoxSchema>;
 

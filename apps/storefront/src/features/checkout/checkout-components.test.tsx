@@ -184,6 +184,7 @@ const mockSession: CheckoutSessionView = {
   groups: [
     {
       boxCount: 1,
+      way: 'own_staff',
       sellerId: 'e0000000-0000-0000-0000-000000000001',
       sellerName: 'Apex Store',
       itemsSubtotalMinor: 5000,
@@ -1653,6 +1654,57 @@ describe('Checkout Component Tests & Step State Machine', () => {
       expect(bodies).toEqual([
         { paymentMethodType: 'cod', expectedGrandTotalMinor: mockSession.grandTotalMinor },
       ]);
+      globalThis.fetch = originalFetch;
+    });
+
+    it('is off in a carrier zone, with the reason (plan/50 SH-T54)', () => {
+      renderWithIntl(step('carrier_zone'));
+      expect(screen.getByRole('radio', { name: /Cash on delivery/ })).toHaveProperty(
+        'disabled',
+        true,
+      );
+      expect(
+        screen.getByText(
+          'Not possible at this address: a carrier delivers here and takes no cash.',
+        ),
+      ).toBeDefined();
+    });
+
+    it('cash chosen, then the address moves into a carrier zone: choose again', async () => {
+      const originalFetch = globalThis.fetch;
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        });
+      let carrierZone = false;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/addresses') return json({ data: [mockAddress] });
+        const cod = carrierZone ? 'carrier_zone' : 'available';
+        return json({ data: { ...mockSession, addressId: 'addr-1', cod } });
+      });
+
+      renderWithIntl(<CheckoutView locale="en" />);
+      fireEvent.click((await screen.findAllByText('Continue to payment'))[0]!);
+      fireEvent.click(await screen.findByRole('radio', { name: /Cash on delivery/ }));
+      expect(screen.getByRole('radio', { name: /Cash on delivery/ })).toHaveProperty(
+        'checked',
+        true,
+      );
+      // The zone became a carrier zone; the buyer picks the address again.
+      carrierZone = true;
+      fireEvent.click(screen.getAllByRole('button', { name: 'Change' })[0]!);
+      fireEvent.click(
+        (await screen.findAllByRole('button', { name: 'Deliver to this address' }))[0]!,
+      );
+      fireEvent.click((await screen.findAllByText('Continue to payment'))[0]!);
+
+      expect(await screen.findByText(/Cash on delivery is not available/)).toBeDefined();
+      const cash = screen.getByRole('radio', { name: /Cash on delivery/ });
+      expect(cash).toHaveProperty('checked', false);
+      expect(cash).toHaveProperty('disabled', true);
+      expect(screen.getByRole('radio', { name: /Visa/ })).toHaveProperty('checked', true);
       globalThis.fetch = originalFetch;
     });
   });

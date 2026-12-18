@@ -233,6 +233,17 @@ export function CheckoutView({ locale }: { locale: string }) {
     return () => clearInterval(interval);
   }, [holdExpiresAt]);
 
+  // plan/50 SH-T54: cash was chosen, then the address moved into a carrier zone (or another reason
+  // came up). The choice is dropped and the buyer is asked to choose again.
+  const codNow = session?.cod;
+  const paymentProviderNow = session?.paymentProvider;
+  useEffect(() => {
+    if (paymentMethod !== 'cod' || codNow === undefined || codNow === 'available') return;
+    setPaymentMethod(paymentProviderNow === 'stripe' ? 'stripe_card' : 'pm_card_visa');
+    setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
+    setPaymentError(tErrors('codNotAvailable'));
+  }, [codNow, paymentMethod, paymentProviderNow, tErrors]);
+
   // Initial load: create or reuse session & load addresses
   useEffect(() => {
     if (sessionUser.status === 'loading') return;

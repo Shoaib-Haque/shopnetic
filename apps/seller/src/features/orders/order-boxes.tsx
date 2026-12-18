@@ -5,6 +5,7 @@ import type { SellerOrderBox, SellerOrderDetail } from '@shopnetic/contracts';
 import { Button, StatusBadge, type StatusTone } from '@shopnetic/ui';
 import { Package } from 'lucide-react';
 import { boxesToPack, hasSeveralBoxes, isBoxRefunded } from './boxes';
+import { CarrierLabelPanel } from './carrier-label';
 import { LocalTime } from './local-time';
 import { CodeTag, PrintLabelLink } from './status';
 import { useOnline } from './use-online';
@@ -82,6 +83,9 @@ export function OrderBoxes({
               </p>
             ) : null}
             <BoxNotes order={order} box={box} locale={locale} />
+            {box.way === 'carrier' ? (
+              <CarrierLabelPanel order={order} box={box} actions={actions} />
+            ) : null}
             <div className="flex flex-wrap items-center gap-2 empty:hidden">
               {toPack.has(box.id) ? (
                 <Button
@@ -170,4 +174,17 @@ function BoxNotes({
       ) : null}
     </>
   );
+}
+
+/** One box: the order is the box. Its carrier label is shown near the top of the page. */
+export function SingleBoxLabel({
+  order,
+  actions,
+}: {
+  order: SellerOrderDetail;
+  actions: OrderActions;
+}) {
+  const [only] = order.boxes;
+  if (hasSeveralBoxes(order) || only?.way !== 'carrier') return null;
+  return <CarrierLabelPanel order={order} box={only} actions={actions} />;
 }

@@ -60,6 +60,7 @@
       "cash": "Cash",
       "ledger": "Ledger",
       "shippingPrice": "Shipping zones",
+      "carrierLabels": "Carrier labels",
       "coupons": "Coupons",
       "spendTiers": "Spend tiers",
       "bogoDeals": "Buy X get Y",

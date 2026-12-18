@@ -22,6 +22,7 @@ import {
   Scale,
   ShieldCheck,
   SlidersHorizontal,
+  Sticker,
   Store,
   Tags,
   Ticket,
@@ -116,6 +117,12 @@ export const NAV_SECTIONS: NavSection[] = [
         path: '/settings/shipping',
         icon: Truck,
         allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
+      },
+      {
+        key: 'carrierLabels',
+        path: '/shipping/labels',
+        icon: Sticker,
+        requiredPermission: 'shipping:labels:read',
       },
       {
         key: 'coupons',

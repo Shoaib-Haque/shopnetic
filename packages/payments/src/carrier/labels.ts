@@ -16,7 +16,8 @@ import {
   carrierLabelVoidJournal,
   LABEL_REF,
 } from '../ledger/journals.js';
-import { postJournal, type LedgerTx } from '../ledger/ledger.js';
+import { ledgerAccounts } from '../ledger/accounts.js';
+import { accountBalance, postJournal, type LedgerTx } from '../ledger/ledger.js';
 import { prepareCapture, runCapture } from '../operations/capture.js';
 import { dbTimeIn, inTransaction, lockParcel, type LockedParcel } from '../operations/common.js';
 import { syncOrderStatus } from '../operations/parcel.js';
@@ -1142,11 +1143,22 @@ export async function recordLabelCorrection(
 }
 
 /** A carrier bill paid outside Shopnetic (SH-T51). Returns the journal id. */
+/** What Shopnetic still owes the carrier: the balance of `carrier_payable` (SH-T51). */
+export async function carrierOwedMinor(tx: LedgerTx): Promise<bigint> {
+  const { debitMinor, creditMinor } = await accountBalance(tx, ledgerAccounts.carrierPayable.code);
+  return creditMinor - debitMinor;
+}
+
 export async function recordCarrierBill(
   tx: LedgerTx,
   bill: { billId: string; amountMinor: bigint; reference: string; note: string },
   actor: PaymentActor,
 ): Promise<string> {
+  // One bill at a time, so two staff paying at once cannot both pass the check below.
+  await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext('carrier.bill'))) AS l`;
+  if (bill.amountMinor > (await carrierOwedMinor(tx))) {
+    throw new PaymentError('BILL_ABOVE_OWED', 'the bill is more than is owed to the carrier');
+  }
   const posted = await postJournal(
     tx,
     carrierBillPaidJournal(bill.billId, bill.amountMinor, `ref:${bill.reference}`.slice(0, 200)),

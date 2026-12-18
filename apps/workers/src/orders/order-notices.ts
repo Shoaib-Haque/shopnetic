@@ -22,6 +22,13 @@ export interface Notice {
   text: string;
 }
 
+/** plan/50 SH4b: texts of a carrier box; shared with the dispatch fallbacks and the templates. */
+export const CARRIER_CHARGE_LINE =
+  'A carrier delivers it. Your card is charged when the seller buys the shipping label.';
+export const CARRIER_ON_ITS_WAY = (sellerName: string): string =>
+  `Your parcel from ${sellerName} is on its way with the carrier.`;
+export const CARRIER_TRACKING_LINE = 'The tracking number is on your order page.';
+
 export interface NoticeParcel {
   subOrderId: string;
   orderNumber: string;
@@ -51,6 +58,8 @@ export interface NoticeParcel {
    * `isCharged`: this one took the money for all of them, and its notice carries the invoice.
    * `cancelledBy`: only when the box was cancelled by itself (SH3). */
   box?: { no: number; count: number; isCharged: boolean; cancelledBy?: ActorType | null };
+  /** plan/50 SH4b: delivered by a carrier: no driver and no delivery code; charged at the label. */
+  byCarrier?: boolean;
   /** `null`: the account is gone. */
   buyerEmail: string | null;
   sellerEmail: string | null;
@@ -196,7 +205,11 @@ export async function orderNotices(
         body(
           `${p.sellerName} confirmed your order and is getting it ready.`,
           itemLines(p),
-          p.isCard ? 'Your card is charged when the parcel leaves the seller.' : null,
+          !p.isCard
+            ? null
+            : p.byCarrier
+              ? CARRIER_CHARGE_LINE
+              : 'Your card is charged when the parcel leaves the seller.',
           buyerLink(p),
         ),
       );
@@ -206,14 +219,21 @@ export async function orderNotices(
       toBuyer(
         p,
         `Order ${order} is on its way`,
-        body(
-          `Your parcel from ${p.sellerName} is on its way.`,
-          itemLines(p),
-          p.isCard
-            ? 'You will need a delivery code. You find it on your order page. Tell it to our delivery staff when you receive the parcel, and to nobody before that.'
-            : null,
-          buyerLink(p),
-        ),
+        p.byCarrier
+          ? body(
+              CARRIER_ON_ITS_WAY(p.sellerName),
+              itemLines(p),
+              CARRIER_TRACKING_LINE,
+              buyerLink(p),
+            )
+          : body(
+              `Your parcel from ${p.sellerName} is on its way.`,
+              itemLines(p),
+              p.isCard
+                ? 'You will need a delivery code. You find it on your order page. Tell it to our delivery staff when you receive the parcel, and to nobody before that.'
+                : null,
+              buyerLink(p),
+            ),
       );
       break;
 

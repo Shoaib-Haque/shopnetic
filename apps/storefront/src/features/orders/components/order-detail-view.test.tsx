@@ -79,6 +79,7 @@ function parcel(n: number, over: Partial<SubOrderView> = {}): SubOrderView {
     late: false,
     paymentFailed: false,
     canCancel: true,
+    paidNoCancel: false,
     canDispute: false,
     refund: null,
     updatedAt: AT,
@@ -950,5 +951,105 @@ describe('confirmation page', () => {
       expect(screen.getAllByRole('button', { name: 'Write a Product Review' })).toHaveLength(1);
       expect(arrivedLines(part({})).map((l) => [l.id, l.qty])).toEqual([[uuid(201), 1]]);
     });
+  });
+});
+
+describe('delivered by carrier (plan/50 SH4b)', () => {
+  const carrierBox = (n: number, over: Partial<BuyerOrderBox> = {}): BuyerOrderBox => ({
+    id: uuid(400 + n),
+    boxNo: n,
+    status: 'waiting',
+    items: [{ lineId: uuid(200 + n), title: `Tee ${n}`, qty: 1 }],
+    packedAt: null,
+    pickedUpAt: null,
+    deliveredAt: null,
+    packBy: AT,
+    late: false,
+    cancelledBy: null,
+    cancelReason: null,
+    refund: null,
+    canCancel: false,
+    deliveryCode: null,
+    way: 'carrier',
+    trackingNo: null,
+    ...over,
+  });
+
+  it('one carrier box: carrier with tracking, no code or driver text, and why there is no cancel', async () => {
+    await show(
+      order([
+        parcel(1, {
+          status: 'packed',
+          canCancel: false,
+          paidNoCancel: true,
+          boxes: [carrierBox(1, { status: 'packed', trackingNo: '9400111899' })],
+        }),
+      ]),
+    );
+    expect(screen.getByText('Delivered by carrier · tracking number 9400111899')).toBeDefined();
+    expect(screen.queryByText('Delivery code')).toBeNull();
+    expect(screen.queryByText(/delivery staff|driver/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Cancel parcel/ })).toBeNull();
+    expect(
+      screen.getByText(/Your card was charged when the seller bought the shipping label/),
+    ).toBeDefined();
+  });
+
+  it('before the label: carrier without tracking, cancel still offered', async () => {
+    await show(order([parcel(1, { status: 'confirmed', boxes: [carrierBox(1)] })]));
+    expect(screen.getByText('Delivered by carrier')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Cancel parcel from Shop 1' })).toBeDefined();
+    expect(screen.queryByText(/Your card was charged/)).toBeNull();
+  });
+
+  it('two boxes with different ways: only the carrier box says carrier, the staff box keeps its code', async () => {
+    await show(
+      order([
+        parcel(1, {
+          status: 'picked_up',
+          canCancel: false,
+          boxes: [
+            carrierBox(1, { status: 'picked_up', trackingNo: '1Z999' }),
+            carrierBox(2, { status: 'picked_up', way: 'own_staff', deliveryCode: '222222' }),
+          ],
+        }),
+      ]),
+    );
+    const first = within(screen.getByTestId('box-1'));
+    const second = within(screen.getByTestId('box-2'));
+    expect(first.getByText('Delivered by carrier · tracking number 1Z999')).toBeDefined();
+    expect(first.queryByText('Delivery code')).toBeNull();
+    expect(second.queryByText(/Delivered by carrier/)).toBeNull();
+    expect(second.getByText('222222')).toBeDefined();
+  });
+
+  it('a replacement parcel by carrier: nothing to pay, no code text', async () => {
+    await show(
+      order([
+        parcel(1, {
+          status: 'confirmed',
+          totalMinor: 0,
+          replacementOfReturnNumber: 'RT-261214-AAAAAA',
+          canCancel: false,
+          boxes: [carrierBox(1)],
+        }),
+      ]),
+    );
+    expect(screen.getByText('Replacement at no charge: you have nothing to pay.')).toBeDefined();
+    expect(screen.queryByText(/delivery code/i)).toBeNull();
+    expect(screen.getByText('Delivered by carrier')).toBeDefined();
+  });
+
+  it('the confirmation says delivered by carrier', async () => {
+    const data = order([parcel(1, { boxes: [carrierBox(1)] })]);
+    fetchMock.mockImplementation(async (input) =>
+      String(input).includes('/api/orders/') ? json({ data }) : json({}, 401),
+    );
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <OrderConfirmationView locale="en" orderNumber="SN-1" />
+      </NextIntlClientProvider>,
+    );
+    expect(await screen.findByText('Delivered by carrier')).toBeDefined();
   });
 });

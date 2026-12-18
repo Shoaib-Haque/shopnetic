@@ -22,6 +22,9 @@ import { orderBox, type BoxLabelRow, type BoxRow } from './box-view.js';
 import { campaignLineView, type CampaignLineSource } from './campaign-line.js';
 import { lineTitle } from './line-title.js';
 
+/** A part the buyer could still stop, were it not charged yet (plan/50 SH-T45). */
+const BEFORE_PICKUP_STATUSES: ReadonlySet<string> = new Set(['pending', 'confirmed', 'packed']);
+
 export interface OrderDetailSource {
   id: string;
   orderNumber: string;
@@ -190,6 +193,12 @@ export function toOrderDetailView(
         s.status,
         boxes.map((b) => b.status),
       );
+      const captured = extras.captured?.has(s.id) ?? false;
+      // plan/47 RT5 (review fix): a replacement parcel is free; cancelling it would leave the
+      // buyer with neither the item nor a refund, so only staff and the seller can stop it.
+      const buyerMayCancel =
+        !s.replacementOf &&
+        canTransition(cancelStatus, 'cancelled', 'buyer', { late, paymentFailed }).allowed;
       return {
         id: s.id,
         replacementOfReturnNumber: s.replacementOf?.returnNumber ?? null,
@@ -224,12 +233,12 @@ export function toOrderDetailView(
         cancelReason: s.cancelReason,
         late,
         paymentFailed,
-        // plan/47 RT5 (review fix): a replacement parcel is free; cancelling it would leave the
-        // buyer with neither the item nor a refund, so only staff and the seller can stop it.
-        canCancel:
+        canCancel: buyerMayCancel && cancelPathOf(captured, 'buyer') !== null,
+        // Charged before pickup happens only at a carrier label: say why there is no Cancel.
+        paidNoCancel:
           !s.replacementOf &&
-          cancelPathOf(extras.captured?.has(s.id) ?? false, 'buyer') !== null &&
-          canTransition(cancelStatus, 'cancelled', 'buyer', { late, paymentFailed }).allowed,
+          cancelPathOf(captured, 'buyer') === null &&
+          BEFORE_PICKUP_STATUSES.has(cancelStatus),
         canDispute: extras.disputable.has(s.id),
         refund: extras.refunds.get(s.id) ?? null,
         updatedAt: s.updatedAt.toISOString(),

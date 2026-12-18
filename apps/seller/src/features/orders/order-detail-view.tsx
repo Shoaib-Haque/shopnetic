@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -15,10 +15,15 @@ import { useDealRewardText } from '@/features/bogo-deals/seller-bogo-deals-view'
 import { CancelOrderDialog, ParcelCodeDialog, ReceivedBackDialog } from './order-dialogs';
 import { ParcelDocuments } from './parcel-documents';
 import { OrderBadges, ParcelCode, PaymentFailed, ReturnReason } from './status';
-import { isBoxRefunded, isToBePacked, tabOfOrder } from './boxes';
-import { OrderBoxes } from './order-boxes';
+import { isBoxRefunded, isLabelInProgress, isToBePacked, tabOfOrder } from './boxes';
+import { fetchOrder } from './api';
+import { GetLabelDialog, VoidLabelDialog } from './carrier-label';
+import { OrderBoxes, SingleBoxLabel } from './order-boxes';
 import { SplitBoxDialog } from './split-box-dialog';
 import { useOrderActions } from './use-order-actions';
+
+/** How often the page asks while a label waits for the bank or the carrier. */
+export const LABEL_POLL_MS = 5000;
 
 export function OrderDetailView({
   initialOrder,
@@ -40,6 +45,24 @@ export function OrderDetailView({
     order.status !== 'cancelled' && order.status !== 'returning' && order.status !== 'returned';
   const money = (minor: number) => formatMoney(minor, 'USD', locale);
   const dealRewardText = useDealRewardText(locale);
+
+  // plan/50 SH-T40: while the bank or the carrier has not answered, the page asks again by itself.
+  const inProgress = order.boxes.some(isLabelInProgress);
+  useEffect(() => {
+    if (!inProgress) return;
+    let alive = true;
+    const timer = window.setInterval(() => {
+      fetchOrder(order.id)
+        .then((fresh) => {
+          if (alive) setOrder(fresh);
+        })
+        .catch(() => undefined); // the next tick tries again
+    }, LABEL_POLL_MS);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [inProgress, order.id]);
 
   return (
     <div className="space-y-6">
@@ -72,6 +95,7 @@ export function OrderDetailView({
           <ParcelCode order={order} locale={locale} />
           <PaymentFailed order={order} />
           <ReturnReason order={order} />
+          <SingleBoxLabel order={order} actions={actions} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -307,6 +331,20 @@ export function OrderDetailView({
         onSplit={actions.split}
       />
       <ParcelCodeDialog packed={actions.packed} locale={locale} onClose={actions.closePacked} />
+      <GetLabelDialog
+        target={actions.labelling}
+        busy={actions.busyId !== null}
+        error={actions.labelError}
+        locale={locale}
+        onClose={() => actions.askLabel(null)}
+        onSubmit={actions.getLabel}
+      />
+      <VoidLabelDialog
+        target={actions.voiding}
+        busy={actions.busyId !== null}
+        onClose={() => actions.askVoid(null)}
+        onVoid={actions.voidLabel}
+      />
     </div>
   );
 }

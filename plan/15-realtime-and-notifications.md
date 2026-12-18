@@ -126,8 +126,8 @@ committed outbox row
 - **Templates**: versioned, stored in DB, editable by Admin (CMS), MJML/
   Handlebars, previewable, test-send, locale fallback chain. Every case with distinct wording has its own case `eventKey` holding real sentences (variables carry only data: `orderNumber`, `sellerName`, `itemsText`, `shipByDate`, `amountFormatted`, `attemptNo`, `caseNumber`, `buyerLink`, `sellerLink`), while preferences remain grouped under the parent event key:
   - `seller.order_new.{auto_accepted,manual,auto_accepted_no_date,manual_no_date}`
-  - `buyer.order_confirmed.{card,cod}`
-  - `buyer.parcel_picked_up.{card,cod}`
+  - `buyer.order_confirmed.{card,cod,carrier}` (`carrier`: `50` SH4b, charged at the label)
+  - `buyer.parcel_picked_up.{card,cod,carrier}` (`carrier`: tracking on the order page, no driver or code)
   - `buyer.attempt_failed.{nobody_home_retry,nobody_home_card,nobody_home_cod,wrong_address_card,wrong_address_cod,refused_card,refused_cod,unsafe_card,unsafe_cod,damaged_card,damaged_cod,other_card,other_cod}`
   - `seller.parcel_returning.{stopped,undeliverable}`
   - `buyer.parcel_stopped.{card,cod}`

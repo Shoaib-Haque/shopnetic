@@ -22,7 +22,7 @@ import { CancelParcelDialog, type CancelTarget } from './cancel-parcel-dialog';
 import { ParcelHistory, ParcelSteps } from './parcel-progress';
 import { ParcelDocuments } from './parcel-documents';
 import { DeliverBy } from './deliver-by';
-import { DeliveryCode, OrderBoxes } from './order-boxes';
+import { CarrierLine, DeliveryCode, OrderBoxes } from './order-boxes';
 import { CashNotice, ParcelNotice } from './parcel-notice';
 import { ReviewFormModal } from '@/features/reviews/review-modal';
 import { OpenDisputeModal } from '@/features/reviews/dispute-modal';
@@ -321,9 +321,12 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                       disabled={!online || busy}
                       onCancel={(box) => setCancelling({ parcel: sub, box })}
                     />
-                  ) : sub.deliveryCode ? (
-                    <DeliveryCode code={sub.deliveryCode} />
-                  ) : null}
+                  ) : (
+                    <>
+                      {sub.boxes[0] ? <CarrierLine box={sub.boxes[0]} /> : null}
+                      {sub.deliveryCode ? <DeliveryCode code={sub.deliveryCode} /> : null}
+                    </>
+                  )}
 
                   <div className="divide-y divide-border/60">
                     {sub.lines.map((line) => (
@@ -509,6 +512,11 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                       >
                         {t('openDispute')}
                       </Button>
+                    ) : null}
+                    {sub.paidNoCancel ? (
+                      <p className="w-full text-caption text-muted-foreground">
+                        {t('cancel.paidNoCancel')}
+                      </p>
                     ) : null}
                     {sub.canCancel ? (
                       <Button

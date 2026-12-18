@@ -1246,6 +1246,24 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     subject: null,
     bodyTemplate: 'Order {{orderNumber}} confirmed by {{sellerName}}.',
   },
+  // plan/50 SH4b: a carrier box is charged when its label is bought and has no delivery code.
+  {
+    eventKey: 'buyer.order_confirmed.carrier',
+    caseLabel: 'Card, delivered by carrier',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} confirmed by {{sellerName}}',
+    bodyTemplate:
+      '{{sellerName}} confirmed your order and is getting it ready.\n\n{{itemsText}}\n\nA carrier delivers it. Your card is charged when the seller buys the shipping label.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.order_confirmed.carrier',
+    caseLabel: 'Card, delivered by carrier',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Order {{orderNumber}} confirmed by {{sellerName}}.',
+  },
   {
     eventKey: 'buyer.parcel_picked_up.card',
     caseLabel: 'Card (delivery code)',
@@ -1291,6 +1309,31 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
   {
     eventKey: 'buyer.parcel_picked_up.cod',
     caseLabel: 'Cash on delivery',
+    channel: 'push',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} is on its way',
+    bodyTemplate: 'Your parcel from {{sellerName}} is on its way.',
+  },
+  {
+    eventKey: 'buyer.parcel_picked_up.carrier',
+    caseLabel: 'Delivered by carrier',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} is on its way',
+    bodyTemplate:
+      'Your parcel from {{sellerName}} is on its way with the carrier.\n\n{{itemsText}}\n\nThe tracking number is on your order page.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.parcel_picked_up.carrier',
+    caseLabel: 'Delivered by carrier',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Parcel for order {{orderNumber}} is on its way.',
+  },
+  {
+    eventKey: 'buyer.parcel_picked_up.carrier',
+    caseLabel: 'Delivered by carrier',
     channel: 'push',
     locale: 'en',
     subject: 'Order {{orderNumber}} is on its way',

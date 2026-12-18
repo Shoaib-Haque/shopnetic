@@ -9,6 +9,9 @@ import {
 import { DomainEvent, type DomainEventJob, type NotificationDispatchJob } from '@shopnetic/events';
 import { CAPTURE_MAX_TRIES } from '@shopnetic/payments';
 import {
+  CARRIER_CHARGE_LINE,
+  CARRIER_ON_ITS_WAY,
+  CARRIER_TRACKING_LINE,
   cancelMoney,
   type NoticeLinks,
   type NoticeParcel,
@@ -283,7 +286,11 @@ export async function buildOrderDispatchJobs(
       out.push(
         makeJob(
           job.id,
-          p.isCard ? 'buyer.order_confirmed.card' : 'buyer.order_confirmed.cod',
+          !p.isCard
+            ? 'buyer.order_confirmed.cod'
+            : p.byCarrier
+              ? 'buyer.order_confirmed.carrier'
+              : 'buyer.order_confirmed.card',
           p.buyerAccountId,
           {
             ...baseInApp,
@@ -295,7 +302,11 @@ export async function buildOrderDispatchJobs(
             _fallbackText: body(
               `${p.sellerName} confirmed your order and is getting it ready.`,
               itemsText,
-              p.isCard ? 'Your card is charged when the parcel leaves the seller.' : null,
+              !p.isCard
+                ? null
+                : p.byCarrier
+                  ? CARRIER_CHARGE_LINE
+                  : 'Your card is charged when the parcel leaves the seller.',
               buyerLink,
             ),
           },
@@ -314,13 +325,19 @@ export async function buildOrderDispatchJobs(
       const needsCode = p.isCard || p.isReplacement === true || walletPaidAll;
       // plan/50 SH-P7: one charge when the first box leaves, so nobody expects a second one.
       const pickedUpItems =
-        p.box && p.isCard && p.isReplacement !== true
+        p.box && p.isCard && p.isReplacement !== true && !p.byCarrier
           ? `${itemsText}\n\nYou pay once for all ${p.box.count} boxes, when the first one leaves. Each box has its own delivery code.`
           : itemsText;
+      // plan/50 SH4b: a carrier box has no driver and no delivery code.
+      const pickedUpCase = p.byCarrier
+        ? 'buyer.parcel_picked_up.carrier'
+        : needsCode
+          ? 'buyer.parcel_picked_up.card'
+          : 'buyer.parcel_picked_up.cod';
       out.push(
         makeJob(
           job.id,
-          needsCode ? 'buyer.parcel_picked_up.card' : 'buyer.parcel_picked_up.cod',
+          pickedUpCase,
           p.buyerAccountId,
           {
             ...baseInApp,
@@ -332,14 +349,21 @@ export async function buildOrderDispatchJobs(
               : {}),
             _inAppPayload: baseInApp,
             _fallbackSubject: `Order ${order} is on its way`,
-            _fallbackText: body(
-              `Your parcel from ${p.sellerName} is on its way.`,
-              pickedUpItems,
-              needsCode
-                ? 'You will need a delivery code. You find it on your order page. Tell it to our delivery staff when you receive the parcel, and to nobody before that.'
-                : null,
-              buyerLink,
-            ),
+            _fallbackText: p.byCarrier
+              ? body(
+                  CARRIER_ON_ITS_WAY(p.sellerName),
+                  pickedUpItems,
+                  CARRIER_TRACKING_LINE,
+                  buyerLink,
+                )
+              : body(
+                  `Your parcel from ${p.sellerName} is on its way.`,
+                  pickedUpItems,
+                  needsCode
+                    ? 'You will need a delivery code. You find it on your order page. Tell it to our delivery staff when you receive the parcel, and to nobody before that.'
+                    : null,
+                  buyerLink,
+                ),
           },
           correlationId,
         ),

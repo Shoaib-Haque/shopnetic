@@ -34,6 +34,8 @@ function box(n: number, over: Partial<SellerOrderBox> = {}): SellerOrderBox {
     way: 'own_staff',
     trackingNo: null,
     label: null,
+    labelSize: null,
+    labelCharges: false,
     ...over,
   };
 }

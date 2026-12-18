@@ -1,6 +1,7 @@
 import { useTranslations } from 'next-intl';
 import type { AdminOrderBox } from '@shopnetic/contracts';
 import { Button, StatusBadge } from '@shopnetic/ui';
+import { CarrierBox } from './carrier-box';
 import type { ParcelAction } from './parcel-action-dialog';
 import { LocalTime } from '@/features/deliveries/local-time';
 
@@ -65,6 +66,8 @@ export function ParcelBoxes({
   retryingId,
   onAction,
   onRetryRefund,
+  canManageShipping = false,
+  onReload,
 }: {
   boxes: AdminOrderBox[];
   shop: string;
@@ -75,6 +78,8 @@ export function ParcelBoxes({
   retryingId: string | null;
   onAction: (action: ParcelAction, box: AdminOrderBox) => void;
   onRetryRefund: (box: AdminOrderBox) => void;
+  canManageShipping?: boolean;
+  onReload?: () => void;
 }) {
   const t = useTranslations('orders');
   return (
@@ -116,6 +121,13 @@ export function ParcelBoxes({
                 </p>
               ) : null}
               <BoxFacts box={box} />
+              <CarrierBox
+                box={box}
+                shop={shop}
+                canManage={canManageShipping && onReload !== undefined}
+                disabled={disabled}
+                onSwitched={() => onReload?.()}
+              />
               {box.cancelledBy && box.cancelReason ? (
                 <p>
                   {t('cancelledBy', {

@@ -66,6 +66,49 @@ export const labelBoxSizeSchema = z.object({
 });
 export type LabelBoxSize = z.infer<typeof labelBoxSizeSchema>;
 
+/**
+ * What the "Get label" form starts with (SH-T41): the weight of the items, and the size of the item
+ * when the box holds one unit with all three sides. `null` = the seller types it.
+ */
+export const labelSizeHintSchema = z.object({
+  weightG: labelBoxSizeSchema.shape.weightG.nullable(),
+  lengthMm: sideMmSchema.nullable(),
+  widthMm: sideMmSchema.nullable(),
+  heightMm: sideMmSchema.nullable(),
+});
+export type LabelSizeHint = z.infer<typeof labelSizeHintSchema>;
+
+const inRange = (v: number | null | undefined, min: number, max: number): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+
+/** SH-T41, one rule for every screen. `weightG` null = no weight on the variant (default used). */
+export function labelSizeHint(
+  units: readonly {
+    qty: number;
+    weightG: number | null;
+    dims: {
+      length?: number | undefined;
+      width?: number | undefined;
+      height?: number | undefined;
+    } | null;
+  }[],
+  defaultWeightG: number,
+): LabelSizeHint {
+  const weightG = units.reduce((g, u) => g + u.qty * (u.weightG || defaultWeightG), 0);
+  const [only] = units;
+  const one = units.length === 1 && only?.qty === 1 ? only.dims : null;
+  const side = (v: number | undefined): number | null =>
+    inRange(v, LABEL_SIDE_MIN_MM, LABEL_SIDE_MAX_MM) ? v : null;
+  const [lengthMm, widthMm, heightMm] = one
+    ? [side(one.length), side(one.width), side(one.height)]
+    : [null, null, null];
+  const weight = inRange(weightG, LABEL_WEIGHT_MIN_G, LABEL_WEIGHT_MAX_G) ? weightG : null;
+  // All three or none: half a size would look measured when it is not.
+  return lengthMm !== null && widthMm !== null && heightMm !== null
+    ? { weightG: weight, lengthMm, widthMm, heightMm }
+    : { weightG: weight, lengthMm: null, widthMm: null, heightMm: null };
+}
+
 /** POST /seller/v1/orders/:id/boxes/:boxId/label */
 export const requestLabelSchema = labelBoxSizeSchema
   .extend({ expectedUpdatedAt: z.string().datetime() })
@@ -152,6 +195,10 @@ export type AdminLabelRow = z.infer<typeof adminLabelRowSchema>;
 export const adminLabelListSchema = z.object({
   items: z.array(adminLabelRowSchema),
   nextCursor: z.string().uuid().nullable(),
+  /** All labels on "Needs attention", whatever the filters. */
+  attentionCount: z.number().int().min(0).default(0),
+  /** What Shopnetic still owes the carrier: label costs and corrections minus bills paid. */
+  owedMinor: z.number().int().default(0),
 });
 export type AdminLabelList = z.infer<typeof adminLabelListSchema>;
 

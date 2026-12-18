@@ -93,6 +93,21 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
       parcel: { isCard: false },
     },
     {
+      name: 'SUBORDER_CONFIRMED carrier (plan/50 SH4b)',
+      job: makeJob(DomainEvent.SUBORDER_CONFIRMED, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      parcel: { byCarrier: true },
+    },
+    {
+      name: 'SUBORDER_PICKED_UP carrier, one box',
+      job: makeJob(DomainEvent.SUBORDER_PICKED_UP, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      parcel: { byCarrier: true },
+    },
+    {
+      name: 'SUBORDER_PICKED_UP carrier replacement',
+      job: makeJob(DomainEvent.SUBORDER_PICKED_UP, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      parcel: { byCarrier: true, isReplacement: true, totalMinor: 0 },
+    },
+    {
       name: 'SUBORDER_ATTEMPT_FAILED retry',
       job: makeJob(DomainEvent.SUBORDER_ATTEMPT_FAILED, {
         orderId: ORDER_ID,
@@ -544,5 +559,33 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
     expect(rendered).toContain('You earn: $20.05');
     const fallback = String(job.payload['_fallbackText'] ?? '');
     expect(fallback).toContain('You earn: $20.05');
+  });
+
+  it('carrier mails never mention a driver, staff or a delivery code (plan/50 SH4b)', async () => {
+    for (const eventType of [DomainEvent.SUBORDER_CONFIRMED, DomainEvent.SUBORDER_PICKED_UP]) {
+      for (const over of [
+        { byCarrier: true },
+        { byCarrier: true, box: { no: 2, count: 2, isCharged: false } },
+        { byCarrier: true, isReplacement: true, totalMinor: 0 },
+      ]) {
+        const reader = makeReader(makeParcel(over));
+        const job = makeJob(eventType, { orderId: ORDER_ID, subOrderId: SUB_ID });
+        const texts = [
+          ...(await orderNotices(job, reader, LINKS)).map((n) => `${n.subject} ${n.text}`),
+          ...(await buildOrderDispatchJobs(job, reader, LINKS)).map((j) =>
+            JSON.stringify(j.payload),
+          ),
+        ];
+        for (const text of texts) expect(text).not.toMatch(/driver|delivery staff|delivery code/i);
+      }
+    }
+  });
+
+  it('a staff box of a part keeps the delivery code text', async () => {
+    const reader = makeReader(makeParcel({ box: { no: 1, count: 2, isCharged: true } }));
+    const job = makeJob(DomainEvent.SUBORDER_PICKED_UP, { orderId: ORDER_ID, subOrderId: SUB_ID });
+    const [dJob] = await buildOrderDispatchJobs(job, reader, LINKS);
+    expect(dJob?.eventKey).toBe('buyer.parcel_picked_up.card');
+    expect(JSON.stringify(dJob?.payload)).toContain('Each box has its own delivery code.');
   });
 });

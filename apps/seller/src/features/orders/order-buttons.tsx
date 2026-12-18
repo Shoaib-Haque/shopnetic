@@ -1,10 +1,11 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
 import type { SellerOrderSummary } from '@shopnetic/contracts';
-import { Button } from '@shopnetic/ui';
+import { Button, buttonVariants, cn } from '@shopnetic/ui';
 import type { OrderActions } from './use-order-actions';
-import { boxesComingBack, boxesToPack, hasSeveralBoxes } from './boxes';
+import { boxesComingBack, boxesNeedingLabel, boxesToPack, hasSeveralBoxes } from './boxes';
 import { useOnline } from './use-online';
 
 /** The possible next steps of one order (plan/42 section 2); after pickup only what waits or comes back. */
@@ -19,6 +20,7 @@ export function OrderButtons({
   boxesBelow?: boolean;
 }) {
   const t = useTranslations('orders');
+  const locale = useLocale();
   const online = useOnline();
   const { status } = order;
   const blocked = actions.busyId !== null || !online;
@@ -27,12 +29,18 @@ export function OrderButtons({
   const toPack = boxesToPack(order);
   const [onlyBox] = toPack;
   const comingBack = boxesComingBack(order);
+  // plan/50 SH-T37: a carrier box is packed by its label, never by "pack all".
+  const needLabel = boxesNeedingLabel(order);
   const canReceive = several ? comingBack.length > 0 && !boxesBelow : status === 'returning';
-  const canPack = several ? toPack.length > (boxesBelow ? 1 : 0) : status === 'confirmed';
+  const canPack = several
+    ? toPack.length > (boxesBelow ? 1 : 0) && (needLabel.length === 0 || toPack.length === 1)
+    : status === 'confirmed' && !order.boxes.some((b) => b.way === 'carrier');
+  // On the list the label is got on the order page, where its form is.
+  const labelLink = !boxesBelow && needLabel.length > 0;
   const canCancel = status === 'pending' || status === 'confirmed' || status === 'packed';
   // With several boxes each one has its own button below.
   const splitBox = boxesBelow && !several ? order.boxes.find((b) => b.canSplit) : undefined;
-  if (!canReceive && !canPack && !canCancel) return null;
+  if (!canReceive && !canPack && !canCancel && !labelLink) return null;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -63,7 +71,7 @@ export function OrderButtons({
       ) : null}
       {canPack ? (
         <Button
-          onClick={() => actions.pack(order)}
+          onClick={() => actions.pack(order, needLabel.length > 0 ? onlyBox?.id : undefined)}
           disabled={blocked}
           loading={busy}
           className="min-h-11"
@@ -74,6 +82,17 @@ export function OrderButtons({
               : t('actions.packBox', { no: onlyBox.boxNo })
             : t('actions.pack')}
         </Button>
+      ) : null}
+      {labelLink ? (
+        <Link
+          href={`/${locale}/orders/${order.id}`}
+          className={cn(buttonVariants({ variant: canPack ? 'outline' : 'primary' }), 'min-h-11')}
+        >
+          {needLabel.length > 1 ? t('labels.getAll') : t('labels.get')}
+        </Link>
+      ) : null}
+      {boxesBelow && several && needLabel.length > 0 && toPack.length > 0 ? (
+        <p className="w-full text-xs text-muted-foreground">{t('labels.packAllNote')}</p>
       ) : null}
       {splitBox ? (
         <Button

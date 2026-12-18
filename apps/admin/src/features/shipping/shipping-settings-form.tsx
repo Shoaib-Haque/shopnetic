@@ -23,18 +23,34 @@ export function ShippingSettingsForm({
   const t = useTranslations('shipping');
   const [pickup, setPickup] = useState(minorToDollars(settings.returnPickupMinor));
   const [weight, setWeight] = useState(gramsToKg(settings.defaultWeightG));
+  const [labelMax, setLabelMax] = useState(minorToDollars(settings.labelMaxMinor));
   const [saving, setSaving] = useState(false);
   const working = useRef(false);
 
   const returnPickupMinor = parseAmount(pickup, SHIPPING_FLAT_RATE_MAX_MINOR);
   const defaultWeightG = parseKg(weight);
+  // plan/50 SH-T43: a label above this is not bought and lands on the Labels list.
+  const labelMaxMinor = parseAmount(labelMax, SHIPPING_FLAT_RATE_MAX_MINOR, 1);
   const changed =
-    returnPickupMinor !== settings.returnPickupMinor || defaultWeightG !== settings.defaultWeightG;
-  const valid = typeof returnPickupMinor === 'number' && defaultWeightG !== null;
+    returnPickupMinor !== settings.returnPickupMinor ||
+    defaultWeightG !== settings.defaultWeightG ||
+    labelMaxMinor !== settings.labelMaxMinor;
+  const valid =
+    typeof returnPickupMinor === 'number' &&
+    defaultWeightG !== null &&
+    typeof labelMaxMinor === 'number';
 
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
-    if (!valid || !changed || working.current) return;
+    if (
+      typeof returnPickupMinor !== 'number' ||
+      defaultWeightG === null ||
+      typeof labelMaxMinor !== 'number' ||
+      !changed ||
+      working.current
+    ) {
+      return;
+    }
     working.current = true;
     setSaving(true);
     try {
@@ -42,6 +58,7 @@ export function ShippingSettingsForm({
         await updateShippingSettings({
           returnPickupMinor,
           defaultWeightG,
+          labelMaxMinor,
           expectedUpdatedAt: settings.updatedAt,
         }),
       );
@@ -101,6 +118,21 @@ export function ShippingSettingsForm({
             value={weight}
             disabled={saving}
             onChange={(e) => setWeight(e.target.value)}
+          />
+        </Field>
+        <Field
+          label={t('settings.labelMax')}
+          htmlFor="label-max"
+          hint={t('settings.labelMaxHint')}
+          error={typeof labelMaxMinor === 'string' ? t(`errors.${labelMaxMinor}`) : undefined}
+        >
+          <Input
+            id="label-max"
+            className="h-11"
+            inputMode="decimal"
+            value={labelMax}
+            disabled={saving}
+            onChange={(e) => setLabelMax(e.target.value)}
           />
         </Field>
       </div>

@@ -22,6 +22,7 @@ import {
   type CheckoutTaxStatus,
   type CodStatus,
   type DealNudgeView,
+  type DeliveryWay,
   type HoldResponse,
   type PlaceOrderInput,
   type SellerCheckoutGroup,
@@ -185,6 +186,7 @@ interface GroupMeta {
   fullShippingMinor?: number;
   deliverBy?: string | null;
   boxCount?: number;
+  way?: DeliveryWay;
 }
 
 /** What each seller would send from where, for lines of a checkout (plan/50 SH-T12). */
@@ -329,6 +331,7 @@ export function toCheckoutSessionView(
       fullShippingMinor: meta?.fullShippingMinor ?? shippingMinor,
       deliverBy: meta?.deliverBy ?? null,
       boxCount: meta?.boxCount ?? 1,
+      way: meta?.way ?? 'own_staff',
       lines: group.lines,
     };
   });
@@ -811,6 +814,7 @@ export class CheckoutService {
           fullShippingMinor: Number(fullShippingBySeller.get(sellerId) ?? shipMinor),
           deliverBy: quote?.deliverBy(quotedAt, handlingDays) ?? null,
           boxCount: boxCounts.get(sellerId) ?? 1,
+          way: quote?.zone.way ?? 'own_staff',
         });
       }
     } else {
@@ -917,6 +921,7 @@ export class CheckoutService {
       session.grandTotalMinor,
       this.env.COD_MAX_ORDER_MINOR,
       boxCounts,
+      quote?.zone.way ?? null,
     );
     const appliedSpendTiers: AppliedSpendTierView[] = couponEval.appliedSpendTiers.map((t) => ({
       tierId: t.tierId,
@@ -2261,6 +2266,7 @@ export class CheckoutService {
           freshGrandTotal,
           this.env.COD_MAX_ORDER_MINOR,
           await this.boxCounts(session),
+          quote.zone.way,
         );
         if (cod !== 'available') {
           throw new AppError('COD_NOT_AVAILABLE', 409, {

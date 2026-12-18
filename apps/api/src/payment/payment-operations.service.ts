@@ -241,6 +241,8 @@ export async function mapPaymentErrors<T>(run: () => Promise<T>): Promise<T> {
         throw new AppError(err.code, 422, { detail: err.message });
       case 'LABEL_PROVIDER_DOWN':
         throw new AppError('LABEL_PROVIDER_DOWN', 503, { detail: err.message });
+      case 'BILL_ABOVE_OWED':
+        throw new AppError('CARRIER_BILL_ABOVE_OWED', 422, { detail: err.message });
       case 'AMOUNT_MISMATCH':
         throw err;
     }

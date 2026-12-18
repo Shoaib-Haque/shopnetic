@@ -43,9 +43,24 @@ export function isToBePacked(order: Pick<SellerOrderSummary, 'status' | 'boxes'>
   return tab === 'to_confirm' || tab === 'to_pack';
 }
 
-/** A box can be packed once the order is confirmed, also after another box has left. */
+/**
+ * A box can be packed once the order is confirmed, also after another box has left. A carrier box
+ * is packed by its label instead (plan/50 SH-T37).
+ */
 export function boxesToPack(order: Pick<SellerOrderSummary, 'status' | 'boxes'>): SellerOrderBox[] {
-  return order.status === 'pending' ? [] : waitingBoxes(order);
+  return order.status === 'pending' ? [] : waitingBoxes(order).filter((b) => b.way !== 'carrier');
+}
+
+/** Carrier boxes that wait for their label (plan/50 SH-T37). */
+export function boxesNeedingLabel(
+  order: Pick<SellerOrderSummary, 'status' | 'boxes'>,
+): SellerOrderBox[] {
+  return order.status === 'pending' ? [] : waitingBoxes(order).filter((b) => b.way === 'carrier');
+}
+
+/** The bank or the carrier has not answered yet: the page asks again by itself. */
+export function isLabelInProgress(box: Pick<SellerOrderBox, 'label'>): boolean {
+  return box.label?.status === 'pending' || box.label?.status === 'buying';
 }
 
 /** The boxes that one click on "packed" has just closed. */
@@ -70,13 +85,17 @@ export function labelBoxes(
   order: Pick<SellerOrderSummary, 'id' | 'status' | 'parcelCode' | 'itemCount' | 'boxes'>,
   boxId?: string,
 ): LabelBox[] {
+  // A carrier box has the carrier's label instead (plan/50 SH-T44).
   if (!hasSeveralBoxes(order)) {
-    return order.status === 'packed' && order.parcelCode
+    return order.status === 'packed' && order.parcelCode && order.boxes[0]?.way !== 'carrier'
       ? [{ key: order.id, parcelCode: order.parcelCode, itemCount: order.itemCount, boxNo: null }]
       : [];
   }
   return order.boxes.flatMap((b) =>
-    b.status === 'packed' && b.parcelCode && (boxId === undefined || b.id === boxId)
+    b.status === 'packed' &&
+    b.parcelCode &&
+    b.way !== 'carrier' &&
+    (boxId === undefined || b.id === boxId)
       ? [
           {
             key: b.id,

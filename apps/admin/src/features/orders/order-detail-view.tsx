@@ -27,6 +27,7 @@ import {
   type ParcelAction,
   type ParcelActionTarget,
 } from './parcel-action-dialog';
+import { CarrierBox } from './carrier-box';
 import { BoxFacts, FlagBadge, ParcelBoxes } from './parcel-boxes';
 import { ParcelDocuments } from './parcel-documents';
 import { ParcelTaxBlock } from './parcel-tax-block';
@@ -50,10 +51,13 @@ export function OrderDetailView({
   locale,
   orderId,
   ordersPath,
+  canManageShipping = false,
 }: {
   locale: string;
   orderId: string;
   ordersPath: string;
+  /** `shipping:manage`: may switch a carrier box to own staff (SH-T53). */
+  canManageShipping?: boolean;
 }) {
   const t = useTranslations('orders');
   const online = useOnline();
@@ -321,6 +325,8 @@ export function OrderDetailView({
                 retryingId={retryingId}
                 onAction={(action, box) => open({ action, parcel: p, box })}
                 onRetryRefund={(box) => void refundAgain(box)}
+                canManageShipping={canManageShipping}
+                onReload={() => void load(true)}
               />
             ))}
           </ul>
@@ -365,6 +371,8 @@ function ParcelCard({
   retryingId,
   onAction,
   onRetryRefund,
+  canManageShipping,
+  onReload,
 }: {
   orderId: string;
   parcel: AdminOrderParcel;
@@ -374,6 +382,8 @@ function ParcelCard({
   retryingId: string | null;
   onAction: (action: ParcelAction, box: AdminOrderBox | null) => void;
   onRetryRefund: (box: AdminOrderBox) => void;
+  canManageShipping: boolean;
+  onReload: () => void;
 }) {
   const t = useTranslations('orders');
   const reasonText = (r: string): string =>
@@ -481,6 +491,15 @@ function ParcelCard({
           </p>
         ) : null}
         {several ? null : <BoxFacts box={p} />}
+        {!several && p.boxes[0] ? (
+          <CarrierBox
+            box={p.boxes[0]}
+            shop={p.sellerName}
+            canManage={canManageShipping}
+            disabled={disabled}
+            onSwitched={onReload}
+          />
+        ) : null}
         {p.commissionMinor !== null ? (
           <p>{t('commission', { amount: money(p.commissionMinor) })}</p>
         ) : null}
@@ -521,6 +540,8 @@ function ParcelCard({
           retryingId={retryingId}
           onAction={onAction}
           onRetryRefund={onRetryRefund}
+          canManageShipping={canManageShipping}
+          onReload={onReload}
         />
       ) : null}
       <ParcelDocuments orderId={orderId} parcel={p} locale={locale} />

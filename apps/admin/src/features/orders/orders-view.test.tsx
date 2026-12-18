@@ -569,6 +569,8 @@ describe('OrderDetailView', () => {
     label: null,
     way: 'own_staff',
     trackingNo: null,
+    labelSize: null,
+    labelCharges: false,
     ...o,
   });
 

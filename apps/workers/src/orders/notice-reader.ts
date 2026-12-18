@@ -153,8 +153,8 @@ export function createNoticeReader(
   return {
     async parcel(subOrderId, boxId) {
       const rows = await prisma.subOrder.findMany({ where: { id: subOrderId }, include });
-      const part = (await toParcels(rows))[0] ?? null;
-      if (!part || boxId === undefined || !prisma.parcel) return part;
+      const found = (await toParcels(rows))[0] ?? null;
+      if (!found || !prisma.parcel) return found;
       const boxes = await prisma.parcel.findMany({
         where: { subOrderId },
         select: {
@@ -162,13 +162,19 @@ export function createNoticeReader(
           boxNo: true,
           packBy: true,
           cancelledBy: true,
+          way: true,
           lines: {
             select: { qty: true, orderLine: { select: { titleSnapshot: true } } },
             orderBy: { id: 'asc' },
           },
         },
       });
-      const box = boxes.find((b) => b.id === boxId);
+      const box = boxId === undefined ? undefined : boxes.find((b) => b.id === boxId);
+      // plan/50 SH4b: the event's box, or every box of the part, goes by carrier.
+      const byCarrier = box
+        ? box.way === 'carrier'
+        : boxes.length > 0 && boxes.every((b) => b.way === 'carrier');
+      const part = byCarrier ? { ...found, byCarrier } : found;
       if (!box || boxes.length < 2) return part;
       const capture = await prisma.paymentCapture?.findUnique({
         where: { subOrderId },

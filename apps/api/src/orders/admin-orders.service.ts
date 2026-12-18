@@ -412,6 +412,8 @@ function toBox(
       label: refunds.labels.get(p.id) ?? null,
     }),
     label: sellerBoxLabel(refunds.labels.get(p.id)),
+    labelSize: null,
+    labelCharges: false,
     warehouseName: p.warehouseId === null ? null : (warehouses.get(p.warehouseId) ?? null),
     parcelCode: p.parcelCode,
     assignedTo:
