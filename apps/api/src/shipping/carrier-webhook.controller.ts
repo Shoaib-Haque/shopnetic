@@ -104,14 +104,17 @@ export class CarrierWebhookController {
       events: [parsed.value],
     });
 
-    if (stored && stored.isNew) {
+    if (stored && (stored.isNew || stored.processedAt === null)) {
+      if (!stored.isNew) {
+        await this.trackingQueue?.removeFailed?.(stored.eventRef);
+      }
       await this.trackingQueue?.enqueue({
         trackingEventId: stored.id,
         eventRef: stored.eventRef,
         labelId: stored.labelId,
       });
       this.logger.log(
-        { eventRef: stored.eventRef, status: parsed.value.status },
+        { eventRef: stored.eventRef, status: parsed.value.status, requeued: !stored.isNew },
         'Carrier tracking event queued',
       );
       return { received: true };

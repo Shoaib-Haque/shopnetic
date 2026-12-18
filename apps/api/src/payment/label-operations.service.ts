@@ -9,6 +9,7 @@ import {
 } from '@shopnetic/contracts';
 import {
   createCarrierProvider,
+  markLabelChecked,
   markLostByCarrier,
   recordCarrierBill,
   recordLabelCorrection,
@@ -148,5 +149,13 @@ export class LabelOperationsService {
     return mapPaymentErrors(() =>
       markLostByCarrier(this.ctx, { boxId, note, expectedUpdatedAt, actor }),
     );
+  }
+
+  markChecked(
+    labelId: string,
+    note: string,
+    actor: PaymentActor & { accountId: string; ip?: string; correlationId?: string },
+  ): Promise<{ labelId: string; clearedReason: string }> {
+    return mapPaymentErrors(() => markLabelChecked(this.ctx, { labelId, note, actor }));
   }
 }

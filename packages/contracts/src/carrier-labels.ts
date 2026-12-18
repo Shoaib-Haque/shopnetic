@@ -311,6 +311,14 @@ export const lostByCarrierSchema = z
   .strict();
 export type LostByCarrier = z.infer<typeof lostByCarrierSchema>;
 
+/** POST /admin/v1/shipping/labels/:id/check (plan/50 SH5a-fix L1). */
+export const markLabelCheckedSchema = z
+  .object({
+    note: z.string().trim().min(1).max(500),
+  })
+  .strict();
+export type MarkLabelChecked = z.infer<typeof markLabelCheckedSchema>;
+
 /** Answer of the label void, correction and bill calls. */
 export const carrierBookingSchema = z.object({ journalId: z.string().uuid() });
 export type CarrierBooking = z.infer<typeof carrierBookingSchema>;

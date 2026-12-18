@@ -5,6 +5,7 @@ import { Permission, Role, type Actor } from '@shopnetic/auth';
 import { DomainEvent } from '@shopnetic/events';
 import {
   FakeCarrierProvider,
+  accountBalance,
   findDailyTrackingCheckLabels,
   ledgerAccounts,
   processTrackingEvent,
@@ -14,6 +15,7 @@ import {
   startBoxBack,
   type LabelContext,
 } from '@shopnetic/payments';
+import { sweepEscrowRelease } from '../../../workers/src/orders/escrow-release-sweeper.js';
 import { sweepCarrierLabelsDaily } from '../../../workers/src/shipping/carrier-label-sweeper.js';
 import { LabelOperationsService } from '../payment/label-operations.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -497,8 +499,220 @@ describe.skipIf(!hasDb)('Carrier tracking & lost by carrier, plan/50 SH5a (integ
     ).toBe(true);
     expect(
       lossJournal.entries.some(
-        (e) => e.account.code === ledgerAccounts.escrow(kit.sellerId).code && e.creditMinor === dr,
+        (e) =>
+          e.account.code === ledgerAccounts.sellerAvailable(kit.sellerId).code &&
+          e.creditMinor === dr,
       ),
     ).toBe(true);
+  });
+
+  it('H1: sellerAvailable gained from lostByCarrier equals delivered + released (1-box and 2-box)', async () => {
+    const availCode = ledgerAccounts.sellerAvailable(kit.sellerId).code;
+    const availBalance = async (): Promise<bigint> => {
+      const b = await accountBalance(kit.prisma, availCode);
+      return b.creditMinor - b.debitMinor;
+    };
+
+    // 1-box control: delivered + escrow release vs lostByCarrier
+    const offer1 = await kit.offer('Mug', { dallas: 10 });
+    const ctrlOrd = await kit.place([{ item: offer1, qty: 1 }], 'card', 'pm_card_visa');
+    await kit.prisma.subOrder.update({ where: { id: ctrlOrd.partId }, data: { way: 'carrier' } });
+    await kit.prisma.parcel.updateMany({
+      where: { subOrderId: ctrlOrd.partId },
+      data: { way: 'carrier' },
+    });
+    const ctrlBox = await kit.prisma.parcel.findFirstOrThrow({
+      where: { subOrderId: ctrlOrd.partId },
+    });
+    const ctrlLblOut = await requestLabel(ctx, {
+      parcelId: ctrlBox.id,
+      size: SIZE,
+      actor: sellerActor,
+    });
+    const ctrlLbl = await kit.prisma.shippingLabel.findUniqueOrThrow({
+      where: { id: ctrlLblOut.labelId },
+    });
+    const deliveredAt = new Date(Date.now() - 10 * 86_400_000);
+    await sendAndProcess(ctrlLbl.trackingNo!, 'DELIVERED', deliveredAt);
+
+    const beforeCtrlRelease = await availBalance();
+    await sweepEscrowRelease({
+      prisma: kit.prisma,
+      logger: quiet,
+      now: new Date(),
+    });
+    const afterCtrlRelease = await availBalance();
+    const deliveredGain = afterCtrlRelease - beforeCtrlRelease;
+    expect(deliveredGain).toBeGreaterThan(0n);
+
+    // Identical 1-box lost order -> sellerAvailable increases by exact same deliveredGain
+    const lostOrd = await kit.place([{ item: offer1, qty: 1 }], 'card', 'pm_card_visa');
+    await kit.prisma.subOrder.update({ where: { id: lostOrd.partId }, data: { way: 'carrier' } });
+    await kit.prisma.parcel.updateMany({
+      where: { subOrderId: lostOrd.partId },
+      data: { way: 'carrier' },
+    });
+    const lostBox = await kit.prisma.parcel.findFirstOrThrow({
+      where: { subOrderId: lostOrd.partId },
+    });
+    await requestLabel(ctx, { parcelId: lostBox.id, size: SIZE, actor: sellerActor });
+    const freshLostBox = await kit.prisma.parcel.findUniqueOrThrow({ where: { id: lostBox.id } });
+
+    const beforeLost = await availBalance();
+    await adminLabels.lostByCarrier(
+      freshLostBox.id,
+      { note: 'Lost in transit', expectedUpdatedAt: freshLostBox.updatedAt.toISOString() },
+      staffActor,
+    );
+    const afterLost = await availBalance();
+    expect(afterLost - beforeLost).toBe(deliveredGain);
+
+    // 2-box control: both delivered + released vs box 1 lost + box 2 delivered + released
+    const dallasItem = await kit.offer('A', { dallas: 5 });
+    const renoItem = await kit.offer('B', { reno: 5 });
+    const twoBoxCtrl = await kit.place(
+      [
+        { item: dallasItem, qty: 1 },
+        { item: renoItem, qty: 1 },
+      ],
+      'card',
+      'pm_card_visa',
+    );
+    await kit.prisma.subOrder.update({
+      where: { id: twoBoxCtrl.partId },
+      data: { way: 'carrier' },
+    });
+    await kit.prisma.parcel.updateMany({
+      where: { subOrderId: twoBoxCtrl.partId },
+      data: { way: 'carrier' },
+    });
+    const ctrlBoxes = await kit.prisma.parcel.findMany({
+      where: { subOrderId: twoBoxCtrl.partId },
+      orderBy: { boxNo: 'asc' },
+    });
+    for (const b of ctrlBoxes) {
+      const lOut = await requestLabel(ctx, { parcelId: b.id, size: SIZE, actor: sellerActor });
+      const l = await kit.prisma.shippingLabel.findUniqueOrThrow({ where: { id: lOut.labelId } });
+      await sendAndProcess(l.trackingNo!, 'DELIVERED', deliveredAt);
+    }
+    const beforeTwoCtrl = await availBalance();
+    await sweepEscrowRelease({ prisma: kit.prisma, logger: quiet, now: new Date() });
+    const twoBoxGain = (await availBalance()) - beforeTwoCtrl;
+
+    // 2-box lost + delivered
+    const twoBoxSplit = await kit.place(
+      [
+        { item: dallasItem, qty: 1 },
+        { item: renoItem, qty: 1 },
+      ],
+      'card',
+      'pm_card_visa',
+    );
+    await kit.prisma.subOrder.update({
+      where: { id: twoBoxSplit.partId },
+      data: { way: 'carrier' },
+    });
+    await kit.prisma.parcel.updateMany({
+      where: { subOrderId: twoBoxSplit.partId },
+      data: { way: 'carrier' },
+    });
+    const splitBoxes = await kit.prisma.parcel.findMany({
+      where: { subOrderId: twoBoxSplit.partId },
+      orderBy: { boxNo: 'asc' },
+    });
+    const b1 = splitBoxes[0]!;
+    const b2 = splitBoxes[1]!;
+    await requestLabel(ctx, { parcelId: b1.id, size: SIZE, actor: sellerActor });
+    const b2LblOut = await requestLabel(ctx, { parcelId: b2.id, size: SIZE, actor: sellerActor });
+    const b2Lbl = await kit.prisma.shippingLabel.findUniqueOrThrow({
+      where: { id: b2LblOut.labelId },
+    });
+
+    const beforeSplit = await availBalance();
+    const freshB1 = await kit.prisma.parcel.findUniqueOrThrow({ where: { id: b1.id } });
+    await adminLabels.lostByCarrier(
+      freshB1.id,
+      { note: 'Box 1 lost', expectedUpdatedAt: freshB1.updatedAt.toISOString() },
+      staffActor,
+    );
+    await sendAndProcess(b2Lbl.trackingNo!, 'DELIVERED', deliveredAt);
+    await sweepEscrowRelease({ prisma: kit.prisma, logger: quiet, now: new Date() });
+    const splitGain = (await availBalance()) - beforeSplit;
+    expect(splitGain).toBe(twoBoxGain);
+  });
+
+  it('M1/M2/L1/L2/L3: late older event keeps DELIVERED, daily job re-queues stale unprocessed, markChecked clears reason, FAILURE after DELIVERED ignored', async () => {
+    // M1: DELIVERED at 14:00 then older TRANSIT at 10:00 -> trackingStatus remains DELIVERED
+    const m1 = await carrierOrderWithLabel();
+    const t14 = new Date('2026-12-18T14:00:00.000Z');
+    const t10 = new Date('2026-12-18T10:00:00.000Z');
+    await sendAndProcess(m1.label.trackingNo!, 'DELIVERED', t14);
+    await sendAndProcess(m1.label.trackingNo!, 'TRANSIT', t10);
+    const m1Label = await kit.prisma.shippingLabel.findUniqueOrThrow({
+      where: { id: m1.label.id },
+    });
+    expect(m1Label.trackingStatus).toBe('DELIVERED');
+    expect(m1Label.lastEventAt?.toISOString()).toBe(t14.toISOString());
+
+    // L3: FAILURE after DELIVERED must not flag the label or emit SUBORDER_CARRIER_PROBLEM
+    await sendAndProcess(m1.label.trackingNo!, 'FAILURE', new Date('2026-12-18T15:00:00.000Z'));
+    const m1AfterFail = await kit.prisma.shippingLabel.findUniqueOrThrow({
+      where: { id: m1.label.id },
+    });
+    expect(m1AfterFail.failureCode).toBeNull();
+    expect(
+      await kit.prisma.orderOutbox.count({
+        where: { aggregateId: m1.partId, eventType: DomainEvent.SUBORDER_CARRIER_PROBLEM },
+      }),
+    ).toBe(0);
+
+    // M2: unprocessed tracking_event older than 10 minutes is re-queued by sweepCarrierLabelsDaily
+    const staleRef = `stale_${randomUUID().slice(0, 8)}`;
+    const staleEv = await kit.prisma.trackingEvent.create({
+      data: {
+        provider: 'fake',
+        eventRef: staleRef,
+        labelId: m1.label.id,
+        trackingNo: m1.label.trackingNo!,
+        status: 'PRE_TRANSIT',
+        eventAt: t10,
+        source: 'webhook',
+        receivedAt: new Date(Date.now() - 15 * 60_000),
+      },
+    });
+    const requeued: string[] = [];
+    const dailyRes = await sweepCarrierLabelsDaily(ctx, new Date(), async (job) => {
+      requeued.push(job.trackingEventId);
+    });
+    expect(dailyRes.trackingRequeued).toBeGreaterThanOrEqual(1);
+    expect(requeued).toContain(staleEv.id);
+    await kit.prisma.trackingEvent.update({
+      where: { id: staleEv.id },
+      data: { processedAt: new Date() },
+    });
+
+    // L1 + L2: FAILURE sets carrier_problem in single-source SQL list; markChecked clears it and audits
+    const l1 = await carrierOrderWithLabel();
+    await sendAndProcess(l1.label.trackingNo!, 'FAILURE', new Date('2026-12-18T15:00:00.000Z'));
+    const beforeCheck = await adminLabels.list(
+      adminLabelListQuerySchema.parse({ attention: 'true', limit: 50 }),
+    );
+    expect(beforeCheck.items.find((i) => i.id === l1.label.id)?.attentionReason).toBe(
+      'carrier_problem',
+    );
+    const checked = await adminLabels.markChecked(
+      l1.label.id,
+      { note: 'Carrier confirmed false alarm' },
+      staffActor,
+    );
+    expect(checked).toEqual({ labelId: l1.label.id, clearedReason: 'carrier_problem' });
+    const afterCheck = await adminLabels.list(
+      adminLabelListQuerySchema.parse({ attention: 'true', limit: 50 }),
+    );
+    expect(afterCheck.items.some((i) => i.id === l1.label.id)).toBe(false);
+    const audit = await kit.prisma.auditEvent.findFirst({
+      where: { action: 'shipping.label_checked', targetId: l1.label.id },
+    });
+    expect(audit).not.toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import type { LabelAttentionReason, ParsedTrackingEvent, ParcelStatus } from '@shopnetic/contracts';
+import type { ParsedTrackingEvent, ParcelStatus } from '@shopnetic/contracts';
 import { Prisma, type PrismaClient } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
 import { boxOfPart, moveBoxes } from '../boxes/boxes.js';
@@ -25,6 +25,7 @@ export interface RecordedTrackingEvent {
   eventRef: string;
   labelId: string | null;
   isNew: boolean;
+  processedAt: Date | null;
 }
 
 const DAILY_CHECK_STALE_HOURS = 48;
@@ -82,7 +83,7 @@ export async function recordTrackingEvents(
         },
         select: { id: true, eventRef: true, labelId: true },
       });
-      out.push({ ...created, isNew: true });
+      out.push({ ...created, isNew: true, processedAt: null });
     } catch (err: unknown) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         const existing = await prisma.trackingEvent.findUnique({
@@ -95,6 +96,7 @@ export async function recordTrackingEvents(
             eventRef: existing.eventRef,
             labelId: existing.labelId,
             isNew: false,
+            processedAt: existing.processedAt,
           });
           continue;
         }
@@ -197,14 +199,15 @@ export async function processTrackingEvent(
     const refundCalls: RefundCall[] = [];
     let firstScanAt = label.firstScanAt;
     let lastEventAt = label.lastEventAt;
-    let trackingStatus: string | null = null;
-    let trackingSubstatus: string | null = null;
+    let trackingStatus: string | undefined;
+    let trackingSubstatus: string | null | undefined;
     let nextFailureCode: string | null = label.failureCode;
 
     for (const ev of pending) {
-      trackingStatus = ev.status;
-      trackingSubstatus = ev.substatus;
-      if (lastEventAt === null || ev.eventAt.getTime() > lastEventAt.getTime()) {
+      // M1: only an event not older than `lastEventAt` may update the label's current tracking status.
+      if (lastEventAt === null || ev.eventAt.getTime() >= lastEventAt.getTime()) {
+        trackingStatus = ev.status;
+        trackingSubstatus = ev.substatus;
         lastEventAt = ev.eventAt;
       }
       const isPhysicalScan =
@@ -256,6 +259,7 @@ export async function processTrackingEvent(
       }
 
       if (ev.status === 'TRANSIT') {
+        if (nextFailureCode === 'carrier_problem') nextFailureCode = null;
         if (box.status === 'packed') {
           await markBoxPickedUpByCarrier(tx, {
             boxId: box.id,
@@ -282,6 +286,7 @@ export async function processTrackingEvent(
           });
         }
         if (box.status === 'packed' || box.status === 'picked_up') {
+          if (nextFailureCode === 'carrier_problem') nextFailureCode = null;
           await markBoxDelivered(tx, {
             boxId: box.id,
             subOrderId: box.subOrderId,
@@ -361,23 +366,26 @@ export async function processTrackingEvent(
           });
         }
       } else if (ev.status === 'FAILURE') {
-        nextFailureCode = 'carrier_problem';
-        await tx.orderOutbox.create({
-          data: {
-            aggregateType: 'sub_order',
-            aggregateId: box.subOrderId,
-            eventType: DomainEvent.SUBORDER_CARRIER_PROBLEM,
-            payload: {
-              orderId: box.subOrder.orderId,
-              subOrderId: box.subOrderId,
-              sellerId: box.subOrder.sellerId,
-              parcelId: box.id,
-              labelId: label.id,
-              ...(label.trackingNo ? { trackingNo: label.trackingNo } : {}),
-              ...boxMeta,
+        // L3: a FAILURE after the box is already delivered must not flag the label.
+        if (box.status !== 'delivered') {
+          nextFailureCode = 'carrier_problem';
+          await tx.orderOutbox.create({
+            data: {
+              aggregateType: 'sub_order',
+              aggregateId: box.subOrderId,
+              eventType: DomainEvent.SUBORDER_CARRIER_PROBLEM,
+              payload: {
+                orderId: box.subOrder.orderId,
+                subOrderId: box.subOrderId,
+                sellerId: box.subOrder.sellerId,
+                parcelId: box.id,
+                labelId: label.id,
+                ...(label.trackingNo ? { trackingNo: label.trackingNo } : {}),
+                ...boxMeta,
+              },
             },
-          },
-        });
+          });
+        }
       }
 
       await tx.trackingEvent.update({ where: { id: ev.id }, data: { processedAt: now } });
@@ -386,8 +394,9 @@ export async function processTrackingEvent(
     await tx.shippingLabel.update({
       where: { id: resolvedLabelId },
       data: {
-        ...(trackingStatus ? { trackingStatus } : {}),
-        trackingSubstatus,
+        ...(trackingStatus !== undefined
+          ? { trackingStatus, trackingSubstatus: trackingSubstatus ?? null }
+          : {}),
         firstScanAt,
         lastEventAt,
         failureCode: nextFailureCode,
@@ -469,10 +478,16 @@ export async function markLostByCarrier(
 
     const boughtLabel = await tx.shippingLabel.findFirst({
       where: { parcelId: box.id, status: 'bought' },
-      select: { id: true },
+      select: { id: true, failureCode: true },
     });
     if (!boughtLabel) {
       throw new PaymentError('INVALID_STATE', 'Box has no bought carrier label');
+    }
+    if (boughtLabel.failureCode === 'carrier_problem') {
+      await tx.shippingLabel.update({
+        where: { id: boughtLabel.id },
+        data: { failureCode: null },
+      });
     }
 
     // SH3 box refund (or whole part if last live box). Never void the bought label (SH-T66).
@@ -649,46 +664,67 @@ export async function remindNoScanLabels(
   return sent;
 }
 
-/** Priority order when resolving the single "Needs attention" reason for an admin label row. */
-export function resolveAttentionReason(params: {
-  status: string;
-  failureCode: string | null;
-  failedAt: Date | null;
-  boughtAt: Date | null;
-  firstScanAt: Date | null;
-  lastEventAt: Date | null;
-  boxStatus: string | null;
-  hasNewerLabel: boolean;
-  now: Date;
-}): LabelAttentionReason | null {
-  const cutoff24h = params.now.getTime() - 24 * 3_600_000;
-  const cutoff7d = params.now.getTime() - 7 * 86_400_000;
+const CHECKABLE_FAILURE_CODES = new Set(['carrier_problem', 'scan_after_void', 'scan_after_close']);
 
-  if (params.failureCode === 'scan_after_void') return 'scan_after_void';
-  if (params.failureCode === 'scan_after_close') return 'scan_after_close';
-  if (params.failureCode === 'carrier_problem') return 'carrier_problem';
-  if (params.status === 'void_refused') return 'void_refused';
-  if (params.failureCode === 'duplicate' && params.status === 'void_pending') return 'duplicate';
-  if (params.status === 'failed' && !params.hasNewerLabel) {
-    if (params.failureCode === 'too_expensive') return 'too_expensive';
-    if (params.failedAt && params.failedAt.getTime() <= cutoff24h) return 'failed_stale';
-  }
-  if (params.status === 'bought') {
-    if (
-      params.boxStatus === 'packed' &&
-      params.firstScanAt === null &&
-      params.boughtAt &&
-      params.boughtAt.getTime() <= cutoff7d
-    ) {
-      return 'no_scan';
+/**
+ * Admin "Mark as checked" (plan/50 SH5a-fix L1): clears `carrier_problem`, `scan_after_void`, or
+ * `scan_after_close` from "Needs attention", with an audited note.
+ */
+export async function markLabelChecked(
+  ctx: PaymentContext,
+  params: {
+    labelId: string;
+    note: string;
+    actor: PaymentActor & { accountId: string; ip?: string; correlationId?: string };
+  },
+): Promise<{ labelId: string; clearedReason: string }> {
+  return inTransaction(ctx.prisma, async (tx) => {
+    await lockLabelRow(tx, params.labelId);
+    const label = await tx.shippingLabel.findUnique({
+      where: { id: params.labelId },
+      select: { id: true, failureCode: true },
+    });
+    if (!label) throw new PaymentError('NOT_FOUND', 'Label not found');
+    if (!label.failureCode || !CHECKABLE_FAILURE_CODES.has(label.failureCode)) {
+      throw new PaymentError('INVALID_STATE', 'Label has no checkable carrier attention reason');
     }
-    if (
-      params.boxStatus === 'picked_up' &&
-      params.lastEventAt &&
-      params.lastEventAt.getTime() <= cutoff7d
-    ) {
-      return 'no_news';
-    }
-  }
-  return null;
+    const clearedReason = label.failureCode;
+    await tx.shippingLabel.update({
+      where: { id: label.id },
+      data: { failureCode: null },
+    });
+    await tx.auditEvent.create({
+      data: {
+        actorAccountId: params.actor.accountId,
+        action: 'shipping.label_checked',
+        targetType: 'shipping_label',
+        targetId: label.id,
+        before: { failureCode: clearedReason },
+        after: { failureCode: null, note: params.note },
+        ip: params.actor.ip ?? null,
+        correlationId: params.actor.correlationId ?? null,
+      },
+    });
+    return { labelId: label.id, clearedReason };
+  });
+}
+
+/**
+ * Events received more than 10 minutes ago that are still unprocessed (plan/50 SH5a-fix M2).
+ */
+export async function findStaleUnprocessedTrackingEvents(
+  prisma: PrismaClient,
+  now: Date = new Date(),
+  limit: number = 500,
+): Promise<{ id: string; eventRef: string; labelId: string | null }[]> {
+  const cutoff = new Date(now.getTime() - 10 * 60_000);
+  return prisma.trackingEvent.findMany({
+    where: {
+      processedAt: null,
+      receivedAt: { lte: cutoff },
+    },
+    select: { id: true, eventRef: true, labelId: true },
+    orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }],
+    take: limit,
+  });
 }

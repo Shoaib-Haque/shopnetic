@@ -137,6 +137,29 @@ function normalizePlace(loc: z.infer<typeof shippoLocationSchema>): TrackingPlac
   };
 }
 
+const CARRIER_TOKEN_MAP: Readonly<Record<string, string>> = {
+  usps: 'usps',
+  ups: 'ups',
+  fedex: 'fedex',
+  'dhl express': 'dhl_express',
+  dhl_express: 'dhl_express',
+  dhl: 'dhl_express',
+  shippo: 'shippo',
+};
+
+/**
+ * Maps a label's carrier display name to Shippo's `/tracks/{carrier}/{trackingNo}` path token
+ * (plan/50 SH5a-fix M3). Under a `shippo_test_` key, Shippo rejects `usps`/`USPS` and requires
+ * `'shippo'`; under live keys, lowercase carrier tokens (`usps`, `ups`, `fedex`, ...) are used.
+ */
+export function shippoCarrierToken(carrier: string, apiKey: string): string {
+  const lower = carrier.trim().toLowerCase();
+  if (apiKey.trim().startsWith('shippo_test_') || lower === 'shippo') {
+    return 'shippo';
+  }
+  return CARRIER_TOKEN_MAP[lower] ?? lower.replace(/\s+/g, '_');
+}
+
 function toParsedTrackingEvent(
   trackingNo: string,
   item: z.infer<typeof shippoTrackingStatusSchema>,
@@ -478,9 +501,10 @@ export class ShippoCarrierProvider implements CarrierProvider {
     carrier: string,
     trackingNo: string,
   ): Promise<CarrierResult<ParsedTrackingEvent[]>> {
+    const carrierToken = shippoCarrierToken(carrier, this.apiKey);
     const http = await this.call(
       'GET',
-      `/tracks/${encodeURIComponent(carrier)}/${encodeURIComponent(trackingNo)}`,
+      `/tracks/${encodeURIComponent(carrierToken)}/${encodeURIComponent(trackingNo)}`,
       undefined,
       SHIPPO_TIMEOUT_MS,
     );

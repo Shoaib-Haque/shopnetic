@@ -25,17 +25,27 @@ describe('Carrier webhook and lost-by-carrier HTTP (SH5a)', () => {
   let webhookApp: INestApplication;
   let webhookBaseUrl: string;
   let adminApp: HttpApp;
-  let storedEvents: Map<string, { id: string; eventRef: string; labelId: string | null }>;
+  let storedEvents: Map<
+    string,
+    { id: string; eventRef: string; labelId: string | null; processedAt: Date | null }
+  >;
   let enqueuedJobs: Array<{ trackingEventId: string; eventRef: string; labelId: string | null }>;
+  let removeFailedSpy: ReturnType<typeof vi.fn>;
   let lostSpy: ReturnType<typeof vi.fn>;
+  let checkSpy: ReturnType<typeof vi.fn>;
   let testEnv: ApiEnv;
 
   beforeAll(async () => {
     storedEvents = new Map();
     enqueuedJobs = [];
+    removeFailedSpy = vi.fn(async () => {});
     lostSpy = vi.fn(async () => ({
       boxId: '00000000-0000-0000-0000-000000000099',
       sellerCompensationMinor: 1800,
+    }));
+    checkSpy = vi.fn(async () => ({
+      labelId: '00000000-0000-0000-0000-000000000088',
+      clearedReason: 'carrier_problem',
     }));
 
     const fakePrisma = {
@@ -53,6 +63,7 @@ describe('Carrier webhook and lost-by-carrier HTTP (SH5a)', () => {
             id: `evt-uuid-${storedEvents.size + 1}`,
             eventRef: data.eventRef,
             labelId: null,
+            processedAt: null,
           };
           storedEvents.set(key, row);
           return row;
@@ -80,6 +91,7 @@ describe('Carrier webhook and lost-by-carrier HTTP (SH5a)', () => {
     });
 
     const fakeQueue = {
+      removeFailed: removeFailedSpy,
       enqueue: vi.fn(
         async (job: { trackingEventId: string; eventRef: string; labelId: string | null }) => {
           enqueuedJobs.push(job);
@@ -121,7 +133,9 @@ describe('Carrier webhook and lost-by-carrier HTTP (SH5a)', () => {
     adminApp = await startHttpApp([
       {
         controller: LabelsAdminController,
-        deps: [{ token: LabelsAdminService, value: { lostByCarrier: lostSpy } }],
+        deps: [
+          { token: LabelsAdminService, value: { lostByCarrier: lostSpy, markChecked: checkSpy } },
+        ],
       },
     ]);
   });
@@ -242,6 +256,20 @@ describe('Carrier webhook and lost-by-carrier HTTP (SH5a)', () => {
     expect(await first.json()).toEqual({ received: true });
     expect(enqueuedJobs.length).toBe(beforeCount + 1);
 
+    // M2: while processedAt === null, repeated webhook re-queues (and calls removeFailed)
+    const requeued = await fetch(`${webhookBaseUrl}/shipping/v1/carrier/webhook/${WEBHOOK_TOKEN}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Shippo-Signature': sig },
+      body,
+    });
+    expect(requeued.status).toBe(200);
+    expect(await requeued.json()).toEqual({ received: true });
+    expect(removeFailedSpy).toHaveBeenCalledWith('evt-ok-1');
+    expect(enqueuedJobs.length).toBe(beforeCount + 2);
+
+    // Once processedAt is set, repeat is a true duplicate and is not queued again
+    const storedRow = storedEvents.get('fake:evt-ok-1');
+    if (storedRow) storedRow.processedAt = new Date();
     const second = await fetch(`${webhookBaseUrl}/shipping/v1/carrier/webhook/${WEBHOOK_TOKEN}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Shippo-Signature': sig },
@@ -249,7 +277,7 @@ describe('Carrier webhook and lost-by-carrier HTTP (SH5a)', () => {
     });
     expect(second.status).toBe(200);
     expect(await second.json()).toEqual({ received: true, duplicate: true });
-    expect(enqueuedJobs.length).toBe(beforeCount + 1);
+    expect(enqueuedJobs.length).toBe(beforeCount + 2);
 
     const allLogs = [...logSpy.mock.calls, ...warnSpy.mock.calls].map((c) => JSON.stringify(c));
     for (const entry of allLogs) {
@@ -310,5 +338,28 @@ describe('Carrier webhook and lost-by-carrier HTTP (SH5a)', () => {
     );
     expect(res200.status).toBe(200);
     expect(lostSpy).toHaveBeenCalledTimes(1);
+
+    // L1: POST /admin/v1/shipping/labels/:id/check
+    const check403 = await adminApp.request(
+      'POST',
+      '/admin/v1/shipping/labels/00000000-0000-0000-0000-000000000088/check',
+      { actor: staffWithout, body: { note: 'Checked' } },
+    );
+    expect(check403.status).toBe(403);
+
+    const check422 = await adminApp.request(
+      'POST',
+      '/admin/v1/shipping/labels/00000000-0000-0000-0000-000000000088/check',
+      { actor: staffWith, body: { note: '   ' } },
+    );
+    expect(check422.status).toBe(422);
+
+    const check200 = await adminApp.request(
+      'POST',
+      '/admin/v1/shipping/labels/00000000-0000-0000-0000-000000000088/check',
+      { actor: staffWith, body: { note: 'Verified with carrier' } },
+    );
+    expect(check200.status).toBe(200);
+    expect(checkSpy).toHaveBeenCalledTimes(1);
   });
 });

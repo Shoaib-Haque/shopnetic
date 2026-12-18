@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { FakeCarrierProvider } from './fake-carrier.js';
-import { ShippoCarrierProvider } from './shippo-carrier.js';
+import { ShippoCarrierProvider, shippoCarrierToken } from './shippo-carrier.js';
 import { signCarrierWebhookHmac, verifyCarrierWebhookHmac } from './webhook-hmac.js';
 import { buildCarrierWebhookPayload, runCarrierSendEvent } from '../scripts/carrier-send-event.js';
 
@@ -176,5 +176,40 @@ describe('SH5a carrier tracking provider & send-event', () => {
         secret,
       ),
     ).toBe(false);
+  });
+
+  it('M3: maps carrier display names to Shippo tracking path tokens', async () => {
+    expect(shippoCarrierToken('USPS', 'shippo_test_123')).toBe('shippo');
+    expect(shippoCarrierToken('UPS', 'shippo_test_123')).toBe('shippo');
+    expect(shippoCarrierToken('USPS', 'shippo_live_123')).toBe('usps');
+    expect(shippoCarrierToken('UPS', 'shippo_live_123')).toBe('ups');
+    expect(shippoCarrierToken('FedEx', 'shippo_live_123')).toBe('fedex');
+    expect(shippoCarrierToken('DHL Express', 'shippo_live_123')).toBe('dhl_express');
+
+    let requestedUrl = '';
+    const testShippo = new ShippoCarrierProvider({
+      apiKey: 'shippo_test_123',
+      fetch: async (url) => {
+        requestedUrl = String(url);
+        return new Response(
+          JSON.stringify({
+            carrier: 'shippo',
+            tracking_number: 'SHIPPO_TRANSIT',
+            test: true,
+            tracking_status: {
+              object_id: 'trk_1',
+              status: 'TRANSIT',
+              substatus: null,
+              status_date: '2026-12-18T10:00:00Z',
+              location: null,
+            },
+          }),
+          { status: 200 },
+        );
+      },
+    });
+    const res = await testShippo.getTracking('USPS', 'SHIPPO_TRANSIT');
+    expect(res.status).toBe('ok');
+    expect(requestedUrl).toContain('/tracks/shippo/SHIPPO_TRANSIT');
   });
 });

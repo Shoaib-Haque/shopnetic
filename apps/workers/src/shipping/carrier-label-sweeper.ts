@@ -6,6 +6,7 @@ import {
   checkLabelVoid,
   copyLabelFile,
   findDailyTrackingCheckLabels,
+  findStaleUnprocessedTrackingEvents,
   lookUpBuyingLabel,
   recordTrackingEvents,
   remindNoScanLabels,
@@ -110,6 +111,7 @@ export interface CarrierLabelDailyResult {
   filesDeleted: number;
   trackingChecked: number;
   trackingEventsQueued: number;
+  trackingRequeued: number;
   noScanReminded: number;
 }
 
@@ -128,6 +130,7 @@ export async function sweepCarrierLabelsDaily(
     filesDeleted: 0,
     trackingChecked: 0,
     trackingEventsQueued: 0,
+    trackingRequeued: 0,
     noScanReminded: 0,
   };
   const { prisma } = ctx;
@@ -206,6 +209,24 @@ export async function sweepCarrierLabelsDaily(
         ctx.logger.warn(
           { labelId: label.id, err: err instanceof Error ? err.message : String(err) },
           'daily tracking check failed',
+        );
+      }
+    }
+  }
+  if (enqueueTracking) {
+    const staleEvents = await findStaleUnprocessedTrackingEvents(prisma, now, 500);
+    for (const ev of staleEvents) {
+      try {
+        await enqueueTracking({
+          trackingEventId: ev.id,
+          eventRef: ev.eventRef,
+          labelId: ev.labelId,
+        });
+        result.trackingRequeued += 1;
+      } catch (err: unknown) {
+        ctx.logger.warn(
+          { trackingEventId: ev.id, err: err instanceof Error ? err.message : String(err) },
+          'failed to requeue stale tracking event',
         );
       }
     }

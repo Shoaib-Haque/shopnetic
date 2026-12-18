@@ -3,17 +3,20 @@ import { Prisma } from '@shopnetic/db';
 import type { Actor } from '@shopnetic/auth';
 import {
   LABEL_ATTENTION_FAILED_HOURS,
+  labelAttentionReasonSchema,
   labelFailureCodeSchema,
   trackingStatusSchema,
   type AdminLabelList,
   type AdminLabelListQuery,
   type AdminLabelRow,
   type CarrierBill,
+  type LabelAttentionReason,
   type LabelCorrection,
   type LostByCarrier,
+  type MarkLabelChecked,
   type SwitchToOwnStaff,
 } from '@shopnetic/contracts';
-import { carrierOwedMinor, resolveAttentionReason } from '@shopnetic/payments';
+import { carrierOwedMinor } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { LabelOperationsService } from '../payment/label-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -49,10 +52,15 @@ export class LabelsAdminService {
       ORDER BY l."id" DESC
       LIMIT ${query.limit + 1}`);
     const page = ids.slice(0, query.limit).map((r) => r.id);
-    const flagged = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
-      SELECT l."id" FROM "shipping"."label" l
+    const flagged = await this.prisma.$queryRaw<{ id: string; reason: string | null }[]>(Prisma.sql`
+      SELECT l."id", ${attentionReasonSql(cutoff24h, cutoff7d)} AS "reason"
+      FROM "shipping"."label" l
       WHERE l."id" = ANY(${page}::uuid[]) AND ${attentionSql(cutoff24h, cutoff7d)}`);
-    const attention = new Set(flagged.map((r) => r.id));
+    const reasonOf = new Map<string, LabelAttentionReason>();
+    for (const row of flagged) {
+      const parsed = labelAttentionReasonSchema.safeParse(row.reason);
+      if (parsed.success) reasonOf.set(row.id, parsed.data);
+    }
     const rows = await this.prisma.shippingLabel.findMany({
       where: { id: { in: page } },
       orderBy: { id: 'desc' },
@@ -83,20 +91,8 @@ export class LabelsAdminService {
       const parsedTracking = r.trackingStatus
         ? trackingStatusSchema.safeParse(r.trackingStatus)
         : null;
-      const isAtt = attention.has(r.id);
-      const attentionReason = isAtt
-        ? resolveAttentionReason({
-            status: r.status,
-            failureCode: r.failureCode,
-            failedAt: r.failedAt,
-            boughtAt: r.boughtAt,
-            firstScanAt: r.firstScanAt,
-            lastEventAt: r.lastEventAt,
-            boxStatus: box?.status ?? null,
-            hasNewerLabel: false,
-            now,
-          })
-        : null;
+      const attentionReason = reasonOf.get(r.id) ?? null;
+      const isAtt = attentionReason !== null;
       return [
         {
           id: r.id,
@@ -187,36 +183,71 @@ export class LabelsAdminService {
       sellerCompensationMinor: Number(res.sellerCompensationMinor),
     };
   }
+
+  async markChecked(
+    labelId: string,
+    body: MarkLabelChecked,
+    actor: Actor,
+    meta: { ip?: string; correlationId?: string } = {},
+  ): Promise<{ labelId: string; clearedReason: string }> {
+    return this.labels.markChecked(labelId, body.note, {
+      type: 'staff',
+      accountId: actor.accountId,
+      ...(meta.ip ? { ip: meta.ip } : {}),
+      ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
+    });
+  }
 }
 
 function staff(actor: Actor): { type: 'staff'; accountId: string } {
   return { type: 'staff', accountId: actor.accountId };
 }
 
-/** The rule of "Needs attention" (SH-T55, SH-T62, SH-T65), one place for the filter and the flag. */
-export function attentionSql(cutoff24h: Date, cutoff7d: Date): Prisma.Sql {
+/**
+ * Single SQL source of truth for "Needs attention" and its reason (SH-T55, SH-T62, SH-T65,
+ * SH5a-fix L2). Priority order matches operational severity.
+ */
+export function attentionReasonSql(cutoff24h: Date, cutoff7d: Date): Prisma.Sql {
   return Prisma.sql`(
-    l."failure_code" IN ('scan_after_void', 'scan_after_close', 'carrier_problem')
-    OR l."status" = 'void_refused'
-    OR (l."failure_code" = 'duplicate' AND l."status" = 'void_pending')
-    OR (
-      l."status" = 'failed'
-      AND (l."failure_code" = 'too_expensive' OR l."failed_at" <= ${cutoff24h})
-      AND NOT EXISTS (
-        SELECT 1 FROM "shipping"."label" n
-        WHERE n."parcel_id" = l."parcel_id" AND n."created_at" > l."created_at"
-      )
-    )
-    OR (
-      l."status" = 'bought'
-      AND EXISTS (
-        SELECT 1 FROM "orders"."parcel" p
-        WHERE p."id" = l."parcel_id"
-          AND (
-            (p."status" = 'packed' AND l."first_scan_at" IS NULL AND l."bought_at" <= ${cutoff7d})
-            OR (p."status" = 'picked_up' AND l."last_event_at" <= ${cutoff7d})
-          )
-      )
-    )
+    CASE
+      WHEN l."failure_code" = 'scan_after_void' THEN 'scan_after_void'
+      WHEN l."failure_code" = 'scan_after_close' THEN 'scan_after_close'
+      WHEN l."failure_code" = 'carrier_problem' THEN 'carrier_problem'
+      WHEN l."status" = 'void_refused' THEN 'void_refused'
+      WHEN l."failure_code" = 'duplicate' AND l."status" = 'void_pending' THEN 'duplicate'
+      WHEN l."status" = 'failed'
+        AND l."failure_code" = 'too_expensive'
+        AND NOT EXISTS (
+          SELECT 1 FROM "shipping"."label" n
+          WHERE n."parcel_id" = l."parcel_id" AND n."created_at" > l."created_at"
+        ) THEN 'too_expensive'
+      WHEN l."status" = 'failed'
+        AND l."failed_at" <= ${cutoff24h}
+        AND NOT EXISTS (
+          SELECT 1 FROM "shipping"."label" n
+          WHERE n."parcel_id" = l."parcel_id" AND n."created_at" > l."created_at"
+        ) THEN 'failed_stale'
+      WHEN l."status" = 'bought'
+        AND EXISTS (
+          SELECT 1 FROM "orders"."parcel" p
+          WHERE p."id" = l."parcel_id"
+            AND p."status" = 'packed'
+            AND l."first_scan_at" IS NULL
+            AND l."bought_at" <= ${cutoff7d}
+        ) THEN 'no_scan'
+      WHEN l."status" = 'bought'
+        AND EXISTS (
+          SELECT 1 FROM "orders"."parcel" p
+          WHERE p."id" = l."parcel_id"
+            AND p."status" = 'picked_up'
+            AND l."last_event_at" <= ${cutoff7d}
+        ) THEN 'no_news'
+      ELSE NULL
+    END
   )`;
+}
+
+/** Boolean filter built directly from `attentionReasonSql` (one source of truth, SH5a-fix L2). */
+export function attentionSql(cutoff24h: Date, cutoff7d: Date): Prisma.Sql {
+  return Prisma.sql`(${attentionReasonSql(cutoff24h, cutoff7d)} IS NOT NULL)`;
 }

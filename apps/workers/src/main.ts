@@ -639,14 +639,19 @@ function main(): void {
   carrierTrackingWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'carrier tracking worker failed'),
   );
-  const enqueueCarrierTracking = (job: CarrierTrackingJob) =>
-    carrierTrackingQueue.add('process', job, {
+  const enqueueCarrierTracking = async (job: CarrierTrackingJob) => {
+    const existing = await carrierTrackingQueue.getJob(job.eventRef).catch(() => undefined);
+    if (existing && (await existing.isFailed().catch(() => false))) {
+      await existing.remove().catch(() => {});
+    }
+    return carrierTrackingQueue.add('process', job, {
       jobId: job.eventRef,
       attempts: 5,
       backoff: { type: 'exponential', delay: 5000 },
       removeOnComplete: { count: 500 },
       removeOnFail: { count: 5000 },
     });
+  };
 
   const carrierLabelDailyQueue = new Queue(CARRIER_LABEL_DAILY_QUEUE_NAME, { connection });
   const carrierLabelDailyWorker = new Worker(
