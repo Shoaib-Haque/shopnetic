@@ -110,6 +110,7 @@ describe('LabelsView list', () => {
           row(1),
           row(3, { ...ret, firstScanAt: null }),
           row(4, { ...ret, firstScanAt: AT, attention: true, attentionReason: 'carrier_problem' }),
+          row(6, { ...ret, firstScanAt: null, status: 'failed', failureCode: 'no_rate' }),
           row(5, {
             ...ret,
             kind: 'send_back',
@@ -135,6 +136,9 @@ describe('LabelsView list', () => {
     expect(of(3).queryByText('$8.12')).toBeNull();
     expect(of(3).queryByText('Buyer paid for shipping')).toBeNull();
     expect(names(3)).toEqual([]);
+
+    expect(of(6).getByText('Nothing: not bought')).toBeTruthy();
+    expect(of(6).queryByText('Nothing yet: paid when used')).toBeNull();
 
     expect(of(4).getByText('$8.12')).toBeTruthy();
     expect(names(4)).toEqual(['Correction', 'Mark as checked']);

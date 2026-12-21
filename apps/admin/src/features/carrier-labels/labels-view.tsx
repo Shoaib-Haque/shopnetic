@@ -344,7 +344,13 @@ export function LabelsView({
               <div className="flex shrink-0 flex-col gap-2 lg:items-end">
                 <dl className="grid grid-cols-2 gap-x-4 tabular-nums lg:text-right">
                   <dt className="text-muted-foreground">{t('cost')}</dt>
-                  <dd>{isUnusedReturnLabel(row) ? t('notUsed') : money(row.costMinor)}</dd>
+                  <dd>
+                    {row.status === 'failed'
+                      ? t('notBought')
+                      : isUnusedReturnLabel(row)
+                        ? t('notUsed')
+                        : money(row.costMinor)}
+                  </dd>
                   {row.kind === 'outbound' ? (
                     <>
                       <dt className="text-muted-foreground">{t('fee')}</dt>

@@ -136,6 +136,14 @@ export function SellerReturnsView({
     void openDetailRef.current(openReturn);
   }, [openReturn]);
 
+  // The detail is below the list: bring it into view when another return is opened.
+  const detailRef = useRef<HTMLDivElement>(null);
+  const detailId = detail?.id;
+  useEffect(() => {
+    const box = detailRef.current;
+    if (detailId && box?.scrollIntoView) box.scrollIntoView({ block: 'start' });
+  }, [detailId]);
+
   const updateDraft = (lineId: string, patch: Partial<InspectDraft>) => {
     setDrafts((prev) => ({
       ...prev,
@@ -394,7 +402,7 @@ export function SellerReturnsView({
       )}
 
       {detail ? (
-        <div className="rounded-xl border bg-card p-5 space-y-4">
+        <div ref={detailRef} className="scroll-mt-20 rounded-xl border bg-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-semibold">

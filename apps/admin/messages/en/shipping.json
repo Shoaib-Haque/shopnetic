@@ -228,6 +228,7 @@
         "send_back": "Send-back"
       },
       "pendingNoCard": "Waiting to be bought",
+      "notBought": "Nothing: not bought",
       "notUsed": "Nothing yet: paid when used"
     },
     "costs": {

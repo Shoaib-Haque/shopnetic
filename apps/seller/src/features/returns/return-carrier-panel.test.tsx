@@ -99,7 +99,10 @@ async function fillAndSend() {
   });
 }
 
+const scrolled = vi.fn();
 beforeEach(() => {
+  scrolled.mockReset();
+  Element.prototype.scrollIntoView = scrolled;
   fetchMock.mockReset();
   fetchMock.mockImplementation(async (input, init) => {
     if (init?.method === 'POST') return post();
@@ -126,6 +129,7 @@ describe('seller return by carrier (plan/50 SH6b)', () => {
       lastDay: '2026-12-24T10:00:00.000Z',
     });
     await show(view({ status: 'approved', sendBackLabelNeeded: false, carrierLabels: [incoming] }));
+    expect(scrolled).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/drop the box off, until Dec 24, 2026/)).toBeTruthy();
     expect(screen.getByText('Tracking number: 9400111')).toBeTruthy();
     expect(screen.queryByTestId('send-back-panel')).toBeNull();

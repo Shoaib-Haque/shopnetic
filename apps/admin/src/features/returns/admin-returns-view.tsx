@@ -138,6 +138,14 @@ export function AdminReturnsView({
     void openDetailRef.current(openReturn);
   }, [openReturn]);
 
+  // The detail is below the list: bring it into view when another return is opened.
+  const detailRef = useRef<HTMLDivElement>(null);
+  const detailId = detail?.id;
+  useEffect(() => {
+    const box = detailRef.current;
+    if (detailId && box?.scrollIntoView) box.scrollIntoView({ block: 'start' });
+  }, [detailId]);
+
   return (
     <div className="space-y-6">
       <div>
@@ -263,7 +271,7 @@ export function AdminReturnsView({
       )}
 
       {detail ? (
-        <div className="rounded-xl border bg-card p-5 space-y-3">
+        <div ref={detailRef} className="scroll-mt-20 rounded-xl border bg-card p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold">
               {t('detailTitle', { number: detail.returnNumber })}

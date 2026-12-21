@@ -75,7 +75,10 @@ async function show(data: unknown, canManage = true) {
   await screen.findByTestId('admin-return-summary');
 }
 
+const scrolled = vi.fn();
 beforeEach(() => {
+  scrolled.mockReset();
+  Element.prototype.scrollIntoView = scrolled;
   api.mockReset();
   api.mockImplementation(async (path, options) => {
     if (options?.method === 'POST') return post();
@@ -106,6 +109,7 @@ describe('admin return by carrier (plan/50 SH6b)', () => {
         ],
       }),
     );
+    expect(scrolled).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('admin-return-way').textContent).toBe('by carrier, no driver');
     expect(screen.queryByTestId('admin-return-trip')).toBeNull();
     const labels = screen.getByTestId('admin-return-labels');
