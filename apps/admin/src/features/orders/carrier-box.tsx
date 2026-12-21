@@ -90,9 +90,8 @@ export function CarrierBox({
               {' · '}
               <span>
                 {t.rich('lastNews', {
-                  time: () => (
-                    <time dateTime={latest.time}>{formatScanTime(latest.time, locale)}</time>
-                  ),
+                  when: formatScanTime(latest.time, locale),
+                  time: (chunks) => <time dateTime={latest.time}>{chunks}</time>,
                 })}
               </span>
             </p>

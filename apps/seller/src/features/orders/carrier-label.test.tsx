@@ -500,6 +500,9 @@ describe('boxes with different ways', () => {
       />,
     );
     expect(screen.getByText('In transit')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('carrier-tracking').querySelector('p.font-medium')?.textContent,
+    ).toMatch(/Last news: \w{3} \d{1,2}, .*\d:\d\d/);
     const items = screen.getByRole('list', { name: 'Tracking history' }).querySelectorAll('li');
     expect(items.length).toBe(2);
     expect(items[0]?.textContent).toContain('Dallas, TX, US');

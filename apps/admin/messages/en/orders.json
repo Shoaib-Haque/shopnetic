@@ -431,7 +431,7 @@
       "byTracking": "Delivered by carrier · tracking {tracking}",
       "trackOnCarrier": "Track on carrier site",
       "noNews": "No news yet",
-      "lastNews": "Last news: {time}",
+      "lastNews": "Last news: <time>{when}</time>",
       "scansLabel": "Tracking history",
       "needsAttention": "Needs attention: {reason}",
       "trackingStatus": {

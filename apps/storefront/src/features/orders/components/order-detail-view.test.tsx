@@ -1145,6 +1145,11 @@ describe('delivered by carrier (plan/50 SH4b)', () => {
       },
       { timeout: 3000 },
     );
+    expect(
+      Array.from(screen.getByTestId('carrier-tracking').querySelectorAll('p')).find((el) =>
+        el.textContent?.includes('Last news'),
+      )?.textContent,
+    ).toMatch(/Last news: \w{3} \d{1,2}, .*\d:\d\d/);
     const items = screen.getByRole('list', { name: 'Tracking history' }).querySelectorAll('li');
     expect(items.length).toBe(2);
     expect(items[0]?.textContent).toContain('Austin, TX, US');

@@ -1013,7 +1013,7 @@
       "tracking": "Tracking number: {number}",
       "trackOnCarrier": "Track on carrier site",
       "noNews": "No news yet",
-      "lastNews": "Last news: {time}",
+      "lastNews": "Last news: <time>{when}</time>",
       "scansLabel": "Tracking history",
       "trackingStatus": {
         "PRE_TRANSIT": "Label created, awaiting carrier pickup",

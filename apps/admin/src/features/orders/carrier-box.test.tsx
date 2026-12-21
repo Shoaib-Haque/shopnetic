@@ -166,6 +166,9 @@ describe('CarrierBox', () => {
     expect(screen.getByTestId('carrier-attention').textContent).toContain('Carrier problem');
     expect(screen.getByText('Delivery problem')).toBeTruthy();
     expect(
+      screen.getByTestId('carrier-tracking').querySelector('p.font-medium')?.textContent,
+    ).toMatch(/Last news: \w{3} \d{1,2}, .*\d:\d\d/);
+    expect(
       screen.queryByRole('button', { name: 'Mark box 1 of Acme as lost by carrier' }),
     ).toBeNull();
 

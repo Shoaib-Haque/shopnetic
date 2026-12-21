@@ -294,7 +294,7 @@
         "tracking": "Delivered by carrier · tracking number {tracking}",
         "trackOnCarrier": "Track on carrier site",
         "noNews": "No news yet",
-        "lastNews": "Last news: {time}",
+        "lastNews": "Last news: <time>{when}</time>",
         "scansLabel": "Tracking history",
         "status": {
           "PRE_TRANSIT": "Label created, awaiting carrier pickup",

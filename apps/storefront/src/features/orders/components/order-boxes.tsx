@@ -76,7 +76,8 @@ export function CarrierLine({
               {' · '}
               <span>
                 {t.rich('lastNews', {
-                  time: () => <time dateTime={latest.time}>{dateTime(latest.time, locale)}</time>,
+                  when: dateTime(latest.time, locale),
+                  time: (chunks) => <time dateTime={latest.time}>{chunks}</time>,
                 })}
               </span>
             </p>
