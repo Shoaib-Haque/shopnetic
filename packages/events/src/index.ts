@@ -96,6 +96,10 @@ export const DomainEvent = {
   RETURN_LABEL_READY: 'return.label_ready',
   /** plan/50 SH-T79: scans of a return or send-back label were worked (ids only, live re-read). */
   RETURN_TRACKING_UPDATED: 'return.tracking_updated',
+  /** plan/50 SH-T80: day 10 of an unused return label (payload has `lastDay`). */
+  RETURN_LABEL_REMINDER: 'return.label_reminder',
+  /** plan/50 SH-T80: a send-back label without a scan for 7 days (seller reminder). */
+  RETURN_SEND_BACK_NO_SCAN: 'return.send_back_no_scan',
   RETURN_ESCALATED: 'return.escalated',
   RETURN_ESCALATION_DECIDED: 'return.escalation_decided',
   // payments (written to the orders outbox)

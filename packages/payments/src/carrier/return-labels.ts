@@ -1,5 +1,6 @@
 import { OPEN_LABEL_STATUSES } from '@shopnetic/contracts';
 import { Prisma, type PrismaClient } from '@shopnetic/db';
+import { DomainEvent } from '@shopnetic/events';
 import type { LedgerTx } from '../ledger/ledger.js';
 import { dbTimeIn, inTransaction } from '../operations/common.js';
 import { PaymentError, SYSTEM_ACTOR, type PaymentActor } from '../operations/types.js';
@@ -210,4 +211,214 @@ export async function findReturnsWantingLabel(
     ORDER BY r."approved_at" ASC
     LIMIT ${limit}`);
   return rows.map((r) => r.id);
+}
+
+// ─── Unused return labels and silent send-backs (SH-T80, SH-D9) ─────────────
+
+/** SH-D9: the buyer is reminded on day 10 and the return is cancelled on day 14. */
+export const RETURN_LABEL_REMIND_DAYS = 10;
+export const RETURN_LABEL_KEEP_DAYS = 14;
+/** SH-T80: a send-back label without a scan for this long reminds the seller. */
+export const SEND_BACK_NO_SCAN_DAYS = 7;
+
+const DAY_MS = 86_400_000;
+
+interface UnsentRow {
+  id: string;
+  orderId: string;
+  subOrderId: string;
+  returnNumber: string;
+  boughtAt: Date;
+}
+
+/** Carrier returns still waiting for the drop-off whose label was bought on or before `boughtBy`. */
+async function unsentReturns(
+  prisma: PrismaClient,
+  boughtBy: Date,
+  onlyNotReminded: boolean,
+  limit: number,
+): Promise<UnsentRow[]> {
+  return prisma.$queryRaw<UnsentRow[]>(Prisma.sql`
+    SELECT r."id", r."order_id" AS "orderId", r."sub_order_id" AS "subOrderId",
+           r."return_number" AS "returnNumber", l."bought_at" AS "boughtAt"
+    FROM "orders"."return_request" r
+    JOIN "shipping"."label" l ON l."return_id" = r."id" AND l."kind" = 'return'
+    WHERE r."way" = 'carrier' AND r."status" = 'approved'
+      AND l."status" = 'bought' AND l."first_scan_at" IS NULL
+      AND l."bought_at" <= ${boughtBy}
+      ${onlyNotReminded ? Prisma.sql`AND r."label_reminded_at" IS NULL` : Prisma.empty}
+    ORDER BY l."bought_at" ASC
+    LIMIT ${limit}`);
+}
+
+/** Still approved and the label still unused, under the lock. */
+async function stillUnsent(tx: LedgerTx, returnId: string): Promise<boolean> {
+  await lockReturnLabels(tx, returnId);
+  const ret = await tx.returnRequest.findUniqueOrThrow({
+    where: { id: returnId },
+    select: { status: true, way: true },
+  });
+  if (ret.status !== 'approved' || ret.way !== 'carrier') return false;
+  const used = await tx.shippingLabel.count({
+    where: { returnId, kind: 'return', firstScanAt: { not: null } },
+  });
+  return used === 0;
+}
+
+/**
+ * Day 10 of an unused return label (SH-D9): one reminder to the buyer with the last day to drop the
+ * box off. Returns how many were sent.
+ */
+export async function remindUnsentReturnLabels(
+  prisma: PrismaClient,
+  now: Date,
+  limit = 200,
+): Promise<number> {
+  const rows = await unsentReturns(
+    prisma,
+    new Date(now.getTime() - RETURN_LABEL_REMIND_DAYS * DAY_MS),
+    true,
+    limit,
+  );
+  let sent = 0;
+  for (const row of rows) {
+    const lastDay = new Date(row.boughtAt.getTime() + RETURN_LABEL_KEEP_DAYS * DAY_MS);
+    if (lastDay <= now) continue; // past day 14: the cancel step takes it
+    const done = await inTransaction(prisma, async (tx) => {
+      if (!(await stillUnsent(tx, row.id))) return false;
+      const claimed = await tx.returnRequest.updateMany({
+        where: { id: row.id, labelRemindedAt: null },
+        data: { labelRemindedAt: now },
+      });
+      if (claimed.count === 0) return false;
+      await tx.orderOutbox.create({
+        data: {
+          aggregateType: 'return_request',
+          aggregateId: row.id,
+          eventType: DomainEvent.RETURN_LABEL_REMINDER,
+          payload: {
+            orderId: row.orderId,
+            subOrderId: row.subOrderId,
+            returnId: row.id,
+            returnNumber: row.returnNumber,
+            lastDay: lastDay.toISOString(),
+          },
+        },
+      });
+      return true;
+    });
+    if (done) sent += 1;
+  }
+  return sent;
+}
+
+/**
+ * Day 14 of an unused return label (SH-D9): the return is cancelled as "not sent". Nothing is
+ * charged (the label is paid only when used); a scan after this flags `scan_after_close`. The buyer
+ * can ask again while the return window is open. Returns how many were cancelled.
+ */
+export async function cancelUnsentReturns(
+  prisma: PrismaClient,
+  now: Date,
+  limit = 200,
+): Promise<number> {
+  const rows = await unsentReturns(
+    prisma,
+    new Date(now.getTime() - RETURN_LABEL_KEEP_DAYS * DAY_MS),
+    false,
+    limit,
+  );
+  let cancelled = 0;
+  for (const row of rows) {
+    const done = await inTransaction(prisma, async (tx) => {
+      if (!(await stillUnsent(tx, row.id))) return false;
+      await tx.returnRequest.update({
+        where: { id: row.id },
+        data: { status: 'cancelled', cancelledAt: now },
+      });
+      await tx.returnLine.updateMany({
+        where: { returnId: row.id, isOpen: true },
+        data: { isOpen: false },
+      });
+      await tx.returnEvent.create({
+        data: {
+          returnId: row.id,
+          type: 'return.cancelled',
+          payload: { reason: 'not_sent' },
+          actorType: 'system',
+        },
+      });
+      await tx.orderOutbox.create({
+        data: {
+          aggregateType: 'return_request',
+          aggregateId: row.id,
+          eventType: DomainEvent.RETURN_CANCELLED,
+          payload: {
+            orderId: row.orderId,
+            subOrderId: row.subOrderId,
+            returnId: row.id,
+            returnNumber: row.returnNumber,
+            reason: 'not_sent',
+          },
+        },
+      });
+      return true;
+    });
+    if (done) cancelled += 1;
+  }
+  return cancelled;
+}
+
+/**
+ * A send-back label bought 7 days ago and never scanned (SH-T80): the seller is reminded once
+ * (`no_scan_reminded_at`). The admin list shows it as `no_scan` (SH-T81). Returns how many.
+ */
+export async function remindSendBackNoScan(
+  prisma: PrismaClient,
+  now: Date,
+  limit = 200,
+): Promise<number> {
+  const cutoff = new Date(now.getTime() - SEND_BACK_NO_SCAN_DAYS * DAY_MS);
+  const rows = await prisma.$queryRaw<
+    (UnsentRow & { labelId: string; sellerId: string })[]
+  >(Prisma.sql`
+    SELECT r."id", r."order_id" AS "orderId", r."sub_order_id" AS "subOrderId",
+           r."return_number" AS "returnNumber", l."bought_at" AS "boughtAt",
+           l."id" AS "labelId", r."seller_id" AS "sellerId"
+    FROM "orders"."return_request" r
+    JOIN "shipping"."label" l ON l."return_id" = r."id" AND l."kind" = 'send_back'
+    WHERE r."way" = 'carrier' AND r."status" = 'sending_back'
+      AND l."status" = 'bought' AND l."first_scan_at" IS NULL
+      AND l."no_scan_reminded_at" IS NULL AND l."bought_at" <= ${cutoff}
+    ORDER BY l."bought_at" ASC
+    LIMIT ${limit}`);
+  let sent = 0;
+  for (const row of rows) {
+    const done = await inTransaction(prisma, async (tx) => {
+      await lockReturnLabels(tx, row.id);
+      const claimed = await tx.shippingLabel.updateMany({
+        where: { id: row.labelId, noScanRemindedAt: null, firstScanAt: null, status: 'bought' },
+        data: { noScanRemindedAt: now },
+      });
+      if (claimed.count === 0) return false;
+      await tx.orderOutbox.create({
+        data: {
+          aggregateType: 'return_request',
+          aggregateId: row.id,
+          eventType: DomainEvent.RETURN_SEND_BACK_NO_SCAN,
+          payload: {
+            orderId: row.orderId,
+            subOrderId: row.subOrderId,
+            returnId: row.id,
+            returnNumber: row.returnNumber,
+            sellerId: row.sellerId,
+            labelId: row.labelId,
+          },
+        },
+      });
+      return true;
+    });
+    if (done) sent += 1;
+  }
+  return sent;
 }

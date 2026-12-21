@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DomainEvent } from '@shopnetic/events';
 import {
+  cancelUnsentReturns,
   ensureReturnLabel,
   FakeCarrierProvider,
   findDailyTrackingCheckLabels,
@@ -9,6 +10,8 @@ import {
   lookUpBuyingLabel,
   processTrackingEvent,
   recordTrackingEvents,
+  remindSendBackNoScan,
+  remindUnsentReturnLabels,
   requestLabel,
   returnWayOf,
   type LabelContext,
@@ -24,7 +27,7 @@ const SIZE = { weightG: 900, lengthMm: 300, widthMm: 200, heightMm: 100 };
 const SENDER = { email: 'labels@shopnetic.test', phone: '+15550100100' };
 const meta = {};
 
-describe.skipIf(!hasDb)('Carrier return labels, plan/50 SH6a steps 4-6 (integration)', () => {
+describe.skipIf(!hasDb)('Carrier return labels, plan/50 SH6a steps 4-7 (integration)', () => {
   let kit: BoxesKit;
   let ctx: LabelContext;
   let returns: ReturnsService;
@@ -419,5 +422,119 @@ describe.skipIf(!hasDb)('Carrier return labels, plan/50 SH6a steps 4-6 (integrat
     expect(await outboxOf(ret.id, DomainEvent.RETURN_SENT_BACK)).toBe(1);
     // Send-back labels are booked when bought, never again at the scan.
     expect(await journals(back.id)).toHaveLength(0);
+  });
+
+  // ─── Step 7: unused return labels and silent send-backs (SH-T80, SH-D9) ───
+
+  const DAY = 86_400_000;
+
+  it('unused label: reminder once on day 10 with the last day, cancelled as not sent on day 14', async () => {
+    const { ret, label } = await carrierReturn();
+    const bought = label.boughtAt!.getTime();
+    const reminders = () =>
+      kit.prisma.orderOutbox.findMany({
+        where: { aggregateId: ret.id, eventType: DomainEvent.RETURN_LABEL_REMINDER },
+      });
+
+    await remindUnsentReturnLabels(kit.prisma, new Date(bought + 9.9 * DAY), 5000);
+    expect(await reminders()).toHaveLength(0);
+    await remindUnsentReturnLabels(kit.prisma, new Date(bought + 10 * DAY + 60_000), 5000);
+    const sent = await reminders();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.payload).toMatchObject({
+      returnId: ret.id,
+      returnNumber: ret.returnNumber,
+      lastDay: new Date(bought + 14 * DAY).toISOString(),
+    });
+    await remindUnsentReturnLabels(kit.prisma, new Date(bought + 12 * DAY), 5000);
+    expect(await reminders()).toHaveLength(1);
+
+    await cancelUnsentReturns(kit.prisma, new Date(bought + 13.9 * DAY), 5000);
+    expect((await retOf(ret.id)).status).toBe('approved');
+    await cancelUnsentReturns(kit.prisma, new Date(bought + 14 * DAY + 60_000), 5000);
+    const gone = await retOf(ret.id);
+    expect(gone.status).toBe('cancelled');
+    expect(await kit.prisma.returnLine.count({ where: { returnId: ret.id, isOpen: true } })).toBe(
+      0,
+    );
+    const ev = await kit.prisma.returnEvent.findFirstOrThrow({
+      where: { returnId: ret.id, type: 'return.cancelled' },
+    });
+    expect(ev.payload).toMatchObject({ reason: 'not_sent' });
+    const out = await kit.prisma.orderOutbox.findFirstOrThrow({
+      where: { aggregateId: ret.id, eventType: DomainEvent.RETURN_CANCELLED },
+    });
+    expect(out.payload).toMatchObject({ reason: 'not_sent' });
+    // Nothing was charged for the unused label.
+    expect(await journals(label.id)).toHaveLength(0);
+  });
+
+  it('a label that was used is never reminded or cancelled; past day 14 there is no late reminder', async () => {
+    const used = await carrierReturn();
+    await scan(used.label.trackingNo!, 'TRANSIT', new Date());
+    const usedBought = used.label.boughtAt!.getTime();
+    await remindUnsentReturnLabels(kit.prisma, new Date(usedBought + 11 * DAY), 5000);
+    await cancelUnsentReturns(kit.prisma, new Date(usedBought + 15 * DAY), 5000);
+    expect((await retOf(used.ret.id)).status).toBe('in_transit');
+    expect((await retOf(used.ret.id)).labelRemindedAt).toBeNull();
+
+    const late = await carrierReturn();
+    await remindUnsentReturnLabels(
+      kit.prisma,
+      new Date(late.label.boughtAt!.getTime() + 15 * DAY),
+      5000,
+    );
+    expect(
+      await kit.prisma.orderOutbox.count({
+        where: { aggregateId: late.ret.id, eventType: DomainEvent.RETURN_LABEL_REMINDER },
+      }),
+    ).toBe(0);
+  });
+
+  it('a send-back label without a scan for 7 days reminds the seller once', async () => {
+    const { ret, label } = await carrierReturn();
+    await kit.prisma.returnRequest.update({
+      where: { id: ret.id },
+      data: { status: 'sending_back' },
+    });
+    const boughtAt = new Date(Date.now() - 8 * DAY);
+    const back = await kit.prisma.shippingLabel.create({
+      data: {
+        kind: 'send_back',
+        returnId: ret.id,
+        subOrderId: label.subOrderId,
+        sellerId: label.sellerId,
+        status: 'bought',
+        provider: 'fake',
+        rateRef: `fake_rate.ok.USPS.${randomUUID().slice(0, 8)}`,
+        transactionRef: `fake_tx.${randomUUID()}`,
+        trackingNo: `SB${randomUUID().slice(0, 12)}`,
+        carrier: 'USPS',
+        service: 'Ground Advantage',
+        costMinor: 677n,
+        weightG: 900,
+        lengthMm: 300,
+        widthMm: 200,
+        heightMm: 100,
+        boughtAt,
+      },
+    });
+    const notices = () =>
+      kit.prisma.orderOutbox.findMany({
+        where: { aggregateId: ret.id, eventType: DomainEvent.RETURN_SEND_BACK_NO_SCAN },
+      });
+    await remindSendBackNoScan(kit.prisma, new Date(boughtAt.getTime() + 6.9 * DAY), 5000);
+    expect(await notices()).toHaveLength(0);
+    await remindSendBackNoScan(kit.prisma, new Date(), 5000);
+    const sent = await notices();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.payload).toMatchObject({
+      returnId: ret.id,
+      labelId: back.id,
+      sellerId: label.sellerId,
+    });
+    expect((await labelOf(back.id)).noScanRemindedAt).not.toBeNull();
+    await remindSendBackNoScan(kit.prisma, new Date(), 5000);
+    expect(await notices()).toHaveLength(1);
   });
 });

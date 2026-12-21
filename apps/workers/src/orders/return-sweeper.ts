@@ -11,6 +11,9 @@ import {
   type PaymentContext,
   type PaymentLogger,
   type RefundCall,
+  cancelUnsentReturns,
+  remindSendBackNoScan,
+  remindUnsentReturnLabels,
 } from '@shopnetic/payments';
 
 export const RETURN_SWEEPER_QUEUE_NAME = 'return-sweeper';
@@ -25,6 +28,12 @@ export interface ReturnSweepResult {
   caughtUp: number;
   /** plan/47 RT5: rejected items not escalated in 7 days, now going back to the buyer. */
   sentBack: number;
+  /** plan/50 SH-T80: day-10 reminders of unused return labels. */
+  labelReminders: number;
+  /** plan/50 SH-D9: carrier returns cancelled on day 14 as "not sent". */
+  notSent: number;
+  /** plan/50 SH-T80: send-back labels without a scan for 7 days (seller reminded). */
+  sendBackNoScan: number;
 }
 
 export interface ReturnSweeperDeps {
@@ -44,6 +53,8 @@ export interface ReturnSweeperDeps {
  *    existed, or a refund that could not be prepared) are refunded now; COD goes to the wallet.
  * 4) plan/47 RT5 (RT-D12, RT-P10): rejected items the buyer did not escalate within 7 days go back
  *    to the buyer: the return becomes a send-back task in the delivery pool.
+ * 5) plan/50 SH-T80, SH-D9: carrier returns whose label is unused: buyer reminder on day 10,
+ *    cancelled as "not sent" on day 14; send-back labels without a scan for 7 days remind the seller.
  */
 export async function sweepReturns({
   prisma,
@@ -51,7 +62,15 @@ export async function sweepReturns({
   payments,
   now = new Date(),
 }: ReturnSweeperDeps): Promise<ReturnSweepResult> {
-  const result: ReturnSweepResult = { reminders: 0, autoAccepted: 0, caughtUp: 0, sentBack: 0 };
+  const result: ReturnSweepResult = {
+    reminders: 0,
+    autoAccepted: 0,
+    caughtUp: 0,
+    sentBack: 0,
+    labelReminders: 0,
+    notSent: 0,
+    sendBackNoScan: 0,
+  };
 
   // 1) 24-hour seller reminder (sent once per return)
   const reminderCutoff = new Date(now.getTime() + REMINDER_LEAD_MS);
@@ -290,21 +309,13 @@ export async function sweepReturns({
     if (moved) result.sentBack += 1;
   }
 
-  if (
-    result.reminders > 0 ||
-    result.autoAccepted > 0 ||
-    result.caughtUp > 0 ||
-    result.sentBack > 0
-  ) {
-    logger.info(
-      {
-        reminders: result.reminders,
-        autoAccepted: result.autoAccepted,
-        caughtUp: result.caughtUp,
-        sentBack: result.sentBack,
-      },
-      'return sweeper completed',
-    );
+  // 5) Carrier returns (plan/50 SH-T80, SH-D9).
+  result.notSent = await cancelUnsentReturns(prisma, now);
+  result.labelReminders = await remindUnsentReturnLabels(prisma, now);
+  result.sendBackNoScan = await remindSendBackNoScan(prisma, now);
+
+  if (Object.values(result).some((n) => n > 0)) {
+    logger.info({ ...result }, 'return sweeper completed');
   }
   return result;
 }
