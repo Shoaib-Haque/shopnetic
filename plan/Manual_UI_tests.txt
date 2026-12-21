@@ -15,6 +15,9 @@ Manual UI test status:
 - 2026-12-15: section 20 added (Messaging, seller and admin, T429–T442, T451–T455; buyer rows T443–T450, T456–T459 in plan/41 R14). Not run by the owner yet.
 - 2026-12-16: section 21 added (Campaigns and slots, admin and seller, T460–T484, new seller T506; buyer rows T485–T505 in plan/41 R15). Not run by the owner yet.
 - 2026-12-16: section 22 added (Shipping zones, admin, buyer, seller, T507–T517). Not run by the owner yet.
+- 2026-12-16 to 2026-12-21: sections 23 to 27 added (Boxes T518–T526, partial shipments T527–T537, carrier labels T538–T551,
+  tracking T552–T559, carrier returns and costs T560–T569). Not run by the owner yet; what Claude checked on review is marked.
+- 2026-12-21: section 28 (Bell texts, T570) and section 29 (missing shipping tests, T571–T579) added. Not run by the owner yet.
 
 ========== 2. Storefront: moved to plan/41-storefront-manual-tests.md (2026-11-24, in git). Mark results there. ==========
 Only the admin / cross-app tests of the old list stay here.
@@ -1245,13 +1248,16 @@ in that zone; a seller with stock of X in a warehouse.
         CARRIER_PROVIDER=none the carrier choice is off with a reason. "Other settings": label limit $50.00 saved. [50 D1]
 [ ] T539. Checkout to the Texas address -> each seller says "Delivered by carrier"; Cash on delivery is off: "a carrier delivers here
         and takes no cash". Chose cash first, then change to the Texas address -> back to card with a message. [50 D1]
+        (Partly checked by Claude on review 2026-12-18: carrier way shown, cash refused. Left: the move from cash back to card.)
 [ ] T540. Place the order -> confirmation and order page say "Delivered by carrier"; no delivery code; Cancel is offered. [50 D1]
 [ ] T541. Seller: the box has "Get label", not "Mark as packed". Dialog: 1.2 kg (2.65 lb beside it), size empty -> allowed; 0 kg
         and 70 kg -> refused with a message. The line "the buyer's card is charged now" is shown. [50 D2]
 [ ] T542. "Get label" with a double click -> one request; "Buying..." then "Ready" by itself (no reload): carrier, tracking
         number, "Open label" (name and address only in the file). The box is packed; the buyer is charged once. [50 D2]
+        (Partly checked by Claude on review 2026-12-18: Get label from the screen, tracking, box packed, one charge. Left: the double click.)
 [ ] T543. Buyer page now: "Delivered by carrier · tracking number ...", no Cancel, one line why. The confirmed and on-its-way
         emails say nothing about a driver or a code. [50 D9]
+        (Partly checked by Claude on review 2026-12-18: buyer page and confirmed email. Left: the on-its-way email.)
 [ ] T544. Card that declines (test card) -> label "Failed: the buyer's card was declined", nothing bought; the seller can cancel
         the order. [50 D3]
 [ ] T545. Seller: "Void label" -> confirm -> "Void sent", then "Voided"; the box is not packed again and a new label can be made.
@@ -1262,8 +1268,10 @@ in that zone; a seller with stock of X in a warehouse.
         [50 D9]
 [ ] T548. Admin order page of a waiting carrier box -> "Switch to own staff" with a note -> the box goes to the delivery list,
         the driver takes it, no second charge. Not offered once a label is bought. [50 D10]
+        (Partly checked by Claude on review 2026-12-18: the switch, over the API, and its refusal once a label is bought. Left: the driver takes it, no second charge.)
 [ ] T549. Admin, Carrier labels: list with cost and buyer fee, filters (status, carrier, day), "Needs attention (n)", "Still owed".
         Correction: more and money back. "Bill paid": $0 and more than owed refused; a right amount lowers "Still owed". [50 SH-T55]
+        (Partly checked by Claude on review 2026-12-18: list, attention, correction both ways, $0 and too high bills refused. Left: a right bill amount, all filters.)
 [ ] T550. Staff without shipping:labels:read: no "Carrier labels" in the menu, the page is not found. Without shipping:manage: the
         list shows but no Void, Correction or Bill paid. Own-staff delivery lists never show carrier boxes. [50 SH-T52, SH-T55]
 [ ] T551. Slow API, 500, malformed answer and offline on Get label, Void, Correction, Bill paid and Switch -> message, inputs
@@ -1276,6 +1284,7 @@ the workers and realtime gateway running; a card order with a bought carrier lab
         Own-staff boxes are unchanged. [50 D5, D6]
 [ ] T553. Run `pnpm --filter @shopnetic/payments carrier:send-event -- --label <label id> --status TRANSIT --api <review API url>` -> buyer order page updates live without
         reload to "In transit", last news time, and scan list newest first (time only when place is missing). [50 D5, D19]
+        (Partly checked by Claude on review 2026-12-21: live update on the buyer page, newest first. Left: the full text of every status.)
 [ ] T554. Run `pnpm --filter @shopnetic/payments carrier:send-event -- --label <label id> --status DELIVERED --api <review API url>` -> box moves to Delivered; buyer gets
         delivered email with invoice. [50 D19]
 [ ] T555. On a second carrier box, run `pnpm --filter @shopnetic/payments carrier:send-event -- --label <label id> --status RETURNED --api <review API url>` -> box moves to
@@ -1297,22 +1306,52 @@ Needs: as in section 26, plus a delivered order whose box went by carrier (T554)
         "Open label" opens the PDF in a new tab, last day is 14 days after the label was bought; no return code. [50 E4]
 [ ] T561. Keep the page open and send TRANSIT, then DELIVERED for the return label (carrier:send-event) -> steps and scan list
         change without a reload; the label card goes away; the seller page shows the same scans. [50 E4]
+        (Partly checked by Claude on review 2026-12-21: buyer page changes on every scan without a reload. Left: the same scans on the seller page.)
 [ ] T562. Seller rejects the item -> buyer sees "coming back by carrier" without a code; seller "Get label" with weight and
         size -> "Open label"; "Void label" -> a new label can be made. [50 E8, E9]
+        (Partly checked by Claude on review 2026-12-21: Get label, Void label and a new label. Left: the buyer text without a code.)
 [ ] T563. TRANSIT, then DELIVERED for the send-back label -> no Open or Void after the first scan; the return closes. [50 E8]
+        (Partly checked by Claude on review 2026-12-21: the delivery scan closes the return. Left: no Open or Void after the first scan.)
 [ ] T564. Admin, Returns: a carrier return shows the way, labels and scans, no driver and no "Reassign trip". "Switch to own
         staff" needs a note -> it goes to the pickup list and the buyer gets a code; not offered after a scan. [50 E6]
-[ ] T565. Admin, "Accept as lost" on a carrier return in transit -> the text says Shopnetic pays the seller; the buyer gets the
+        (Partly checked by Claude on review 2026-12-21: switch with a note, buyer gets a code. Left: not offered after a scan.)
+[x] T565. (Passed by Claude on review 2026-12-21.) Admin, "Accept as lost" on a carrier return in transit -> the text says Shopnetic pays the seller; the buyer gets the
         full refund, the seller's balance goes up. [50 E6]
-[ ] T566. Admin, Carrier labels: return and send-back labels are marked and link to the return; an unused return label says
+[x] T566. (Passed by Claude on review 2026-12-21.) Admin, Carrier labels: return and send-back labels are marked and link to the return; an unused return label says
         "Nothing yet: paid when used" and has no Void or Correction. [50 E10]
 [ ] T567. Admin, Shipping costs by zone: 7 days, 30 days, last month, own days; total = sum of the rows; own-staff zones show
         "fees only"; over 366 days refused; CSV has the same numbers; staff without shipping:labels:read do not see it. [50 E11]
+        (Partly checked by Claude on review 2026-12-21: costs page, CSV, totals match the ledger. Left: staff without shipping:labels:read.)
 [ ] T568. Slow API, 500, malformed answer, offline and double click on Open label, Get label, Void label, Switch to own staff and
         Download CSV -> own message each, typed values stay, one request. [50 F1-F3, F6]
+        (Partly checked by Claude on review 2026-12-21: Get label, Switch to own staff and the costs page. Left: Open label, Void label.)
 [ ] T569. 390 px and dark mode: buyer return page, seller return panel, admin returns, labels and costs pages fit without
         sideways scroll (the costs table scrolls inside its own box). [50 F5]
+        (Partly checked by Claude on review 2026-12-21: buyer, seller and costs pages at 390 px. Left: admin returns and labels pages, dark mode.)
 
 ========== 28. Bell texts (written 2026-12-21 by Claude, plan/15) ==========
 [ ] T570. Buyer and seller bell: return, replacement, carrier and dispute entries are full sentences, never only an order number.
         Click a return entry -> that return opens. 390 px and dark mode: long texts wrap. [15 section 5]
+        (Partly checked by Claude on review 2026-12-21: texts, click on a return, 390 px. Left: dispute entries.)
+
+========== 29. Shipping: tests that were missing (written 2026-12-21 by Claude, plan/50) ==========
+Needs: as in sections 23 and 25, with CARRIER_PROVIDER=fake. The fake carrier reads line 2 of the buyer's address: "fake:carrier_account"
+makes UPS refuse. Dates are moved in the review database only.
+[ ] T571. Order with 2 boxes: box 1 delivered 8 days ago, box 2 delivered today (move the dates) -> after the hourly job the
+        seller's money is still held; box 2 delivered 7 days ago -> next run releases all of it, once. [50 B6]
+[ ] T572. Seller, order with a carrier box: "Mark all boxes as packed" is not offered or says "Get the label for that box first";
+        no box is packed. [50 D11]
+[ ] T573. Buyer address line 2 "fake:carrier_account" -> "Get label" where UPS is the cheapest -> the label comes from the next
+        carrier (USPS), the seller sees USPS, the buyer is charged once. [50 D12]
+[ ] T574. Get a label, void it, do not send the box; move its pack day 7 days back -> after the hourly job the order is cancelled
+        and the buyer gets everything back. The same with a label still bought -> nothing happens. [50 D13]
+[ ] T575. Seller warehouse without a state -> "Get label" says the warehouse needs a full US address with a state; nothing is
+        charged. Add the state -> "Get label" works. [50 D14]
+[ ] T576. Return with "Replace" in a carrier zone, seller accepts -> the replacement box has "Get label"; the buyer pays nothing,
+        sees the tracking number and no delivery code. [50 E2]
+[ ] T577. Unused return label: move its bought date 10 days back -> one reminder email and bell; 14 days back -> return cancelled
+        as "not sent", email and bell; asking again works only inside the return window. [50 E5]
+[ ] T578. Order with one box by carrier and one by own staff, both delivered. Return an item of each in one request -> own-staff
+        pickup with a code, no carrier label. [50 E7]
+[ ] T579. Carrier service down (Shippo test key, API machine without internet) -> checkout still works; "Get label" says "The
+        carrier service does not answer...", nothing is charged; with internet again it works. [50 F4]

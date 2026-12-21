@@ -496,7 +496,8 @@ Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one
 Same test under another number: 12-1.1 = 11.1, 12-2.1 = 10.9, 12-2.6 = 10.14.
 
 Not built, so no test: wishlist and heart burst, card quick-add, trending searches on an empty field, forgot password /
-change password, carrier tracking, guest checkout, /en/account address book.
+change password, guest checkout, /en/account address book.
+Carrier delivery, tracking and carrier returns (`50`): buyer tests are in `plan/Manual_UI_tests.txt` sections 22 to 29.
 Sections O to Q follow `42` section 13, `35` and `15` section 5, not `04`.
 
 Known open: speed (T with "KNOWN FAIL"), light plain 404 for /en/nope, dev-only script warning on in-app 404, screen reader 16.17 not run.

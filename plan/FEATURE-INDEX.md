@@ -46,7 +46,7 @@ a single `Ctrl+F`, not a re-read.
 | **Shipped** | Built — confirmed against actual code (`apps/`, `packages/`), not just a doc's "Built" claim, since docs can lag reality. For work from `42` onward: also passed on the review stack. |
 | **Built, review pending** | Code and tests are in, but the flow has not yet passed in the browser on the review stack. |
 | **Building** | Has uncommitted/in-progress code in the working tree right now. |
-| **Planned, scheduled** | Specced and assigned to a numbered batch (today `50`). |
+| **Planned, scheduled** | Specced and assigned to a numbered batch (today none). |
 | **Decided** | An earlier open decision that the owner has settled. |
 | **Planned, unscheduled** | Fully specced in a plan doc, no code yet, not explicitly deferred. |
 | **Deferred** | Explicitly out-of-scope-for-v1 with a stated reason (usually `plan/00` section 5). |
