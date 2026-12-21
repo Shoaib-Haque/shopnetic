@@ -102,7 +102,7 @@
     "byCarrier": "By carrier",
     "labels": {
       "title": "Carrier labels",
-      "intro": "Every label sellers bought for boxes that go by carrier: what it cost Shopnetic and what the buyer paid for shipping.",
+      "intro": "Every label for boxes that go by carrier, and for returns: what it cost Shopnetic and what the buyer paid for shipping.",
       "owed": "Still owed to the carrier",
       "views": "Which labels",
       "all": "All labels",
@@ -154,20 +154,20 @@
         "address_invalid": "The carrier did not find the buyer address.",
         "sender_invalid": "The seller warehouse is not a valid US address.",
         "provider_down": "The carrier service did not answer.",
-        "cancelled": "Stopped: the box was cancelled.",
+        "cancelled": "Stopped: it was no longer needed.",
         "duplicate": "A second copy of a label; it is being voided."
       },
       "void": {
         "open": "Void",
-        "named": "Void the label of order {number}",
+        "named": "Void the label of {number}",
         "title": "Void this label?",
         "body": "The box goes back to not packed and the seller must get a new label. The cost is reversed once the carrier confirms.",
         "confirm": "Void label",
-        "done": "Void of order {number} sent to the carrier."
+        "done": "Void of {number} sent to the carrier."
       },
       "correction": {
         "open": "Correction",
-        "named": "Correction for the label of order {number}",
+        "named": "Correction for the label of {number}",
         "title": "Correction for {number}",
         "body": "The label cost {cost}. Enter what the carrier charged on top, or gave back.",
         "direction": "The carrier",
@@ -185,14 +185,14 @@
       },
       "check": {
         "open": "Mark as checked",
-        "named": "Mark label of order {number} as checked",
+        "named": "Mark the label of {number} as checked",
         "title": "Mark this label as checked?",
         "body": "Clears this flag after you have checked it with the carrier.",
         "note": "Note",
         "noteHint": "Required, 1 to 500 characters. Kept in the audit log.",
         "noteRequired": "Enter a note.",
         "confirm": "Mark as checked",
-        "done": "Label of order {number} marked as checked."
+        "done": "Label of {number} marked as checked."
       },
       "form": {
         "amount": "Amount ($)",
@@ -221,6 +221,50 @@
         "labelPending": "A label of this box is being bought. Try again in a minute.",
         "providerDown": "The carrier service does not answer. Try again in a few minutes.",
         "invalid": "Some values are not valid. Check the form."
+      },
+      "kinds": {
+        "outbound": "Order",
+        "return": "Return",
+        "send_back": "Send-back"
+      },
+      "pendingNoCard": "Waiting to be bought",
+      "notUsed": "Nothing yet: paid when used"
+    },
+    "costs": {
+      "title": "Shipping costs by zone",
+      "intro": "What buyers and sellers paid for shipping against what carrier labels cost Shopnetic. Days are in UTC.",
+      "range": "Days",
+      "from": "From",
+      "to": "To",
+      "apply": "Apply",
+      "csv": "Download CSV",
+      "columns": {
+        "zone": "Zone",
+        "outboundFees": "Shipping fees",
+        "returnFees": "Return fees",
+        "labelCost": "Label costs",
+        "labels": "Labels",
+        "margin": "Fees minus cost"
+      },
+      "noZone": "No zone",
+      "noZoneHint": "Orders from before zones",
+      "ways": {
+        "own_staff": "Own staff",
+        "carrier": "Carrier"
+      },
+      "ownStaffHint": "Own staff: fees only",
+      "total": "Total",
+      "empty": "No shipping fees or labels on these days.",
+      "note": "Shipping fees count on the day they were paid, less what was given back on these days. Return fees are the fees taken when a return was refunded. Label costs count on the day the label was bought, with voids and corrections; an unused return label costs nothing.",
+      "errors": {
+        "offline": "You are offline. Check your connection and try again.",
+        "failed": "Could not load the shipping costs. Please try again.",
+        "csvOffline": "You are offline. The file was not downloaded.",
+        "csvFailed": "Could not download the CSV. Please try again.",
+        "rateLimited": "Too many exports. Wait a minute and try again.",
+        "order": "The first day must be on or before the last day.",
+        "max": "Choose at most {max} days.",
+        "missing": "Choose both days."
       }
     }
   }

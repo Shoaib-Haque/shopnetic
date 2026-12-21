@@ -76,6 +76,52 @@ export function GetLabelDialog({
 }) {
   const t = useTranslations('orders.labels');
   const tOrders = useTranslations('orders');
+  return (
+    <LabelSizeDialog
+      openFor={target?.box.id ?? null}
+      title={
+        target && target.order.boxes.length > 1
+          ? t('form.titleBox', { no: target.box.boxNo })
+          : t('form.title')
+      }
+      hint={target?.box.labelSize ?? null}
+      charges={target?.box.labelCharges ?? false}
+      busy={busy}
+      error={error === null ? null : tOrders(`errors.${error}`)}
+      locale={locale}
+      onClose={onClose}
+      onSubmit={(size) => (target ? onSubmit(target, size) : undefined)}
+    />
+  );
+}
+
+/** The weight and size form of a carrier label: a box of an order, or a send-back of a return. */
+export function LabelSizeDialog({
+  openFor,
+  title,
+  hint = null,
+  charges = false,
+  busy,
+  error,
+  locale,
+  onClose,
+  onSubmit,
+}: {
+  /** What the label is for; null = closed. A new value starts a fresh form. */
+  openFor: string | null;
+  title: string;
+  hint?: SellerOrderBox['labelSize'];
+  /** The buyer's card is charged when the label is bought. */
+  charges?: boolean;
+  busy: boolean;
+  /** The text to show; what was typed stays. */
+  error: string | null;
+  locale: string;
+  onClose: () => void;
+  onSubmit: (size: LabelBoxSize) => void;
+}) {
+  const t = useTranslations('orders.labels');
+  const tOrders = useTranslations('orders');
   const id = useId();
   const online = useOnline();
   const [form, setForm] = useState<Record<SizeField, string>>({
@@ -85,8 +131,6 @@ export function GetLabelDialog({
     height: '',
   });
   const [tried, setTried] = useState(false);
-  const boxId = target?.box.id;
-  const hint = target?.box.labelSize ?? null;
 
   useEffect(() => {
     setForm({
@@ -97,7 +141,7 @@ export function GetLabelDialog({
     });
     setTried(false);
     // A new box starts from its own values; the hint object is new on every read.
-  }, [boxId]);
+  }, [openFor]);
 
   const weightG = parseLabelKg(form.weight);
   const sides = {
@@ -117,10 +161,10 @@ export function GetLabelDialog({
 
   function submit() {
     setTried(true);
-    if (!target || busy || !online) return;
+    if (openFor === null || busy || !online) return;
     const { length, width, height } = sides;
     if (weightG === null || length === null || width === null || height === null) return;
-    onSubmit(target, { weightG, lengthMm: length, widthMm: width, heightMm: height });
+    onSubmit({ weightG, lengthMm: length, widthMm: width, heightMm: height });
   }
 
   const field = (name: SizeField, unit: 'kg' | 'cm', other: string | null) => (
@@ -154,20 +198,19 @@ export function GetLabelDialog({
   );
 
   return (
-    <Modal open={target !== null} onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
+    <Modal
+      open={openFor !== null}
+      onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}
+    >
       <ModalContent size="md" closeLabel={tOrders('close')}>
         <ModalHeader>
-          <ModalTitle>
-            {target && target.order.boxes.length > 1
-              ? t('form.titleBox', { no: target.box.boxNo })
-              : t('form.title')}
-          </ModalTitle>
+          <ModalTitle>{title}</ModalTitle>
           <ModalDescription>{t('form.body')}</ModalDescription>
         </ModalHeader>
         <ModalBody className="space-y-4">
           {error ? (
             <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-              {tOrders(`errors.${error}`)}
+              {error}
             </p>
           ) : null}
           {field(
@@ -189,9 +232,7 @@ export function GetLabelDialog({
               );
             })}
           </div>
-          {target?.box.labelCharges ? (
-            <p className="rounded-md bg-muted p-3 text-sm">{t('form.charges')}</p>
-          ) : null}
+          {charges ? <p className="rounded-md bg-muted p-3 text-sm">{t('form.charges')}</p> : null}
           {!online ? (
             <p role="status" className="text-sm text-destructive">
               {tOrders('errors.offline')}
@@ -224,13 +265,39 @@ export function VoidLabelDialog({
   onVoid: (target: SplitTarget) => void;
 }) {
   const t = useTranslations('orders.labels');
+  return (
+    <VoidDialog
+      open={target !== null}
+      body={t('void.body')}
+      busy={busy}
+      onClose={onClose}
+      onVoid={() => (target ? onVoid(target) : undefined)}
+    />
+  );
+}
+
+/** Asks before a bought label is voided; `body` says what happens to the parcel. */
+export function VoidDialog({
+  open,
+  body,
+  busy,
+  onClose,
+  onVoid,
+}: {
+  open: boolean;
+  body: string;
+  busy: boolean;
+  onClose: () => void;
+  onVoid: () => void;
+}) {
+  const t = useTranslations('orders.labels');
   const tOrders = useTranslations('orders');
   return (
-    <Modal open={target !== null} onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
+    <Modal open={open} onOpenChange={(next) => (!next && !busy ? onClose() : undefined)}>
       <ModalContent size="sm" closeLabel={tOrders('close')}>
         <ModalHeader>
           <ModalTitle>{t('void.title')}</ModalTitle>
-          <ModalDescription>{t('void.body')}</ModalDescription>
+          <ModalDescription>{body}</ModalDescription>
         </ModalHeader>
         <ModalFooter className="gap-2">
           <Button variant="outline" onClick={onClose} disabled={busy} className="min-h-11">
@@ -238,7 +305,7 @@ export function VoidLabelDialog({
           </Button>
           <Button
             variant="destructive"
-            onClick={() => (target && !busy ? onVoid(target) : undefined)}
+            onClick={() => (busy ? undefined : onVoid())}
             loading={busy}
             disabled={busy}
             className="min-h-11"
@@ -251,26 +318,14 @@ export function VoidLabelDialog({
   );
 }
 
-/** The label of one carrier box: its state and what can be done (plan/50 SH4b step 3). */
-export function CarrierLabelPanel({
-  order,
-  box,
-  actions,
-}: {
-  order: SellerOrderSummary;
-  box: SellerOrderBox;
-  actions: OrderActions;
-}) {
-  const t = useTranslations('orders.labels');
+/** Opens a label file in a new tab, one at a time; a failure is a toast. */
+export function useLabelFile(link: () => Promise<string>): {
+  opening: boolean;
+  openFile: () => Promise<void>;
+} {
   const tOrders = useTranslations('orders');
-  const locale = useLocale();
-  const online = useOnline();
   const [opening, setOpening] = useState(false);
   const openingRef = useRef(false);
-  const blocked = actions.busyId !== null || !online;
-  const label = box.label;
-  const target = { order, box };
-  const named = order.boxes.length > 1;
 
   async function openFile() {
     if (openingRef.current) return;
@@ -279,7 +334,7 @@ export function CarrierLabelPanel({
     // Opened before the answer, so the browser does not block it as a popup.
     const tab = window.open('', '_blank');
     try {
-      const url = await boxLabelLink(order.id, box.id);
+      const url = await link();
       if (tab) tab.location.href = url;
       else window.location.assign(url);
     } catch (err: unknown) {
@@ -294,6 +349,27 @@ export function CarrierLabelPanel({
       setOpening(false);
     }
   }
+  return { opening, openFile };
+}
+
+/** The label of one carrier box: its state and what can be done (plan/50 SH4b step 3). */
+export function CarrierLabelPanel({
+  order,
+  box,
+  actions,
+}: {
+  order: SellerOrderSummary;
+  box: SellerOrderBox;
+  actions: OrderActions;
+}) {
+  const t = useTranslations('orders.labels');
+  const locale = useLocale();
+  const online = useOnline();
+  const { opening, openFile } = useLabelFile(() => boxLabelLink(order.id, box.id));
+  const blocked = actions.busyId !== null || !online;
+  const label = box.label;
+  const target = { order, box };
+  const named = order.boxes.length > 1;
 
   const canGet = box.status === 'waiting' && order.status !== 'pending' && !isLabelInProgress(box);
 
@@ -324,22 +400,7 @@ export function CarrierLabelPanel({
                 })}
           </p>
           {label.trackingNo ? (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p className="break-all text-muted-foreground">
-                {t('tracking', { number: label.trackingNo })}
-              </p>
-              {box.trackingUrl ? (
-                <a
-                  href={box.trackingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-primary underline underline-offset-2 hover:opacity-80"
-                >
-                  {t('trackOnCarrier')}
-                  <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                </a>
-              ) : null}
-            </div>
+            <TrackingNumber number={label.trackingNo} url={box.trackingUrl} />
           ) : null}
           {label.status === 'bought' || (box.trackingEvents?.length ?? 0) > 0 ? (
             <CarrierTrackingHistory events={box.trackingEvents ?? []} locale={locale} />
@@ -412,7 +473,29 @@ function formatScanTime(iso: string, locale: string): string {
   );
 }
 
-function CarrierTrackingHistory({
+/** Tracking number with the link to the carrier's page. */
+export function TrackingNumber({ number, url }: { number: string; url: string | null }) {
+  const t = useTranslations('orders.labels');
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <p className="break-all text-muted-foreground">{t('tracking', { number })}</p>
+      {url ? (
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-primary underline underline-offset-2 hover:opacity-80"
+        >
+          {t('trackOnCarrier')}
+          <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        </a>
+      ) : null}
+    </div>
+  );
+}
+
+/** Last news and every scan, newest first. */
+export function CarrierTrackingHistory({
   events,
   locale,
 }: {

@@ -217,6 +217,7 @@ export const realtimeGatewayEventSchema = z.discriminatedUnion('namespace', [
     room: z.string().min(1),
     event: z.enum([
       'order.updated',
+      'return.updated',
       'refund.updated',
       'price.dropped',
       'notification.new',

@@ -58,6 +58,12 @@ function validateRange(v: { from: string; to: string }, ctx: z.RefinementCtx): v
 export const reportRangeQuerySchema = z.object(baseRangeFields).superRefine(validateRange);
 export type ReportRangeQuery = z.infer<typeof reportRangeQuerySchema>;
 
+/** plan/50 SH-T83: a day range without buckets. */
+export const shippingCostsQuerySchema = z
+  .object({ from: reportDateSchema, to: reportDateSchema })
+  .superRefine(validateRange);
+export type ShippingCostsQuery = z.infer<typeof shippingCostsQuerySchema>;
+
 export const sellerProductsReportQuerySchema = z
   .object({
     ...baseRangeFields,
@@ -354,6 +360,15 @@ export type AdminMoneyReport = z.infer<typeof adminMoneyReportSchema>;
 
 /** CSV column keys per report (RP-T5). Visible localized headers come from i18n in the apps. */
 export const REPORT_CSV_COLUMNS = {
+  shippingCosts: [
+    'zone',
+    'way',
+    'outboundFees',
+    'returnFees',
+    'labelCost',
+    'labels',
+    'feesMinusCost',
+  ],
   sellerSales: [
     'bucket',
     'currency',
@@ -574,3 +589,38 @@ export const REPORT_CSV_COLUMNS = {
     'platformNet',
   ],
 } as const;
+
+/**
+ * plan/50 SH-T83 "Shipping costs by zone". Fees are the movements of the ledger account
+ * `shipping_revenue` on these UTC days (fees given back are taken off); label costs belong to the
+ * day the label was bought. `labelCostMinor`, `marginMinor` and `labels` are null for a zone of our
+ * own staff without labels: only its fees are shown.
+ */
+const shippingCostsFieldsSchema = z.object({
+  outboundFeesMinor: minorUnitStringSchema,
+  returnFeesMinor: minorUnitStringSchema,
+  labelCostMinor: minorUnitStringSchema.nullable(),
+  /** Labels Shopnetic pays for: not the voided ones, not the unused return labels. */
+  labels: z.number().int().min(0).nullable(),
+  marginMinor: minorUnitStringSchema.nullable(),
+});
+
+export const shippingCostsRowSchema = shippingCostsFieldsSchema.extend({
+  /** null: orders placed before zones, or a movement without an order. */
+  zoneId: z.string().uuid().nullable(),
+  zoneName: z.string().nullable(),
+  way: z.enum(['own_staff', 'carrier']).nullable(),
+});
+export type ShippingCostsRow = z.infer<typeof shippingCostsRowSchema>;
+
+export const shippingCostsReportSchema = z.object({
+  from: reportDateSchema,
+  to: reportDateSchema,
+  rows: z.array(shippingCostsRowSchema),
+  total: shippingCostsFieldsSchema.extend({
+    labelCostMinor: minorUnitStringSchema,
+    labels: z.number().int().min(0),
+    marginMinor: minorUnitStringSchema,
+  }),
+});
+export type ShippingCostsReport = z.infer<typeof shippingCostsReportSchema>;

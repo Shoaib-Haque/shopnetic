@@ -28,7 +28,7 @@ export class OrdersApiError extends Error {
 
 const errorBodySchema = z.object({ error: z.object({ code: z.string() }) });
 
-async function request(path: string, init?: RequestInit): Promise<unknown> {
+export async function request(path: string, init?: RequestInit): Promise<unknown> {
   let res: Response;
   try {
     res = await fetch(`/api/seller${path}`, init);
@@ -43,13 +43,13 @@ async function request(path: string, init?: RequestInit): Promise<unknown> {
   return body;
 }
 
-function parsed<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, body: unknown): T {
+export function parsed<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, body: unknown): T {
   const result = schema.safeParse(body);
   if (!result.success) throw new OrdersApiError('INTERNAL', 502);
   return result.data;
 }
 
-const sendJson = (method: string, body: unknown): RequestInit => ({
+export const sendJson = (method: string, body: unknown): RequestInit => ({
   method,
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify(body),
@@ -189,7 +189,7 @@ export async function voidBoxLabel(
   return parsed(orderEnvelopeSchema, body).data;
 }
 
-const labelLinkEnvelopeSchema = z.object({ data: labelFileLinkSchema });
+export const labelLinkEnvelopeSchema = z.object({ data: labelFileLinkSchema });
 
 /** A link to the label file that lives 5 minutes (SH-T44). */
 export async function boxLabelLink(id: string, boxId: string): Promise<string> {

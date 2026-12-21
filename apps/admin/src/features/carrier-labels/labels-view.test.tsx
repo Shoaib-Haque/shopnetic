@@ -102,6 +102,50 @@ describe('LabelsView list', () => {
     expect(screen.getByTestId('owed').textContent).toBe('$25.00');
   });
 
+  it('names return labels by their return, without a fee, and offers only what applies', async () => {
+    const ret = { parcelId: null, boxNo: null, kind: 'return', returnNumber: 'RT-261221-AAAAAA' };
+    vi.mocked(listLabels).mockResolvedValue(
+      page({
+        items: [
+          row(1),
+          row(3, { ...ret, firstScanAt: null }),
+          row(4, { ...ret, firstScanAt: AT, attention: true, attentionReason: 'carrier_problem' }),
+          row(5, {
+            ...ret,
+            kind: 'send_back',
+            status: 'pending',
+            returnNumber: 'RT-261221-BBBBBB',
+          }),
+        ],
+      }),
+    );
+    await show();
+    const of = (n: number) => within(screen.getByTestId(`label-${uuid(n)}`));
+    const names = (n: number) =>
+      of(n)
+        .queryAllByRole('button')
+        .map((b) => b.textContent);
+    expect(names(1)).toEqual(['Void', 'Correction']);
+
+    expect(of(3).getByText('Return')).toBeTruthy();
+    expect(of(3).getByRole('link', { name: 'RT-261221-AAAAAA' }).getAttribute('href')).toBe(
+      '/en/x7f2k9t3m1qp/returns?return=RT-261221-AAAAAA',
+    );
+    expect(of(3).getByText('Nothing yet: paid when used')).toBeTruthy();
+    expect(of(3).queryByText('$8.12')).toBeNull();
+    expect(of(3).queryByText('Buyer paid for shipping')).toBeNull();
+    expect(names(3)).toEqual([]);
+
+    expect(of(4).getByText('$8.12')).toBeTruthy();
+    expect(names(4)).toEqual(['Correction', 'Mark as checked']);
+    expect(
+      of(4).getByRole('button', { name: 'Mark the label of RT-261221-AAAAAA as checked' }),
+    ).toBeTruthy();
+
+    expect(of(5).getByText('Send-back')).toBeTruthy();
+    expect(of(5).getByText('Waiting to be bought')).toBeTruthy();
+  });
+
   it('asks again with the attention view and the filters, never showing the old rows', async () => {
     await show();
     let resolve: (v: AdminLabelList) => void = () => undefined;
@@ -159,7 +203,7 @@ describe('LabelsView list', () => {
 describe('LabelsView writes', () => {
   it('voids after the confirm, then reloads', async () => {
     await show();
-    fireEvent.click(screen.getByRole('button', { name: 'Void the label of order SN-261217-AAA1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Void the label of SN-261217-AAA1' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Void label' }));
     await waitFor(() => expect(vi.mocked(voidLabel)).toHaveBeenCalledWith(uuid(1)));
     await waitFor(() => expect(vi.mocked(listLabels)).toHaveBeenCalledTimes(2));
@@ -169,7 +213,7 @@ describe('LabelsView writes', () => {
     await show();
     const open = () =>
       fireEvent.click(
-        screen.getByRole('button', { name: 'Correction for the label of order SN-261217-AAA1' }),
+        screen.getByRole('button', { name: 'Correction for the label of SN-261217-AAA1' }),
       );
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Book correction' }));
@@ -244,7 +288,7 @@ describe('LabelsView writes', () => {
     await show();
     vi.mocked(correctLabel).mockRejectedValueOnce(new AdminApiError('CONFLICT', 409));
     fireEvent.click(
-      screen.getByRole('button', { name: 'Correction for the label of order SN-261217-AAA1' }),
+      screen.getByRole('button', { name: 'Correction for the label of SN-261217-AAA1' }),
     );
     type('Amount ($)', '1');
     type('Reference', 'ADJ-3');
@@ -264,7 +308,7 @@ describe('LabelsView writes', () => {
     await show();
     vi.mocked(correctLabel).mockRejectedValueOnce(new AdminApiError('OFFLINE', 0));
     fireEvent.click(
-      screen.getByRole('button', { name: 'Correction for the label of order SN-261217-AAA1' }),
+      screen.getByRole('button', { name: 'Correction for the label of SN-261217-AAA1' }),
     );
     type('Amount ($)', '1');
     type('Reference', 'ADJ-4');
@@ -283,7 +327,7 @@ describe('LabelsView writes', () => {
         resolve = r;
       }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Void the label of order SN-261217-AAA1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Void the label of SN-261217-AAA1' }));
     const confirm = await screen.findByRole('button', { name: 'Void label' });
     fireEvent.click(confirm);
     fireEvent.click(confirm);
@@ -317,7 +361,7 @@ describe('LabelsView writes', () => {
     expect(await screen.findByText('Carrier problem')).toBeTruthy();
     expect(screen.getByText('No scan in 7 days')).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: 'Mark label of order SN-261217-AAA1 as checked' }),
+      screen.getByRole('button', { name: 'Mark the label of SN-261217-AAA1 as checked' }),
     ).toBeTruthy();
     expect(
       screen.queryByRole('button', { name: 'Mark label of order SN-261217-AAA2 as checked' }),
@@ -325,7 +369,7 @@ describe('LabelsView writes', () => {
 
     vi.mocked(markLabelChecked).mockRejectedValueOnce(new AdminApiError('CONFLICT', 409));
     fireEvent.click(
-      screen.getByRole('button', { name: 'Mark label of order SN-261217-AAA1 as checked' }),
+      screen.getByRole('button', { name: 'Mark the label of SN-261217-AAA1 as checked' }),
     );
     const submit = await screen.findByRole('button', { name: 'Mark as checked' });
     fireEvent.click(submit);

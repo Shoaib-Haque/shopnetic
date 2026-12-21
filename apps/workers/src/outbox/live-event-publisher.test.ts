@@ -44,6 +44,7 @@ describe('createLiveEventPublisher', () => {
         findUnique: vi.fn().mockResolvedValue({ productId: 'prod-1' }),
       } as object as LiveEventDb['variant'],
       subOrder: {} as LiveEventDb['subOrder'],
+      returnRequest: {} as LiveEventDb['returnRequest'],
     };
     const log: LiveEventLogger = { warn: vi.fn() };
     const publisher = createLiveEventPublisher(prisma, redis, log);
@@ -84,6 +85,7 @@ describe('createLiveEventPublisher', () => {
           findUnique: vi.fn().mockResolvedValue({ productId: 'prod-1' }),
         } as object as LiveEventDb['variant'],
         subOrder: {} as LiveEventDb['subOrder'],
+        returnRequest: {} as LiveEventDb['returnRequest'],
       };
       const publisher = createLiveEventPublisher(prisma, redis, { warn: vi.fn() });
 
@@ -119,6 +121,7 @@ describe('createLiveEventPublisher', () => {
         findUnique: vi.fn().mockResolvedValue({ productId: 'prod-2' }),
       } as object as LiveEventDb['variant'],
       subOrder: {} as LiveEventDb['subOrder'],
+      returnRequest: {} as LiveEventDb['returnRequest'],
     };
     const publisher = createLiveEventPublisher(prisma, redis, { warn: vi.fn() });
 
@@ -146,6 +149,7 @@ describe('createLiveEventPublisher', () => {
         findUnique: vi.fn().mockResolvedValue({ productId: 'prod-3' }),
       } as object as LiveEventDb['variant'],
       subOrder: {} as LiveEventDb['subOrder'],
+      returnRequest: {} as LiveEventDb['returnRequest'],
     };
     const publisher = createLiveEventPublisher(prisma, { publish }, { warn: vi.fn() });
 
@@ -189,6 +193,7 @@ describe('createLiveEventPublisher', () => {
         offer: {} as LiveEventDb['offer'],
         variant: {} as LiveEventDb['variant'],
         subOrder: {} as LiveEventDb['subOrder'],
+        returnRequest: {} as LiveEventDb['returnRequest'],
       },
       { publish },
       { warn: vi.fn() },
@@ -230,6 +235,7 @@ describe('createLiveEventPublisher', () => {
           order: { accountId: 'buyer-99', orderNumber: 'SN-2026-99' },
         }),
       } as object as LiveEventDb['subOrder'],
+      returnRequest: {} as LiveEventDb['returnRequest'],
     };
     const publisher = createLiveEventPublisher(prisma, { publish }, { warn: vi.fn() });
 
@@ -259,6 +265,49 @@ describe('createLiveEventPublisher', () => {
     }
   });
 
+  it('a return event re-reads the open return page of its buyer (plan/50 SH6b)', async () => {
+    const publish = vi.fn().mockResolvedValue(1);
+    const findUnique = vi
+      .fn()
+      .mockResolvedValue({ buyerAccountId: 'buyer-7', returnNumber: 'RT-261221-AAAAAA' });
+    const publisher = createLiveEventPublisher(
+      {
+        offer: {} as LiveEventDb['offer'],
+        variant: {} as LiveEventDb['variant'],
+        subOrder: {} as LiveEventDb['subOrder'],
+        returnRequest: { findUnique } as object as LiveEventDb['returnRequest'],
+      },
+      { publish },
+      { warn: vi.fn() },
+    );
+    const events = [
+      DomainEvent.RETURN_LABEL_READY,
+      DomainEvent.RETURN_TRACKING_UPDATED,
+      DomainEvent.RETURN_PICKED_UP,
+      DomainEvent.RETURN_RECEIVED,
+      DomainEvent.RETURN_SENDING_BACK,
+      DomainEvent.RETURN_SENT_BACK,
+      DomainEvent.RETURN_WAY_CHANGED,
+      DomainEvent.RETURN_CANCELLED,
+    ];
+    for (const ev of events) await publisher.publish(makeJob(ev, { returnId: 'ret-1' }, 'ret-1'));
+    expect(publish).toHaveBeenCalledTimes(events.length);
+    for (const [, message] of publish.mock.calls) {
+      expect(JSON.parse(message as string)).toEqual({
+        namespace: '/buyer',
+        room: 'user:buyer-7',
+        event: 'return.updated',
+        data: { returnNumber: 'RT-261221-AAAAAA' },
+      });
+    }
+
+    // A return that is gone, and a reminder, tell nobody.
+    findUnique.mockResolvedValue(null);
+    await publisher.publish(makeJob(DomainEvent.RETURN_RECEIVED, {}, 'ret-2'));
+    await publisher.publish(makeJob(DomainEvent.RETURN_LABEL_REMINDER, {}, 'ret-1'));
+    expect(publish).toHaveBeenCalledTimes(events.length);
+  });
+
   it('logs and never throws when Redis publish fails', async () => {
     const warn = vi.fn();
     const publish = vi.fn().mockRejectedValue(new Error('redis down'));
@@ -267,6 +316,7 @@ describe('createLiveEventPublisher', () => {
         offer: {} as LiveEventDb['offer'],
         variant: {} as LiveEventDb['variant'],
         subOrder: {} as LiveEventDb['subOrder'],
+        returnRequest: {} as LiveEventDb['returnRequest'],
       },
       { publish },
       { warn },

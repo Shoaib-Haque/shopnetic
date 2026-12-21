@@ -5,6 +5,9 @@ import {
   type SellerOrderTab,
 } from '@shopnetic/contracts';
 
+/** How often a page asks while a label waits for the bank or the carrier. */
+export const LABEL_POLL_MS = 5000;
+
 /** Boxes are named only when an order has several; with one box the order is the box. */
 export function hasSeveralBoxes(order: Pick<SellerOrderSummary, 'boxes'>): boolean {
   return order.boxes.length > 1;

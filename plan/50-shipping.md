@@ -1,6 +1,6 @@
 # 50 — Shipping: zones, boxes from several warehouses, partial shipments, carriers
 
-Status: part 1 (SH0 to SH3: zones, boxes, partial shipments, own staff) passed on review 2026-12-17. Open from it: a declined refund of a box (C8) live. SH4–SH6 (carrier) confirmed for launch by the owner 2026-12-17; details in section 4.5a. SH4a and SH4b passed on review 2026-12-18. SH5a (carrier tracking, webhook, jobs, shared delivery helpers, Lost by carrier SH-D7, test script) with SH5a-fix passed on review 2026-12-18; SH5b (order page tracking UI, Admin Labels attentionReason filter & Mark as checked, Lost by carrier UI, carrier notices, manual tests T552–T559) built 2026-12-18 and passed on review 2026-12-21; SH6 (carrier returns) comes next. SH6 (carrier returns) comes next.
+Status: part 1 (SH0 to SH3: zones, boxes, partial shipments, own staff) passed on review 2026-12-17. Open from it: a declined refund of a box (C8) live. SH4–SH6 (carrier) confirmed for launch by the owner 2026-12-17; details in section 4.5a. SH4a and SH4b passed on review 2026-12-18. SH5a (carrier tracking, webhook, jobs, shared delivery helpers, Lost by carrier SH-D7, test script) with SH5a-fix passed on review 2026-12-18; SH5b (order page tracking UI, Admin Labels attentionReason filter & Mark as checked, Lost by carrier UI, carrier notices, manual tests T552–T559) built 2026-12-18 and passed on review 2026-12-21; SH6 (carrier returns) comes next. SH6 (carrier returns) comes next. SH6b (carrier return screens, live return page, costs by zone) built 2026-12-21, review pending.
 Phase: `21` Phase 2b #4 (after returns `47`, messaging `48` and campaigns `49`).
 Related: `42-order-lifecycle.md` (parcels, delivery staff, ledger), `39-shipping-and-delivery-rate-engine.md` (older rate design; where it differs, this file wins), `12-cart-checkout-orders.md` (checkout), `44-stripe-payments.md` (card holds), `45-payouts.md` (escrow release), `46-invoices.md` (packing slips), `47-returns.md` (refund per item, return pickup), `33-tax-and-vat-engine.md`, `34-coupons-and-promotions.md` (free-shipping codes).
 
@@ -404,10 +404,22 @@ From Shippo's documentation, to be confirmed in SH5a step 1 the way the SH4a pro
 - Step 12, notices: new `buyer.return_label_ready`, `buyer.return_label_reminder`, `buyer.return_not_sent`, `seller.return_send_back_no_scan`; cases `.carrier` of `buyer.return_approved`, `buyer.return_picked_up`, `buyer.return_sending_back`. The seeded templates need `db:seed`; without them the same fallback text is sent.
 - Step 13, views and files (SH-T78): buyer, seller and admin return views carry `way` and `carrierLabels` (never the cost); `GET /orders/v1/returns/:returnNumber/label/file` only while the return is `approved` and by carrier. The daily job deletes a return label file 30 days after the return was received or cancelled, a send-back file 30 days after it closed.
 
+**As built in SH6b** (Claude, 2026-12-21; not yet checked on review)
+- Buyer return page: label card ("Open label" with the last day, or "being prepared"), tracking by scan for the return and for the way back, no return code, texts without a driver. Live: outbox events of a return → `return.updated` on the `/buyer` namespace (`{ returnNumber }`); the page reads itself again without a skeleton, and a failed quiet read keeps the page. Escalation events are not in the list (they belong to the dispute). `useBuyerLiveUpdates` is shared with the order page.
+- The buyer never sees why a label failed: `carrierLabels[].failureCode` is filled for seller and admin, always null for the buyer.
+- Seller return page: tracking of the incoming box; for rejected items "Get label" (size, `expectedUpdatedAt`), "Open label", "Void label" until the first scan; asks again every 5 seconds while a label is being bought or its file is missing.
+- Admin returns console: way, labels with state, reason and scans; "Switch to own staff" with a note; "Accept as lost" says that Shopnetic pays the seller. `/returns?return=RT-…` opens a return.
+- Admin labels page: rows carry `kind` and `returnNumber`; a return label not used yet shows "Nothing yet: paid when used" and has no correction; void is only for box labels (a send-back is voided by the seller or by the switch to own staff).
+- SH-T83 (`GET /admin/v1/shipping/costs`, `…/costs/export`, `shipping:labels:read`, export 10 per minute; page `/shipping/costs`):
+  - **Fees** are the movements of the ledger account `shipping_revenue` on the chosen UTC days, so money given back lowers them. Return fees are `payment.refund.pickup_fee_minor` of the refunds booked on those days; outbound fees are the rest, so both columns together equal the account.
+  - **Label costs** belong to the day the label was bought: purchase, void and corrections, also when booked later. A return label not used yet costs nothing and is not counted; a voided label is not counted.
+  - Fees and costs of one order can therefore fall on different days.
+  - Zone = the order's saved zone, shown with its current name; orders without one are in a "No zone" row. A zone of our own staff without labels has fees only (empty cost, labels and difference).
+
 **Batches**
 
 - **SH6a** (backend): step 1 probe extension (`carrier:probe` gets the return-label check in the right direction, PDF text check), migrations (`return_request.way`, `label.return_id`, new attention and cancel reason values), SH-T71 to SH-T82, notices `buyer.return_label_ready`, `buyer.return_label_reminder`, script `carrier:send-event` for return labels. No screens.
-- **SH6b** (screens and report): buyer return page (download label, steps by scan, no code, live), seller return page (tracking; send-back "Get label"), admin returns console (way, label, Switch to own staff, Accept as lost text for carrier), labels page with return labels, SH-T83 report with CSV, manual tests, full re-test on review of orders, returns and payouts (Group E).
+- **SH6b** (screens and report): buyer return page (download label, steps by scan, no code, live), seller return page (tracking; send-back "Get label"), admin returns console (way, label, Switch to own staff, Accept as lost text for carrier), labels page with return labels, SH-T83 report with CSV, manual tests, full re-test on review of orders, returns and payouts (Group E). Built 2026-12-21, review pending.
 
 ### 4.6 Permissions and tests
 
@@ -428,7 +440,7 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | **Part 2** | | |
 | SH4 | Carrier: in two parts. **SH4a** probe, provider, label table and operations, capture at the label, ledger, jobs, API (SH-T32 to SH-T53 without screens). **SH4b** screens: zone way, no cash, seller "Get label" and void, admin labels and costs, texts for the buyer (SH-T54, SH-T55). SH4a is built in two runs: steps 1 to 3 (probe, data, provider) built 2026-12-17 by Claude, all must-haves of the probe passed, checked on review; steps 4 to 6 (operations, API, jobs) built 2026-12-17 by Claude. SH4b built 2026-12-18 by Claude. All of SH4 passed on review 2026-12-18. | SH3, provider test account |
 | SH5 | Tracking (section 4.5b), in two parts. **SH5a** (built 2026-12-18) data, provider methods, webhook, tracking job, shared pick-up and delivered functions, daily check, no-scan jobs, "Lost by carrier" API and journal (SH-D7), test script (SH-T59 to SH-T66, SH-T69, SH-T70). **SH5b** (built 2026-12-18, passed on review 2026-12-21) tracking on the buyer, seller and admin order pages, new reasons and the "Lost by carrier" button, notices, manual tests (SH-T67, SH-T68). | SH4 passed (2026-12-18); SH5a passed on review with SH5a-fix (2026-12-18) |
-| SH6 | Carrier returns, replacements and send-backs (section 4.5c, SH-T71 to SH-T83), in two parts. **SH6a** backend: return labels (pay on use), send-back labels, replacement by carrier, tracking of return labels, unused label cancel, lost return. **SH6b** screens, costs-by-zone report, full re-test of orders, returns and payouts. | SH5 passed (2026-12-21) |
+| SH6 | Carrier returns, replacements and send-backs (section 4.5c, SH-T71 to SH-T83), in two parts. **SH6a** backend: return labels (pay on use), send-back labels, replacement by carrier, tracking of return labels, unused label cancel, lost return. **SH6b** screens and costs-by-zone report built 2026-12-21; review and the full re-test of orders, returns and payouts are open. | SH5 passed (2026-12-21) |
 
 ## 6. UI Tests Specification
 
@@ -492,11 +504,14 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 - E1 Approved return in a carrier zone → the buyer downloads a label; scan and arrival move the return; inspection and refund as in `47`.
 - E2 A replacement and a send-back in a carrier zone use a label.
 - E3 Admin report: shipping fees, label costs and the difference per zone.
-- E4 Carrier return page: "Preparing your label", then "Download label" (opens through a short link); no return code; steps move by scan (sent, arrived) without a reload; the seller sees the same steps.
+- E4 Carrier return page: "Preparing your label", then "Open label" (opens through a short link); no return code; steps move by scan (sent, arrived) without a reload; the seller sees the same steps.
 - E5 Unused return label: reminder on day 10, cancelled as "not sent" on day 14; the buyer can ask again only inside the return window.
 - E6 Admin returns console: way, label and its state; "Switch to own staff" on an approved carrier return without a scan puts it in the pickup pool; "Accept as lost" on a carrier return refunds the buyer and pays the seller (SH-D8).
 - E7 A mixed return (items from a carrier box and an own-staff box) goes to the pickup pool.
 - E8 Send-back by carrier: the seller gets the label from the return page; scan and delivery close the return; no driver text anywhere.
+- E9 Seller send-back label: refused rate keeps the typed size; "Void label" only before the first scan, then a new label can be made; a label being bought appears without a reload.
+- E10 Admin labels page: return and send-back labels are marked, link to their return; an unused return label has no cost, no correction and no void.
+- E11 Shipping costs by zone: last 7 and 30 days, last month, own days (at most 366); the total equals the sum of the rows; own-staff zones show fees only; the CSV holds the same numbers; hidden without `shipping:labels:read`.
 
 ### Group F — Loading, Error & Network Resiliency
 
@@ -505,6 +520,7 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 - F3 Offline → offline message on save, split, pack and get label; double click → one request.
 - F4 Carrier service down → checkout still works; "Get label" says it can be tried again.
 - F5 390 px and dark mode: zone form, box list, driver screens and tracking fit without sideways scroll.
+- F6 SH6b screens (label card, send-back form, costs page): slow answer → skeleton or spinner and no old numbers; 500, malformed and offline each have their own message; typed values stay; a failed live re-read keeps the return page.
 
 ## 7. Risks
 
@@ -532,6 +548,7 @@ A test account at the chosen service, its test key and webhook secret in `.env` 
 
 ## Changelog
 
+- 2026-12-21 — SH6b built (Claude): carrier return screens for buyer, seller and admin, live return page (`return.updated`), return labels on the labels page, shipping costs by zone with CSV, UI tests E9 to E11 and F6, manual tests T560 to T569. Not yet checked on review.
 - 2026-12-21 — SH6a passed on review (Claude, commit becf245c): own-staff switch, label file link, lost return with the seller paid back, day 10 reminder, day 14 cancel, send-back label with void and no-scan notice, replacement by carrier, refused quote on the attention list, notice texts. Not seen: the end of a send-back void (daily job).
 - 2026-12-21 — SH6a steps 8–13 built (Claude): send-back labels, carrier replacements, switch to own staff, lost carrier return, attention, notices, return views and label files. Screens and the report are SH6b.
 - 2026-12-21 — SH6 written as section 4.5c (SH-T71 to SH-T83) after a return-label probe (Claude, Shippo test key): pay-on-use return labels work when sent in the outbound direction with `is_return`; split into SH6a and SH6b. Owner decisions SH-D8 (Shopnetic pays the seller for a lost carrier return) and SH-D9 (14 days to send, reminder on day 10) confirmed the same day.

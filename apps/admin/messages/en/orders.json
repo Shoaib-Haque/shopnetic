@@ -337,7 +337,10 @@
         "sending_back": "Send-back started",
         "send_back_picked_up": "Collected from the seller",
         "send_back_attempt_failed": "Delivery to buyer failed",
-        "sent_back": "Delivered back to the buyer"
+        "sent_back": "Delivered back to the buyer",
+        "label_ready": "Label bought",
+        "way_changed": "Switched to own staff",
+        "cancelled_not_sent": "Cancelled: not dropped off in time"
       },
       "detail": {
         "status": "Status",
@@ -370,7 +373,8 @@
           "succeeded": "paid",
           "failed": "failed"
         },
-        "ledger": "Seller escrow in the ledger"
+        "ledger": "Seller escrow in the ledger",
+        "byCarrier": "by carrier, no driver"
       },
       "actions": {
         "title": "Staff actions",
@@ -380,7 +384,10 @@
         "hint": {
           "reassign": "Give the trip to another driver or back to the pool.",
           "cancel": "Only before pickup. The buyer can ask again within the return window.",
-          "forceAccept": "The items were lost on the way. The return is accepted as damaged (no stock back) and paid like an inspected return."
+          "forceAccept": "The items were lost on the way. The return is accepted as damaged (no stock back) and paid like an inspected return.",
+          "ownStaff": "Our delivery staff pick this return up instead of the carrier. The buyer gets a code for the driver, and the unused label costs nothing.",
+          "ownStaffSendBack": "Our delivery staff bring the rejected items back instead of the carrier. A label that was bought is voided.",
+          "forceAcceptCarrier": "The carrier lost the items. The buyer gets a refund without a return fee, and Shopnetic pays the seller back what the refund takes from them."
         },
         "driverLabel": "Driver",
         "pool": "Back to the pool",
@@ -391,18 +398,43 @@
         "confirm": {
           "reassign": "Reassign",
           "cancel": "Cancel return",
-          "forceAccept": "Accept as lost"
+          "forceAccept": "Accept as lost",
+          "ownStaff": "Switch to own staff"
         },
         "done": {
           "reassign": "Trip reassigned",
           "cancel": "Return cancelled",
-          "forceAccept": "Return accepted"
+          "forceAccept": "Return accepted",
+          "ownStaff": "Our own staff take this return"
         },
         "offline": "You are offline. Nothing was sent; try again when connected.",
         "conflict": "The return changed meanwhile. It was reloaded; check and try again.",
         "forbidden": "You can view returns but not change them.",
         "failed": "Could not save. Your text is kept; try again.",
-        "staffFailed": "Could not load the drivers."
+        "staffFailed": "Could not load the drivers.",
+        "ownStaff": "Switch to own staff",
+        "labelPending": "A label is being bought right now. Try again in a minute.",
+        "labelScanned": "The carrier already has the items, so this return stays with the carrier."
+      },
+      "labels": {
+        "title": "Carrier labels",
+        "none": "No label yet. It is bought by itself; a failure shows under Carrier labels.",
+        "kinds": {
+          "return": "Return label (buyer to seller)",
+          "send_back": "Send-back label (seller to buyer)"
+        },
+        "states": {
+          "pending": "waiting to be bought",
+          "buying": "being bought",
+          "bought": "bought",
+          "failed": "failed",
+          "void_pending": "void sent",
+          "voided": "voided",
+          "void_refused": "void refused"
+        },
+        "tracking": "Tracking {tracking}",
+        "noTracking": "No tracking number",
+        "lastDay": "Buyer can drop it off until {date}"
       }
     },
     "replacementOf": "Replacement of {returnNumber}",

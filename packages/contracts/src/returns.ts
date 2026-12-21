@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { deliveryAttemptReasonSchema } from './delivery-reasons.js';
 import { warehouseAddressSchema } from './inventory.js';
-import { labelStatusSchema } from './carrier-labels.js';
+import { labelFailureCodeSchema, labelStatusSchema } from './carrier-labels.js';
 import { boxTrackingEventSchema } from './order-boxes.js';
 import { deliveryWaySchema } from './shipping.js';
 
@@ -216,6 +216,8 @@ export const returnCarrierLabelSchema = z.object({
   /** The file was copied to private storage and can be opened. */
   hasFile: z.boolean(),
   boughtAt: z.string().datetime().nullable(),
+  /** Why a purchase failed; for the seller and staff only (always null for the buyer). */
+  failureCode: labelFailureCodeSchema.nullable().default(null),
   lastDay: z.string().datetime().nullable(),
   trackingEvents: z.array(boxTrackingEventSchema).default([]),
 });

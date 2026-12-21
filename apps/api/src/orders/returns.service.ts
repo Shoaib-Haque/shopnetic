@@ -44,7 +44,7 @@ import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { LabelOperationsService } from '../payment/label-operations.service.js';
 import { mapPaymentErrors } from '../payment/payment-operations.service.js';
-import { returnCarrierLabels } from './return-carrier-view.js';
+import { buyerReturnCarrierLabels, returnCarrierLabels } from './return-carrier-view.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { SecretBoxService } from '../crypto/secret-box.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -610,7 +610,8 @@ export class ReturnsService {
     return {
       ...this.toBuyerView(row, await this.storedOrPreview(row, shipCfg.flatRateMinor)),
       // After "Switch to own staff" the buyer must not use the old label.
-      carrierLabels: row.way === 'carrier' ? await returnCarrierLabels(this.prisma, row.id) : [],
+      carrierLabels:
+        row.way === 'carrier' ? await buyerReturnCarrierLabels(this.prisma, row.id) : [],
     };
   }
 
@@ -631,7 +632,8 @@ export class ReturnsService {
     const view = {
       ...this.toBuyerView(row, await this.storedOrPreview(row, shipCfg.flatRateMinor)),
       // After "Switch to own staff" the buyer must not use the old label.
-      carrierLabels: row.way === 'carrier' ? await returnCarrierLabels(this.prisma, row.id) : [],
+      carrierLabels:
+        row.way === 'carrier' ? await buyerReturnCarrierLabels(this.prisma, row.id) : [],
     };
     let targetSubOrderId = row.subOrderId;
     if (row.subOrder.replacementOfReturnId) {

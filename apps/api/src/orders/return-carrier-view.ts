@@ -1,4 +1,8 @@
-import { OPEN_LABEL_STATUSES, type ReturnCarrierLabel } from '@shopnetic/contracts';
+import {
+  labelFailureCodeSchema,
+  OPEN_LABEL_STATUSES,
+  type ReturnCarrierLabel,
+} from '@shopnetic/contracts';
 import type { Prisma } from '@shopnetic/db';
 import { RETURN_LABEL_KEEP_DAYS } from '@shopnetic/payments';
 import { labelTrackingEvents, safeTrackingUrl } from './box-view.js';
@@ -41,6 +45,7 @@ export async function returnCarrierLabels(db: Db, returnId: string): Promise<Ret
             trackingUrl: safeTrackingUrl(l.trackingUrl),
             hasFile: l.fileKey !== null && l.fileDeletedAt === null,
             boughtAt: l.boughtAt?.toISOString() ?? null,
+            failureCode: labelFailureCodeSchema.safeParse(l.failureCode).data ?? null,
             lastDay:
               l.kind === 'return' && l.boughtAt
                 ? new Date(l.boughtAt.getTime() + RETURN_LABEL_KEEP_DAYS * 86_400_000).toISOString()
@@ -50,4 +55,12 @@ export async function returnCarrierLabels(db: Db, returnId: string): Promise<Ret
         ]
       : [],
   );
+}
+
+/** The buyer's side of it: a label that could not be bought is only "being prepared". */
+export async function buyerReturnCarrierLabels(
+  db: Db,
+  returnId: string,
+): Promise<ReturnCarrierLabel[]> {
+  return (await returnCarrierLabels(db, returnId)).map((l) => ({ ...l, failureCode: null }));
 }

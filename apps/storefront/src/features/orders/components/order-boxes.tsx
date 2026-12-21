@@ -39,26 +39,44 @@ export const partByCarrier = (parcel: Pick<SubOrderView, 'boxes'>): boolean =>
 /** "Delivered by carrier", with tracking number, link, status and scans once the label is bought. */
 export function CarrierLine({
   box,
-  locale: localeProp,
+  locale,
 }: {
   box: Pick<OrderBox, 'way' | 'trackingNo' | 'trackingUrl' | 'trackingEvents'>;
   locale?: string;
 }) {
   const t = useTranslations('orders.detail.carrier');
+  if (box.way !== 'carrier') return null;
+  return (
+    <CarrierTracking
+      facts={box}
+      title={box.trackingNo ? t('tracking', { tracking: box.trackingNo }) : t('by')}
+      {...(locale ? { locale } : {})}
+    />
+  );
+}
+
+/** Title, link to the carrier, last news and scans (newest first) of a box or a return. */
+export function CarrierTracking({
+  facts,
+  title,
+  locale: localeProp,
+}: {
+  facts: Pick<OrderBox, 'trackingNo' | 'trackingUrl' | 'trackingEvents'>;
+  title: string;
+  locale?: string;
+}) {
+  const t = useTranslations('orders.detail.carrier');
   const fallbackLocale = useLocale();
   const locale = localeProp ?? fallbackLocale;
-  if (box.way !== 'carrier') return null;
-  const events = box.trackingEvents ?? [];
+  const events = facts.trackingEvents ?? [];
   const latest = events[0];
   return (
     <div className="space-y-1.5" data-testid="carrier-tracking">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <p className="break-words text-caption font-medium text-foreground">
-          {box.trackingNo ? t('tracking', { tracking: box.trackingNo }) : t('by')}
-        </p>
-        {box.trackingUrl ? (
+        <p className="break-words text-caption font-medium text-foreground">{title}</p>
+        {facts.trackingUrl ? (
           <a
-            href={box.trackingUrl}
+            href={facts.trackingUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-8 items-center gap-1 text-caption font-medium text-primary underline underline-offset-2 hover:opacity-80"
@@ -68,7 +86,7 @@ export function CarrierLine({
           </a>
         ) : null}
       </div>
-      {box.trackingNo || events.length > 0 ? (
+      {facts.trackingNo || events.length > 0 ? (
         latest ? (
           <div className="space-y-1 text-caption text-muted-foreground">
             <p className="font-medium text-foreground">

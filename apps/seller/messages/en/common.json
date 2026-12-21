@@ -203,6 +203,20 @@
       "resellable": "Resellable",
       "damaged": "Damaged",
       "rejected": "Rejected"
+    },
+    "carrier": {
+      "incoming": "The buyer sends it back by carrier",
+      "waiting": "Waiting for the buyer to drop the box off, until {date}.",
+      "labelComing": "The return label of the buyer is being prepared.",
+      "sendBack": "Send the rejected items back by carrier",
+      "needed": "Pack the rejected items, weigh and measure the box, then get its label. Shopnetic pays for it.",
+      "dropOff": "Print the label, stick it on the box and hand it to the carrier.",
+      "voided": "The label was voided. Do not use it; get a new one when the box is ready.",
+      "formTitle": "Get label for return {number}",
+      "voidBody": "Do not use the old label after this. The rejected items need a new label.",
+      "bought": "Label bought. Print it and stick it on the box.",
+      "voidDone": "Label voided.",
+      "changed": "This return was changed in the meantime. The latest state is shown."
     }
   },
   "common": {

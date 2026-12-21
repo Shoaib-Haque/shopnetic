@@ -188,6 +188,8 @@ export const adminLabelRowSchema = z.object({
   status: labelStatusSchema,
   parcelId: z.string().uuid().nullable(),
   boxNo: z.number().int().nullable(),
+  /** plan/50 SH6b: the return of a `return` or `send_back` label. */
+  returnNumber: z.string().nullable().default(null),
   subOrderId: z.string().uuid(),
   orderId: z.string().uuid(),
   orderNumber: z.string(),

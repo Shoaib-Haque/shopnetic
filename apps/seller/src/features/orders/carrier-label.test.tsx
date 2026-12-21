@@ -7,7 +7,8 @@ import { OrdersApiError } from './api';
 import { CarrierLabelPanel, parseLabelCm, parseLabelKg } from './carrier-label';
 import { orderErrorKey } from './error-copy';
 import { OrderButtons } from './order-buttons';
-import { LABEL_POLL_MS, OrderDetailView } from './order-detail-view';
+import { LABEL_POLL_MS } from './boxes';
+import { OrderDetailView } from './order-detail-view';
 import type { OrderActions } from './use-order-actions';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));

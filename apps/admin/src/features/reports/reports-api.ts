@@ -232,8 +232,15 @@ export async function downloadAdminReportCsv(
     parentId?: string;
   },
 ): Promise<void> {
-  const qs = buildReportQueryString(params);
-  const res = await fetch(`/api/admin/reports/${report}/export?${qs}`, {
+  await downloadCsv(
+    `/api/admin/reports/${report}/export?${buildReportQueryString(params)}`,
+    `shopnetic-${report}-${params.from}-${params.to}.csv`,
+  );
+}
+
+/** Fetches a CSV through the BFF and saves it; a refusal throws `AdminApiError`. */
+export async function downloadCsv(path: string, filename: string): Promise<void> {
+  const res = await fetch(path, {
     method: 'GET',
     cache: 'no-store',
   });
@@ -255,7 +262,7 @@ export async function downloadAdminReportCsv(
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `shopnetic-${report}-${params.from}-${params.to}.csv`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();

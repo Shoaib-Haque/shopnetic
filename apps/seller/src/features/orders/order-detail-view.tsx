@@ -15,15 +15,12 @@ import { useDealRewardText } from '@/features/bogo-deals/seller-bogo-deals-view'
 import { CancelOrderDialog, ParcelCodeDialog, ReceivedBackDialog } from './order-dialogs';
 import { ParcelDocuments } from './parcel-documents';
 import { OrderBadges, ParcelCode, PaymentFailed, ReturnReason } from './status';
-import { isBoxRefunded, isLabelInProgress, isToBePacked, tabOfOrder } from './boxes';
+import { LABEL_POLL_MS, isBoxRefunded, isLabelInProgress, isToBePacked, tabOfOrder } from './boxes';
 import { fetchOrder } from './api';
 import { GetLabelDialog, VoidLabelDialog } from './carrier-label';
 import { OrderBoxes, SingleBoxLabel } from './order-boxes';
 import { SplitBoxDialog } from './split-box-dialog';
 import { useOrderActions } from './use-order-actions';
-
-/** How often the page asks while a label waits for the bank or the carrier. */
-export const LABEL_POLL_MS = 5000;
 
 export function OrderDetailView({
   initialOrder,

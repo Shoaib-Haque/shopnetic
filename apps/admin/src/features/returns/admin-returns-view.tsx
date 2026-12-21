@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   adminReturnListItemSchema,
@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { Button, Input, notify } from '@shopnetic/ui';
 import { ADMIN_BASE_PATH } from '@/config/site';
 import { useOnline } from '@/hooks/use-online';
+import { CarrierTracking } from '@/features/orders/carrier-box';
 import { ReturnActionsPanel } from './return-actions-panel';
 import { adminApi, AdminApiError } from '@/features/admin-api/client';
 import { z } from 'zod';
@@ -28,8 +29,11 @@ const TRIP_STATUSES = new Set(['approved', 'pickup_assigned', 'in_transit', 'sen
 export function AdminReturnsView({
   locale,
   canManage = false,
+  openReturn,
 }: {
   locale: string;
+  /** A return number from the URL (Carrier labels): its detail opens by itself. */
+  openReturn?: string;
   /** plan/47 RT5 (RT-T22): `return:manage`; `return:read` only sees the console. */
   canManage?: boolean;
 }) {
@@ -125,6 +129,14 @@ export function AdminReturnsView({
       }
     }
   };
+
+  const openDetailRef = useRef(openDetail);
+  const openedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!openReturn || openedRef.current === openReturn) return;
+    openedRef.current = openReturn;
+    void openDetailRef.current(openReturn);
+  }, [openReturn]);
 
   return (
     <div className="space-y-6">
@@ -296,7 +308,14 @@ export function AdminReturnsView({
                 {t(`detail.reasonKinds.${detail.reasonKind}`)}
               </dd>
             </div>
-            {TRIP_STATUSES.has(detail.status) ? (
+            {detail.way === 'carrier' ? (
+              <div>
+                <dt className="inline text-muted-foreground">{t('detail.trip')}: </dt>
+                <dd className="inline" data-testid="admin-return-way">
+                  {t('detail.byCarrier')}
+                </dd>
+              </div>
+            ) : TRIP_STATUSES.has(detail.status) ? (
               <div>
                 <dt className="inline text-muted-foreground">{t('detail.trip')}: </dt>
                 <dd className="inline" data-testid="admin-return-trip">
@@ -348,6 +367,7 @@ export function AdminReturnsView({
               </div>
             ) : null}
           </dl>
+          <ReturnLabels detail={detail} locale={locale} />
           <ul className="space-y-2 text-sm">
             {detail.lines.map((l) => (
               <li key={l.id} className="rounded border p-3 space-y-1">
@@ -448,6 +468,44 @@ export function AdminReturnsView({
   );
 }
 
+/** plan/50 SH6b: the return label and the send-back label with their scans; never the cost here. */
+function ReturnLabels({ detail, locale }: { detail: AdminReturnView; locale: string }) {
+  const t = useTranslations('orders.returns.labels');
+  const tLabels = useTranslations('shipping.labels');
+  if (detail.way !== 'carrier' && detail.carrierLabels.length === 0) return null;
+  return (
+    <div className="space-y-2 text-sm" data-testid="admin-return-labels">
+      <h3 className="text-xs font-semibold">{t('title')}</h3>
+      {detail.carrierLabels.length === 0 ? (
+        <p className="text-muted-foreground">{t('none')}</p>
+      ) : null}
+      {detail.carrierLabels.map((l) => (
+        <div key={l.id} className="space-y-1 rounded border p-3">
+          <CarrierTracking
+            facts={l}
+            title={l.trackingNo ? t('tracking', { tracking: l.trackingNo }) : t('noTracking')}
+            showNews={l.status === 'bought'}
+          >
+            <p className="break-words text-xs text-muted-foreground">
+              {t(`kinds.${l.kind}`)} · {t(`states.${l.status}`)}
+              {l.carrier ? ` · ${l.carrier} ${l.service}` : ''}
+              {l.boughtAt ? ` · ${new Date(l.boughtAt).toLocaleString(locale)}` : ''}
+            </p>
+            {l.lastDay && detail.way === 'carrier' && detail.status === 'approved' ? (
+              <p className="text-xs">
+                {t('lastDay', { date: new Date(l.lastDay).toLocaleDateString(locale) })}
+              </p>
+            ) : null}
+            {l.status === 'failed' && l.failureCode ? (
+              <p className="text-xs text-destructive">{tLabels(`failure.${l.failureCode}`)}</p>
+            ) : null}
+          </CarrierTracking>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function ReturnMoney({
   detail,
   locale,
@@ -493,7 +551,9 @@ function ReturnTimeline({ detail, locale }: { detail: AdminReturnView; locale: s
       <h3 className="font-semibold">{t('timeline')}</h3>
       <ul className="space-y-1 text-muted-foreground">
         {detail.events.map((e) => {
-          const key = `events.${e.type.replace(/^return\./, '')}`;
+          const type = e.type.replace(/^return\./, '');
+          // plan/50 SH-T80: cancelled by the system because the label was never used.
+          const key = `events.${type === 'cancelled' && e.payload['reason'] === 'not_sent' ? 'cancelled_not_sent' : type}`;
           return (
             <li key={e.id} className="flex justify-between gap-2">
               <span className="text-foreground">{t.has(key) ? t(key) : e.type}</span>

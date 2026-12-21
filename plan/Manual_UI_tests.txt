@@ -1290,3 +1290,25 @@ the workers and realtime gateway running; a card order with a bought carrier lab
         shipping:manage. [50 D23]
 [ ] T559. Slow API, 500, 409, offline and double click on "Lost by carrier" and "Mark as checked" -> error shown, note stays,
         one request; 390 px and dark mode on buyer/seller/admin tracking lists and modals fit without sideways scroll. [50 F1-F3, F5]
+
+========== 27. Carrier returns and shipping costs (written 2026-12-21 by Claude, plan/50 SH6b) ==========
+Needs: as in section 26, plus a delivered order whose box went by carrier (T554) and the seeded notice templates.
+[ ] T560. Buyer asks to return an item of a carrier box, seller approves -> return page says "drop the box off with the carrier",
+        "Open label" opens the PDF in a new tab, last day is 14 days after the label was bought; no return code. [50 E4]
+[ ] T561. Keep the page open and send TRANSIT, then DELIVERED for the return label (carrier:send-event) -> steps and scan list
+        change without a reload; the label card goes away; the seller page shows the same scans. [50 E4]
+[ ] T562. Seller rejects the item -> buyer sees "coming back by carrier" without a code; seller "Get label" with weight and
+        size -> "Open label"; "Void label" -> a new label can be made. [50 E8, E9]
+[ ] T563. TRANSIT, then DELIVERED for the send-back label -> no Open or Void after the first scan; the return closes. [50 E8]
+[ ] T564. Admin, Returns: a carrier return shows the way, labels and scans, no driver and no "Reassign trip". "Switch to own
+        staff" needs a note -> it goes to the pickup list and the buyer gets a code; not offered after a scan. [50 E6]
+[ ] T565. Admin, "Accept as lost" on a carrier return in transit -> the text says Shopnetic pays the seller; the buyer gets the
+        full refund, the seller's balance goes up. [50 E6]
+[ ] T566. Admin, Carrier labels: return and send-back labels are marked and link to the return; an unused return label says
+        "Nothing yet: paid when used" and has no Void or Correction. [50 E10]
+[ ] T567. Admin, Shipping costs by zone: 7 days, 30 days, last month, own days; total = sum of the rows; own-staff zones show
+        "fees only"; over 366 days refused; CSV has the same numbers; staff without shipping:labels:read do not see it. [50 E11]
+[ ] T568. Slow API, 500, malformed answer, offline and double click on Open label, Get label, Void label, Switch to own staff and
+        Download CSV -> own message each, typed values stay, one request. [50 F1-F3, F6]
+[ ] T569. 390 px and dark mode: buyer return page, seller return panel, admin returns, labels and costs pages fit without
+        sideways scroll (the costs table scrolls inside its own box). [50 F5]

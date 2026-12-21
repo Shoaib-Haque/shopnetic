@@ -55,6 +55,13 @@ const STATUS_TONE: Record<LabelStatus, StatusTone> = {
 };
 const ALL = 'all';
 
+/** What a label is called in texts: its return, or its order. */
+const numberOf = (row: AdminLabelRow): string => row.returnNumber ?? row.orderNumber;
+
+/** A return label is paid at its first scan; before that nothing is owed (plan/50 SH-T76). */
+const isUnusedReturnLabel = (row: AdminLabelRow): boolean =>
+  row.kind === 'return' && row.firstScanAt === null;
+
 /** plan/50 SH-T55: every carrier label with its cost, what needs a person, and the carrier bill. */
 export function LabelsView({
   locale,
@@ -298,11 +305,24 @@ export function LabelsView({
                   >
                     {row.orderNumber}
                   </Link>
+                  {row.kind !== 'outbound' ? (
+                    <StatusBadge tone="neutral">{t(`kinds.${row.kind}`)}</StatusBadge>
+                  ) : null}
+                  {row.returnNumber ? (
+                    <Link
+                      href={`${root}/returns?return=${encodeURIComponent(row.returnNumber)}`}
+                      className="font-mono underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    >
+                      {row.returnNumber}
+                    </Link>
+                  ) : null}
                   {row.boxNo !== null ? (
                     <span className="text-muted-foreground">{t('box', { no: row.boxNo })}</span>
                   ) : null}
                   <StatusBadge tone={STATUS_TONE[row.status]}>
-                    {t(`states.${row.status}`)}
+                    {row.kind !== 'outbound' && row.status === 'pending'
+                      ? t('pendingNoCard')
+                      : t(`states.${row.status}`)}
                   </StatusBadge>
                   {row.attention ? (
                     <StatusBadge tone="danger">
@@ -324,29 +344,34 @@ export function LabelsView({
               <div className="flex shrink-0 flex-col gap-2 lg:items-end">
                 <dl className="grid grid-cols-2 gap-x-4 tabular-nums lg:text-right">
                   <dt className="text-muted-foreground">{t('cost')}</dt>
-                  <dd>{money(row.costMinor)}</dd>
-                  <dt className="text-muted-foreground">{t('fee')}</dt>
-                  <dd>{money(row.shippingFeeMinor)}</dd>
+                  <dd>{isUnusedReturnLabel(row) ? t('notUsed') : money(row.costMinor)}</dd>
+                  {row.kind === 'outbound' ? (
+                    <>
+                      <dt className="text-muted-foreground">{t('fee')}</dt>
+                      <dd>{money(row.shippingFeeMinor)}</dd>
+                    </>
+                  ) : null}
                 </dl>
                 {canManage ? (
                   <div className="flex flex-wrap gap-2">
-                    {row.status === 'bought' ? (
+                    {row.status === 'bought' && row.kind === 'outbound' ? (
                       <Button
                         variant="outline"
                         className="min-h-11"
                         disabled={busy}
-                        aria-label={t('void.named', { number: row.orderNumber })}
+                        aria-label={t('void.named', { number: numberOf(row) })}
                         onClick={() => setVoiding(row)}
                       >
                         {t('void.open')}
                       </Button>
                     ) : null}
-                    {row.status === 'bought' || row.status === 'void_refused' ? (
+                    {(row.status === 'bought' || row.status === 'void_refused') &&
+                    !isUnusedReturnLabel(row) ? (
                       <Button
                         variant="outline"
                         className="min-h-11"
                         disabled={busy}
-                        aria-label={t('correction.named', { number: row.orderNumber })}
+                        aria-label={t('correction.named', { number: numberOf(row) })}
                         onClick={() => setCorrecting(row)}
                       >
                         {t('correction.open')}
@@ -359,7 +384,7 @@ export function LabelsView({
                         variant="outline"
                         className="min-h-11"
                         disabled={busy}
-                        aria-label={t('check.named', { number: row.orderNumber })}
+                        aria-label={t('check.named', { number: numberOf(row) })}
                         onClick={() => setChecking(row)}
                       >
                         {t('check.open')}
@@ -398,7 +423,7 @@ export function LabelsView({
           if (row) {
             void write(
               () => voidLabel(row.id),
-              t('void.done', { number: row.orderNumber }),
+              t('void.done', { number: numberOf(row) }),
               () => setVoiding(null),
             );
           }
@@ -428,7 +453,7 @@ export function LabelsView({
           onSave={(note, showError) =>
             void write(
               () => markLabelChecked(checking.id, { note }),
-              t('check.done', { number: checking.orderNumber }),
+              t('check.done', { number: numberOf(checking) }),
               () => setChecking(null),
               showError,
             )
@@ -506,7 +531,7 @@ function CorrectionModal({
     <FormModal
       open
       onOpenChange={(open) => (open || busy ? undefined : onClose())}
-      title={t('correction.title', { number: row.orderNumber })}
+      title={t('correction.title', { number: numberOf(row) })}
       description={t('correction.body', { cost: money(row.costMinor) })}
       onSubmit={submit}
       submitting={busy}
@@ -739,7 +764,7 @@ function CheckLabelModal({
       open
       onOpenChange={(next) => (next || busy ? undefined : onClose())}
       title={t('check.title')}
-      description={`${row.orderNumber} — ${t('check.body')}`}
+      description={`${numberOf(row)} — ${t('check.body')}`}
       onSubmit={submit}
       submitting={busy}
       submitLabel={t('check.confirm')}

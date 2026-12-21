@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { ExternalLink } from 'lucide-react';
 import type { AdminOrderBox } from '@shopnetic/contracts';
@@ -53,65 +53,21 @@ export function CarrierBox({
 }) {
   const t = useTranslations('orders.carrier');
   const tLabels = useTranslations('shipping.labels');
-  const locale = useLocale();
   const [modal, setModal] = useState<'switch' | 'lost' | null>(null);
   if (box.way !== 'carrier') return null;
-  const events = box.trackingEvents ?? [];
-  const latest = events[0];
-  const showTracking = box.label?.status === 'bought' || events.length > 0;
   return (
     <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <p className="break-words">
-          {box.trackingNo ? t('byTracking', { tracking: box.trackingNo }) : t('by')}
-        </p>
-        {box.trackingUrl ? (
-          <a
-            href={box.trackingUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-primary underline underline-offset-2 hover:opacity-80"
-          >
-            {t('trackOnCarrier')}
-            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          </a>
+      <CarrierTracking
+        facts={box}
+        title={box.trackingNo ? t('byTracking', { tracking: box.trackingNo }) : t('by')}
+        showNews={box.label?.status === 'bought'}
+      >
+        {box.attentionReason ? (
+          <p className="text-xs font-medium text-destructive" data-testid="carrier-attention">
+            {t('needsAttention', { reason: tLabels(`attentionReasons.${box.attentionReason}`) })}
+          </p>
         ) : null}
-      </div>
-      {box.attentionReason ? (
-        <p className="text-xs font-medium text-destructive" data-testid="carrier-attention">
-          {t('needsAttention', { reason: tLabels(`attentionReasons.${box.attentionReason}`) })}
-        </p>
-      ) : null}
-      {showTracking ? (
-        latest ? (
-          <div className="space-y-1 text-xs text-muted-foreground" data-testid="carrier-tracking">
-            <p className="font-medium text-foreground">
-              <span>{t(`trackingStatus.${latest.status}`)}</span>
-              {' · '}
-              <span>
-                {t.rich('lastNews', {
-                  when: formatScanTime(latest.time, locale),
-                  time: (chunks) => <time dateTime={latest.time}>{chunks}</time>,
-                })}
-              </span>
-            </p>
-            <ul aria-label={t('scansLabel')} className="space-y-0.5 border-l pl-3">
-              {events.map((ev, index) => {
-                const place = [ev.city, ev.state, ev.country].filter(Boolean).join(', ');
-                return (
-                  <li key={`${ev.time}-${ev.status}-${index}`} className="break-words">
-                    <time dateTime={ev.time}>{formatScanTime(ev.time, locale)}</time>
-                    {place ? ` · ${place}` : ''}
-                    {ev.substatus ? ` (${ev.substatus})` : ''}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">{t('noNews')}</p>
-        )
-      ) : null}
+      </CarrierTracking>
       <div className="flex flex-wrap gap-2 empty:hidden">
         {canManage && canSwitchToOwnStaff(box) ? (
           <Button
@@ -160,6 +116,76 @@ export function CarrierBox({
         />
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Title, link to the carrier, last news and scans (newest first) of a box or a return label.
+ * `showNews`: say "No news yet" while there is no scan. `children` go under the title.
+ */
+export function CarrierTracking({
+  facts,
+  title,
+  showNews,
+  children,
+}: {
+  facts: Pick<CarrierFacts, 'trackingUrl' | 'trackingEvents'>;
+  title: string;
+  showNews: boolean;
+  children?: ReactNode;
+}) {
+  const t = useTranslations('orders.carrier');
+  const locale = useLocale();
+  const events = facts.trackingEvents ?? [];
+  const latest = events[0];
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="break-words">{title}</p>
+        {facts.trackingUrl ? (
+          <a
+            href={facts.trackingUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-primary underline underline-offset-2 hover:opacity-80"
+          >
+            {t('trackOnCarrier')}
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          </a>
+        ) : null}
+      </div>
+      {children}
+      {showNews || latest ? (
+        latest ? (
+          <div className="space-y-1 text-xs text-muted-foreground" data-testid="carrier-tracking">
+            <p className="font-medium text-foreground">
+              <span>{t(`trackingStatus.${latest.status}`)}</span>
+              {' · '}
+              <span>
+                {t.rich('lastNews', {
+                  when: formatScanTime(latest.time, locale),
+                  time: (chunks) => <time dateTime={latest.time}>{chunks}</time>,
+                })}
+              </span>
+            </p>
+            <ul aria-label={t('scansLabel')} className="space-y-0.5 border-l pl-3">
+              {events.map((ev, index) => {
+                const place = [ev.city, ev.state, ev.country].filter(Boolean).join(', ');
+                return (
+                  <li key={`${ev.time}-${ev.status}-${index}`} className="break-words">
+                    <time dateTime={ev.time}>{formatScanTime(ev.time, locale)}</time>
+                    {place ? ` · ${place}` : ''}
+                    {ev.substatus ? ` (${ev.substatus})` : ''}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">{t('noNews')}</p>
+        )
+      ) : null}
+    </>
   );
 }
 

@@ -68,7 +68,7 @@ export class LabelsAdminService {
       where: { id: { in: page } },
       orderBy: { id: 'desc' },
     });
-    const [subs, boxes] = await Promise.all([
+    const [subs, boxes, returns] = await Promise.all([
       this.prisma.subOrder.findMany({
         where: { id: { in: [...new Set(rows.map((r) => r.subOrderId))] } },
         select: {
@@ -83,7 +83,12 @@ export class LabelsAdminService {
         where: { id: { in: rows.flatMap((r) => (r.parcelId === null ? [] : [r.parcelId])) } },
         select: { id: true, boxNo: true, status: true },
       }),
+      this.prisma.returnRequest.findMany({
+        where: { id: { in: rows.flatMap((r) => (r.returnId === null ? [] : [r.returnId])) } },
+        select: { id: true, returnNumber: true },
+      }),
     ]);
+    const returnNumberOf = new Map(returns.map((r) => [r.id, r.returnNumber]));
     const subOf = new Map(subs.map((s) => [s.id, s]));
     const boxOf = new Map(boxes.map((b) => [b.id, b]));
     const items = rows.flatMap((r): AdminLabelRow[] => {
@@ -103,6 +108,7 @@ export class LabelsAdminService {
           status: r.status,
           parcelId: r.parcelId,
           boxNo: box?.boxNo ?? null,
+          returnNumber: r.returnId === null ? null : (returnNumberOf.get(r.returnId) ?? null),
           subOrderId: r.subOrderId,
           orderId: sub.orderId,
           orderNumber: sub.order.orderNumber,

@@ -4,11 +4,29 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { AlertCircle, ArrowLeft } from 'lucide-react';
-import { buyerReturnViewSchema, formatMoney, type BuyerReturnView } from '@shopnetic/contracts';
+import {
+  buyerReturnViewSchema,
+  formatMoney,
+  type BuyerReturnView,
+  type ReturnEventView,
+} from '@shopnetic/contracts';
 import { Button, Surface } from '@shopnetic/ui';
+import { useBuyerLiveUpdates } from '@/features/realtime/use-buyer-live-updates';
+import { ReturnCarrierCard } from './return-carrier-card';
 import { ReturnEscalatePanel } from './return-escalate-panel';
 
 const NO_REFUND_STATUSES = new Set(['rejected', 'sending_back', 'closed', 'cancelled']);
+
+/** Text key of a timeline line; a carrier step reads differently from a driver's. */
+function eventKey(ev: ReturnEventView): string {
+  const type = ev.type.replace(/^return\./, '');
+  if (type === 'cancelled' && ev.payload['reason'] === 'not_sent') return 'cancelled_not_sent';
+  if (type === 'label_ready' && ev.payload['kind'] === 'send_back') return 'send_back_label_ready';
+  if ((type === 'picked_up' || type === 'send_back_picked_up') && ev.payload['byCarrier'] === true)
+    return `${type}_carrier`;
+  return type;
+}
+
 export function ReturnDetailView({
   locale,
   returnNumber,
@@ -17,8 +35,8 @@ export function ReturnDetailView({
   returnNumber: string;
 }) {
   const t = useTranslations('orders.returns');
-  const eventLabel = (type: string): string => {
-    const key = `events.${type.replace(/^return\./, '')}`;
+  const eventLabel = (ev: ReturnEventView): string => {
+    const key = `events.${eventKey(ev)}`;
     return t.has(key) ? t(key) : t('events.other');
   };
   const [data, setData] = useState<BuyerReturnView | null>(null);
@@ -27,40 +45,50 @@ export function ReturnDetailView({
   const [cancelling, setCancelling] = useState(false);
   const cancelLockRef = useRef(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/returns/${encodeURIComponent(returnNumber)}`);
-      if (res.status === 404) {
-        setError(t('errors.notFound'));
-        return;
+  /** `quiet`: a read behind the open page; no skeleton, and a failure leaves the page as it is. */
+  const load = useCallback(
+    async (quiet = false) => {
+      if (!quiet) {
+        setLoading(true);
+        setError(null);
       }
-      if (!res.ok) {
-        setError(t('errors.loadFailed'));
-        return;
+      const fail = (key: string) => {
+        if (!quiet) setError(t(`errors.${key}`));
+      };
+      try {
+        const res = await fetch(`/api/returns/${encodeURIComponent(returnNumber)}`);
+        if (res.status === 404) {
+          fail('notFound');
+          return;
+        }
+        if (!res.ok) {
+          fail('loadFailed');
+          return;
+        }
+        const json = (await res.json()) as { data: unknown };
+        const parsed = buyerReturnViewSchema.safeParse(json.data);
+        if (!parsed.success) {
+          fail('loadFailed');
+          return;
+        }
+        setData(parsed.data);
+      } catch {
+        fail(
+          typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'loadFailed',
+        );
+      } finally {
+        if (!quiet) setLoading(false);
       }
-      const json = (await res.json()) as { data: unknown };
-      const parsed = buyerReturnViewSchema.safeParse(json.data);
-      if (!parsed.success) {
-        setError(t('errors.loadFailed'));
-        return;
-      }
-      setData(parsed.data);
-    } catch {
-      setError(
-        typeof navigator !== 'undefined' && navigator.onLine === false
-          ? t('errors.offline')
-          : t('errors.loadFailed'),
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [returnNumber, t]);
+    },
+    [returnNumber, t],
+  );
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const readAgain = useCallback(() => load(true), [load]);
+  useBuyerLiveUpdates('return.updated', 'returnNumber', returnNumber, readAgain);
 
   const handleCancel = async () => {
     if (cancelLockRef.current || cancelling) return;
@@ -115,6 +143,7 @@ export function ReturnDetailView({
 
   if (!data) return null;
   const sendingBack = data.status === 'sending_back';
+  const byCarrier = data.way === 'carrier';
 
   return (
     <div className="space-y-6">
@@ -123,7 +152,13 @@ export function ReturnDetailView({
           <h1 className="text-h2 font-bold text-foreground">
             {t('detailTitle', { number: data.returnNumber })}
           </h1>
-          <p className="text-body-sm text-muted-foreground">{t(`statuses.${data.status}`)}</p>
+          <p className="text-body-sm text-muted-foreground">
+            {t(
+              byCarrier && data.status === 'approved'
+                ? 'statuses.approved_carrier'
+                : `statuses.${data.status}`,
+            )}
+          </p>
         </div>
         <Link
           href={`/${locale}/account/orders`}
@@ -160,11 +195,13 @@ export function ReturnDetailView({
             {sendingBack ? t('sendBackCodeHint') : t('codeHint')}
           </p>
         </Surface>
-      ) : sendingBack ? (
+      ) : sendingBack && !byCarrier ? (
         <Surface variant="raised" className="p-5" data-testid="send-back-waiting">
           <p className="text-body-sm text-muted-foreground">{t('sendBackWaiting')}</p>
         </Surface>
       ) : null}
+
+      <ReturnCarrierCard data={data} locale={locale} onReload={() => void readAgain()} />
 
       {data.replacementSubOrderId ? (
         <Surface variant="raised" className="p-5 space-y-2" data-testid="return-replacement">
@@ -353,7 +390,7 @@ export function ReturnDetailView({
         <ul className="space-y-2 text-caption">
           {data.events.map((ev) => (
             <li key={ev.id} className="flex justify-between gap-2">
-              <span className="font-medium text-foreground">{eventLabel(ev.type)}</span>
+              <span className="font-medium text-foreground">{eventLabel(ev)}</span>
               <span className="text-muted-foreground">
                 {new Date(ev.createdAt).toLocaleString(locale)}
               </span>

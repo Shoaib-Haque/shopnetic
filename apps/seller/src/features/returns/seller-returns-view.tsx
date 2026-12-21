@@ -13,6 +13,7 @@ import {
 } from '@shopnetic/contracts';
 import { Button } from '@shopnetic/ui';
 import { z } from 'zod';
+import { ReturnCarrierPanel } from './return-carrier-panel';
 
 const listEnvelopeSchema = z.object({
   data: z.array(sellerReturnListItemSchema),
@@ -416,6 +417,23 @@ export function SellerReturnsView({
               {t('close')}
             </Button>
           </div>
+
+          <ReturnCarrierPanel
+            key={detail.id}
+            detail={detail}
+            locale={locale}
+            onChanged={(next) => {
+              // An answer for a return that was closed or changed meanwhile is dropped.
+              setDetail((cur) => (cur?.id === next.id ? next : cur));
+              setItems((prev) =>
+                prev.map((row) =>
+                  row.id === next.id
+                    ? { ...row, status: next.status, updatedAt: next.updatedAt }
+                    : row,
+                ),
+              );
+            }}
+          />
 
           {detail.status === 'received' ? (
             <form onSubmit={(e) => void handleSaveInspection(e)} className="space-y-4">

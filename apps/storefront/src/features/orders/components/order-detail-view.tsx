@@ -5,12 +5,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { ArrowLeft, AlertCircle, MessageSquare } from 'lucide-react';
-import { io, type Socket } from 'socket.io-client';
-import { z } from 'zod';
-import { fetchRealtimeTicket, keepTicketFresh, ticketAuth } from '@shopnetic/http-client';
 import { formatMoney, type BuyerCancelReason, type OrderDetailView } from '@shopnetic/contracts';
 import { VolumePriceNote } from '@/features/cart/components/volume-price-note';
 import { Button, StatusBadge, ResponsiveImage, Skeleton, Spinner, notify } from '@shopnetic/ui';
+import { useBuyerLiveUpdates } from '@/features/realtime/use-buyer-live-updates';
 import { startBuyerOrderThread } from '@/features/messaging/messaging-api';
 import { FadeIn } from '@shopnetic/ui/motion';
 import { Container } from '@/components/layout/container';
@@ -118,50 +116,11 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
     void loadData();
   }, [loadData]);
 
-  useEffect(() => {
-    let cancelled = false;
-    let socket: Socket | null = null;
-    let stopRenew: (() => void) | null = null;
-    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-    const getTicket = () => fetchRealtimeTicket('/api/notifications/socket-token');
-
-    void (async () => {
-      try {
-        const first = await getTicket();
-        if (!first || cancelled) return;
-        socket = io(`${first.realtimeUrl}/buyer`, {
-          auth: ticketAuth(getTicket),
-          transports: ['websocket', 'polling'],
-        });
-        stopRenew = keepTicketFresh(socket, getTicket, first.renewWithin);
-        socket.on('order.updated', (raw: unknown) => {
-          if (cancelled) return;
-          const parsed = z.object({ orderNumber: z.string() }).safeParse(raw);
-          if (!parsed.success || parsed.data.orderNumber !== orderNumber) return;
-          if (debounceTimer) clearTimeout(debounceTimer);
-          debounceTimer = setTimeout(() => {
-            debounceTimer = null;
-            if (!cancelled) {
-              void fetchOrder(orderNumber)
-                .then((fresh) => {
-                  if (!cancelled && fresh) setOrder(fresh);
-                })
-                .catch(() => {});
-            }
-          }, 1000);
-        });
-      } catch {
-        // Gateway unavailable; manual refresh remains authoritative.
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      if (debounceTimer) clearTimeout(debounceTimer);
-      stopRenew?.();
-      socket?.disconnect();
-    };
+  const readAgain = useCallback(async () => {
+    const fresh = await fetchOrder(orderNumber).catch(() => null);
+    if (fresh) setOrder(fresh);
   }, [orderNumber]);
+  useBuyerLiveUpdates('order.updated', 'orderNumber', orderNumber, readAgain);
 
   if (loading) {
     return (

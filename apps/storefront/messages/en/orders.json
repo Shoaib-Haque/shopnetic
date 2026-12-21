@@ -443,7 +443,7 @@
       "previewItemTax": "Item tax",
       "previewShipping": "Outbound shipping",
       "previewShippingTax": "Shipping tax",
-      "previewPickupFee": "Return pickup fee",
+      "previewPickupFee": "Return fee",
       "refundState": {
         "pending": "Your refund of {amount} is on its way to your card.",
         "succeeded": "We refunded {amount} to your card. Your bank may need a few days to show it.",
@@ -486,7 +486,13 @@
         "sending_back": "Items coming back to you",
         "send_back_picked_up": "Items on their way to you",
         "send_back_attempt_failed": "Delivery attempt failed",
-        "sent_back": "Items delivered back to you"
+        "sent_back": "Items delivered back to you",
+        "label_ready": "Return label ready",
+        "way_changed": "Our delivery staff will pick it up instead",
+        "cancelled_not_sent": "Cancelled: the box was not dropped off in time",
+        "picked_up_carrier": "Handed to the carrier",
+        "send_back_label_ready": "The seller has the label to send the items back",
+        "send_back_picked_up_carrier": "Items on their way to you with the carrier"
       },
       "attemptReasons": {
         "nobody_home": "nobody was home",
@@ -513,7 +519,8 @@
         "refunded": "Refunded",
         "replacement_sent": "Replacement sent",
         "closed": "Closed",
-        "cancelled": "Cancelled"
+        "cancelled": "Cancelled",
+        "approved_carrier": "Approved — drop the box off with the carrier"
       },
       "reasons": {
         "damaged": "Damaged",
@@ -584,6 +591,25 @@
         "cancel": "Cancel",
         "sent": "Sent. Shopnetic will decide and tell you by email.",
         "underReview": "Shopnetic is reviewing this return. We will tell you the decision by email."
+      },
+      "carrier": {
+        "labelTitle": "Your return label",
+        "labelSteps": "Print the label, stick it on the box and cover any old labels. Then drop the box off with {carrier}.",
+        "lastDay": "Drop it off by {date}. After that the return is cancelled.",
+        "open": "Open label",
+        "preparing": "We are preparing your return label. It appears here by itself, and we email you when it is ready.",
+        "noDriver": "No driver comes to pick this up and you need no code.",
+        "return": "Return by carrier",
+        "returnTracking": "Return by carrier · tracking number {tracking}",
+        "sendBack": "Coming back to you by carrier",
+        "sendBackTracking": "Coming back to you by carrier · tracking number {tracking}",
+        "sendBackWaiting": "The rejected items will come back to you by carrier at no charge. The tracking number appears here once the seller has sent them. You need no code.",
+        "errors": {
+          "offline": "You appear to be offline. Check your connection and try again.",
+          "pending": "The label file is still being saved. Try again in a minute.",
+          "gone": "This return label can no longer be used. We loaded the latest state of your return.",
+          "failed": "Could not open the label. Please try again."
+        }
       }
     }
   }

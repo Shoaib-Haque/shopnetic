@@ -23,7 +23,7 @@ export interface LiveEventLogger {
   warn(obj: Record<string, unknown>, msg: string): void;
 }
 
-export type LiveEventDb = Pick<PrismaClient, 'offer' | 'variant' | 'subOrder'>;
+export type LiveEventDb = Pick<PrismaClient, 'offer' | 'variant' | 'subOrder' | 'returnRequest'>;
 
 const SUBORDER_STATUS_EVENTS: Record<string, string> = {
   [DomainEvent.SUBORDER_CONFIRMED]: 'confirmed',
@@ -38,6 +38,23 @@ const SUBORDER_STATUS_EVENTS: Record<string, string> = {
   [DomainEvent.SUBORDER_BOX_SPLIT]: 'box_split',
   [DomainEvent.SUBORDER_TRACKING_UPDATED]: 'tracking',
 };
+
+/** plan/50 SH6b: the buyer's open return page reads itself again after these. */
+const RETURN_PAGE_EVENTS: ReadonlySet<string> = new Set([
+  DomainEvent.RETURN_CANCELLED,
+  DomainEvent.RETURN_PICKUP_ASSIGNED,
+  DomainEvent.RETURN_PICKUP_FAILED,
+  DomainEvent.RETURN_PICKED_UP,
+  DomainEvent.RETURN_RECEIVED,
+  DomainEvent.RETURN_INSPECTED,
+  DomainEvent.RETURN_REPLACEMENT_SENT,
+  DomainEvent.RETURN_SENDING_BACK,
+  DomainEvent.RETURN_SENT_BACK,
+  DomainEvent.RETURN_LABEL_READY,
+  DomainEvent.RETURN_TRACKING_UPDATED,
+  DomainEvent.RETURN_WAY_CHANGED,
+  DomainEvent.RETURN_ESCALATION_DECIDED,
+]);
 
 const DISPUTE_STATUS_FALLBACK: Record<string, string> = {
   [DomainEvent.DISPUTE_OPENED]: 'seller_response_pending',
@@ -272,6 +289,25 @@ export function createLiveEventPublisher(
               room: `user:${buyerAccountId}`,
               event: 'order.updated',
               data: { orderNumber, subOrderId, status },
+            });
+          }
+          return;
+        }
+
+        // 4b. Return events -> /buyer user:{buyerAccountId} (ids only, plan/50 SH6b)
+        if (RETURN_PAGE_EVENTS.has(job.eventType)) {
+          const returnId =
+            typeof payload['returnId'] === 'string' ? payload['returnId'] : job.aggregateId;
+          const ret = await prisma.returnRequest.findUnique({
+            where: { id: returnId },
+            select: { buyerAccountId: true, returnNumber: true },
+          });
+          if (ret) {
+            await emitValidated({
+              namespace: '/buyer',
+              room: `user:${ret.buyerAccountId}`,
+              event: 'return.updated',
+              data: { returnNumber: ret.returnNumber },
             });
           }
           return;

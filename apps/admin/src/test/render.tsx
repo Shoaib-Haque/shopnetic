@@ -16,6 +16,7 @@ import coupons from '../../messages/en/coupons.json';
 import buyers from '../../messages/en/buyers.json';
 import campaigns from '../../messages/en/campaigns.json';
 import slots from '../../messages/en/slots.json';
+import reports from '../../messages/en/reports.json';
 import shipping from '../../messages/en/shipping.json';
 
 // Mirrors `src/i18n/request.ts`'s namespace merge, so a test asserts against
@@ -37,6 +38,7 @@ const messages = {
   ...campaigns,
   ...slots,
   ...shipping,
+  ...reports,
 };
 
 /**

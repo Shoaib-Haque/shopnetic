@@ -12,7 +12,8 @@ import { adminApi, AdminApiError } from '@/features/admin-api/client';
 import { fetchDeliveryStaff } from '@/features/deliveries/admin-api';
 import { NoteArea } from '@/features/deliveries/note-area';
 
-type Action = 'cancel' | 'forceAccept' | 'reassign';
+type Action = 'cancel' | 'forceAccept' | 'reassign' | 'ownStaff';
+const PATHS = { cancel: 'cancel', forceAccept: 'force-accept', ownStaff: 'own-staff' } as const;
 const POOL = 'pool';
 const MIN = 3;
 const MAX = 500;
@@ -51,8 +52,9 @@ export function ReturnActionsPanel({
   }, [open, staff, t]);
 
   const can = detail.actions;
-  if (!can || (!can.cancel && !can.forceAccept && !can.reassign)) return null;
+  if (!can || (!can.cancel && !can.forceAccept && !can.reassign && !can.ownStaff)) return null;
 
+  const byCarrier = detail.way === 'carrier';
   const trimmed = text.trim();
   const textInvalid = open !== 'reassign' && (trimmed.length < MIN || trimmed.length > MAX);
 
@@ -86,7 +88,7 @@ export function ReturnActionsPanel({
                 expectedAssignedTo: detail.assignedTo ?? null,
               },
             })
-          : await adminApi<unknown>(`${path}/${open === 'cancel' ? 'cancel' : 'force-accept'}`, {
+          : await adminApi<unknown>(`${path}/${PATHS[open]}`, {
               method: 'POST',
               body:
                 open === 'cancel'
@@ -100,7 +102,12 @@ export function ReturnActionsPanel({
       else onReload();
     } catch (err) {
       if (err instanceof AdminApiError && err.status === 0) setError(t('offline'));
-      else if (err instanceof AdminApiError && err.status === 409) {
+      else if (err instanceof AdminApiError && err.code === 'LABEL_PENDING') {
+        setError(t('labelPending'));
+      } else if (err instanceof AdminApiError && err.code === 'LABEL_ALREADY_SCANNED') {
+        setError(t('labelScanned'));
+        onReload();
+      } else if (err instanceof AdminApiError && err.status === 409) {
         setError(t('conflict'));
         onReload();
       } else if (err instanceof AdminApiError && err.status === 403) setError(t('forbidden'));
@@ -126,6 +133,16 @@ export function ReturnActionsPanel({
               {t('reassign')}
             </Button>
           ) : null}
+          {can.ownStaff ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              onClick={() => start('ownStaff')}
+            >
+              {t('ownStaff')}
+            </Button>
+          ) : null}
           {can.cancel ? (
             <Button
               type="button"
@@ -149,7 +166,11 @@ export function ReturnActionsPanel({
         </div>
       ) : (
         <div className="space-y-2">
-          <p className="text-xs text-muted-foreground">{t(`hint.${open}`)}</p>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              `hint.${open === 'forceAccept' && byCarrier ? 'forceAcceptCarrier' : open === 'ownStaff' && detail.status === 'sending_back' ? 'ownStaffSendBack' : open}`,
+            )}
+          </p>
           {open === 'reassign' ? (
             <>
               <label htmlFor={`${id}-driver`} className="text-sm font-medium">

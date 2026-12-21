@@ -23,6 +23,7 @@ import { LabelOperationsService } from '../payment/label-operations.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { sweepCarrierLabelsDaily } from '../../../workers/src/shipping/carrier-label-sweeper.js';
 import { LabelsAdminService } from '../shipping/labels-admin.service.js';
+import { ShippingCostsService } from '../shipping/shipping-costs.service.js';
 import { createBoxesKit, type BoxesKit } from './boxes-test-kit.js';
 import type { ReturnsService } from './returns.service.js';
 
@@ -832,5 +833,157 @@ describe.skipIf(!hasDb)('Carrier return labels, plan/50 SH6a (integration)', () 
     await set({ closedAt: long });
     await sweepCarrierLabelsDaily(noCarrier, new Date());
     expect((await labelOf(back)).fileDeletedAt).not.toBeNull();
+  });
+
+  // ─── SH6b: what the screens read ───
+
+  it('a failed send-back label says why to the seller; the admin list names the return', async () => {
+    const { ret, order } = await rejected();
+    await setScenario(order.id, 'no_rates');
+    const early = await seller(ret.returnNumber);
+    await expect(
+      returns.sellerSendBackLabel(shopActor, ret.returnNumber, {
+        ...SIZE,
+        expectedUpdatedAt: early.updatedAt,
+      }),
+    ).rejects.toMatchObject({ code: 'LABEL_NO_RATE' });
+
+    const o = await deliveredByCarrier('no_rates');
+    const created = await ask(o);
+    const failed = await kit.prisma.shippingLabel.findFirstOrThrow({
+      where: { returnId: created.id },
+    });
+    const toBuyer = await returns.getBuyerReturn(o.buyerId, created.returnNumber);
+    expect(toBuyer.carrierLabels[0]).toMatchObject({ status: 'failed', failureCode: null });
+    const toSeller = await seller(created.returnNumber);
+    expect(toSeller.carrierLabels[0]).toMatchObject({ status: 'failed', failureCode: 'no_rate' });
+
+    const rows = (await adminLabels.list(adminLabelListQuerySchema.parse({ limit: 50 }))).items;
+    expect(rows.find((r) => r.id === failed.id)).toMatchObject({
+      kind: 'return',
+      returnNumber: created.returnNumber,
+      boxNo: null,
+    });
+    expect(rows.find((r) => r.kind === 'outbound')?.returnNumber).toBeNull();
+  });
+
+  it('shipping costs by zone add up to the ledger, by the day a label was bought (SH-T83)', async () => {
+    const costs = new ShippingCostsService(kit.prisma as PrismaService);
+    const today = new Date().toISOString().slice(0, 10);
+    const day = (n: number) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
+    const carrierZone = await kit.prisma.shippingZone.create({
+      data: {
+        name: `Costs ${randomUUID().slice(0, 8)}`,
+        states: ['HI'],
+        way: 'carrier',
+        baseFeeMinor: 500n,
+        daysMin: 1,
+        daysMax: 3,
+        archivedAt: new Date(),
+      },
+    });
+    const rowOf = async (zoneId: string, from = today, to = today) =>
+      (await costs.report({ from, to })).rows.find((r) => r.zoneId === zoneId);
+    const intoZone = (partId: string, zoneId: string, zoneName: string) =>
+      kit.prisma.subOrder.update({ where: { id: partId }, data: { zoneId, zoneName } });
+
+    // Paid shipping, a changed-mind return with its fee, both labels, and a weight correction.
+    const { ret, label, partId, boxId } = await carrierReturn();
+    await intoZone(partId, carrierZone.id, 'Old name');
+    const part = await kit.prisma.subOrder.findUniqueOrThrow({ where: { id: partId } });
+    const out = await kit.prisma.shippingLabel.findFirstOrThrow({ where: { parcelId: boxId } });
+    expect(part.shippingMinor).toBeGreaterThan(0n);
+    // An unused return label costs nothing and is not counted.
+    expect(await rowOf(carrierZone.id)).toMatchObject({
+      zoneName: carrierZone.name,
+      way: 'carrier',
+      outboundFeesMinor: String(part.shippingMinor),
+      returnFeesMinor: '0',
+      labelCostMinor: String(out.costMinor),
+      labels: 1,
+      marginMinor: String(part.shippingMinor - out.costMinor),
+    });
+
+    await scan(label.trackingNo!, 'TRANSIT', new Date(Date.now() - 120_000));
+    await scan(label.trackingNo!, 'DELIVERED', new Date(Date.now() - 60_000));
+    const arrived = await seller(ret.returnNumber);
+    await returns.inspectSellerReturn(shopActor, ret.returnNumber, {
+      expectedUpdatedAt: arrived.updatedAt,
+      lines: arrived.lines.map((l) => ({
+        returnLineId: l.id,
+        inspection: 'resellable',
+        note: null,
+        photos: [],
+      })),
+    });
+    const refund = await kit.prisma.paymentRefund.findFirstOrThrow({ where: { returnId: ret.id } });
+    expect(refund.status).toBe('succeeded');
+    expect(refund.pickupFeeMinor).toBeGreaterThan(0n);
+    await adminLabels.correction(out.id, { amountMinor: 75, reference: 'W1', note: '' }, admin);
+    const all = await rowOf(carrierZone.id);
+    const cost = out.costMinor + label.costMinor + 75n;
+    expect(all).toMatchObject({
+      outboundFeesMinor: String(part.shippingMinor),
+      returnFeesMinor: String(refund.pickupFeeMinor),
+      labelCostMinor: String(cost),
+      labels: 2,
+      marginMinor: String(part.shippingMinor + refund.pickupFeeMinor - cost),
+    });
+
+    // The label belongs to the day it was bought, with its later correction; the fee stays today.
+    await kit.prisma.shippingLabel.update({
+      where: { id: out.id },
+      data: { boughtAt: new Date(Date.now() - 2 * DAY) },
+    });
+    expect(await rowOf(carrierZone.id)).toMatchObject({
+      outboundFeesMinor: String(part.shippingMinor),
+      labelCostMinor: String(label.costMinor),
+      labels: 1,
+    });
+    expect(await rowOf(carrierZone.id, day(-2), day(-1))).toMatchObject({
+      outboundFeesMinor: '0',
+      labelCostMinor: String(out.costMinor + 75n),
+      labels: 1,
+    });
+
+    // Our own staff: fees only.
+    const own = await kit.place([{ item: await kit.offer('Cup', { dallas: 5 }), qty: 1 }]);
+    const [box] = await kit.boxesOf(own.partId);
+    const ownZone = randomUUID();
+    await intoZone(own.partId, ownZone, 'Texas');
+    await kit.pack(own.partId);
+    await kit.pickup(box!.id);
+    await kit.deliver(own, box!.id);
+    expect(await rowOf(ownZone)).toMatchObject({
+      zoneName: 'Texas',
+      labelCostMinor: null,
+      labels: null,
+      marginMinor: null,
+    });
+
+    // Every movement of the two ledger accounts is in the report.
+    const moved = async (code: string) => {
+      const [row] = await kit.prisma.$queryRaw<{ minor: bigint }[]>`
+        SELECT coalesce(sum(e."debit_minor" - e."credit_minor"), 0)::bigint AS "minor"
+        FROM "ledger"."entry" e JOIN "ledger"."account" a ON a."id" = e."account_id"
+        WHERE a."code" = ${code}`;
+      return row!.minor;
+    };
+    // Other tests of this database date some labels in the future.
+    const year = await costs.report({ from: day(-335), to: day(30) });
+    const { total } = year;
+    expect(BigInt(total.outboundFeesMinor) + BigInt(total.returnFeesMinor)).toBe(
+      -(await moved('shipping_revenue')),
+    );
+    expect(BigInt(total.labelCostMinor)).toBe(await moved('carrier_cost_expense'));
+    const sum = (pick: (r: (typeof year.rows)[number]) => string | null) =>
+      year.rows.reduce((s, r) => s + BigInt(pick(r) ?? 0), 0n);
+    expect(sum((r) => r.outboundFeesMinor)).toBe(BigInt(total.outboundFeesMinor));
+    expect(sum((r) => r.labelCostMinor)).toBe(BigInt(total.labelCostMinor));
+
+    const csv = (await costs.csv({ from: today, to: today })).split('\r\n');
+    expect(csv[0]).toBe('zone,way,outboundFees,returnFees,labelCost,labels,feesMinusCost');
+    expect(csv.find((l) => l.startsWith('Texas,'))).toMatch(/^Texas,,\d+\.\d{2},0\.00,,,$/);
+    expect(csv.at(-2)).toMatch(/^Total,,/);
   });
 });

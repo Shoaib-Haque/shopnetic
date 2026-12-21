@@ -4,6 +4,7 @@ import {
   BellRing,
   BookOpen,
   Boxes,
+  Calculator,
   ClipboardCheck,
   ClipboardList,
   Coins,
@@ -122,6 +123,12 @@ export const NAV_SECTIONS: NavSection[] = [
         key: 'carrierLabels',
         path: '/shipping/labels',
         icon: Sticker,
+        requiredPermission: 'shipping:labels:read',
+      },
+      {
+        key: 'shippingCosts',
+        path: '/shipping/costs',
+        icon: Calculator,
         requiredPermission: 'shipping:labels:read',
       },
       {
