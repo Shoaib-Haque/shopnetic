@@ -14,6 +14,8 @@ import { Permission } from '@shopnetic/auth';
 import {
   adminCancelReturnRequestSchema,
   adminForceAcceptReturnRequestSchema,
+  adminSwitchReturnToOwnStaffRequestSchema,
+  type AdminSwitchReturnToOwnStaffRequest,
   adminReturnListQuerySchema,
   reassignRequestSchema,
   type AdminCancelReturnRequest,
@@ -36,6 +38,7 @@ import { ReturnsService } from './returns.service.js';
 
 const cancelBody = new ZodBodyPipe(adminCancelReturnRequestSchema);
 const forceAcceptBody = new ZodBodyPipe(adminForceAcceptReturnRequestSchema);
+const ownStaffBody = new ZodBodyPipe(adminSwitchReturnToOwnStaffRequestSchema);
 const reassignBody = new ZodBodyPipe(reassignRequestSchema);
 
 @Controller('admin/v1/returns')
@@ -99,6 +102,24 @@ export class AdminReturnsController {
     @Body(forceAcceptBody) body: AdminForceAcceptReturnRequest,
   ) {
     return ok(req, await this.returns.adminForceAcceptReturn(actor, returnNumber, body, meta(req)));
+  }
+
+  /** plan/50 SH-T77: a carrier return or send-back the carrier has not scanned goes to own staff. */
+  @Post(':returnNumber/own-staff')
+  @HttpCode(200)
+  @RequirePermission(Permission.RETURN_MANAGE)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'admin:return-own-staff', limit: 20, windowSeconds: 60 })
+  async switchToOwnStaff(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('returnNumber') returnNumber: string,
+    @Body(ownStaffBody) body: AdminSwitchReturnToOwnStaffRequest,
+  ) {
+    return ok(
+      req,
+      await this.returns.adminSwitchReturnToOwnStaff(actor, returnNumber, body, meta(req)),
+    );
   }
 
   /** plan/47 RT5 (RT-T22): give the pickup or send-back trip to another driver, or the pool. */

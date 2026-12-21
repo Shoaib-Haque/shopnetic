@@ -6,6 +6,7 @@ import {
   type DeliveryAttemptReason,
   type NotificationPayload,
 } from '@shopnetic/contracts';
+import { RETURN_LABEL_KEEP_DAYS } from '@shopnetic/payments';
 import { DomainEvent, type DomainEventJob, type NotificationDispatchJob } from '@shopnetic/events';
 import { CAPTURE_MAX_TRIES } from '@shopnetic/payments';
 import {
@@ -52,6 +53,8 @@ const returnRequestedPayload = subOrderPayload.extend({
   returnId: z.string().uuid(),
   returnNumber: z.string().min(1),
   reasonSummary: z.string().optional(),
+  /** plan/50 SH6: a carrier return; its texts never mention a driver or a code. */
+  byCarrier: z.boolean().optional(),
 });
 
 const ATTEMPT_REASON: Record<DeliveryAttemptReason, string> = {
@@ -118,6 +121,10 @@ const DISPATCH_ORDER_EVENTS = new Set<string>([
   DomainEvent.RETURN_INSPECTED,
   DomainEvent.RETURN_REPLACEMENT_SENT,
   DomainEvent.RETURN_SENDING_BACK,
+  DomainEvent.RETURN_CANCELLED,
+  DomainEvent.RETURN_LABEL_READY,
+  DomainEvent.RETURN_LABEL_REMINDER,
+  DomainEvent.RETURN_SEND_BACK_NO_SCAN,
   DomainEvent.RETURN_ESCALATED,
   DomainEvent.RETURN_ESCALATION_DECIDED,
 ]);
@@ -872,13 +879,15 @@ export async function buildOrderDispatchJobs(
     }
 
     case DomainEvent.RETURN_REQUESTED: {
-      const { returnId, returnNumber, reasonSummary } = returnRequestedPayload.parse(job.payload);
+      const { returnId, returnNumber, reasonSummary, byCarrier } = returnRequestedPayload.parse(
+        job.payload,
+      );
       if (p.buyerAccountId) {
         const inApp = { ...baseInApp, returnId, returnNumber };
         out.push(
           makeJob(
             job.id,
-            'buyer.return_approved',
+            byCarrier ? 'buyer.return_approved.carrier' : 'buyer.return_approved',
             p.buyerAccountId,
             {
               ...inApp,
@@ -887,7 +896,9 @@ export async function buildOrderDispatchJobs(
               _fallbackSubject: `Return ${returnNumber} approved`,
               _fallbackText: body(
                 `Your return request ${returnNumber} for order ${order} has been approved.`,
-                'Your 6-digit return code is on the return page. Give it to our delivery staff when they pick up your item.',
+                byCarrier
+                  ? 'A carrier takes it back to the seller. We email you the return label when it is ready: print it, stick it on the box and drop the box off with the carrier.'
+                  : 'Your 6-digit return code is on the return page. Give it to our delivery staff when they pick up your item.',
                 buyerLink,
               ),
             },
@@ -924,21 +935,25 @@ export async function buildOrderDispatchJobs(
     }
 
     case DomainEvent.RETURN_PICKED_UP: {
-      const { returnId, returnNumber } = returnRequestedPayload.parse(job.payload);
+      const { returnId, returnNumber, byCarrier } = returnRequestedPayload.parse(job.payload);
       if (p.buyerAccountId) {
         const inApp = { ...baseInApp, returnId, returnNumber };
         out.push(
           makeJob(
             job.id,
-            'buyer.return_picked_up',
+            byCarrier ? 'buyer.return_picked_up.carrier' : 'buyer.return_picked_up',
             p.buyerAccountId,
             {
               ...inApp,
               buyerLink,
               _inAppPayload: inApp,
-              _fallbackSubject: `Return ${returnNumber} picked up`,
+              _fallbackSubject: byCarrier
+                ? `Return ${returnNumber} is on its way`
+                : `Return ${returnNumber} picked up`,
               _fallbackText: body(
-                `Our delivery staff picked up your return ${returnNumber} for order ${order} and are bringing it to the seller.`,
+                byCarrier
+                  ? `The carrier has your return ${returnNumber} for order ${order} and is taking it to the seller.`
+                  : `Our delivery staff picked up your return ${returnNumber} for order ${order} and are bringing it to the seller.`,
                 buyerLink,
               ),
             },
@@ -1183,7 +1198,7 @@ export async function buildOrderDispatchJobs(
       out.push(
         makeJob(
           job.id,
-          'buyer.return_sending_back',
+          parsed.byCarrier ? 'buyer.return_sending_back.carrier' : 'buyer.return_sending_back',
           p.buyerAccountId,
           {
             ...inApp,
@@ -1191,9 +1206,132 @@ export async function buildOrderDispatchJobs(
             _inAppPayload: inApp,
             _fallbackSubject: `Return ${parsed.returnNumber}: items coming back to you`,
             _fallbackText: body(
-              `The rejected items of return ${parsed.returnNumber} are being sent back to you at no charge.`,
-              'Your 6-digit code will be on the return page when they are on their way. Give it to our delivery staff.',
+              parsed.byCarrier
+                ? `The rejected items of return ${parsed.returnNumber} are being sent back to you by carrier at no charge.\nThe tracking is on the return page once the seller has sent them.`
+                : `The rejected items of return ${parsed.returnNumber} are being sent back to you at no charge.\nYour 6-digit code will be on the return page when they are on their way. Give it to our delivery staff.`,
               buyerLink,
+            ),
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+
+    // plan/50 SH-T75: the buyer prints it. A send-back label was asked for by the seller itself.
+    case DomainEvent.RETURN_LABEL_READY: {
+      const parsed = returnRequestedPayload
+        .extend({ kind: z.enum(['return', 'send_back']) })
+        .parse(job.payload);
+      if (!p.buyerAccountId || parsed.kind !== 'return') break;
+      const inApp = { ...baseInApp, returnId: parsed.returnId, returnNumber: parsed.returnNumber };
+      out.push(
+        makeJob(
+          job.id,
+          'buyer.return_label_ready',
+          p.buyerAccountId,
+          {
+            ...inApp,
+            keepDays: RETURN_LABEL_KEEP_DAYS,
+            buyerLink,
+            _inAppPayload: inApp,
+            _fallbackSubject: `Return ${parsed.returnNumber}: your return label is ready`,
+            _fallbackText: body(
+              `Your return label for return ${parsed.returnNumber} (order ${order}) is ready.`,
+              `Open the return page, print the label and stick it on the box. Drop the box off with the carrier within ${RETURN_LABEL_KEEP_DAYS} days.`,
+              buyerLink,
+            ),
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+
+    // plan/50 SH-D9: day 10 of an unused label.
+    case DomainEvent.RETURN_LABEL_REMINDER: {
+      const parsed = returnRequestedPayload
+        .extend({ lastDay: z.string().datetime() })
+        .parse(job.payload);
+      if (!p.buyerAccountId) break;
+      const lastDayDate = dateText(new Date(parsed.lastDay));
+      const inApp = {
+        ...baseInApp,
+        returnId: parsed.returnId,
+        returnNumber: parsed.returnNumber,
+        lastDayDate,
+      };
+      out.push(
+        makeJob(
+          job.id,
+          'buyer.return_label_reminder',
+          p.buyerAccountId,
+          {
+            ...inApp,
+            buyerLink,
+            _inAppPayload: inApp,
+            _fallbackSubject: `Return ${parsed.returnNumber}: please drop off your box`,
+            _fallbackText: body(
+              `You have not sent return ${parsed.returnNumber} (order ${order}) yet.`,
+              `Please drop the box off with the carrier by ${lastDayDate}. After that day the return is cancelled.`,
+              buyerLink,
+            ),
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+
+    // Only the cancel on day 14 (plan/50 SH-D9); the buyer or staff did the other ones.
+    case DomainEvent.RETURN_CANCELLED: {
+      const parsed = returnRequestedPayload
+        .extend({ reason: z.string().optional() })
+        .parse(job.payload);
+      if (!p.buyerAccountId || parsed.reason !== 'not_sent') break;
+      const inApp = { ...baseInApp, returnId: parsed.returnId, returnNumber: parsed.returnNumber };
+      out.push(
+        makeJob(
+          job.id,
+          'buyer.return_not_sent',
+          p.buyerAccountId,
+          {
+            ...inApp,
+            keepDays: RETURN_LABEL_KEEP_DAYS,
+            buyerLink,
+            _inAppPayload: inApp,
+            _fallbackSubject: `Return ${parsed.returnNumber} cancelled`,
+            _fallbackText: body(
+              `Return ${parsed.returnNumber} (order ${order}) was cancelled because the box was not sent within ${RETURN_LABEL_KEEP_DAYS} days. Nothing was charged.`,
+              'If you still want to return the items, you can ask for a new return while the return window is open.',
+              buyerLink,
+            ),
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+
+    // plan/50 SH-T80: the seller's send-back label has no scan after 7 days.
+    case DomainEvent.RETURN_SEND_BACK_NO_SCAN: {
+      const parsed = returnRequestedPayload.parse(job.payload);
+      if (!p.sellerAccountId) break;
+      const inApp = { ...baseInApp, returnId: parsed.returnId, returnNumber: parsed.returnNumber };
+      out.push(
+        makeJob(
+          job.id,
+          'seller.return_send_back_no_scan',
+          p.sellerAccountId,
+          {
+            ...inApp,
+            sellerLink,
+            _inAppPayload: inApp,
+            _fallbackSubject: `Return ${parsed.returnNumber}: carrier has not scanned your send-back`,
+            _fallbackText: body(
+              `The carrier has not scanned the send-back box of return ${parsed.returnNumber} (order ${order}) yet.`,
+              'Hand the box to the carrier or check the tracking.',
+              sellerLink,
             ),
           },
           correlationId,

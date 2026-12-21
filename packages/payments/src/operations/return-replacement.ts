@@ -32,7 +32,16 @@ export async function settleAcceptedReturn(
     include: {
       lines: { include: { orderLine: true } },
       subOrder: {
-        select: { handlingDays: true, sellerNameSnapshot: true, replacementOfReturnId: true },
+        select: {
+          handlingDays: true,
+          sellerNameSnapshot: true,
+          replacementOfReturnId: true,
+          way: true,
+          zoneId: true,
+          zoneName: true,
+          daysMin: true,
+          daysMax: true,
+        },
       },
     },
   });
@@ -131,7 +140,16 @@ type ReturnWithLines = Prisma.ReturnRequestGetPayload<{
   include: {
     lines: { include: { orderLine: true } };
     subOrder: {
-      select: { handlingDays: true; sellerNameSnapshot: true; replacementOfReturnId: true };
+      select: {
+        handlingDays: true;
+        sellerNameSnapshot: true;
+        replacementOfReturnId: true;
+        way: true;
+        zoneId: true;
+        zoneName: true;
+        daysMin: true;
+        daysMax: true;
+      };
     };
   };
 }>;
@@ -225,6 +243,13 @@ async function createReplacementParcel(
       commissionBps: 0,
       commissionMinor: 0n,
       replacementOfReturnId: ret.id,
+      // plan/50 SH-T72: the replacement goes the way of the part it replaces (by carrier in a
+      // carrier zone, its label paid by Shopnetic: nothing to charge on a $0 parcel).
+      way: ret.subOrder.way,
+      zoneId: ret.subOrder.zoneId,
+      zoneName: ret.subOrder.zoneName,
+      daysMin: ret.subOrder.daysMin,
+      daysMax: ret.subOrder.daysMax,
       lines: {
         create: lines.map((l) => ({
           offerId: l.orderLine.offerId,

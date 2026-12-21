@@ -120,7 +120,8 @@
         "scan_after_void": "Scan after void",
         "scan_after_close": "Scan after close",
         "no_scan": "No scan in 7 days",
-        "no_news": "No news in 7 days"
+        "no_news": "No news in 7 days",
+        "return_label_failed": "Return label not bought"
       },
       "carrier": "Carrier",
       "day": "Created on",
@@ -149,6 +150,10 @@
         "carrier_account": "No carrier account accepted the box.",
         "not_bought": "The carrier did not confirm the label.",
         "rate_gone": "The rate was no longer valid.",
+        "no_rate": "No carrier offers a rate for this box.",
+        "address_invalid": "The carrier did not find the buyer address.",
+        "sender_invalid": "The seller warehouse is not a valid US address.",
+        "provider_down": "The carrier service did not answer.",
         "cancelled": "Stopped: the box was cancelled.",
         "duplicate": "A second copy of a label; it is being voided."
       },

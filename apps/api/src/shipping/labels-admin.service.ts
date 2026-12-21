@@ -218,17 +218,34 @@ export function attentionReasonSql(cutoff24h: Date, cutoff7d: Date): Prisma.Sql 
       WHEN l."failure_code" = 'carrier_problem' THEN 'carrier_problem'
       WHEN l."status" = 'void_refused' THEN 'void_refused'
       WHEN l."failure_code" = 'duplicate' AND l."status" = 'void_pending' THEN 'duplicate'
+      WHEN l."kind" = 'return'
+        AND l."status" = 'failed'
+        AND l."failure_code" NOT IN ('duplicate', 'cancelled')
+        AND NOT EXISTS (
+          SELECT 1 FROM "shipping"."label" n
+          WHERE n."return_id" = l."return_id" AND n."kind" = 'return'
+            AND n."created_at" > l."created_at"
+        )
+        AND EXISTS (
+          SELECT 1 FROM "orders"."return_request" r
+          WHERE r."id" = l."return_id" AND r."way" = 'carrier' AND r."status" = 'approved'
+            AND r."approved_at" <= ${cutoff24h}
+        ) THEN 'return_label_failed'
       WHEN l."status" = 'failed'
+        AND l."kind" <> 'return'
         AND l."failure_code" = 'too_expensive'
         AND NOT EXISTS (
           SELECT 1 FROM "shipping"."label" n
-          WHERE n."parcel_id" = l."parcel_id" AND n."created_at" > l."created_at"
+          WHERE (n."parcel_id" = l."parcel_id" OR (n."return_id" = l."return_id" AND n."kind" = l."kind"))
+            AND n."created_at" > l."created_at"
         ) THEN 'too_expensive'
       WHEN l."status" = 'failed'
+        AND l."kind" <> 'return'
         AND l."failed_at" <= ${cutoff24h}
         AND NOT EXISTS (
           SELECT 1 FROM "shipping"."label" n
-          WHERE n."parcel_id" = l."parcel_id" AND n."created_at" > l."created_at"
+          WHERE (n."parcel_id" = l."parcel_id" OR (n."return_id" = l."return_id" AND n."kind" = l."kind"))
+            AND n."created_at" > l."created_at"
         ) THEN 'failed_stale'
       WHEN l."status" = 'bought'
         AND EXISTS (
@@ -237,6 +254,14 @@ export function attentionReasonSql(cutoff24h: Date, cutoff7d: Date): Prisma.Sql 
             AND p."status" = 'packed'
             AND l."first_scan_at" IS NULL
             AND l."bought_at" <= ${cutoff7d}
+        ) THEN 'no_scan'
+      WHEN l."status" = 'bought'
+        AND l."kind" = 'send_back'
+        AND l."first_scan_at" IS NULL
+        AND l."bought_at" <= ${cutoff7d}
+        AND EXISTS (
+          SELECT 1 FROM "orders"."return_request" r
+          WHERE r."id" = l."return_id" AND r."status" = 'sending_back'
         ) THEN 'no_scan'
       WHEN l."status" = 'bought'
         AND EXISTS (

@@ -98,6 +98,8 @@ export const DomainEvent = {
   RETURN_TRACKING_UPDATED: 'return.tracking_updated',
   /** plan/50 SH-T80: day 10 of an unused return label (payload has `lastDay`). */
   RETURN_LABEL_REMINDER: 'return.label_reminder',
+  /** plan/50 SH-T77: admin moved a carrier return or send-back to own delivery staff. */
+  RETURN_WAY_CHANGED: 'return.way_changed',
   /** plan/50 SH-T80: a send-back label without a scan for 7 days (seller reminder). */
   RETURN_SEND_BACK_NO_SCAN: 'return.send_back_no_scan',
   RETURN_ESCALATED: 'return.escalated',

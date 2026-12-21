@@ -41,6 +41,11 @@ export const labelFailureCodeSchema = z.enum([
   'cancelled',
   /** A second label of the same rate, bought by a lost answer; it is voided (SH-T39). */
   'duplicate',
+  /** A return label only (SH-T81): why no price could be asked; the label job tries again. */
+  'no_rate',
+  'address_invalid',
+  'sender_invalid',
+  'provider_down',
 ]);
 export type LabelFailureCode = z.infer<typeof labelFailureCodeSchema>;
 
@@ -154,6 +159,8 @@ export const labelAttentionReasonSchema = z.enum([
   'scan_after_close',
   'no_scan',
   'no_news',
+  /** plan/50 SH-T81: a carrier return without a bought return label 24 hours after approval. */
+  'return_label_failed',
 ]);
 export type LabelAttentionReason = z.infer<typeof labelAttentionReasonSchema>;
 
@@ -198,20 +205,7 @@ export const adminLabelRowSchema = z.object({
   failureCode: labelFailureCodeSchema.nullable(),
   tries: z.number().int(),
   attention: z.boolean(),
-  attentionReason: z
-    .enum([
-      'void_refused',
-      'duplicate',
-      'too_expensive',
-      'failed_stale',
-      'carrier_problem',
-      'scan_after_void',
-      'scan_after_close',
-      'no_scan',
-      'no_news',
-    ])
-    .nullable()
-    .default(null),
+  attentionReason: labelAttentionReasonSchema.nullable().default(null),
   trackingStatus: z
     .enum(['PRE_TRANSIT', 'TRANSIT', 'DELIVERED', 'RETURNED', 'FAILURE', 'UNKNOWN'])
     .nullable()

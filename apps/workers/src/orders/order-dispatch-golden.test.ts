@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_NOTIFICATION_TEMPLATES } from '@shopnetic/contracts';
 import { DomainEvent, type DomainEventJob } from '@shopnetic/events';
 import { renderTemplateString } from '../notifications/notification-dispatch-processor.js';
-import { buildOrderDispatchJobs } from './order-dispatch.js';
+import { buildOrderDispatchJobs, isOrderDispatchEvent } from './order-dispatch.js';
 import {
   noticeLinks,
   orderNotices,
@@ -632,5 +632,69 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
       (t) => t.eventKey === 'seller.carrier_problem' && t.channel === 'in_app' && t.locale === 'en',
     );
     expect(problemTpl).toBeDefined();
+  });
+
+  const RETURN = {
+    orderId: ORDER_ID,
+    subOrderId: SUB_ID,
+    returnId: '0193a000-0000-7000-8000-000000000030',
+    returnNumber: 'RT-261221-AAAAAA',
+  };
+  it.each([
+    [DomainEvent.RETURN_REQUESTED, { byCarrier: true }, 'buyer.return_approved.carrier'],
+    [DomainEvent.RETURN_PICKED_UP, { byCarrier: true }, 'buyer.return_picked_up.carrier'],
+    [
+      DomainEvent.RETURN_SENDING_BACK,
+      { byCarrier: true, cause: 'not_escalated' },
+      'buyer.return_sending_back.carrier',
+    ],
+    [DomainEvent.RETURN_LABEL_READY, { kind: 'return' }, 'buyer.return_label_ready'],
+    [
+      DomainEvent.RETURN_LABEL_REMINDER,
+      { lastDay: '2027-01-04T10:00:00.000Z' },
+      'buyer.return_label_reminder',
+    ],
+    [DomainEvent.RETURN_CANCELLED, { reason: 'not_sent' }, 'buyer.return_not_sent'],
+    [DomainEvent.RETURN_SEND_BACK_NO_SCAN, {}, 'seller.return_send_back_no_scan'],
+  ])(
+    'carrier return %s renders its seeded texts, no driver or code (plan/50 SH6a)',
+    async (event, extra, key) => {
+      const reader = makeReader(makeParcel({ byCarrier: true }));
+      expect(isOrderDispatchEvent(event)).toBe(true);
+      const jobs = await buildOrderDispatchJobs(
+        makeJob(event, { ...RETURN, ...extra }),
+        reader,
+        LINKS,
+      );
+      const job = jobs[0]!;
+      expect(job.eventKey).toBe(key);
+      expect(job.accountIds).toEqual([key.startsWith('seller.') ? SELLER_ID : BUYER_ID]);
+      const tpl = (channel: string) =>
+        DEFAULT_NOTIFICATION_TEMPLATES.find((t) => t.eventKey === key && t.channel === channel)!;
+      const email = tpl('email');
+      expect(renderTemplateString(email.subject!, job.payload)).toBe(
+        job.payload['_fallbackSubject'],
+      );
+      expect(renderTemplateString(email.bodyTemplate, job.payload)).toBe(
+        job.payload['_fallbackText'],
+      );
+      const inApp = renderTemplateString(tpl('in_app').bodyTemplate, job.payload);
+      expect(inApp).toContain(RETURN.returnNumber);
+      expect(`${JSON.stringify(job.payload)} ${inApp}`).not.toMatch(
+        /driver|delivery staff|6-digit|pickup code|\{\{/i,
+      );
+      if (key === 'buyer.return_label_reminder') expect(inApp).toContain('Jan 4, 2027');
+    },
+  );
+
+  it('no notice for other cancels or for the send-back label; own staff keeps the code text', async () => {
+    const reader = makeReader(makeParcel());
+    const build = (event: string, extra: Record<string, unknown>) =>
+      buildOrderDispatchJobs(makeJob(event, { ...RETURN, ...extra }), reader, LINKS);
+    expect(await build(DomainEvent.RETURN_CANCELLED, { byStaff: true })).toEqual([]);
+    expect(await build(DomainEvent.RETURN_LABEL_READY, { kind: 'send_back' })).toEqual([]);
+    const [approved] = await build(DomainEvent.RETURN_REQUESTED, {});
+    expect(approved?.eventKey).toBe('buyer.return_approved');
+    expect(String(approved?.payload['_fallbackText'])).toContain('6-digit return code');
   });
 });

@@ -6,9 +6,13 @@ import {
   type AdminReturnListQuery,
   type AdminReturnView,
   type BuyerReturnView,
+  type LabelFileLink,
+  type RequestLabel,
+  type VoidLabel,
   type CreateReturnRequest,
   type AdminCancelReturnRequest,
   type AdminForceAcceptReturnRequest,
+  type AdminSwitchReturnToOwnStaffRequest,
   type EscalateReturnRequest,
   type InspectReturnRequest,
   type ParcelReturnSummary,
@@ -29,13 +33,18 @@ import {
   stockSessionOf,
   returnLineItemTaxes,
   returnRefundPreview,
+  compensateLostCarrierReturn,
+  prepareLostCarrierReturn,
   returnWayOf,
   splitTax,
+  switchReturnToOwnStaff,
   unitsNotArrived,
 } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { LabelOperationsService } from '../payment/label-operations.service.js';
+import { mapPaymentErrors } from '../payment/payment-operations.service.js';
+import { returnCarrierLabels } from './return-carrier-view.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { SecretBoxService } from '../crypto/secret-box.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -575,6 +584,8 @@ export class ReturnsService {
             returnId: created.id,
             returnNumber: created.returnNumber,
             reasonSummary: body.lines.map((l) => l.reason).join(', '),
+            // plan/50 SH6: the notices tell a carrier return to wait for its label.
+            ...(way === 'carrier' ? { byCarrier: true } : {}),
           },
         },
       });
@@ -596,7 +607,11 @@ export class ReturnsService {
         subOrder: { include: { lines: true } },
       },
     });
-    return this.toBuyerView(row, await this.storedOrPreview(row, shipCfg.flatRateMinor));
+    return {
+      ...this.toBuyerView(row, await this.storedOrPreview(row, shipCfg.flatRateMinor)),
+      // After "Switch to own staff" the buyer must not use the old label.
+      carrierLabels: row.way === 'carrier' ? await returnCarrierLabels(this.prisma, row.id) : [],
+    };
   }
 
   async getBuyerReturn(buyerAccountId: string, returnNumber: string): Promise<BuyerReturnView> {
@@ -613,7 +628,11 @@ export class ReturnsService {
       throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
     }
     const shipCfg = await this.shipping.getPrice();
-    const view = this.toBuyerView(row, await this.storedOrPreview(row, shipCfg.flatRateMinor));
+    const view = {
+      ...this.toBuyerView(row, await this.storedOrPreview(row, shipCfg.flatRateMinor)),
+      // After "Switch to own staff" the buyer must not use the old label.
+      carrierLabels: row.way === 'carrier' ? await returnCarrierLabels(this.prisma, row.id) : [],
+    };
     let targetSubOrderId = row.subOrderId;
     if (row.subOrder.replacementOfReturnId) {
       const parentRet = await this.prisma.returnRequest.findUnique({
@@ -922,6 +941,10 @@ export class ReturnsService {
           detail: 'Only a return lost on the way to the seller can be accepted here',
         });
       }
+      // plan/50 SH-D8: the carrier lost it. A refund on seller-fault rules with no pickup fee;
+      // Shopnetic pays the seller back below.
+      const lostByCarrier = ret.way === 'carrier';
+      if (lostByCarrier) await prepareLostCarrierReturn(tx, ret.id);
       await tx.returnLine.updateMany({
         where: { returnId: ret.id },
         data: { inspection: 'damaged', inspectionNote: null, inspectionPhotos: [] },
@@ -950,22 +973,70 @@ export class ReturnsService {
             returnId: ret.id,
             returnNumber: ret.returnNumber,
             outcome: 'accepted',
-            resolution: ret.resolution,
+            resolution: lostByCarrier ? 'refund' : ret.resolution,
             forceAccepted: true,
+            ...(lostByCarrier ? { lostByCarrier: true } : {}),
           },
         },
       });
       await this.auditReturn(tx, actor, meta, ret.id, 'returns.force_accepted', {
         before: { status: ret.status },
-        after: { status: 'accepted' },
+        after: { status: 'accepted', ...(lostByCarrier ? { lostByCarrier: true } : {}) },
         reason: body.note,
       });
       const next = await this.payments.settleAcceptedReturn(tx, ret.id);
+      if (lostByCarrier) await compensateLostCarrierReturn(tx, ret.id);
       return next.kind === 'refund' ? next.call : null;
     });
     if (refundCall) {
       await this.payments.finishRefund(refundCall, { type: 'staff', accountId: actor.accountId });
     }
+    return this.getAdminReturn(returnNumber);
+  }
+
+  /**
+   * plan/50 SH-T77 "Switch to own staff": a carrier return the carrier has not scanned goes to the
+   * delivery pool (with a fresh return code for the buyer), or a send-back not yet scanned goes
+   * back to the driver trip.
+   */
+  async adminSwitchReturnToOwnStaff(
+    actor: Actor,
+    returnNumber: string,
+    body: AdminSwitchReturnToOwnStaffRequest,
+    meta: RequestMeta,
+  ): Promise<AdminReturnView> {
+    await this.prisma.$transaction(async (tx) => {
+      const ret = await this.lockAdminReturn(tx, returnNumber, body.expectedUpdatedAt);
+      await mapPaymentErrors(() =>
+        switchReturnToOwnStaff(
+          tx,
+          ret.id,
+          { type: 'staff', accountId: actor.accountId },
+          body.note,
+          this.secretBox.encrypt(generateDeliveryCode()),
+        ),
+      );
+      await tx.orderOutbox.create({
+        data: {
+          aggregateType: 'return_request',
+          aggregateId: ret.id,
+          eventType: DomainEvent.RETURN_WAY_CHANGED,
+          payload: {
+            orderId: ret.orderId,
+            subOrderId: ret.subOrderId,
+            returnId: ret.id,
+            returnNumber: ret.returnNumber,
+            way: 'own_staff',
+            leg: ret.status === 'approved' ? 'return' : 'send_back',
+          },
+        },
+      });
+      await this.auditReturn(tx, actor, meta, ret.id, 'returns.own_staff', {
+        before: { way: 'carrier', status: ret.status },
+        after: { way: 'own_staff', status: ret.status },
+        reason: body.note,
+      });
+    });
     return this.getAdminReturn(returnNumber);
   }
 
@@ -1026,8 +1097,19 @@ export class ReturnsService {
       throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
     }
     const stored = await this.refundOf(row);
+    const carrierLabels = await returnCarrierLabels(this.prisma, row.id);
     return {
       refund: stored.refund,
+      way: row.way,
+      carrierLabels,
+      // plan/50 SH-T73: the seller buys the send-back label of a carrier return.
+      sendBackLabelNeeded:
+        row.way === 'carrier' &&
+        row.status === 'sending_back' &&
+        row.sendBackPickedUpAt === null &&
+        !carrierLabels.some(
+          (l) => l.kind === 'send_back' && ['pending', 'buying', 'bought'].includes(l.status),
+        ),
       id: row.id,
       returnNumber: row.returnNumber,
       orderId: row.orderId,
@@ -1378,6 +1460,7 @@ export class ReturnsService {
     const shipCfg = await this.shipping.getPrice();
     const stored = await this.storedOrPreview(row, shipCfg.flatRateMinor);
     const breakdown = stored.breakdown;
+    const carrierLabels = await returnCarrierLabels(this.prisma, row.id);
     return {
       refund: stored.refund,
       id: row.id,
@@ -1397,10 +1480,19 @@ export class ReturnsService {
         walletMinor: Number(f.walletPartMinor),
         createdAt: f.createdAt.toISOString(),
       })),
+      way: row.way,
+      carrierLabels,
       actions: {
         cancel: (ADMIN_CANCEL_FROM as readonly string[]).includes(row.status),
         forceAccept: row.status === 'in_transit',
-        reassign: (REASSIGN_FROM as readonly string[]).includes(row.status),
+        // A carrier return has no driver to reassign (plan/50 SH-T71).
+        reassign:
+          row.way === 'own_staff' && (REASSIGN_FROM as readonly string[]).includes(row.status),
+        // plan/50 SH-T77: not yet scanned by the carrier.
+        ownStaff:
+          row.way === 'carrier' &&
+          (row.status === 'approved' ||
+            (row.status === 'sending_back' && row.sendBackPickedUpAt === null)),
       },
       status: row.status,
       resolution: row.resolution,
@@ -1557,6 +1649,81 @@ export class ReturnsService {
     return out;
   }
 
+  /** plan/50 SH-T73: the seller's "Get label" for a carrier send-back. */
+  async sellerSendBackLabel(
+    actor: Actor,
+    returnNumber: string,
+    body: RequestLabel,
+  ): Promise<SellerReturnView> {
+    const { labels, returnId } = await this.sendBackOf(actor, returnNumber, body.expectedUpdatedAt);
+    const { expectedUpdatedAt: _version, ...size } = body;
+    await labels.requestSendBack(returnId, size, { type: 'seller', accountId: actor.accountId });
+    return this.getSellerReturn(actor, returnNumber);
+  }
+
+  /** plan/50 SH-T73: the seller voids a send-back label the carrier has not scanned. */
+  async sellerVoidSendBackLabel(
+    actor: Actor,
+    returnNumber: string,
+    body: VoidLabel,
+  ): Promise<SellerReturnView> {
+    const { labels, returnId } = await this.sendBackOf(actor, returnNumber, body.expectedUpdatedAt);
+    await labels.voidSendBack(returnId, { type: 'seller', accountId: actor.accountId });
+    return this.getSellerReturn(actor, returnNumber);
+  }
+
+  private async sendBackOf(actor: Actor, returnNumber: string, expectedUpdatedAt: string) {
+    const sellerId = await this.sellerIdOf(actor);
+    const row = await this.prisma.returnRequest.findFirst({
+      where: { returnNumber, sellerId },
+      select: { id: true, updatedAt: true },
+    });
+    if (!row) throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
+    if (row.updatedAt.toISOString() !== expectedUpdatedAt) {
+      throw AppError.conflict('CONFLICT', 'Return was updated; reload and try again');
+    }
+    if (!this.labels?.carrierOn) {
+      throw new AppError('CARRIER_NOT_AVAILABLE', 409, { detail: 'No carrier service is set up' });
+    }
+    return { labels: this.labels, returnId: row.id };
+  }
+
+  /** plan/50 SH6: the seller opens the send-back label file (5-minute link, SH-T44). */
+  async sellerReturnLabelFile(actor: Actor, returnNumber: string): Promise<LabelFileLink> {
+    const sellerId = await this.sellerIdOf(actor);
+    return this.returnLabelFile({ returnNumber, sellerId }, 'send_back');
+  }
+
+  /** plan/50 SH-T75: the buyer opens the return label file to print it (5-minute link). */
+  async buyerReturnLabelFile(buyerAccountId: string, returnNumber: string): Promise<LabelFileLink> {
+    return this.returnLabelFile({ returnNumber, buyerAccountId }, 'return');
+  }
+
+  private async returnLabelFile(
+    where: Prisma.ReturnRequestWhereInput,
+    kind: 'return' | 'send_back',
+  ): Promise<LabelFileLink> {
+    const row = await this.prisma.returnRequest.findFirst({
+      where,
+      select: { id: true, way: true, status: true, sendBackPickedUpAt: true },
+    });
+    if (!row) throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
+    // A label nobody should use any more (cancelled, own staff now, already sent) is not handed out.
+    const usable =
+      row.way === 'carrier' &&
+      (kind === 'return'
+        ? row.status === 'approved'
+        : row.status === 'sending_back' && row.sendBackPickedUpAt === null);
+    if (!usable) throw new AppError('LABEL_NOT_FOUND', 404, { detail: 'label not usable' });
+    const label = (await returnCarrierLabels(this.prisma, row.id)).find(
+      (l) => l.kind === kind && l.status === 'bought',
+    );
+    if (!label || !this.labels) {
+      throw new AppError('LABEL_NOT_FOUND', 404, { detail: 'label file not found' });
+    }
+    return this.labels.fileLink(label.id);
+  }
+
   private async sellerIdOf(actor: Actor): Promise<string> {
     const seller = await this.prisma.seller.findUnique({
       where: { accountId: actor.accountId },
@@ -1666,6 +1833,7 @@ export class ReturnsService {
       pickupFeeMinor: bigint;
       pickupFeePayer: BuyerReturnView['pickupFeePayer'];
       assignedTo: string | null;
+      way: BuyerReturnView['way'];
       attemptCount: number;
       sellerDeadlineAt: Date | null;
       escalationDeadlineAt: Date | null;
@@ -1728,6 +1896,8 @@ export class ReturnsService {
       resolution: row.resolution,
       reasonKind: row.reasonKind,
       returnCode: showCode ? this.decryptCode(row.returnCodeHash) : null,
+      way: row.way,
+      carrierLabels: [],
       refund: stored.refund,
       canEscalate: canEscalate(row, new Date()),
       sendBackPickedUpAt: row.sendBackPickedUpAt?.toISOString() ?? null,

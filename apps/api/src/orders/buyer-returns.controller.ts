@@ -71,6 +71,16 @@ export class BuyerReturnsController {
     return ok(req, await this.returns.getBuyerReturn(actor.accountId, returnNumber));
   }
 
+  /** plan/50 SH-T75: a 5-minute link to the return label file, to print it. */
+  @Get('returns/:returnNumber/label/file')
+  async labelFile(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('returnNumber') returnNumber: string,
+  ) {
+    return ok(req, await this.returns.buyerReturnLabelFile(actor.accountId, returnNumber));
+  }
+
   @Post('returns/:returnNumber/cancel')
   @HttpCode(200)
   async cancel(

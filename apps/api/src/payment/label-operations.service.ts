@@ -10,6 +10,8 @@ import {
 import {
   createCarrierProvider,
   ensureReturnLabel,
+  requestSendBackLabel,
+  requestSendBackVoid,
   markLabelChecked,
   markLostByCarrier,
   recordCarrierBill,
@@ -96,6 +98,20 @@ export class LabelOperationsService {
       const code = err instanceof Error && 'code' in err ? String(err.code) : 'unknown';
       this.logger.warn(`return label not bought yet ${JSON.stringify({ returnId, code })}`);
     }
+  }
+
+  /** Seller "Get label" for a carrier send-back (plan/50 SH-T73). */
+  requestSendBack(
+    returnId: string,
+    size: LabelBoxSize,
+    actor: PaymentActor,
+  ): Promise<LabelOutcome> {
+    return mapPaymentErrors(() => requestSendBackLabel(this.ctx, returnId, size, actor));
+  }
+
+  /** Seller "Void label" of a send-back the carrier has not scanned (plan/50 SH-T73). */
+  voidSendBack(returnId: string, actor: PaymentActor): Promise<LabelOutcome> {
+    return mapPaymentErrors(() => requestSendBackVoid(this.ctx, returnId, actor));
   }
 
   /** A link that lives 5 minutes to the copied file (SH-T44). */

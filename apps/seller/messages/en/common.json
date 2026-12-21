@@ -1040,6 +1040,10 @@
         "carrier_account": "No carrier accepted this box. Check the weight and size and try again.",
         "not_bought": "The carrier did not confirm the label. Nothing was charged twice; try again.",
         "rate_gone": "The carrier's price was no longer valid. Try again.",
+        "no_rate": "No carrier takes this box. Check the size and weight.",
+        "address_invalid": "The carrier did not find the buyer's address.",
+        "sender_invalid": "Your warehouse address is not a valid US address.",
+        "provider_down": "The carrier service did not answer. Try again.",
         "cancelled": "The label was stopped because the box was cancelled.",
         "duplicate": "A second copy of the label was voided.",
         "unknown": "The label could not be bought. Try again."
@@ -1354,6 +1358,7 @@
       "sellerReturnComing": "Return coming",
       "sellerReturnArrived": "Return arrived for inspection",
       "sellerReturnInspectReminder": "Return inspection reminder",
+      "sellerReturnSendBackNoScan": "Carrier has not scanned your send-back",
       "sellerReturnEscalated": "Return sent for review",
       "sellerReturnEscalationDecided": "Return review decided",
       "sellerShipByReminder": "Ship-by deadline reminder",

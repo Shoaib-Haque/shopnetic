@@ -839,6 +839,29 @@ export function carrierBillPaidJournal(
  * refund took from the seller's balance directly to `seller_available`, so the seller ends as if
  * the box had been delivered and released.
  */
+/**
+ * plan/50 SH-D8: a carrier return lost on its way to the seller. Shopnetic pays the seller what
+ * the buyer's refund took from them (to seller available, as SH-D7 after SH5a-fix H1).
+ */
+export function carrierReturnLossJournal(
+  returnId: string,
+  sellerId: string,
+  amountMinor: bigint,
+  description: string,
+): JournalDraft {
+  const amount = positive(amountMinor, 'Carrier loss');
+  return {
+    type: 'carrier_loss',
+    refType: 'return_request',
+    refId: returnId,
+    description,
+    lines: [
+      debit(ledgerAccounts.carrierLossExpense, amount),
+      credit(ledgerAccounts.sellerAvailable(sellerId), amount),
+    ],
+  };
+}
+
 export function carrierLossJournal(
   boxId: string,
   sellerId: string,

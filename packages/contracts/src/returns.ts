@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { deliveryAttemptReasonSchema } from './delivery-reasons.js';
 import { warehouseAddressSchema } from './inventory.js';
+import { labelStatusSchema } from './carrier-labels.js';
+import { boxTrackingEventSchema } from './order-boxes.js';
+import { deliveryWaySchema } from './shipping.js';
 
 /**
  * Returns, replacements and buyer wallet contracts (plan/47 RT-T1 – RT-T6, RT-T14).
@@ -196,6 +199,28 @@ export const returnRefundStateSchema = z.object({
 });
 export type ReturnRefundState = z.infer<typeof returnRefundStateSchema>;
 
+/**
+ * plan/50 SH6: a return label (buyer → seller, paid when used) or a send-back label (seller →
+ * buyer) of a carrier return. Never the cost. `lastDay`: the last day to drop a return label off
+ * (SH-D9). `trackingEvents`: newest first, city / state / country only.
+ */
+export const returnCarrierLabelSchema = z.object({
+  id: z.string().uuid(),
+  kind: z.enum(['return', 'send_back']),
+  status: labelStatusSchema,
+  carrier: z.string(),
+  service: z.string(),
+  trackingNo: z.string().nullable(),
+  /** `https://` only, else null. */
+  trackingUrl: z.string().nullable(),
+  /** The file was copied to private storage and can be opened. */
+  hasFile: z.boolean(),
+  boughtAt: z.string().datetime().nullable(),
+  lastDay: z.string().datetime().nullable(),
+  trackingEvents: z.array(boxTrackingEventSchema).default([]),
+});
+export type ReturnCarrierLabel = z.infer<typeof returnCarrierLabelSchema>;
+
 const returnViewBaseSchema = z.object({
   id: z.string().uuid(),
   returnNumber: z.string(),
@@ -231,6 +256,10 @@ const returnViewBaseSchema = z.object({
   ofReplacement: z.boolean().optional(),
   /** plan/47 RT5: the dispute case of an escalation (RT-T17). */
   disputeId: z.string().uuid().nullable().optional(),
+  /** plan/50 SH-T71: a carrier return travels with labels, never with a driver. */
+  way: deliveryWaySchema.default('own_staff'),
+  /** plan/50 SH6: the newest label of each kind (detail views only). */
+  carrierLabels: z.array(returnCarrierLabelSchema).default([]),
 });
 
 export const buyerReturnViewSchema = returnViewBaseSchema.extend({
@@ -245,6 +274,8 @@ export type BuyerReturnView = z.infer<typeof buyerReturnViewSchema>;
 
 export const sellerReturnViewSchema = returnViewBaseSchema.extend({
   buyerAccountId: z.string().uuid().optional(),
+  /** plan/50 SH-T73: a carrier send-back waits for the seller's label ("Get label"). */
+  sendBackLabelNeeded: z.boolean().default(false),
 });
 export type SellerReturnView = z.infer<typeof sellerReturnViewSchema>;
 
@@ -276,6 +307,8 @@ export const adminReturnViewSchema = returnViewBaseSchema.extend({
       cancel: z.boolean(),
       forceAccept: z.boolean(),
       reassign: z.boolean(),
+      /** plan/50 SH-T77: a carrier return or send-back without a scan can go to own staff. */
+      ownStaff: z.boolean().default(false),
     })
     .optional(),
 });
@@ -517,6 +550,20 @@ export const adminForceAcceptReturnRequestSchema = z.object({
   note: z.string().trim().min(3).max(500),
 });
 export type AdminForceAcceptReturnRequest = z.infer<typeof adminForceAcceptReturnRequestSchema>;
+
+/**
+ * plan/50 SH-T77: admin moves a carrier return (not scanned yet) or a carrier send-back (not
+ * scanned yet) to own delivery staff, with a note.
+ */
+export const adminSwitchReturnToOwnStaffRequestSchema = z
+  .object({
+    expectedUpdatedAt: z.string().datetime(),
+    note: z.string().trim().min(3).max(500),
+  })
+  .strict();
+export type AdminSwitchReturnToOwnStaffRequest = z.infer<
+  typeof adminSwitchReturnToOwnStaffRequestSchema
+>;
 
 export const inspectReturnRequestSchema = z.object({
   expectedUpdatedAt: z.string().datetime(),

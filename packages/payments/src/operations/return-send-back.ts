@@ -64,6 +64,8 @@ export async function startSendBack(
         returnId,
         returnNumber: ret.returnNumber,
         cause,
+        // plan/50 SH-T73: a carrier return goes back with the seller's label, not a driver.
+        ...(ret.way === 'carrier' ? { byCarrier: true } : {}),
       },
     },
   });

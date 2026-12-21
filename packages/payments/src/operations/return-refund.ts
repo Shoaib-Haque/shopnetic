@@ -584,6 +584,14 @@ async function boxOfRefund(
 }
 
 /** Rebuilds the amounts of a prepared partial refund from its stored lines and columns. */
+/**
+ * What a return refund takes from the seller, net of the commission it gives back (plan/50 SH-D8).
+ */
+export async function sellerTakenByRefund(tx: LedgerTx, refundId: string): Promise<bigint> {
+  const a = await storedAmounts(tx, refundId);
+  return returnSellerDebitMinor(a) - a.commissionBackMinor;
+}
+
 async function storedAmounts(tx: LedgerTx, refundId: string): Promise<ReturnRefundAmounts> {
   const refund = await tx.paymentRefund.findUniqueOrThrow({
     where: { id: refundId },

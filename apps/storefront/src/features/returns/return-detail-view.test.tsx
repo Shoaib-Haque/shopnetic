@@ -36,6 +36,8 @@ function view(over: Partial<BuyerReturnView> = {}): BuyerReturnView {
     cancelledAt: null,
     createdAt: '2026-12-10T10:00:00.000Z',
     updatedAt: '2026-12-12T10:00:00.000Z',
+    way: 'own_staff',
+    carrierLabels: [],
     lines: [],
     events: [],
     canEscalate: false,

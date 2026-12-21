@@ -1,5 +1,5 @@
-import { OPEN_LABEL_STATUSES } from '@shopnetic/contracts';
-import { Prisma, type PrismaClient } from '@shopnetic/db';
+import { OPEN_LABEL_STATUSES, type LabelFailureCode } from '@shopnetic/contracts';
+import { Prisma, type PrismaClient, type ShippingLabel } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
 import type { LedgerTx } from '../ledger/ledger.js';
 import { dbTimeIn, inTransaction } from '../operations/common.js';
@@ -12,6 +12,7 @@ import {
   outcomeOf,
   PENDING_RETRY_SECONDS,
   quoteBox,
+  type Quoted,
   type LabelContext,
   type LabelOutcome,
 } from './labels.js';
@@ -88,11 +89,62 @@ function isOpenReturnLabelConflict(err: unknown): boolean {
   );
 }
 
+/** Quote refusals of a return label and the code they leave on its `failed` row. */
+const QUOTE_FAILURE: Partial<Record<PaymentError['code'], LabelFailureCode>> = {
+  LABEL_NO_RATE: 'no_rate',
+  LABEL_ADDRESS_INVALID: 'address_invalid',
+  LABEL_SENDER_INVALID: 'sender_invalid',
+  LABEL_PROVIDER_DOWN: 'provider_down',
+};
+const QUOTE_FAILURE_CODES: readonly string[] = [...Object.values(QUOTE_FAILURE), 'too_expensive'];
+
+type QuoteFailure = Omit<Prisma.ShippingLabelUncheckedCreateInput, 'status' | 'failedAt'> & {
+  failureCode: LabelFailureCode;
+};
+
+/** One row per run of refused quotes: the newest one is updated, not a new row every ten minutes. */
+async function writeQuoteFailure(
+  tx: LedgerTx,
+  returnId: string,
+  data: QuoteFailure,
+): Promise<ShippingLabel> {
+  const last = await tx.shippingLabel.findFirst({
+    where: { returnId, kind: 'return' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { id: true, status: true, failureCode: true },
+  });
+  const row = { ...data, status: 'failed' as const, failedAt: new Date() };
+  if (last?.status === 'failed' && QUOTE_FAILURE_CODES.includes(last.failureCode ?? '')) {
+    return tx.shippingLabel.update({ where: { id: last.id }, data: row });
+  }
+  return tx.shippingLabel.create({ data: row });
+}
+
+async function saveQuoteFailure(
+  ctx: LabelContext,
+  returnId: string,
+  data: QuoteFailure,
+): Promise<void> {
+  await inTransaction(ctx.prisma, async (tx) => {
+    await lockReturnLabels(tx, returnId);
+    const fresh = await tx.returnRequest.findUniqueOrThrow({
+      where: { id: returnId },
+      select: { status: true, way: true },
+    });
+    if (fresh.way !== 'carrier' || fresh.status !== 'approved') return;
+    const open = await tx.shippingLabel.count({
+      where: { returnId, kind: 'return', status: { in: [...OPEN_LABEL_STATUSES] } },
+    });
+    if (open === 0) await writeQuoteFailure(tx, returnId, data);
+  });
+}
+
 /**
  * Buys the return label of an `approved` carrier return (SH-T75), or goes on with the open one.
  * From the seller's default warehouse to the buyer in the outbound direction, `isReturn` set; no
  * money is taken (paid only when used, SH-T76). `null`: the return no longer wants a label.
- * Quote problems answer with a `PaymentError` and leave nothing behind; the label job asks again.
+ * Quote problems answer with a `PaymentError` and leave one `failed` row, so the return can be on
+ * the admin list (SH-T81); the label job asks again.
  */
 export async function ensureReturnLabel(
   ctx: LabelContext,
@@ -114,13 +166,36 @@ export async function ensureReturnLabel(
 
   const size = await returnBoxSize(ctx.prisma, returnId);
   if (!size) throw new PaymentError('LABEL_NO_SIZE', 'No box label to take the size from');
-  const quoted = await quoteBox(
-    ctx,
-    carrier,
-    { id: returnId, subOrderId: ret.subOrderId, warehouseId: null },
-    size,
-    true,
-  );
+  let quoted: Quoted;
+  try {
+    quoted = await quoteBox(
+      ctx,
+      carrier,
+      { id: returnId, subOrderId: ret.subOrderId, warehouseId: null },
+      size,
+      true,
+    );
+  } catch (err: unknown) {
+    const code = err instanceof PaymentError ? QUOTE_FAILURE[err.code] : undefined;
+    if (code) {
+      await saveQuoteFailure(ctx, returnId, {
+        kind: 'return',
+        returnId,
+        subOrderId: ret.subOrderId,
+        sellerId: ret.sellerId,
+        provider: carrier.name,
+        // Nothing was quoted, so there is no rate, service or price.
+        rateRef: '-',
+        carrier: 'USPS',
+        service: '-',
+        costMinor: 0n,
+        ...size,
+        createdBy: actor.accountId,
+        failureCode: code,
+      });
+    }
+    throw err;
+  }
   const settings = await ctx.prisma.platformShipping.findUnique({
     where: { id: 1 },
     select: { labelMaxMinor: true },
@@ -159,8 +234,9 @@ export async function ensureReturnLabel(
       if (again) return { label: again, done: true };
       if (quoted.chosen.amountMinor > maxMinor) {
         // Nothing is bought; the return is on the admin list (SH-T81).
-        const failed = await tx.shippingLabel.create({
-          data: { ...base, status: 'failed', failureCode: 'too_expensive', failedAt: new Date() },
+        const failed = await writeQuoteFailure(tx, returnId, {
+          ...base,
+          failureCode: 'too_expensive',
         });
         return { label: failed, done: true };
       }
@@ -206,7 +282,8 @@ export async function findReturnsWantingLabel(
       AND NOT EXISTS (
         SELECT 1 FROM "shipping"."label" l
         WHERE l."return_id" = r."id" AND l."kind" = 'return'
-          AND (l."status" IN ('pending', 'buying', 'bought') OR l."created_at" > ${lastTry})
+          AND (l."status" IN ('pending', 'buying', 'bought')
+            OR COALESCE(l."failed_at", l."created_at") > ${lastTry})
       )
     ORDER BY r."approved_at" ASC
     LIMIT ${limit}`);

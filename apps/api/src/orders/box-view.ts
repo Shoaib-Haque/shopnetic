@@ -57,7 +57,7 @@ export interface BoxReader {
   label?: BoxLabelWithEvents | null;
 }
 
-function safeTrackingUrl(url: string | null | undefined): string | null {
+export function safeTrackingUrl(url: string | null | undefined): string | null {
   if (!url) return null;
   try {
     const parsed = new URL(url);
@@ -137,42 +137,54 @@ export async function boxLabels(
     }
   }
   if (db.trackingEvent && byBox.size > 0) {
-    const labelIds = [...byBox.values()].map((l) => l.id);
-    const events = await db.trackingEvent.findMany({
-      where: { labelId: { in: labelIds } },
-      select: {
-        labelId: true,
-        status: true,
-        substatus: true,
-        eventAt: true,
-        city: true,
-        state: true,
-        country: true,
-      },
-      orderBy: [{ eventAt: 'desc' }, { receivedAt: 'desc' }, { id: 'desc' }],
-    });
-    const byLabel = new Map<string, BoxTrackingEvent[]>();
-    for (const ev of events) {
-      if (!ev.labelId) continue;
-      const parsed = trackingStatusSchema.safeParse(ev.status);
-      if (!parsed.success) continue;
-      const list = byLabel.get(ev.labelId) ?? [];
-      list.push({
-        status: parsed.data,
-        substatus: ev.substatus,
-        time: ev.eventAt.toISOString(),
-        city: ev.city,
-        state: ev.state,
-        country: ev.country,
-      });
-      byLabel.set(ev.labelId, list);
-    }
+    const byLabel = await labelTrackingEvents(
+      { trackingEvent: db.trackingEvent },
+      [...byBox.values()].map((l) => l.id),
+    );
     for (const [boxId, label] of byBox) {
       const list = byLabel.get(label.id);
       if (list) byBox.set(boxId, { ...label, trackingEvents: list });
     }
   }
   return byBox;
+}
+
+/** The scans of labels, newest first: six fields, no PII or raw event refs (SH5b). */
+export async function labelTrackingEvents(
+  db: Pick<Prisma.TransactionClient, 'trackingEvent'>,
+  labelIds: readonly string[],
+): Promise<Map<string, BoxTrackingEvent[]>> {
+  const byLabel = new Map<string, BoxTrackingEvent[]>();
+  if (labelIds.length === 0) return byLabel;
+  const events = await db.trackingEvent.findMany({
+    where: { labelId: { in: [...labelIds] } },
+    select: {
+      labelId: true,
+      status: true,
+      substatus: true,
+      eventAt: true,
+      city: true,
+      state: true,
+      country: true,
+    },
+    orderBy: [{ eventAt: 'desc' }, { receivedAt: 'desc' }, { id: 'desc' }],
+  });
+  for (const ev of events) {
+    if (!ev.labelId) continue;
+    const parsed = trackingStatusSchema.safeParse(ev.status);
+    if (!parsed.success) continue;
+    const list = byLabel.get(ev.labelId) ?? [];
+    list.push({
+      status: parsed.data,
+      substatus: ev.substatus,
+      time: ev.eventAt.toISOString(),
+      city: ev.city,
+      state: ev.state,
+      country: ev.country,
+    });
+    byLabel.set(ev.labelId, list);
+  }
+  return byLabel;
 }
 
 /** The seller's view of a label. */

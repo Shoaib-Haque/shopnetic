@@ -173,9 +173,16 @@ export async function sweepCarrierLabelsDaily(
     SELECT l.id, l.file_key
     FROM shipping.label l
     LEFT JOIN orders.parcel p ON p.id = l.parcel_id
+    LEFT JOIN orders.return_request r ON r.id = l.return_id
     WHERE l.file_key IS NOT NULL
       AND l.file_deleted_at IS NULL
-      AND (l.voided_at <= ${cutoff} OR p.delivered_at <= ${cutoff})
+      AND (
+        l.voided_at <= ${cutoff} OR p.delivered_at <= ${cutoff}
+        -- plan/50 SH-T78: a return label after the return arrived or was cancelled, a send-back
+        -- label after the return was closed or cancelled.
+        OR (l.kind = 'return' AND COALESCE(r.received_at, r.cancelled_at) <= ${cutoff})
+        OR (l.kind = 'send_back' AND COALESCE(r.closed_at, r.cancelled_at) <= ${cutoff})
+      )
     ORDER BY l.id ASC
     LIMIT 500
   `;

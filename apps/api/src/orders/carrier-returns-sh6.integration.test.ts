@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Permission, type Actor } from '@shopnetic/auth';
+import { adminLabelListQuerySchema } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
 import {
+  accountBalance,
   cancelUnsentReturns,
   ensureReturnLabel,
   FakeCarrierProvider,
@@ -18,6 +21,8 @@ import {
 } from '@shopnetic/payments';
 import { LabelOperationsService } from '../payment/label-operations.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { sweepCarrierLabelsDaily } from '../../../workers/src/shipping/carrier-label-sweeper.js';
+import { LabelsAdminService } from '../shipping/labels-admin.service.js';
 import { createBoxesKit, type BoxesKit } from './boxes-test-kit.js';
 import type { ReturnsService } from './returns.service.js';
 
@@ -27,11 +32,14 @@ const SIZE = { weightG: 900, lengthMm: 300, widthMm: 200, heightMm: 100 };
 const SENDER = { email: 'labels@shopnetic.test', phone: '+15550100100' };
 const meta = {};
 
-describe.skipIf(!hasDb)('Carrier return labels, plan/50 SH6a steps 4-7 (integration)', () => {
+describe.skipIf(!hasDb)('Carrier return labels, plan/50 SH6a (integration)', () => {
   let kit: BoxesKit;
   let ctx: LabelContext;
   let returns: ReturnsService;
   let sellerActor: { type: 'seller'; accountId: string };
+  let shopActor: Actor;
+  let admin: Actor;
+  let adminLabels: LabelsAdminService;
 
   beforeAll(async () => {
     kit = await createBoxesKit('itest-sh6');
@@ -54,6 +62,15 @@ describe.skipIf(!hasDb)('Carrier return labels, plan/50 SH6a steps 4-7 (integrat
       { provider: 'fake', sender: SENDER },
     );
     returns = kit.returnsWithCarrier(labels);
+    adminLabels = new LabelsAdminService(kit.prisma as PrismaService, labels);
+    shopActor = {
+      ...kit.seller,
+      grants: kit.seller.grants.map((g) => ({
+        ...g,
+        permissions: [...g.permissions, Permission.SELLER_RETURNS_MANAGE],
+      })),
+    };
+    admin = { accountId: kit.staff.accountId, plane: 'staff', grants: [] };
     sellerActor = { type: 'seller', accountId: kit.seller.accountId };
     await kit.prisma.warehouse.updateMany({
       where: { id: { in: [kit.dallas, kit.reno] } },
@@ -213,15 +230,30 @@ describe.skipIf(!hasDb)('Carrier return labels, plan/50 SH6a steps 4-7 (integrat
   it('a failed first try is left to the label job, which buys it once the problem is gone', async () => {
     const o = await deliveredByCarrier('no_rates');
     const created = await ask(o);
-    expect(await kit.prisma.shippingLabel.count({ where: { returnId: created.id } })).toBe(0);
-    expect(await findReturnsWantingLabel(kit.prisma, new Date(), 500)).toContain(created.id);
+    const in11Min = new Date(Date.now() + 11 * 60_000);
+    expect(await findReturnsWantingLabel(kit.prisma, new Date(), 500)).not.toContain(created.id);
+    expect(await findReturnsWantingLabel(kit.prisma, in11Min, 500)).toContain(created.id);
     await expect(ensureReturnLabel(ctx, created.id)).rejects.toMatchObject({
       code: 'LABEL_NO_RATE',
     });
+    // One row for all refused quotes: it puts the return on the admin list (SH-T81).
+    const refused = await kit.prisma.shippingLabel.findMany({ where: { returnId: created.id } });
+    expect(refused).toHaveLength(1);
+    expect(refused[0]).toMatchObject({ status: 'failed', failureCode: 'no_rate', costMinor: 0n });
+    const reasonAt = async (at: Date) =>
+      (
+        await adminLabels.list(
+          adminLabelListQuerySchema.parse({ attention: 'true', limit: 50 }),
+          at,
+        )
+      ).items.find((i) => i.id === refused[0]!.id)?.attentionReason;
+    expect(await reasonAt(new Date(Date.now() + 23 * 3_600_000))).toBeUndefined();
+    expect(await reasonAt(new Date(Date.now() + 25 * 3_600_000))).toBe('return_label_failed');
 
     await setScenario(o.order.id, 'ok');
     const out = await ensureReturnLabel(ctx, created.id);
     expect(out?.status).toBe('bought');
+    expect(await reasonAt(new Date(Date.now() + 25 * 3_600_000))).toBeUndefined();
     expect(await findReturnsWantingLabel(kit.prisma, new Date(), 500)).not.toContain(created.id);
 
     // Too expensive: a failed row, and the job waits 10 minutes before asking again.
@@ -252,7 +284,7 @@ describe.skipIf(!hasDb)('Carrier return labels, plan/50 SH6a steps 4-7 (integrat
     await setScenario(o.order.id, 'buy_unknown_bought');
     expect((await ensureReturnLabel(ctx, created.id))?.status).toBe('buying');
     const buying = await kit.prisma.shippingLabel.findFirstOrThrow({
-      where: { returnId: created.id },
+      where: { returnId: created.id, status: 'buying' },
     });
     expect(buying.status).toBe('buying');
     await returns.cancelBuyerReturn(o.buyerId, created.returnNumber);
@@ -536,5 +568,269 @@ describe.skipIf(!hasDb)('Carrier return labels, plan/50 SH6a steps 4-7 (integrat
     expect((await labelOf(back.id)).noScanRemindedAt).not.toBeNull();
     await remindSendBackNoScan(kit.prisma, new Date(), 5000);
     expect(await notices()).toHaveLength(1);
+  });
+
+  // ─── Steps 8 to 12: send-back, replacement, own staff, lost, files (SH-T72 to SH-T82) ───
+
+  async function rejected() {
+    const c = await carrierReturn();
+    await scan(c.label.trackingNo!, 'DELIVERED', new Date(Date.now() - 3_600_000));
+    await kit.prisma.returnLine.updateMany({
+      where: { returnId: c.ret.id },
+      data: { inspection: 'rejected' },
+    });
+    await kit.prisma.returnRequest.update({
+      where: { id: c.ret.id },
+      data: { status: 'sending_back' },
+    });
+    return c;
+  }
+  const seller = (n: string) => returns.getSellerReturn(shopActor, n);
+  const costOf = async (labelId: string) => {
+    const rows = await kit.prisma.ledgerJournal.findMany({
+      where: { refType: 'label', refId: labelId },
+      include: { entries: { include: { account: true } } },
+    });
+    return rows
+      .flatMap((j) => j.entries)
+      .filter((e) => e.account.code === 'carrier_cost_expense')
+      .reduce((sum, e) => sum + e.debitMinor - e.creditMinor, 0n);
+  };
+
+  it('send-back: the seller buys one label, paid at once, can void it and buy another (SH-T73)', async () => {
+    const early = await carrierReturn();
+    const earlyView = await seller(early.ret.returnNumber);
+    expect(earlyView.sendBackLabelNeeded).toBe(false);
+    await expect(
+      returns.sellerSendBackLabel(shopActor, early.ret.returnNumber, {
+        ...SIZE,
+        expectedUpdatedAt: earlyView.updatedAt,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    const { ret } = await rejected();
+    const view = await seller(ret.returnNumber);
+    expect(view).toMatchObject({ way: 'carrier', sendBackLabelNeeded: true });
+    await expect(
+      returns.sellerSendBackLabel(shopActor, ret.returnNumber, {
+        ...SIZE,
+        expectedUpdatedAt: '2020-01-01T00:00:00.000Z',
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    const body = { ...SIZE, expectedUpdatedAt: view.updatedAt };
+    const got = await returns.sellerSendBackLabel(shopActor, ret.returnNumber, body);
+    const back = got.carrierLabels.find((l) => l.kind === 'send_back');
+    expect(back).toMatchObject({ status: 'bought', hasFile: true, lastDay: null });
+    expect(JSON.stringify(got.carrierLabels)).not.toMatch(/cost/i);
+    expect(got.sendBackLabelNeeded).toBe(false);
+    const row = await labelOf(back!.id);
+    expect(await costOf(row.id)).toBe(row.costMinor);
+    expect((await returns.sellerReturnLabelFile(shopActor, ret.returnNumber)).url).toContain(
+      'http',
+    );
+
+    await returns.sellerSendBackLabel(shopActor, ret.returnNumber, body);
+    expect(
+      await kit.prisma.shippingLabel.count({ where: { returnId: ret.id, kind: 'send_back' } }),
+    ).toBe(1);
+
+    const voided = await returns.sellerVoidSendBackLabel(shopActor, ret.returnNumber, {
+      expectedUpdatedAt: got.updatedAt,
+    });
+    expect(voided.sendBackLabelNeeded).toBe(true);
+    expect(['void_pending', 'voided']).toContain((await labelOf(row.id)).status);
+    const again = await returns.sellerSendBackLabel(shopActor, ret.returnNumber, {
+      ...SIZE,
+      expectedUpdatedAt: voided.updatedAt,
+    });
+    const second = again.carrierLabels.find((l) => l.kind === 'send_back')!;
+    expect(second.id).not.toBe(row.id);
+    await scan(second.trackingNo!, 'TRANSIT', new Date(Date.now() - 60_000));
+    expect((await seller(ret.returnNumber)).sendBackLabelNeeded).toBe(false);
+    await expect(
+      returns.sellerVoidSendBackLabel(shopActor, ret.returnNumber, {
+        expectedUpdatedAt: (await seller(ret.returnNumber)).updatedAt,
+      }),
+    ).rejects.toMatchObject({ code: 'LABEL_ALREADY_SCANNED' });
+  });
+
+  it('a send-back label with no scan for 7 days needs attention', async () => {
+    const { ret } = await rejected();
+    const got = await returns.sellerSendBackLabel(shopActor, ret.returnNumber, {
+      ...SIZE,
+      expectedUpdatedAt: (await seller(ret.returnNumber)).updatedAt,
+    });
+    const id = got.carrierLabels.find((l) => l.kind === 'send_back')!.id;
+    const reasonAt = async (at: Date) =>
+      (
+        await adminLabels.list(
+          adminLabelListQuerySchema.parse({ attention: 'true', limit: 50 }),
+          at,
+        )
+      ).items.find((i) => i.id === id)?.attentionReason;
+    expect(await reasonAt(new Date(Date.now() + 6 * DAY))).toBeUndefined();
+    expect(await reasonAt(new Date(Date.now() + 7 * DAY + 60_000))).toBe('no_scan');
+  });
+
+  it('a replacement goes by carrier too; its label charges the buyer nothing (SH-T72)', async () => {
+    const { ret, label, partId } = await carrierReturn();
+    await kit.prisma.returnRequest.update({
+      where: { id: ret.id },
+      data: { resolution: 'replace', reasonKind: 'seller_fault' },
+    });
+    await scan(label.trackingNo!, 'DELIVERED', new Date(Date.now() - 60_000));
+    const view = await seller(ret.returnNumber);
+    await returns.inspectSellerReturn(shopActor, ret.returnNumber, {
+      expectedUpdatedAt: view.updatedAt,
+      lines: view.lines.map((l) => ({ returnLineId: l.id, inspection: 'resellable', photos: [] })),
+    });
+    const { replacementSubOrderId } = await retOf(ret.id);
+    const part = await kit.prisma.subOrder.findUniqueOrThrow({
+      where: { id: replacementSubOrderId! },
+      include: { parcels: true },
+    });
+    const from = await kit.prisma.subOrder.findUniqueOrThrow({ where: { id: partId } });
+    expect(part).toMatchObject({ way: 'carrier', zoneId: from.zoneId, daysMax: from.daysMax });
+    expect(part.parcels.map((b) => b.way)).toEqual(['carrier']);
+    const captures = () => kit.prisma.paymentCapture.count({ where: { subOrderId: part.id } });
+    const out = await requestLabel(ctx, {
+      parcelId: part.parcels[0]!.id,
+      size: SIZE,
+      actor: sellerActor,
+    });
+    expect(out.status).toBe('bought');
+    expect(await captures()).toBe(0);
+    expect(await costOf(out.labelId)).toBe((await labelOf(out.labelId)).costMinor);
+  });
+
+  const switchBody = async (id: string) => ({
+    expectedUpdatedAt: (await retOf(id)).updatedAt.toISOString(),
+    note: 'buyer cannot reach a drop-off',
+  });
+
+  it('switch to own staff: pool, new code, the unused label is hidden from the buyer (SH-T77)', async () => {
+    const { ret, label, buyerId } = await carrierReturn();
+    expect((await returns.buyerReturnLabelFile(buyerId, ret.returnNumber)).url).toContain('http');
+    expect((await returns.getAdminReturn(ret.returnNumber)).actions).toMatchObject({
+      ownStaff: true,
+      reassign: false,
+    });
+    const body = await switchBody(ret.id);
+    const view = await returns.adminSwitchReturnToOwnStaff(admin, ret.returnNumber, body, meta);
+    expect(view).toMatchObject({ way: 'own_staff', status: 'approved' });
+    expect(view.actions?.ownStaff).toBe(false);
+    const mine = await returns.getBuyerReturn(buyerId, ret.returnNumber);
+    expect(mine.returnCode).toMatch(/^\d{6}$/);
+    expect(mine.carrierLabels).toEqual([]);
+    await expect(returns.buyerReturnLabelFile(buyerId, ret.returnNumber)).rejects.toMatchObject({
+      status: 404,
+    });
+    // Unused and free: left alone, never booked.
+    expect((await labelOf(label.id)).status).toBe('bought');
+    expect(await journals(label.id)).toHaveLength(0);
+    expect(
+      await kit.prisma.auditEvent.count({
+        where: { targetId: ret.id, action: 'returns.own_staff' },
+      }),
+    ).toBe(1);
+    const staffActor = { accountId: kit.staff.accountId, plane: 'staff' as const, grants: [] };
+    await kit.deliveryReturns.take(staffActor, ret.id, meta);
+    expect((await retOf(ret.id)).status).toBe('pickup_assigned');
+    await expect(
+      returns.adminSwitchReturnToOwnStaff(admin, ret.returnNumber, await switchBody(ret.id), meta),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('switch of a send-back voids its label; a scanned return cannot be switched', async () => {
+    const { ret } = await rejected();
+    const got = await returns.sellerSendBackLabel(shopActor, ret.returnNumber, {
+      ...SIZE,
+      expectedUpdatedAt: (await seller(ret.returnNumber)).updatedAt,
+    });
+    const back = got.carrierLabels.find((l) => l.kind === 'send_back')!;
+    await returns.adminSwitchReturnToOwnStaff(
+      admin,
+      ret.returnNumber,
+      await switchBody(ret.id),
+      meta,
+    );
+    expect(await retOf(ret.id)).toMatchObject({ way: 'own_staff', status: 'sending_back' });
+    expect((await labelOf(back.id)).status).toBe('void_pending');
+    expect((await seller(ret.returnNumber)).sendBackLabelNeeded).toBe(false);
+    // A driver can take the trip now (and it leaves the pool the other tests share).
+    const staffActor = { accountId: kit.staff.accountId, plane: 'staff' as const, grants: [] };
+    await kit.deliveryReturns.take(staffActor, ret.id, meta);
+    expect((await retOf(ret.id)).assignedTo).toBe(kit.staff.accountId);
+
+    const moving = await carrierReturn();
+    await scan(moving.label.trackingNo!, 'TRANSIT', new Date());
+    await expect(
+      returns.adminSwitchReturnToOwnStaff(
+        admin,
+        moving.ret.returnNumber,
+        await switchBody(moving.ret.id),
+        meta,
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('lost on the way: full refund, no pickup fee, and the seller is paid back exactly (SH-D8)', async () => {
+    const { ret, label } = await carrierReturn();
+    expect((await retOf(ret.id)).pickupFeeMinor).toBeGreaterThan(0n);
+    await scan(label.trackingNo!, 'TRANSIT', new Date(Date.now() - 60_000));
+    const net = async () => {
+      let sum = 0n;
+      for (const name of ['escrow', 'seller_available', 'seller_receivable']) {
+        const b = await accountBalance(kit.prisma, `${name}:${kit.sellerId}`);
+        sum += b.creditMinor - b.debitMinor;
+      }
+      return sum;
+    };
+    const before = await net();
+    const view = await returns.adminForceAcceptReturn(
+      admin,
+      ret.returnNumber,
+      { expectedUpdatedAt: (await retOf(ret.id)).updatedAt.toISOString(), note: 'carrier lost it' },
+      meta,
+    );
+    expect(view.status).toBe('refunded');
+    const refund = await kit.prisma.paymentRefund.findFirstOrThrow({ where: { returnId: ret.id } });
+    expect(refund.status).toBe('succeeded');
+    expect(refund.pickupFeeMinor).toBe(0n);
+    expect(refund.itemsMinor).toBeGreaterThan(0n);
+    const loss = await kit.prisma.ledgerJournal.findMany({
+      where: { type: 'carrier_loss', refId: ret.id },
+      include: { entries: true },
+    });
+    expect(loss).toHaveLength(1);
+    const paid = loss[0]!.entries.reduce((s, e) => s + e.creditMinor, 0n);
+    expect(paid).toBeGreaterThan(0n);
+    expect(paid).toBe(
+      refund.itemsMinor + refund.platformDiscountMinor - refund.commissionBackMinor,
+    );
+    // The seller ends where they were before the return was lost.
+    expect(await net()).toBe(before);
+  });
+
+  it('label files: return 30 days after arrival, send-back 30 days after the return closed (SH-T78)', async () => {
+    const { ret, label } = await rejected();
+    const got = await returns.sellerSendBackLabel(shopActor, ret.returnNumber, {
+      ...SIZE,
+      expectedUpdatedAt: (await seller(ret.returnNumber)).updatedAt,
+    });
+    const back = got.carrierLabels.find((l) => l.kind === 'send_back')!.id;
+    const long = new Date(Date.now() - 31 * DAY);
+    const set = (data: { receivedAt?: Date; closedAt?: Date }) =>
+      kit.prisma.returnRequest.update({ where: { id: ret.id }, data });
+    const noCarrier = { ...ctx, carrier: null };
+    await sweepCarrierLabelsDaily(noCarrier, new Date());
+    expect((await labelOf(label.id)).fileDeletedAt).toBeNull();
+    await set({ receivedAt: long });
+    await sweepCarrierLabelsDaily(noCarrier, new Date());
+    expect((await labelOf(label.id)).fileDeletedAt).not.toBeNull();
+    expect((await labelOf(back)).fileDeletedAt).toBeNull();
+    await set({ closedAt: long });
+    await sweepCarrierLabelsDaily(noCarrier, new Date());
+    expect((await labelOf(back)).fileDeletedAt).not.toBeNull();
   });
 });
