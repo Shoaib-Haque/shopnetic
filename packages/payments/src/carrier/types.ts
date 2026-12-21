@@ -71,6 +71,12 @@ export interface QuoteParams {
   from: CarrierAddress;
   to: CarrierAddress;
   box: BoxSize;
+  /**
+   * A pay-on-use return label (plan/50 SH-T75). Still written in the outbound direction (from = the
+   * seller's warehouse, to = the buyer); the provider turns it round. Only USPS rates are offered:
+   * UPS return services are not on the account (probe 2026-12-21).
+   */
+  isReturn?: boolean;
 }
 
 export interface Quote {

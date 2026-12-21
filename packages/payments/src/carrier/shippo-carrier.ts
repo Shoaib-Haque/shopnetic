@@ -5,7 +5,7 @@ import {
   type TrackingPlace,
   type TrackingStatus,
 } from '@shopnetic/contracts';
-import { moneyTextToMinor } from './rates.js';
+import { moneyTextToMinor, RETURN_CARRIERS } from './rates.js';
 import type {
   BoughtLabel,
   BuyParams,
@@ -328,6 +328,8 @@ export class ShippoCarrierProvider implements CarrierProvider {
             mass_unit: 'g',
           },
         ],
+        // SH-T75: sent in the outbound direction; the reversed one is refused by USPS (probe).
+        ...(params.isReturn ? { extra: { is_return: true } } : {}),
         async: false,
       },
       SHIPPO_TIMEOUT_MS,
@@ -343,7 +345,10 @@ export class ShippoCarrierProvider implements CarrierProvider {
     if (shipment.status === 'QUEUED' || shipment.status === 'WAITING') {
       return { status: 'unknown', reason: 'queued' };
     }
-    const rates = shipment.rates.map(rateOf).filter((r): r is CarrierRate => r !== null);
+    const rates = shipment.rates
+      .map(rateOf)
+      .filter((r): r is CarrierRate => r !== null)
+      .filter((r) => !params.isReturn || RETURN_CARRIERS.has(r.carrier));
     if (rates.length === 0) return { status: 'refused', code: 'no_rate' };
     return { status: 'ok', value: { shipmentRef: shipment.object_id, rates } };
   }

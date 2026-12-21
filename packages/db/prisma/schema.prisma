@@ -2076,6 +2076,10 @@ model ReturnRequest {
   replacementSubOrderId String?          @map("replacement_sub_order_id") @db.Uuid
   /// plan/47 RT5: the driver has the rejected items from the seller (send-back leg).
   sendBackPickedUpAt    DateTime?        @map("send_back_picked_up_at") @db.Timestamptz(6)
+  /// plan/50 SH-T71: `carrier` = the buyer drops the box off with a return label.
+  way                   DeliveryWay      @default(own_staff)
+  /// plan/50 SH-T80: the day-10 reminder of an unused return label.
+  labelRemindedAt       DateTime?        @map("label_reminded_at") @db.Timestamptz(6)
   approvedAt            DateTime?        @map("approved_at") @db.Timestamptz(6)
   pickedUpAt            DateTime?        @map("picked_up_at") @db.Timestamptz(6)
   receivedAt            DateTime?        @map("received_at") @db.Timestamptz(6)
@@ -2102,6 +2106,7 @@ model ReturnRequest {
   @@index([sellerId, status], map: "return_request_seller_status_idx")
   @@index([status, sellerDeadlineAt], map: "return_request_status_deadline_idx")
   @@index([assignedTo], map: "return_request_assigned_to_idx")
+  @@index([way, status], map: "return_request_way_status_idx")
   @@map("return_request")
   @@schema("orders")
 }
@@ -4394,6 +4399,8 @@ model ShippingLabel {
   id              String      @id @default(uuid(7)) @db.Uuid
   kind            LabelKind   @default(outbound)
   parcelId        String?     @map("parcel_id") @db.Uuid
+  /// plan/50 SH-T74: set for `return` and `send_back` labels (then `parcelId` is null).
+  returnId        String?     @map("return_id") @db.Uuid
   subOrderId      String      @map("sub_order_id") @db.Uuid
   sellerId        String      @map("seller_id") @db.Uuid
   status          LabelStatus @default(pending)
@@ -4442,6 +4449,7 @@ model ShippingLabel {
 
   @@unique([provider, transactionRef], map: "label_provider_transaction_key")
   @@index([parcelId], map: "label_parcel_id_idx")
+  @@index([returnId], map: "label_return_id_idx")
   @@index([subOrderId], map: "label_sub_order_id_idx")
   @@index([sellerId, createdAt], map: "label_seller_created_idx")
   @@index([status, createdAt], map: "label_status_created_idx")

@@ -135,6 +135,30 @@ describe('ShippoCarrierProvider.quote', () => {
     expect(JSON.stringify(bodyOf(sent[0])).match(/"email"/g)).toHaveLength(1);
   });
 
+  it('asks a return label in the outbound direction and keeps USPS rates only (SH-T75)', async () => {
+    const ups = { ...rate('r2', '9.10', 3), provider: 'UPS' };
+    const { fetch, sent } = fakeFetch(json(201, shipment([rate('r1', '6.77', 2), ups])));
+    const res = await provider(fetch).quote({ ...quoteParams, isReturn: true });
+    expect(res.status === 'ok' ? res.value.rates.map((r) => r.rateRef) : res).toEqual(['r1']);
+    expect(bodyOf(sent[0])).toMatchObject({
+      extra: { is_return: true },
+      address_to: { zip: '94103' },
+      address_from: { email: 'support@shopnetic.test' },
+    });
+  });
+
+  it('sends no extra for an outbound quote and gives no_rate for a return without USPS', async () => {
+    const ups = { ...rate('r2', '9.10', 3), provider: 'UPS' };
+    const out = fakeFetch(json(201, shipment([ups])));
+    await provider(out.fetch).quote(quoteParams);
+    expect(bodyOf(out.sent[0])).not.toHaveProperty('extra');
+    const ret = fakeFetch(json(201, shipment([ups])));
+    expect(await provider(ret.fetch).quote({ ...quoteParams, isReturn: true })).toEqual({
+      status: 'refused',
+      code: 'no_rate',
+    });
+  });
+
   it('refuses a wrong address and gives no rate', async () => {
     const { fetch } = fakeFetch(json(201, shipment([rate('r1', '6.77', 2)], false)));
     expect(await provider(fetch).quote(quoteParams)).toEqual({

@@ -41,3 +41,6 @@ export function chooseRate(rates: readonly CarrierRate[], zoneDaysMax: number): 
   if (withDays.length > 0) return [...withDays].sort(byDaysThenPrice)[0] ?? null;
   return [...rates].sort(byPriceThenDays)[0] ?? null;
 }
+
+/** Carriers that give pay-on-use return labels on this account (probe 2026-12-21, SH-T75). */
+export const RETURN_CARRIERS: ReadonlySet<string> = new Set(['USPS']);

@@ -4,6 +4,7 @@ import {
   type ParsedTrackingEvent,
   type TrackingStatus,
 } from '@shopnetic/contracts';
+import { RETURN_CARRIERS } from './rates.js';
 import { ShippoCarrierProvider } from './shippo-carrier.js';
 import type {
   BoughtLabel,
@@ -117,7 +118,10 @@ export class FakeCarrierProvider implements CarrierProvider {
     if (scenario === 'address_invalid') return { status: 'refused', code: 'address_invalid' };
     if (scenario === 'no_rates') return { status: 'refused', code: 'no_rate' };
     const shipmentRef = `fake_shp.${scenario}.${randomUUID().replace(/-/g, '')}`;
-    const services = scenario === 'too_expensive' ? EXPENSIVE : scenario === 'slow' ? SLOW : NORMAL;
+    const all = scenario === 'too_expensive' ? EXPENSIVE : scenario === 'slow' ? SLOW : NORMAL;
+    // Like Shippo: a return label is offered by USPS only (SH-T75).
+    const services = params.isReturn ? all.filter((s) => RETURN_CARRIERS.has(s.carrier)) : all;
+    if (services.length === 0) return { status: 'refused', code: 'no_rate' };
     const rates: CarrierRate[] = services.map((s, i) => ({
       rateRef: `fake_rate.${scenario}.${s.carrier}.${hash(`${shipmentRef}:${i}`)}`,
       carrier: s.carrier,

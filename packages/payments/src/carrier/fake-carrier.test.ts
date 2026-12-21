@@ -67,6 +67,18 @@ describe('FakeCarrierProvider', () => {
     });
   });
 
+  it('offers USPS rates only for a return label, and none for a UPS-only scenario', async () => {
+    const p = new FakeCarrierProvider();
+    const q = await p.quote({ ...params(null), isReturn: true });
+    expect(q.status === 'ok' ? [...new Set(q.value.rates.map((r) => r.carrier))] : q).toEqual([
+      'USPS',
+    ]);
+    expect(await p.quote({ ...params('fake:too_expensive'), isReturn: true })).toEqual({
+      status: 'refused',
+      code: 'no_rate',
+    });
+  });
+
   it('refuses a wrong address and an address without rates', async () => {
     const p = new FakeCarrierProvider();
     expect(await p.quote(params('fake:address_invalid'))).toEqual({

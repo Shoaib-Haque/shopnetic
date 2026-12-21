@@ -3,12 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertTestShippoKey } from '../carrier/config.js';
 import { chooseRate } from '../carrier/rates.js';
-import {
-  SHIPPO_BASE_URL,
-  SHIPPO_TIMEOUT_MS,
-  ShippoCarrierProvider,
-  type FetchLike,
-} from '../carrier/shippo-carrier.js';
+import { ShippoCarrierProvider, type FetchLike } from '../carrier/shippo-carrier.js';
 import type { BoughtLabel, CarrierAddress, CarrierRate, CarrierResult } from '../carrier/types.js';
 
 /**
@@ -90,15 +85,6 @@ export async function runCarrierProbe(deps: CarrierProbeDeps): Promise<number> {
     write(`${ok ? 'PASS' : must ? 'FAIL' : 'INFO'}  ${check}: ${result}`);
   };
   const labelId = `probe-${deps.runId}`;
-  const raw = async (method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> => {
-    const res = await fetchFn(`${SHIPPO_BASE_URL}${path}`, {
-      method,
-      headers: { Authorization: `ShippoToken ${key.trim()}`, 'Content-Type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(SHIPPO_TIMEOUT_MS * 2),
-    });
-    return res.json();
-  };
 
   // a) rates
   let t = now();
@@ -221,45 +207,31 @@ export async function runCarrierProbe(deps: CarrierProbeDeps): Promise<number> {
   // e) not must-haves
   const wrong = await shippo.quote({ from: SAMPLE_FROM, to: WRONG_TO, box: BOX });
   add('e) wrong address', false, wrong.status === 'refused', outcome(wrong));
-  try {
-    const ret = await raw('POST', '/shipments/', {
-      address_from: { ...SAMPLE_TO, email: SAMPLE_FROM.email },
-      address_to: SAMPLE_FROM,
-      parcels: [
-        {
-          length: '250',
-          width: '150',
-          height: '100',
-          distance_unit: 'mm',
-          weight: '800',
-          mass_unit: 'g',
-        },
-      ],
-      extra: { is_return: true },
-      async: false,
-    });
-    const rates =
-      typeof ret === 'object' && ret !== null && 'rates' in ret && Array.isArray(ret.rates)
-        ? ret.rates
-        : [];
-    const results: string[] = [];
-    for (const carrier of ['USPS', 'UPS', 'FedEx']) {
-      const r: unknown = rates.find(
-        (x: unknown) =>
-          typeof x === 'object' && x !== null && 'provider' in x && x.provider === carrier,
+  // SH6 (SH-T75): a pay-on-use return label is written in the outbound direction with
+  // `is_return`; Shippo turns it round. The reversed direction is refused by USPS (probe 2026-12-17).
+  // Not voided: a return label is paid only when used, and its void answers ERROR (probe 2026-12-21).
+  const retQuote = await shippo.quote({
+    from: SAMPLE_FROM,
+    to: SAMPLE_TO,
+    box: BOX,
+    isReturn: true,
+  });
+  if (retQuote.status !== 'ok') {
+    add('e) return labels (is_return)', false, false, outcome(retQuote));
+  } else {
+    const [usps] = retQuote.value.rates;
+    if (!usps) {
+      add('e) return labels (is_return)', false, false, 'no USPS rate');
+    } else {
+      const buy = await shippo.buyLabel({ rateRef: usps.rateRef, labelId: `${labelId}-return` });
+      const carriers = [...new Set(retQuote.value.rates.map((r) => r.carrier))].join(',');
+      add(
+        'e) return labels (is_return)',
+        false,
+        buy.status === 'ok' && buy.value.labelId === `${labelId}-return`,
+        `rates ${carriers}; ${outcome(buy)}`,
       );
-      const id = typeof r === 'object' && r !== null && 'object_id' in r ? String(r.object_id) : '';
-      if (!id) {
-        results.push(`${carrier}: no rate`);
-        continue;
-      }
-      const buy = await shippo.buyLabel({ rateRef: id, labelId: `${labelId}-return` });
-      results.push(`${carrier}: ${outcome(buy)}`);
-      if (buy.status === 'ok') await shippo.voidLabel(buy.value.transactionRef);
     }
-    add('e) return labels (is_return)', false, true, results.join('; '));
-  } catch {
-    add('e) return labels (is_return)', false, false, 'no answer');
   }
   const tracks: string[] = [];
   let trackingOk = true;
