@@ -1312,3 +1312,7 @@ Needs: as in section 26, plus a delivered order whose box went by carrier (T554)
         Download CSV -> own message each, typed values stay, one request. [50 F1-F3, F6]
 [ ] T569. 390 px and dark mode: buyer return page, seller return panel, admin returns, labels and costs pages fit without
         sideways scroll (the costs table scrolls inside its own box). [50 F5]
+
+========== 28. Bell texts (written 2026-12-21 by Claude, plan/15) ==========
+[ ] T570. Buyer and seller bell: return, replacement, carrier and dispute entries are full sentences, never only an order number.
+        Click a return entry -> that return opens. 390 px and dark mode: long texts wrap. [15 section 5]

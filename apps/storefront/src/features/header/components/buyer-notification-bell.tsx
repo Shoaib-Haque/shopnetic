@@ -8,6 +8,7 @@ import { io, type Socket } from 'socket.io-client';
 import { fetchRealtimeTicket, keepTicketFresh, ticketAuth } from '@shopnetic/http-client';
 import {
   formatBadgeCount,
+  formatMoney,
   notificationListResponseSchema,
   notificationReadResponseSchema,
   notificationUnreadCountSchema,
@@ -22,9 +23,11 @@ const POLL_INTERVAL_MS = 30_000;
 function messageFor(
   item: NotificationItem,
   t: ReturnType<typeof useTranslations<'common.notifications'>>,
+  locale: string,
 ): string {
   const number = item.payload.orderNumber ?? '';
   const seller = item.payload.sellerName ?? '';
+  const returnNumber = item.payload.returnNumber ?? '';
   switch (item.type) {
     case 'buyer.order_confirmed':
       return t('items.buyer_order_confirmed', { number, seller });
@@ -53,6 +56,33 @@ function messageFor(
       return t('items.buyer_message_new');
     case 'buyer.campaign_started':
       return t('items.buyer_campaign_started', { name: item.payload.campaignName ?? '' });
+    case 'buyer.parcel_stopped':
+      return t('items.buyer_parcel_stopped', { number });
+    case 'buyer.return_approved':
+      return t('items.buyer_return_approved', { returnNumber });
+    case 'buyer.return_label_ready':
+      return t('items.buyer_return_label_ready', { returnNumber });
+    case 'buyer.return_label_reminder':
+      return t('items.buyer_return_label_reminder', { returnNumber });
+    case 'buyer.return_not_sent':
+      return t('items.buyer_return_not_sent', { returnNumber });
+    case 'buyer.return_picked_up':
+      return t('items.buyer_return_picked_up', { returnNumber });
+    case 'buyer.return_pickup_failed':
+      return t('items.buyer_return_pickup_failed', { returnNumber });
+    case 'buyer.return_inspected':
+      return t('items.buyer_return_inspected', { returnNumber });
+    case 'buyer.return_sending_back':
+      return t('items.buyer_return_sending_back', { returnNumber });
+    case 'buyer.return_escalation_decided':
+      return t('items.buyer_return_escalation_decided', { returnNumber });
+    case 'buyer.replacement_sent':
+      return t('items.buyer_replacement_sent', { returnNumber });
+    case 'buyer.return_refunded':
+      return t('items.buyer_return_refunded', {
+        returnNumber,
+        amount: formatMoney(item.payload.amountMinor ?? 0, item.payload.currency ?? 'USD', locale),
+      });
     default:
       return number;
   }
@@ -242,9 +272,11 @@ export function BuyerNotificationBell({ locale }: { locale: string }) {
             : `/${locale}/account/messages`
           : item.payload.cashoutId
             ? `/${locale}/account/wallet`
-            : item.payload.orderNumber
-              ? `/${locale}/account/orders/${encodeURIComponent(item.payload.orderNumber)}`
-              : `/${locale}/account/orders`,
+            : item.payload.returnNumber
+              ? `/${locale}/account/returns/${encodeURIComponent(item.payload.returnNumber)}`
+              : item.payload.orderNumber
+                ? `/${locale}/account/orders/${encodeURIComponent(item.payload.orderNumber)}`
+                : `/${locale}/account/orders`,
     );
   };
 
@@ -317,7 +349,9 @@ export function BuyerNotificationBell({ locale }: { locale: string }) {
                         }`}
                         aria-hidden="true"
                       />
-                      <span className="min-w-0 flex-1 break-words">{messageFor(item, t)}</span>
+                      <span className="min-w-0 flex-1 break-words">
+                        {messageFor(item, t, locale)}
+                      </span>
                       {unread ? (
                         <span className="shrink-0 text-xs font-medium text-primary">
                           {t('unreadTag')}

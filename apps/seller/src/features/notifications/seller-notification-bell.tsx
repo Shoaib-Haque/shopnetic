@@ -35,6 +35,7 @@ function messageFor(
   locale: string,
 ): string {
   const number = item.payload.orderNumber ?? '';
+  const returnNumber = item.payload.returnNumber ?? '';
   switch (item.type) {
     case 'seller.order_new':
       return t('items.seller_order_new', { number });
@@ -86,6 +87,24 @@ function messageFor(
         count: item.payload.count ?? 1,
         reason: item.payload.reason ?? '',
       });
+    case 'seller.dispute_opened':
+      return t('items.seller_dispute_opened', { number });
+    case 'seller.carrier_no_scan':
+      return t('items.seller_carrier_no_scan', { number });
+    case 'seller.carrier_problem':
+      return t('items.seller_carrier_problem', { number });
+    case 'seller.return_coming':
+      return t('items.seller_return_coming', { returnNumber });
+    case 'seller.return_arrived':
+      return t('items.seller_return_arrived', { returnNumber });
+    case 'seller.return_inspect_reminder':
+      return t('items.seller_return_inspect_reminder', { returnNumber });
+    case 'seller.return_send_back_no_scan':
+      return t('items.seller_return_send_back_no_scan', { returnNumber });
+    case 'seller.return_escalated':
+      return t('items.seller_return_escalated', { returnNumber });
+    case 'seller.return_escalation_decided':
+      return t('items.seller_return_escalation_decided', { returnNumber });
     default:
       return number;
   }
@@ -264,9 +283,11 @@ export function SellerNotificationBell({ locale }: { locale: string }) {
             ? item.payload.campaignId
               ? `/${locale}/campaigns/${item.payload.campaignId}`
               : `/${locale}/campaigns`
-            : item.payload.subOrderId
-              ? `/${locale}/orders/${item.payload.subOrderId}`
-              : `/${locale}/orders`;
+            : item.payload.returnNumber
+              ? `/${locale}/returns?return=${encodeURIComponent(item.payload.returnNumber)}`
+              : item.payload.subOrderId
+                ? `/${locale}/orders/${item.payload.subOrderId}`
+                : `/${locale}/orders`;
     router.push(target);
   };
 

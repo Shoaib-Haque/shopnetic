@@ -216,6 +216,18 @@
         "buyer_payment_refund_failed": "Refund failed for order {number}",
         "buyer_payment_declined": "Card payment declined for order {number}",
         "buyer_message_new": "New message from a seller",
+        "buyer_parcel_stopped": "Delivery stopped for order {number}; it goes back to the seller",
+        "buyer_return_approved": "Return {returnNumber} approved. Open it to see how to send it",
+        "buyer_return_label_ready": "The label for return {returnNumber} is ready",
+        "buyer_return_label_reminder": "Return {returnNumber}: drop your box off soon, or the return is cancelled",
+        "buyer_return_not_sent": "Return {returnNumber} was cancelled because the box was not sent",
+        "buyer_return_picked_up": "Return {returnNumber} is on its way to the seller",
+        "buyer_return_pickup_failed": "Pickup of return {returnNumber} failed. Open it to see what happens next",
+        "buyer_return_inspected": "The seller checked return {returnNumber}. Open it to see the result",
+        "buyer_return_sending_back": "Rejected items of return {returnNumber} are coming back to you",
+        "buyer_return_escalation_decided": "Shopnetic decided on return {returnNumber}",
+        "buyer_replacement_sent": "There is news about the replacement for return {returnNumber}",
+        "buyer_return_refunded": "Refund of {amount} issued for return {returnNumber}",
         "buyer_campaign_started": "{name} has started"
       }
     },

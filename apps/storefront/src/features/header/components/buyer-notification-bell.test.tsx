@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { notificationItemSchema } from '@shopnetic/contracts';
+import { notificationItemSchema, notificationTypeSchema } from '@shopnetic/contracts';
 import common from '../../../../messages/en/common.json';
 import { BuyerNotificationBell } from './buyer-notification-bell';
 
@@ -106,5 +106,48 @@ describe('BuyerNotificationBell', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications (1 unread)' }));
     fireEvent.click(await screen.findByRole('button', { name: /12\.12 Sale has started/ }));
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/en/campaigns/12-12-sale'));
+  });
+
+  it('has a text for every buyer notice, and return notices open the return', async () => {
+    const types = notificationTypeSchema.options.filter((type) => type.startsWith('buyer.'));
+    const items = types.map((type, i) => ({
+      id: `00000000-0000-4000-8000-${String(100 + i).padStart(12, '0')}`,
+      type,
+      payload: {
+        orderId: ORD,
+        subOrderId: '00000000-0000-4000-8000-000000000020',
+        orderNumber: 'SN-101',
+        ...(/return|replacement/.test(type) ? { returnNumber: 'RT-1' } : {}),
+        amountMinor: 1347,
+        currency: 'USD',
+      },
+      readAt: null,
+      createdAt: '2026-12-21T10:00:00.000Z',
+    }));
+    fetchMock.mockImplementation(async (url) => {
+      const s = String(url);
+      if (s.includes('unread-count')) return json({ data: { unreadCount: 5 } });
+      if (s.includes('socket-token')) return json({ error: { code: 'UNAUTHENTICATED' } }, 401);
+      if (s.includes('/read')) return json({ data: { updated: 1, unreadCount: 4 } });
+      return json({ data: items, meta: { nextCursor: null, unreadCount: 5 } });
+    });
+    renderBell();
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications (5 unread)' }));
+    const row = await screen.findByRole('button', {
+      name: /Refund of \$13\.47 issued for return RT-1/,
+    });
+    const texts = screen
+      .getAllByRole('listitem')
+      .map((li) => (li.textContent ?? '').replace(/Unread$/, ''));
+    expect(texts).toHaveLength(types.length);
+    types.forEach((type, i) => {
+      expect(texts[i], type).toMatch(/[a-z]{3}.* .*[a-z]{3}/i);
+      expect(texts[i], type).not.toContain('items.');
+      if (/return|replacement/.test(type) && type !== 'seller.parcel_returning') {
+        expect(texts[i], type).toContain('RT-1');
+      }
+    });
+    fireEvent.click(row);
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/en/account/returns/RT-1'));
   });
 });
