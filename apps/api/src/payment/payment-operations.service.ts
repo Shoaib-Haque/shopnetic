@@ -239,6 +239,7 @@ export async function mapPaymentErrors<T>(run: () => Promise<T>): Promise<T> {
       case 'LABEL_SENDER_INVALID':
       case 'LABEL_NO_RATE':
       case 'LABEL_TOO_EXPENSIVE':
+      case 'LABEL_NO_SIZE':
         throw new AppError(err.code, 422, { detail: err.message });
       case 'LABEL_PROVIDER_DOWN':
         throw new AppError('LABEL_PROVIDER_DOWN', 503, { detail: err.message });

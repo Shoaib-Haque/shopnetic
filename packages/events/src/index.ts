@@ -92,6 +92,8 @@ export const DomainEvent = {
   RETURN_REPLACEMENT_SENT: 'return.replacement_sent',
   RETURN_SENDING_BACK: 'return.sending_back',
   RETURN_SENT_BACK: 'return.sent_back',
+  /** plan/50 SH-T75: a carrier return or send-back label was bought (payload has `kind`). */
+  RETURN_LABEL_READY: 'return.label_ready',
   RETURN_ESCALATED: 'return.escalated',
   RETURN_ESCALATION_DECIDED: 'return.escalation_decided',
   // payments (written to the orders outbox)

@@ -47,6 +47,8 @@ export type PaymentErrorCode =
   | 'LABEL_NO_RATE'
   /** Above `label_max_minor` (SH-T43). */
   | 'LABEL_TOO_EXPENSIVE'
+  /** A carrier return whose boxes have no bought label to take the size from (SH-T75). */
+  | 'LABEL_NO_SIZE'
   /** The carrier service did not answer. */
   | 'LABEL_PROVIDER_DOWN'
   /** The box has left; its label can no longer be voided (SH-T49). */

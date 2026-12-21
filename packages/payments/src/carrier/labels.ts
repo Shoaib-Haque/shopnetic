@@ -70,7 +70,7 @@ export interface LabelOutcome {
 /** SH-T42a: the chosen carrier and at most two more. */
 export const MAX_LABEL_CARRIERS = 3;
 /** A label waiting for the card is looked at again after this long. */
-const PENDING_RETRY_SECONDS = 60;
+export const PENDING_RETRY_SECONDS = 60;
 /** SH-T39: two looks at least 10 minutes apart. */
 export const LABEL_LOOKUP_SECONDS = 600;
 export const LABEL_LOOKUPS_BEFORE_FAILED = 2;
@@ -82,7 +82,9 @@ export function labelFileKey(labelId: string): string {
   return `carrier-labels/${labelId}.pdf`;
 }
 
-function outcomeOf(label: Pick<ShippingLabel, 'id' | 'status' | 'failureCode'>): LabelOutcome {
+export function outcomeOf(
+  label: Pick<ShippingLabel, 'id' | 'status' | 'failureCode'>,
+): LabelOutcome {
   return { labelId: label.id, status: label.status, failureCode: label.failureCode };
 }
 
@@ -103,7 +105,7 @@ async function ask<T>(
   }
 }
 
-function carrierOf(ctx: LabelContext): CarrierProvider {
+export function carrierOf(ctx: LabelContext): CarrierProvider {
   if (!ctx.carrier || !ctx.sender) {
     throw new PaymentError('CARRIER_NOT_AVAILABLE', 'No carrier service is set up');
   }
@@ -124,6 +126,48 @@ export async function lockLabelPart(tx: LedgerTx, subOrderId: string): Promise<L
   return lockParcel(tx, subOrderId);
 }
 
+/**
+ * A return or send-back label (plan/50 SH-T74): the return, then its labels. Return code paths
+ * lock the return first too, so the order is the same everywhere.
+ */
+export async function lockReturnLabels(tx: LedgerTx, returnId: string): Promise<void> {
+  await tx.$queryRaw(
+    Prisma.sql`SELECT "id" FROM "orders"."return_request" WHERE "id" = ${returnId}::uuid FOR UPDATE`,
+  );
+  await tx.$queryRaw(
+    Prisma.sql`SELECT "id" FROM "shipping"."label" WHERE "return_id" = ${returnId}::uuid FOR UPDATE`,
+  );
+}
+
+/** The locks of one label: its return for a return or send-back label, else its seller part. */
+async function lockLabelOf(tx: LedgerTx, labelId: string): Promise<void> {
+  const found = await tx.shippingLabel.findUnique({
+    where: { id: labelId },
+    select: { subOrderId: true, returnId: true },
+  });
+  if (!found) throw new PaymentError('NOT_FOUND', `Label ${labelId} not found`);
+  if (found.returnId) await lockReturnLabels(tx, found.returnId);
+  else await lockLabelPart(tx, found.subOrderId);
+}
+
+/**
+ * Whether a return or send-back label is still wanted (SH-T75, SH-T73): a carrier return waiting
+ * for the buyer's drop-off, or a carrier send-back not yet on its way.
+ */
+async function returnLabelWanted(
+  tx: LedgerTx,
+  label: Pick<ShippingLabel, 'kind' | 'returnId'>,
+): Promise<boolean> {
+  if (!label.returnId) return false;
+  const ret = await tx.returnRequest.findUnique({
+    where: { id: label.returnId },
+    select: { status: true, way: true, sendBackPickedUpAt: true },
+  });
+  if (!ret || ret.way !== 'carrier') return false;
+  if (label.kind === 'return') return ret.status === 'approved';
+  return ret.status === 'sending_back' && ret.sendBackPickedUpAt === null;
+}
+
 // ─── Step 1: quote ──────────────────────────────────────────────────────────
 
 const buyerAddressSchema = addressViewSchema.pick({
@@ -137,7 +181,7 @@ const buyerAddressSchema = addressViewSchema.pick({
   country: true,
 });
 
-interface Quoted {
+export interface Quoted {
   shipmentRef: string;
   chosen: CarrierRate;
   fallbacks: CarrierRate[];
@@ -167,7 +211,7 @@ const storedRatesSchema = z.array(
 );
 
 /** The next choices kept on the label (SH-T42a): cents as text in JSON. */
-const fallbackRateSchema = {
+export const fallbackRateSchema = {
   parse(raw: unknown): CarrierRate[] {
     const parsed = storedRatesSchema.safeParse(raw);
     if (!parsed.success) return [];
@@ -184,11 +228,12 @@ const fallbackRateSchema = {
   },
 };
 
-async function quoteBox(
+export async function quoteBox(
   ctx: LabelContext,
   carrier: CarrierProvider,
   box: { id: string; subOrderId: string; warehouseId: string | null },
   size: BoxSize,
+  isReturn = false,
 ): Promise<Quoted> {
   const sub = await ctx.prisma.subOrder.findUniqueOrThrow({
     where: { id: box.subOrderId },
@@ -241,7 +286,7 @@ async function quoteBox(
     phone: to.data.phone,
   };
   const quote = await ask(ctx, { parcelId: box.id }, () =>
-    carrier.quote({ from: fromAddress, to: toAddress, box: size }),
+    carrier.quote({ from: fromAddress, to: toAddress, box: size, isReturn }),
   );
   if (quote.status === 'unknown') {
     throw new PaymentError('LABEL_PROVIDER_DOWN', 'The carrier service did not answer');
@@ -445,9 +490,19 @@ type StartBuying = { outcome: LabelOutcome } | { rateRef: string };
 async function startBuying(tx: LedgerTx, labelId: string): Promise<StartBuying> {
   const found = await tx.shippingLabel.findUnique({
     where: { id: labelId },
-    select: { subOrderId: true },
+    select: { subOrderId: true, returnId: true },
   });
   if (!found) throw new PaymentError('NOT_FOUND', `Label ${labelId} not found`);
+  if (found.returnId) {
+    // SH-T75, SH-T73: no money is taken first; only the return must still want the label.
+    await lockReturnLabels(tx, found.returnId);
+    const label = await tx.shippingLabel.findUniqueOrThrow({ where: { id: labelId } });
+    if (label.status !== 'pending') return { outcome: outcomeOf(label) };
+    if (!(await returnLabelWanted(tx, label))) {
+      return { outcome: outcomeOf(await failLabel(tx, label.id, 'cancelled')) };
+    }
+    return markBuying(tx, label);
+  }
   const locked = await lockLabelPart(tx, found.subOrderId);
   const label = await tx.shippingLabel.findUniqueOrThrow({ where: { id: labelId } });
   if (label.status !== 'pending') return { outcome: outcomeOf(label) };
@@ -480,6 +535,11 @@ async function startBuying(tx: LedgerTx, labelId: string): Promise<StartBuying> 
       return { outcome: outcomeOf(await failLabel(tx, label.id, code)) };
     }
   }
+  return markBuying(tx, label);
+}
+
+/** Step 4 under the lock: only the one that moves the label to `buying` calls the carrier. */
+async function markBuying(tx: LedgerTx, label: ShippingLabel): Promise<StartBuying> {
   await tx.shippingLabel.update({
     where: { id: label.id },
     data: {
@@ -512,11 +572,7 @@ async function nextCarrier(
   labelId: string,
   refusedRateRef: string,
 ): Promise<LabelOutcome | null> {
-  const found = await tx.shippingLabel.findUniqueOrThrow({
-    where: { id: labelId },
-    select: { subOrderId: true },
-  });
-  await lockLabelPart(tx, found.subOrderId);
+  await lockLabelOf(tx, labelId);
   const label = await tx.shippingLabel.findUniqueOrThrow({ where: { id: labelId } });
   if (label.status !== 'buying' || label.rateRef !== refusedRateRef) return outcomeOf(label);
   const [next, ...rest] = fallbackRateSchema.parse(label.fallbackRates);
@@ -567,11 +623,7 @@ export async function buyStoredLabel(
     ctx.logger.warn({ labelId, code: bought.code }, 'label purchase refused');
     const code: LabelFailureCode = bought.code === 'not_found' ? 'rate_gone' : 'purchase_refused';
     return inTransaction(ctx.prisma, async (tx) => {
-      const found = await tx.shippingLabel.findUniqueOrThrow({
-        where: { id: labelId },
-        select: { subOrderId: true },
-      });
-      await lockLabelPart(tx, found.subOrderId);
+      await lockLabelOf(tx, labelId);
       const label = await tx.shippingLabel.findUniqueOrThrow({ where: { id: labelId } });
       if (label.status !== 'buying') return outcomeOf(label);
       return outcomeOf(await failLabel(tx, labelId, code));
@@ -593,13 +645,16 @@ async function recordExtraLabel(
   });
   if (known) return;
   const now = new Date();
+  // A second return label costs nothing until used and cannot be voided: kept as a failed row.
+  const payOnUse = ours.kind === 'return';
   const extra = await tx.shippingLabel.create({
     data: {
       kind: ours.kind,
       parcelId: ours.parcelId,
+      returnId: ours.returnId,
       subOrderId: ours.subOrderId,
       sellerId: ours.sellerId,
-      status: 'void_pending',
+      status: payOnUse ? 'failed' : 'void_pending',
       provider: ours.provider,
       shipmentRef: ours.shipmentRef,
       rateRef: bought.rateRef,
@@ -615,10 +670,12 @@ async function recordExtraLabel(
       heightMm: ours.heightMm,
       failureCode: 'duplicate',
       boughtAt: now,
-      voidRequestedAt: now,
+      ...(payOnUse ? { failedAt: now } : { voidRequestedAt: now }),
     },
   });
-  if (extra.costMinor > 0n) await postJournal(tx, carrierLabelJournal(extra.id, extra.costMinor));
+  if (!payOnUse && extra.costMinor > 0n) {
+    await postJournal(tx, carrierLabelJournal(extra.id, extra.costMinor));
+  }
   await tx.auditEvent.create({
     data: {
       actorAccountId: null,
@@ -644,8 +701,9 @@ export async function finishLabel(
   const outcome = await inTransaction(ctx.prisma, async (tx) => {
     const found = await tx.shippingLabel.findUniqueOrThrow({
       where: { id: labelId },
-      select: { subOrderId: true },
+      select: { subOrderId: true, returnId: true },
     });
+    if (found.returnId) return finishReturnLabel(tx, found.returnId, labelId, bought, actor);
     const locked = await lockLabelPart(tx, found.subOrderId);
     const label = await tx.shippingLabel.findUniqueOrThrow({ where: { id: labelId } });
     if (label.transactionRef === bought.transactionRef) return outcomeOf(label);
@@ -735,6 +793,95 @@ export async function finishLabel(
   return outcome;
 }
 
+/**
+ * Step 5 of a return or send-back label (SH-T75, SH-T73, SH-T76). A return label is paid only when
+ * used: no cost now (it is booked at the first scan), and it stays `bought` even when the return
+ * moved on meanwhile (nothing to void). A send-back label is paid at once, like a box label, and
+ * is voided when the send-back no longer wants it.
+ */
+async function finishReturnLabel(
+  tx: LedgerTx,
+  returnId: string,
+  labelId: string,
+  bought: BoughtLabel,
+  actor: PaymentActor,
+): Promise<LabelOutcome> {
+  await lockReturnLabels(tx, returnId);
+  const label = await tx.shippingLabel.findUniqueOrThrow({ where: { id: labelId } });
+  if (label.transactionRef === bought.transactionRef) return outcomeOf(label);
+  if (label.status !== 'buying') {
+    await recordExtraLabel(tx, label, bought);
+    return outcomeOf(label);
+  }
+  const wanted = await returnLabelWanted(tx, label);
+  const payOnUse = label.kind === 'return';
+  const keep = wanted || payOnUse;
+  const now = new Date();
+  const saved = await tx.shippingLabel.update({
+    where: { id: label.id },
+    data: {
+      status: keep ? 'bought' : 'void_pending',
+      transactionRef: bought.transactionRef,
+      trackingNo: bought.trackingNo.slice(0, 64),
+      trackingUrl: bought.trackingUrl?.slice(0, 500) ?? null,
+      providerFileUrl: bought.fileUrl.slice(0, 1000),
+      boughtAt: now,
+      nextTryAt: null,
+      failureCode: keep ? null : 'cancelled',
+      ...(keep ? {} : { voidRequestedAt: now }),
+    },
+  });
+  if (!payOnUse && saved.costMinor > 0n) {
+    await postJournal(tx, carrierLabelJournal(saved.id, saved.costMinor));
+  }
+  await tx.auditEvent.create({
+    data: {
+      actorAccountId: actor.accountId,
+      action: keep ? 'shipping.label_bought' : 'shipping.label_void_requested',
+      targetType: 'label',
+      targetId: saved.id,
+      after: keep
+        ? {
+            returnId,
+            kind: saved.kind,
+            carrier: saved.carrier,
+            service: saved.service,
+            costMinor: Number(saved.costMinor),
+          }
+        : { status: 'void_pending', reason: 'cancelled' },
+    },
+  });
+  if (!wanted) return outcomeOf(saved);
+  const ret = await tx.returnRequest.findUniqueOrThrow({
+    where: { id: returnId },
+    select: { orderId: true, subOrderId: true, returnNumber: true },
+  });
+  await tx.returnEvent.create({
+    data: {
+      returnId,
+      type: 'return.label_ready',
+      payload: { kind: saved.kind, carrier: saved.carrier, service: saved.service },
+      actorType: actor.type,
+      actorAccountId: actor.accountId,
+    },
+  });
+  await tx.orderOutbox.create({
+    data: {
+      aggregateType: 'return_request',
+      aggregateId: returnId,
+      eventType: DomainEvent.RETURN_LABEL_READY,
+      payload: {
+        orderId: ret.orderId,
+        subOrderId: ret.subOrderId,
+        returnId,
+        returnNumber: ret.returnNumber,
+        kind: saved.kind,
+      },
+    },
+  });
+  return outcomeOf(saved);
+}
+
 /** Copies the provider's file to private storage (SH-T44). `false`: left for the label job. */
 export async function copyLabelFile(ctx: LabelContext, labelId: string): Promise<boolean> {
   const label = await ctx.prisma.shippingLabel.findUnique({
@@ -777,11 +924,7 @@ export async function copyLabelFile(ctx: LabelContext, labelId: string): Promise
 export async function lookUpBuyingLabel(ctx: LabelContext, labelId: string): Promise<LabelOutcome> {
   const carrier = carrierOf(ctx);
   const claimed = await inTransaction(ctx.prisma, async (tx) => {
-    const found = await tx.shippingLabel.findUniqueOrThrow({
-      where: { id: labelId },
-      select: { subOrderId: true },
-    });
-    await lockLabelPart(tx, found.subOrderId);
+    await lockLabelOf(tx, labelId);
     const label = await tx.shippingLabel.findUniqueOrThrow({ where: { id: labelId } });
     const due = label.nextTryAt === null || label.nextTryAt <= (await dbTimeIn(tx, 0));
     if (label.status !== 'buying' || !due) return { outcome: outcomeOf(label) };
@@ -803,14 +946,14 @@ export async function lookUpBuyingLabel(ctx: LabelContext, labelId: string): Pro
   const others = found.value.filter((l) => l !== ours);
   if (others.length > 0) {
     await inTransaction(ctx.prisma, async (tx) => {
-      await lockLabelPart(tx, label.subOrderId);
+      await lockLabelOf(tx, labelId);
       for (const other of others) await recordExtraLabel(tx, label, other);
     });
     ctx.logger.warn({ labelId, extra: others.length }, 'label of the same rate bought twice');
   }
   if (ours) return finishLabel(ctx, labelId, ours);
   return inTransaction(ctx.prisma, async (tx) => {
-    await lockLabelPart(tx, label.subOrderId);
+    await lockLabelOf(tx, labelId);
     const fresh = await tx.shippingLabel.findUniqueOrThrow({ where: { id: labelId } });
     if (fresh.status !== 'buying') return outcomeOf(fresh);
     const lookups = fresh.lookups + 1;
@@ -903,11 +1046,7 @@ async function saveVoidAnswer(
   labelId: string,
   answer: { voidRef: string | null; state: VoidState },
 ): Promise<ShippingLabel> {
-  const found = await tx.shippingLabel.findUniqueOrThrow({
-    where: { id: labelId },
-    select: { subOrderId: true },
-  });
-  await lockLabelPart(tx, found.subOrderId);
+  await lockLabelOf(tx, labelId);
   const label = await tx.shippingLabel.findUniqueOrThrow({ where: { id: labelId } });
   if (label.status !== 'void_pending') return label;
   const voidRef = answer.voidRef?.slice(0, 64) ?? label.voidRef;
@@ -952,11 +1091,7 @@ async function saveVoidAnswer(
 export async function sendLabelVoid(ctx: LabelContext, labelId: string): Promise<LabelOutcome> {
   const carrier = carrierOf(ctx);
   const claimed = await inTransaction(ctx.prisma, async (tx) => {
-    const found = await tx.shippingLabel.findUniqueOrThrow({
-      where: { id: labelId },
-      select: { subOrderId: true },
-    });
-    await lockLabelPart(tx, found.subOrderId);
+    await lockLabelOf(tx, labelId);
     const label = await tx.shippingLabel.findUniqueOrThrow({ where: { id: labelId } });
     const due = label.nextTryAt === null || label.nextTryAt <= (await dbTimeIn(tx, 0));
     if (label.status !== 'void_pending' || label.voidRef !== null || !due) {
@@ -1022,6 +1157,7 @@ export async function closeLabelsForCancel(
   const open = await tx.shippingLabel.findMany({
     where: {
       subOrderId,
+      kind: 'outbound',
       ...(parcelId === undefined ? {} : { parcelId }),
       status: { in: [...OPEN_LABEL_STATUSES] },
     },

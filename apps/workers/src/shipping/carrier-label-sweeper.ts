@@ -5,7 +5,9 @@ import {
   buyStoredLabel,
   checkLabelVoid,
   copyLabelFile,
+  ensureReturnLabel,
   findDailyTrackingCheckLabels,
+  findReturnsWantingLabel,
   findStaleUnprocessedTrackingEvents,
   lookUpBuyingLabel,
   recordTrackingEvents,
@@ -26,6 +28,8 @@ export interface CarrierLabelSweepResult {
   lookedUp: number;
   copied: number;
   voidsSent: number;
+  /** New return labels of carrier returns (plan/50 SH-T75). */
+  returnLabels: number;
   /** Labels left alone because `CARRIER_PROVIDER=none` (SH-T32). */
   waitingForCarrier: number;
 }
@@ -42,6 +46,7 @@ export async function sweepCarrierLabels(ctx: LabelContext): Promise<CarrierLabe
     lookedUp: 0,
     copied: 0,
     voidsSent: 0,
+    returnLabels: 0,
     waitingForCarrier: 0,
   };
   const { prisma } = ctx;
@@ -85,6 +90,17 @@ export async function sweepCarrierLabels(ctx: LabelContext): Promise<CarrierLabe
     'buy',
     async (id) => (await buyStoredLabel(ctx, id)).status === 'bought',
   );
+  // SH-T75: carrier returns still without a label (the API's first try failed or was not made).
+  for (const returnId of await findReturnsWantingLabel(prisma, new Date())) {
+    try {
+      if ((await ensureReturnLabel(ctx, returnId))?.status === 'bought') result.returnLabels += 1;
+    } catch (err: unknown) {
+      ctx.logger.warn(
+        { returnId, step: 'return_label', err: err instanceof Error ? err.message : String(err) },
+        'carrier label step failed',
+      );
+    }
+  }
   result.lookedUp = await each(
     await ids({ where: { status: 'buying', ...due } }),
     'look_up',

@@ -20,6 +20,8 @@ import { AdminOrdersService } from './admin-orders.service.js';
 import { DeliveryCodeService } from './delivery-code.service.js';
 import { DeliveryService } from './delivery.service.js';
 import { OrdersService } from './orders.service.js';
+import type { LabelOperationsService } from '../payment/label-operations.service.js';
+import { DeliveryReturnsService } from './delivery-returns.service.js';
 import { ReturnsService } from './returns.service.js';
 import { SellerOrdersService } from './seller-orders.service.js';
 
@@ -70,6 +72,18 @@ export async function createBoxesKit(prefix: string) {
   const adminOrders = new AdminOrdersService(pr, payments, stock);
   const shippingPrice = new ShippingPriceService(pr);
   const returns = new ReturnsService(pr, new SecretBoxService(env), shippingPrice, env, payments);
+  /** plan/50 SH6: returns that know the carrier service, so a return can go by carrier. */
+  const returnsWithCarrier = (labels: LabelOperationsService) =>
+    new ReturnsService(
+      pr,
+      new SecretBoxService(env),
+      shippingPrice,
+      env,
+      payments,
+      undefined,
+      labels,
+    );
+  const deliveryReturns = new DeliveryReturnsService(pr, new SecretBoxService(env));
   const buyerOrders = new OrdersService(
     pr,
     codes,
@@ -297,6 +311,8 @@ export async function createBoxesKit(prefix: string) {
     deliver,
     two,
     returns,
+    returnsWithCarrier,
+    deliveryReturns,
     close,
     payments,
     provider,

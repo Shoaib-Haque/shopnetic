@@ -74,6 +74,8 @@ export class DeliveryReturnsService {
     const poolWhere: Prisma.ReturnRequestWhereInput = {
       status: { in: [...POOL_STATUSES] },
       assignedTo: null,
+      // plan/50 SH-T71: a carrier return travels with its label, never with a driver.
+      way: 'own_staff',
     };
     const mineWhere: Prisma.ReturnRequestWhereInput = {
       status: { in: [...MINE_STATUSES] },
@@ -129,7 +131,9 @@ export class DeliveryReturnsService {
       throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
     }
     const inPool =
-      (POOL_STATUSES as readonly string[]).includes(row.status) && row.assignedTo === null;
+      (POOL_STATUSES as readonly string[]).includes(row.status) &&
+      row.assignedTo === null &&
+      row.way === 'own_staff';
     const isMine = row.assignedTo === actor.accountId;
     if (!inPool && !isMine) {
       throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
@@ -151,9 +155,19 @@ export class DeliveryReturnsService {
       );
       const ret = await tx.returnRequest.findUnique({
         where: { id },
-        select: { id: true, status: true, assignedTo: true, orderId: true, subOrderId: true },
+        select: {
+          id: true,
+          status: true,
+          assignedTo: true,
+          orderId: true,
+          subOrderId: true,
+          way: true,
+        },
       });
       if (!ret) throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
+      if (ret.way === 'carrier') {
+        throw AppError.conflict('CONFLICT', 'This return travels with a carrier label');
+      }
       if (
         ret.assignedTo === actor.accountId &&
         (ret.status === 'pickup_assigned' || ret.status === 'sending_back')

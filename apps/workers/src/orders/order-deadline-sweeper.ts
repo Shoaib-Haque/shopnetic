@@ -485,7 +485,7 @@ async function autoCancelSubOrder(
         return null;
       }
       const labelled = await tx.shippingLabel.count({
-        where: { subOrderId, status: 'bought' },
+        where: { subOrderId, kind: 'outbound', status: 'bought' },
       });
       if (labelled > 0) return null;
       if (lastBox !== undefined) {

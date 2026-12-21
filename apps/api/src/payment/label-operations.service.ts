@@ -9,6 +9,7 @@ import {
 } from '@shopnetic/contracts';
 import {
   createCarrierProvider,
+  ensureReturnLabel,
   markLabelChecked,
   markLostByCarrier,
   recordCarrierBill,
@@ -77,6 +78,24 @@ export class LabelOperationsService {
   /** "Void label" (SH-T49). */
   void(parcelId: string, actor: PaymentActor): Promise<LabelOutcome> {
     return mapPaymentErrors(() => requestLabelVoid(this.ctx, parcelId, actor));
+  }
+
+  /** Whether a carrier service is set up (`CARRIER_PROVIDER` is not `none`, SH-T32). */
+  get carrierOn(): boolean {
+    return this.ctx.carrier !== null && this.ctx.sender !== null;
+  }
+
+  /**
+   * SH-T75: buys the return label of a new carrier return right after it is made. Any problem is
+   * only logged: the label job tries again, and after 24 hours the return needs attention.
+   */
+  async ensureReturnLabel(returnId: string, actor: PaymentActor): Promise<void> {
+    try {
+      await ensureReturnLabel(this.ctx, returnId, actor);
+    } catch (err: unknown) {
+      const code = err instanceof Error && 'code' in err ? String(err.code) : 'unknown';
+      this.logger.warn(`return label not bought yet ${JSON.stringify({ returnId, code })}`);
+    }
   }
 
   /** A link that lives 5 minutes to the copied file (SH-T44). */

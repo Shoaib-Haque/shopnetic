@@ -29,11 +29,13 @@ import {
   stockSessionOf,
   returnLineItemTaxes,
   returnRefundPreview,
+  returnWayOf,
   splitTax,
   unitsNotArrived,
 } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
+import { LabelOperationsService } from '../payment/label-operations.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { SecretBoxService } from '../crypto/secret-box.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -111,6 +113,7 @@ export class ReturnsService {
     @Inject(API_ENV) private readonly env: ApiEnv,
     private readonly payments: PaymentOperationsService,
     @Optional() private readonly storage?: StorageService,
+    @Optional() private readonly labels?: LabelOperationsService,
   ) {}
 
   private windowDays(): number {
@@ -506,7 +509,14 @@ export class ReturnsService {
         shipCfg.flatRateMinor,
       );
 
-      const code = generateDeliveryCode();
+      // plan/50 SH-T71: by carrier when every box of these lines went by carrier with a label.
+      const way = await returnWayOf(
+        tx,
+        body.lines.map((l) => l.orderLineId),
+        this.labels?.carrierOn ?? false,
+      );
+      // A carrier return has no driver, so no return code (SH-T78).
+      const code = way === 'carrier' ? null : generateDeliveryCode();
       const returnNumber = generateReturnNumber(now);
       const pickupFeeMinor =
         reasonKind === 'changed_mind' ? BigInt(breakdown.pickupFeeMinor) : shipCfg.flatRateMinor;
@@ -521,7 +531,8 @@ export class ReturnsService {
           status: 'approved',
           resolution: body.resolution,
           reasonKind,
-          returnCodeHash: this.secretBox.encrypt(code),
+          returnCodeHash: code === null ? null : this.secretBox.encrypt(code),
+          way,
           pickupFeeMinor,
           pickupFeePayer: reasonKind === 'changed_mind' ? 'buyer' : 'seller',
           approvedAt: now,
@@ -570,6 +581,11 @@ export class ReturnsService {
 
       return created.id;
     });
+
+    // SH-T75: the return label is bought after the commit; the label job goes on when this fails.
+    if (this.labels) {
+      await this.labels.ensureReturnLabel(createdId, { type: 'buyer', accountId: buyerAccountId });
+    }
 
     const row = await this.prisma.returnRequest.findUniqueOrThrow({
       where: { id: createdId },

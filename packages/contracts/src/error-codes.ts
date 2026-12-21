@@ -218,6 +218,8 @@ export const ErrorCode = {
   LABEL_NO_RATE: 'LABEL_NO_RATE',
   /** Above the label limit (SH-T43); the box is on the admin list. */
   LABEL_TOO_EXPENSIVE: 'LABEL_TOO_EXPENSIVE',
+  /** plan/50 SH-T75: a carrier return whose boxes have no bought label to take the size from. */
+  LABEL_NO_SIZE: 'LABEL_NO_SIZE',
   /** The carrier service did not answer. */
   LABEL_PROVIDER_DOWN: 'LABEL_PROVIDER_DOWN',
   /** The box has left; its label can no longer be voided (SH-T49). */
