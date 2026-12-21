@@ -144,6 +144,19 @@ export type LabelFileLink = z.infer<typeof labelFileLinkSchema>;
 
 const dayRegex = /^\d{4}-\d{2}-\d{2}$/;
 
+export const labelAttentionReasonSchema = z.enum([
+  'void_refused',
+  'duplicate',
+  'too_expensive',
+  'failed_stale',
+  'carrier_problem',
+  'scan_after_void',
+  'scan_after_close',
+  'no_scan',
+  'no_news',
+]);
+export type LabelAttentionReason = z.infer<typeof labelAttentionReasonSchema>;
+
 export const adminLabelListQuerySchema = z
   .object({
     cursor: z.string().uuid().optional(),
@@ -154,6 +167,7 @@ export const adminLabelListQuerySchema = z
       .enum(['true', 'false'])
       .optional()
       .transform((v) => v === 'true'),
+    attentionReason: labelAttentionReasonSchema.optional(),
     carrier: z.string().trim().min(1).max(40).optional(),
     /** Created on this UTC day. */
     day: z.string().regex(dayRegex).optional(),
@@ -288,19 +302,6 @@ export const parsedTrackingEventSchema = z.object({
   isTest: z.boolean(),
 });
 export type ParsedTrackingEvent = z.infer<typeof parsedTrackingEventSchema>;
-
-export const labelAttentionReasonSchema = z.enum([
-  'void_refused',
-  'duplicate',
-  'too_expensive',
-  'failed_stale',
-  'carrier_problem',
-  'scan_after_void',
-  'scan_after_close',
-  'no_scan',
-  'no_news',
-]);
-export type LabelAttentionReason = z.infer<typeof labelAttentionReasonSchema>;
 
 /** POST /admin/v1/shipping/boxes/:id/lost (plan/50 SH-T66). */
 export const lostByCarrierSchema = z

@@ -1011,6 +1011,18 @@
       "carrierLine": "{carrier} {service}",
       "carrierDays": "{carrier} {service}, about {days, plural, one {# day} other {# days}}",
       "tracking": "Tracking number: {number}",
+      "trackOnCarrier": "Track on carrier site",
+      "noNews": "No news yet",
+      "lastNews": "Last news: {time}",
+      "scansLabel": "Tracking history",
+      "trackingStatus": {
+        "PRE_TRANSIT": "Label created, awaiting carrier pickup",
+        "TRANSIT": "In transit",
+        "DELIVERED": "Delivered",
+        "RETURNED": "Returned to sender",
+        "FAILURE": "Delivery problem",
+        "UNKNOWN": "Status update"
+      },
       "packAllNote": "Boxes that go by carrier are packed by getting their label, one by one below.",
       "state": {
         "none": "Pack the box, weigh and measure it, then get its label. The box counts as packed once the label is bought.",
@@ -1336,6 +1348,8 @@
       "sellerOrderCancelled": "Order cancelled",
       "sellerDisputeOpened": "A-to-Z dispute opened",
       "sellerParcelReturning": "Parcel returning to you",
+      "sellerCarrierNoScan": "Carrier has not scanned your box",
+      "sellerCarrierProblem": "Carrier delivery problem",
       "sellerPaymentDeclined": "Buyer payment declined",
       "sellerReturnComing": "Return coming",
       "sellerReturnArrived": "Return arrived for inspection",

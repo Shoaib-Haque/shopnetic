@@ -588,4 +588,49 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
     expect(dJob?.eventKey).toBe('buyer.parcel_picked_up.card');
     expect(JSON.stringify(dJob?.payload)).toContain('Each box has its own delivery code.');
   });
+
+  it('carrier returning, no_scan and carrier_problem notices render templates and never mention a driver (plan/50 SH5b)', async () => {
+    const reader = makeReader(makeParcel({ byCarrier: true }));
+    const returningJob = makeJob(DomainEvent.SUBORDER_RETURNING, {
+      orderId: ORDER_ID,
+      subOrderId: SUB_ID,
+      sentBackReason: 'carrier_returned',
+    });
+    const returningJobs = await buildOrderDispatchJobs(returningJob, reader, LINKS);
+    expect(returningJobs.map((j) => j.eventKey)).toEqual([
+      'seller.parcel_returning.stopped',
+      'buyer.parcel_stopped.card',
+    ]);
+    for (const j of returningJobs) {
+      expect(JSON.stringify(j.payload)).not.toMatch(/driver|delivery staff|delivery code/i);
+    }
+
+    const noScanJob = makeJob(DomainEvent.SUBORDER_CARRIER_NO_SCAN, {
+      orderId: ORDER_ID,
+      subOrderId: SUB_ID,
+    });
+    const [noScan] = await buildOrderDispatchJobs(noScanJob, reader, LINKS);
+    expect(noScan?.eventKey).toBe('seller.carrier_no_scan');
+    const noScanTpl = DEFAULT_NOTIFICATION_TEMPLATES.find(
+      (t) => t.eventKey === 'seller.carrier_no_scan' && t.channel === 'email' && t.locale === 'en',
+    );
+    expect(noScanTpl).toBeDefined();
+    expect(renderTemplateString(noScanTpl!.bodyTemplate, noScan!.payload).trim()).toBe(
+      String(noScan!.payload['_fallbackText']).trim(),
+    );
+    expect(renderTemplateString(noScanTpl!.subject ?? '', noScan!.payload)).toBe(
+      noScan!.payload['_fallbackSubject'],
+    );
+
+    const problemJob = makeJob(DomainEvent.SUBORDER_CARRIER_PROBLEM, {
+      orderId: ORDER_ID,
+      subOrderId: SUB_ID,
+    });
+    const [problem] = await buildOrderDispatchJobs(problemJob, reader, LINKS);
+    expect(problem?.eventKey).toBe('seller.carrier_problem');
+    const problemTpl = DEFAULT_NOTIFICATION_TEMPLATES.find(
+      (t) => t.eventKey === 'seller.carrier_problem' && t.channel === 'in_app' && t.locale === 'en',
+    );
+    expect(problemTpl).toBeDefined();
+  });
 });

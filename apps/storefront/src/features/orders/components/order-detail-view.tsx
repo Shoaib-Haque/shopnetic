@@ -323,7 +323,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     />
                   ) : (
                     <>
-                      {sub.boxes[0] ? <CarrierLine box={sub.boxes[0]} /> : null}
+                      {sub.boxes[0] ? <CarrierLine box={sub.boxes[0]} locale={locale} /> : null}
                       {sub.deliveryCode ? <DeliveryCode code={sub.deliveryCode} /> : null}
                     </>
                   )}

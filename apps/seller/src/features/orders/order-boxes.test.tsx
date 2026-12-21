@@ -33,6 +33,8 @@ function box(n: number, over: Partial<SellerOrderBox> = {}): SellerOrderBox {
     parcelCode: null,
     way: 'own_staff',
     trackingNo: null,
+    trackingUrl: null,
+    trackingEvents: [],
     label: null,
     labelSize: null,
     labelCharges: false,

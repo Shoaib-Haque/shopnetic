@@ -61,7 +61,7 @@ domain outbox row (committed) ─► domain-event-processor ─► live-event-pu
 | `payment.payout_alert` | `/admin` | `queue:payouts` | `system.alert` | `{ kind, title, link: '/payments/payouts' }` | Published by the `payout-run` worker (`45`); localized in `AdminNotificationBell` |
 | `return.escalated` | `/admin` | `queue:disputes` | `dispute.updated` | `{ disputeId, caseNumber, status: 'under_review' }` | Published by `live-event-publisher` (`47` RT5); localized in `AdminNotificationBell` |
 | `wallet.cashout_requested` | `/admin` | `queue:wallet` | `system.alert` | `{ kind, title, link: '/payments/wallet-cashouts?target=<id>' }` | Published by `live-event-publisher` (`47` RT4); room needs `wallet:manage`; localized in `AdminNotificationBell` |
-| `suborder.confirmed`, `packed`, `picked_up`, `attempt_failed`, `delivered`, `returning`, `returned`, `cancelled` | `/buyer` | `user:{buyerAccountId}` | `order.updated` | `{ orderNumber, subOrderId, status }` | Buyer's own room (`order:{id}` removed); `OrderDetailView` refetches debounced 1 s |
+| `suborder.confirmed`, `packed`, `picked_up`, `attempt_failed`, `delivered`, `returning`, `returned`, `cancelled`, `tracking_updated` (`50` SH5b: every worked carrier scan, status `tracking`) | `/buyer` | `user:{buyerAccountId}` | `order.updated` | `{ orderNumber, subOrderId, status }` | Buyer's own room (`order:{id}` removed); `OrderDetailView` refetches debounced 1 s |
 
 - Publish failures are logged (`warn`) and never fail or retry the outbox job so email and in-app delivery are never blocked.
 - Gateway is a **pure projection** of domain events → socket emits. It holds no
@@ -130,6 +130,7 @@ committed outbox row
   - `buyer.parcel_picked_up.{card,cod,carrier}` (`carrier`: tracking on the order page, no driver or code)
   - `buyer.attempt_failed.{nobody_home_retry,nobody_home_card,nobody_home_cod,wrong_address_card,wrong_address_cod,refused_card,refused_cod,unsafe_card,unsafe_cod,damaged_card,damaged_cod,other_card,other_cod}`
   - `seller.parcel_returning.{stopped,undeliverable}`
+  - `seller.carrier_no_scan` (bell + email, 3 days packed without scan) & `seller.carrier_problem` (bell only, carrier `FAILURE` scan) (`50` SH5b)
   - `buyer.parcel_stopped.{card,cod}`
   - `buyer.order_cancelled.{by_buyer_card,by_buyer_cash,by_seller_card,by_seller_cash,by_support_card,by_support_cash}`
   - `seller.order_cancelled.{by_buyer,by_support}[_{changed_mind,buyer_request,wrong_price,cannot_fulfil,out_of_stock,damaged,late,hold_expired,capture_failed}]`

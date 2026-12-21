@@ -57,6 +57,8 @@ const IN_APP_ORDER_EVENTS = new Set<string>([
   DomainEvent.SUBORDER_PICKED_UP,
   DomainEvent.SUBORDER_ATTEMPT_FAILED,
   DomainEvent.SUBORDER_RETURNING,
+  DomainEvent.SUBORDER_CARRIER_NO_SCAN,
+  DomainEvent.SUBORDER_CARRIER_PROBLEM,
   DomainEvent.SUBORDER_DELIVERED,
   DomainEvent.SUBORDER_CANCELLED,
   DomainEvent.PAYMENT_CAPTURE_FAILED,
@@ -154,6 +156,28 @@ export async function buildOrderNotifications(
           accountId: p.sellerAccountId,
           audience: 'seller',
           type: 'seller.parcel_returning',
+          payload: base,
+        },
+      ];
+
+    case DomainEvent.SUBORDER_CARRIER_NO_SCAN:
+      if (!p.sellerAccountId) return [];
+      return [
+        {
+          accountId: p.sellerAccountId,
+          audience: 'seller',
+          type: 'seller.carrier_no_scan',
+          payload: base,
+        },
+      ];
+
+    case DomainEvent.SUBORDER_CARRIER_PROBLEM:
+      if (!p.sellerAccountId) return [];
+      return [
+        {
+          accountId: p.sellerAccountId,
+          audience: 'seller',
+          type: 'seller.carrier_problem',
           payload: base,
         },
       ];

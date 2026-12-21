@@ -4,8 +4,10 @@ import {
   isBoxLate,
   labelFailureCodeSchema,
   OPEN_LABEL_STATUSES,
+  trackingStatusSchema,
   type ActorType,
   type BoxRefund,
+  type BoxTrackingEvent,
   type OrderBox,
   type SellerBoxLabel,
   type SubOrderStatus,
@@ -24,6 +26,7 @@ export const boxSelect = {
   cancelledBy: true,
   cancelReason: true,
   way: true,
+  updatedAt: true,
   lines: {
     orderBy: { id: 'asc' },
     select: { qty: true, orderLine: { select: { id: true, titleSnapshot: true } } },
@@ -51,7 +54,17 @@ export interface BoxReader {
   /** `null`: not refunded by itself, or this reader does not see money. */
   refund: BoxRefund | null;
   /** The label that counts for this box (`boxLabels`); none for own staff. */
-  label?: BoxLabelRow | null;
+  label?: BoxLabelWithEvents | null;
+}
+
+function safeTrackingUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
 /** One box on an order page. */
@@ -73,6 +86,9 @@ export function orderBox(box: BoxRow, reader: BoxReader): OrderBox {
     canCancel: canCancelBox(reader.partStatus === 'picked_up', box, reader.by, reader.now),
     way: box.way,
     trackingNo: reader.label?.status === 'bought' ? reader.label.trackingNo : null,
+    trackingUrl:
+      reader.label?.status === 'bought' ? safeTrackingUrl(reader.label.trackingUrl) : null,
+    trackingEvents: reader.label?.trackingEvents ?? [],
   };
 }
 
@@ -85,6 +101,7 @@ export const boxLabelSelect = {
   service: true,
   estDays: true,
   trackingNo: true,
+  trackingUrl: true,
   failureCode: true,
   fileKey: true,
   costMinor: true,
@@ -92,15 +109,18 @@ export const boxLabelSelect = {
 } satisfies Prisma.ShippingLabelSelect;
 
 export type BoxLabelRow = Prisma.ShippingLabelGetPayload<{ select: typeof boxLabelSelect }>;
+export type BoxLabelWithEvents = BoxLabelRow & { trackingEvents?: BoxTrackingEvent[] };
 
 /**
  * The label that counts for each box: the open one, otherwise the newest one that was ours (a
- * second label of the same rate, voided by the job, never counts).
+ * second label of the same rate, voided by the job, never counts). Also loads tracking scans
+ * (newest first, no PII or raw event refs) when `trackingEvent` is available on `db`.
  */
 export async function boxLabels(
-  db: Pick<Prisma.TransactionClient, 'shippingLabel'>,
+  db: Pick<Prisma.TransactionClient, 'shippingLabel'> &
+    Partial<Pick<Prisma.TransactionClient, 'trackingEvent'>>,
   boxIds: readonly string[],
-): Promise<ReadonlyMap<string, BoxLabelRow>> {
+): Promise<ReadonlyMap<string, BoxLabelWithEvents>> {
   if (boxIds.length === 0) return new Map();
   const rows = await db.shippingLabel.findMany({
     where: { parcelId: { in: [...boxIds] }, kind: 'outbound' },
@@ -108,12 +128,48 @@ export async function boxLabels(
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   });
   const open: readonly string[] = OPEN_LABEL_STATUSES;
-  const byBox = new Map<string, BoxLabelRow>();
+  const byBox = new Map<string, BoxLabelWithEvents>();
   for (const row of rows) {
     if (row.parcelId === null || row.failureCode === 'duplicate') continue;
     const known = byBox.get(row.parcelId);
     if (!known || (!open.includes(known.status) && open.includes(row.status))) {
       byBox.set(row.parcelId, row);
+    }
+  }
+  if (db.trackingEvent && byBox.size > 0) {
+    const labelIds = [...byBox.values()].map((l) => l.id);
+    const events = await db.trackingEvent.findMany({
+      where: { labelId: { in: labelIds } },
+      select: {
+        labelId: true,
+        status: true,
+        substatus: true,
+        eventAt: true,
+        city: true,
+        state: true,
+        country: true,
+      },
+      orderBy: [{ eventAt: 'desc' }, { receivedAt: 'desc' }, { id: 'desc' }],
+    });
+    const byLabel = new Map<string, BoxTrackingEvent[]>();
+    for (const ev of events) {
+      if (!ev.labelId) continue;
+      const parsed = trackingStatusSchema.safeParse(ev.status);
+      if (!parsed.success) continue;
+      const list = byLabel.get(ev.labelId) ?? [];
+      list.push({
+        status: parsed.data,
+        substatus: ev.substatus,
+        time: ev.eventAt.toISOString(),
+        city: ev.city,
+        state: ev.state,
+        country: ev.country,
+      });
+      byLabel.set(ev.labelId, list);
+    }
+    for (const [boxId, label] of byBox) {
+      const list = byLabel.get(label.id);
+      if (list) byBox.set(boxId, { ...label, trackingEvents: list });
     }
   }
   return byBox;

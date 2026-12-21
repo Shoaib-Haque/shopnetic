@@ -1,16 +1,30 @@
 'use client';
 
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { ExternalLink } from 'lucide-react';
 import type { AdminOrderBox } from '@shopnetic/contracts';
 import { Button, Field, notify } from '@shopnetic/ui';
 import { FormModal } from '@/components/crud/form-modal';
-import { labelsErrorKey, switchToOwnStaff } from '@/features/carrier-labels/api';
+import { labelsErrorKey, markLostByCarrier, switchToOwnStaff } from '@/features/carrier-labels/api';
 import { NoteArea } from '@/features/deliveries/note-area';
 
 const NOTE_MAX = 500;
 
-type CarrierFacts = Pick<AdminOrderBox, 'id' | 'boxNo' | 'status' | 'way' | 'trackingNo' | 'label'>;
+type CarrierFacts = Pick<
+  AdminOrderBox,
+  | 'id'
+  | 'boxNo'
+  | 'status'
+  | 'way'
+  | 'trackingNo'
+  | 'trackingUrl'
+  | 'trackingEvents'
+  | 'label'
+  | 'attentionReason'
+  | 'updatedAt'
+  | 'canMarkLost'
+>;
 
 /** A label still being bought or voided blocks the switch (SH-T53). */
 const labelOpen = (box: CarrierFacts): boolean =>
@@ -38,30 +52,110 @@ export function CarrierBox({
   onSwitched: () => void;
 }) {
   const t = useTranslations('orders.carrier');
-  const [open, setOpen] = useState(false);
+  const tLabels = useTranslations('shipping.labels');
+  const locale = useLocale();
+  const [modal, setModal] = useState<'switch' | 'lost' | null>(null);
   if (box.way !== 'carrier') return null;
+  const events = box.trackingEvents ?? [];
+  const latest = events[0];
+  const showTracking = box.label?.status === 'bought' || events.length > 0;
   return (
-    <div className="space-y-1">
-      <p className="break-words">
-        {box.trackingNo ? t('byTracking', { tracking: box.trackingNo }) : t('by')}
-      </p>
-      {canManage && canSwitchToOwnStaff(box) ? (
-        <Button
-          variant="outline"
-          className="min-h-11"
-          disabled={disabled}
-          aria-label={t('switchNamed', { no: box.boxNo, shop })}
-          onClick={() => setOpen(true)}
-        >
-          {t('switch')}
-        </Button>
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="break-words">
+          {box.trackingNo ? t('byTracking', { tracking: box.trackingNo }) : t('by')}
+        </p>
+        {box.trackingUrl ? (
+          <a
+            href={box.trackingUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-primary underline underline-offset-2 hover:opacity-80"
+          >
+            {t('trackOnCarrier')}
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          </a>
+        ) : null}
+      </div>
+      {box.attentionReason ? (
+        <p className="text-xs font-medium text-destructive" data-testid="carrier-attention">
+          {t('needsAttention', { reason: tLabels(`attentionReasons.${box.attentionReason}`) })}
+        </p>
       ) : null}
-      {open ? (
-        <SwitchModal
+      {showTracking ? (
+        latest ? (
+          <div className="space-y-1 text-xs text-muted-foreground" data-testid="carrier-tracking">
+            <p className="font-medium text-foreground">
+              <span>{t(`trackingStatus.${latest.status}`)}</span>
+              {' · '}
+              <span>
+                {t.rich('lastNews', {
+                  time: () => (
+                    <time dateTime={latest.time}>{formatScanTime(latest.time, locale)}</time>
+                  ),
+                })}
+              </span>
+            </p>
+            <ul aria-label={t('scansLabel')} className="space-y-0.5 border-l pl-3">
+              {events.map((ev, index) => {
+                const place = [ev.city, ev.state, ev.country].filter(Boolean).join(', ');
+                return (
+                  <li key={`${ev.time}-${ev.status}-${index}`} className="break-words">
+                    <time dateTime={ev.time}>{formatScanTime(ev.time, locale)}</time>
+                    {place ? ` · ${place}` : ''}
+                    {ev.substatus ? ` (${ev.substatus})` : ''}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">{t('noNews')}</p>
+        )
+      ) : null}
+      <div className="flex flex-wrap gap-2 empty:hidden">
+        {canManage && canSwitchToOwnStaff(box) ? (
+          <Button
+            variant="outline"
+            className="min-h-11"
+            disabled={disabled}
+            aria-label={t('switchNamed', { no: box.boxNo, shop })}
+            onClick={() => setModal('switch')}
+          >
+            {t('switch')}
+          </Button>
+        ) : null}
+        {canManage && box.canMarkLost && box.updatedAt ? (
+          <Button
+            variant="outline"
+            className="min-h-11"
+            disabled={disabled}
+            aria-label={t('lost.named', { no: box.boxNo, shop })}
+            onClick={() => setModal('lost')}
+          >
+            {t('lost.open')}
+          </Button>
+        ) : null}
+      </div>
+      {modal === 'switch' ? (
+        <CarrierNoteModal
+          mode="switch"
           boxId={box.id}
-          onClose={() => setOpen(false)}
+          onClose={() => setModal(null)}
           onDone={() => {
-            setOpen(false);
+            setModal(null);
+            onSwitched();
+          }}
+        />
+      ) : null}
+      {modal === 'lost' && box.updatedAt ? (
+        <CarrierNoteModal
+          mode="lost"
+          boxId={box.id}
+          expectedUpdatedAt={box.updatedAt}
+          onClose={() => setModal(null)}
+          onDone={() => {
+            setModal(null);
             onSwitched();
           }}
         />
@@ -70,12 +164,25 @@ export function CarrierBox({
   );
 }
 
-function SwitchModal({
+function formatScanTime(iso: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
+    new Date(iso),
+  );
+}
+
+// 409 (the box moved on, or is no longer open) and 404 reload the order to show where it stands.
+const REFRESH_ON_KEYS = new Set(['stale', 'gone', 'labelPending']);
+
+function CarrierNoteModal({
+  mode,
   boxId,
+  expectedUpdatedAt,
   onClose,
   onDone,
 }: {
+  mode: 'switch' | 'lost';
   boxId: string;
+  expectedUpdatedAt?: string;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -83,24 +190,33 @@ function SwitchModal({
   const tErr = useTranslations('shipping.labels.errors');
   const id = useId();
   const [note, setNote] = useState('');
+  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   // State is too late for a second click in the same frame.
   const running = useRef(false);
+  const isLost = mode === 'lost';
+  const noteRequired = isLost && note.trim() === '';
 
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
-    if (running.current) return;
+    setTried(true);
+    if (running.current || noteRequired) return;
     running.current = true;
     setBusy(true);
     setFailure(null);
     try {
-      await switchToOwnStaff(boxId, { note: note.trim() });
-      notify.saved(t('done'));
+      if (isLost && expectedUpdatedAt) {
+        await markLostByCarrier(boxId, { note: note.trim(), expectedUpdatedAt });
+        notify.saved(t('lost.done'));
+      } else {
+        await switchToOwnStaff(boxId, { note: note.trim() });
+        notify.saved(t('done'));
+      }
       onDone();
     } catch (err: unknown) {
       const key = labelsErrorKey(err);
-      if (key === 'stale' || key === 'gone' || key === 'labelPending') {
+      if (REFRESH_ON_KEYS.has(key)) {
         // The box changed meanwhile: reload to show where it stands.
         notify.error(tErr(key));
         onDone();
@@ -117,11 +233,11 @@ function SwitchModal({
     <FormModal
       open
       onOpenChange={(next) => (next || busy ? undefined : onClose())}
-      title={t('title')}
-      description={t('body')}
+      title={t(isLost ? 'lost.title' : 'title')}
+      description={t(isLost ? 'lost.body' : 'body')}
       onSubmit={(e) => void submit(e)}
       submitting={busy}
-      submitLabel={t('confirm')}
+      submitLabel={t(isLost ? 'lost.confirm' : 'confirm')}
       dirty={note !== ''}
     >
       <div className="space-y-4">
@@ -130,12 +246,17 @@ function SwitchModal({
             {tErr(failure)}
           </p>
         ) : null}
-        <Field label={t('note')} htmlFor={`${id}-note`} hint={t('noteHint')}>
+        <Field
+          label={t(isLost ? 'lost.note' : 'note')}
+          htmlFor={`${id}-note`}
+          hint={t(isLost ? 'lost.noteHint' : 'noteHint')}
+          error={tried && noteRequired ? t('lost.noteRequired') : undefined}
+        >
           <NoteArea
             id={`${id}-note`}
             value={note}
             maxLength={NOTE_MAX}
-            invalid={false}
+            invalid={tried && noteRequired}
             readOnly={busy}
             onChange={setNote}
           />

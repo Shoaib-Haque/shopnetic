@@ -16,6 +16,7 @@ import { orderDealUseViewSchema } from './bogo-deals.js';
 import { parcelReturnSummarySchema } from './returns.js';
 import { documentParcelStatusSchema, documentViewSchema } from './documents.js';
 import { sellerOrderBoxSchema } from './order-boxes.js';
+import { labelAttentionReasonSchema } from './carrier-labels.js';
 
 /**
  * Orders for staff with `order:manage` (plan/42 section 8, OL-7a). Admins see the buyer's contact
@@ -105,6 +106,12 @@ export const adminOrderBoxSchema = sellerOrderBoxSchema.extend({
   canSendBack: z.boolean().default(false),
   /** The bank refused the refund of this box; an admin can ask again. */
   refundFailed: z.boolean().default(false),
+  /** Why this box's label needs admin attention, if any (plan/50 SH5b). */
+  attentionReason: labelAttentionReasonSchema.nullable().default(null),
+  /** Box concurrency token for admin actions such as "Lost by carrier". */
+  updatedAt: z.string().datetime().optional(),
+  /** Carrier box with a bought label still open (waiting/packed/picked_up): admin can mark lost. */
+  canMarkLost: z.boolean().default(false),
 });
 export type AdminOrderBox = z.infer<typeof adminOrderBoxSchema>;
 

@@ -46,6 +46,9 @@ export class LabelsAdminService {
       where.push(Prisma.sql`l."created_at" >= ${from} AND l."created_at" < ${to}`);
     }
     if (query.attention) where.push(attentionSql(cutoff24h, cutoff7d));
+    if (query.attentionReason) {
+      where.push(Prisma.sql`${attentionReasonSql(cutoff24h, cutoff7d)} = ${query.attentionReason}`);
+    }
     const ids = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
       SELECT l."id" FROM "shipping"."label" l
       WHERE ${Prisma.join(where, ' AND ')}

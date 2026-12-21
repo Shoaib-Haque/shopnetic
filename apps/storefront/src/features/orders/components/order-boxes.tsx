@@ -1,5 +1,5 @@
-import { useTranslations } from 'next-intl';
-import { Package } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { ExternalLink, Package } from 'lucide-react';
 import { Button, StatusBadge, type StatusTone } from '@shopnetic/ui';
 import {
   formatMoney,
@@ -36,14 +36,68 @@ export function DeliveryCode({ code }: { code: string }) {
 export const partByCarrier = (parcel: Pick<SubOrderView, 'boxes'>): boolean =>
   parcel.boxes.length > 0 && parcel.boxes.every((b) => b.way === 'carrier');
 
-/** "Delivered by carrier", with the tracking number once the label is bought. */
-export function CarrierLine({ box }: { box: Pick<OrderBox, 'way' | 'trackingNo'> }) {
+/** "Delivered by carrier", with tracking number, link, status and scans once the label is bought. */
+export function CarrierLine({
+  box,
+  locale: localeProp,
+}: {
+  box: Pick<OrderBox, 'way' | 'trackingNo' | 'trackingUrl' | 'trackingEvents'>;
+  locale?: string;
+}) {
   const t = useTranslations('orders.detail.carrier');
+  const fallbackLocale = useLocale();
+  const locale = localeProp ?? fallbackLocale;
   if (box.way !== 'carrier') return null;
+  const events = box.trackingEvents ?? [];
+  const latest = events[0];
   return (
-    <p className="break-words text-caption font-medium text-foreground">
-      {box.trackingNo ? t('tracking', { tracking: box.trackingNo }) : t('by')}
-    </p>
+    <div className="space-y-1.5" data-testid="carrier-tracking">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="break-words text-caption font-medium text-foreground">
+          {box.trackingNo ? t('tracking', { tracking: box.trackingNo }) : t('by')}
+        </p>
+        {box.trackingUrl ? (
+          <a
+            href={box.trackingUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-8 items-center gap-1 text-caption font-medium text-primary underline underline-offset-2 hover:opacity-80"
+          >
+            {t('trackOnCarrier')}
+            <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+          </a>
+        ) : null}
+      </div>
+      {box.trackingNo || events.length > 0 ? (
+        latest ? (
+          <div className="space-y-1 text-caption text-muted-foreground">
+            <p className="font-medium text-foreground">
+              <span>{t(`status.${latest.status}`)}</span>
+              {' · '}
+              <span>
+                {t.rich('lastNews', {
+                  time: () => <time dateTime={latest.time}>{dateTime(latest.time, locale)}</time>,
+                })}
+              </span>
+            </p>
+            <ul aria-label={t('scansLabel')} className="space-y-0.5 pl-3 border-l border-border">
+              {events.map((ev, index) => {
+                const place = [ev.city, ev.state, ev.country].filter(Boolean).join(', ');
+                return (
+                  <li key={`${ev.time}-${ev.status}-${index}`} className="break-words">
+                    <time dateTime={ev.time}>{dateTime(ev.time, locale)}</time>
+                    {place ? ` · ${place}` : ''}
+                    {ev.substatus ? ` (${ev.substatus})` : ''}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : (
+          <p className="text-caption text-muted-foreground">{t('noNews')}</p>
+        )
+      ) : null}
+    </div>
   );
 }
 
@@ -100,7 +154,7 @@ export function OrderBoxes({
                 </li>
               ))}
             </ul>
-            <CarrierLine box={box} />
+            <CarrierLine box={box} locale={locale} />
             <BoxNotes box={box} money={money} locale={locale} />
             {box.deliveryCode ? <DeliveryCode code={box.deliveryCode} /> : null}
             {box.canCancel ? (

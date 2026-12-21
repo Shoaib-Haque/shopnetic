@@ -4,7 +4,7 @@ import type { SellerBoxLabel, SellerOrderBox, SellerOrderDetail } from '@shopnet
 import { renderSeller } from '@/test/render';
 import common from '../../../messages/en/common.json';
 import { OrdersApiError } from './api';
-import { parseLabelCm, parseLabelKg } from './carrier-label';
+import { CarrierLabelPanel, parseLabelCm, parseLabelKg } from './carrier-label';
 import { orderErrorKey } from './error-copy';
 import { OrderButtons } from './order-buttons';
 import { LABEL_POLL_MS, OrderDetailView } from './order-detail-view';
@@ -47,6 +47,8 @@ function box(n: number, over: Partial<SellerOrderBox> = {}): SellerOrderBox {
     parcelCode: null,
     way: 'carrier',
     trackingNo: null,
+    trackingUrl: null,
+    trackingEvents: [],
     label: null,
     labelSize: { weightG: 900, lengthMm: 300, widthMm: 200, heightMm: null },
     labelCharges: true,
@@ -422,5 +424,85 @@ describe('boxes with different ways', () => {
       `/en/orders/${uuid(5)}`,
     );
     expect(screen.queryByRole('button', { name: 'Mark as packed' })).toBeNull();
+  });
+
+  it('shows No news yet when bought without scans, then shows carrier link and scans newest first', () => {
+    const actions: OrderActions = {
+      busyId: null,
+      cancelling: null,
+      askCancel: vi.fn(),
+      packed: null,
+      closePacked: vi.fn(),
+      receiving: null,
+      askReceived: vi.fn(),
+      receive: vi.fn(),
+      splitting: null,
+      askSplit: vi.fn(),
+      split: vi.fn(),
+      labelling: null,
+      askLabel: vi.fn(),
+      labelError: null,
+      getLabel: vi.fn(),
+      voiding: null,
+      askVoid: vi.fn(),
+      voidLabel: vi.fn(),
+      confirm: vi.fn(),
+      pack: vi.fn(),
+      cancel: vi.fn(),
+    };
+    const { rerender } = renderSeller(
+      <CarrierLabelPanel
+        order={order()}
+        box={box(1, {
+          status: 'packed',
+          label: bought,
+          trackingNo: bought.trackingNo,
+          trackingUrl: 'https://track.example.com/1',
+          trackingEvents: [],
+        })}
+        actions={actions}
+      />,
+    );
+    expect(screen.getByText('No news yet')).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'Track on carrier site' });
+    expect(link).toHaveAttribute('href', 'https://track.example.com/1');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+
+    rerender(
+      <CarrierLabelPanel
+        order={order()}
+        box={box(1, {
+          status: 'picked_up',
+          label: bought,
+          trackingNo: bought.trackingNo,
+          trackingUrl: 'https://track.example.com/1',
+          trackingEvents: [
+            {
+              status: 'TRANSIT',
+              substatus: null,
+              time: '2026-12-18T12:00:00.000Z',
+              city: 'Dallas',
+              state: 'TX',
+              country: 'US',
+            },
+            {
+              status: 'PRE_TRANSIT',
+              substatus: null,
+              time: '2026-12-18T08:00:00.000Z',
+              city: null,
+              state: null,
+              country: null,
+            },
+          ],
+        })}
+        actions={actions}
+      />,
+    );
+    expect(screen.getByText('In transit')).toBeInTheDocument();
+    const items = screen.getByRole('list', { name: 'Tracking history' }).querySelectorAll('li');
+    expect(items.length).toBe(2);
+    expect(items[0]?.textContent).toContain('Dallas, TX, US');
+    expect(items[1]?.textContent).not.toContain(' · ');
   });
 });

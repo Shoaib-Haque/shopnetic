@@ -429,6 +429,19 @@
     "carrier": {
       "by": "Delivered by carrier",
       "byTracking": "Delivered by carrier · tracking {tracking}",
+      "trackOnCarrier": "Track on carrier site",
+      "noNews": "No news yet",
+      "lastNews": "Last news: {time}",
+      "scansLabel": "Tracking history",
+      "needsAttention": "Needs attention: {reason}",
+      "trackingStatus": {
+        "PRE_TRANSIT": "Label created, awaiting carrier pickup",
+        "TRANSIT": "In transit",
+        "DELIVERED": "Delivered",
+        "RETURNED": "Returned to sender",
+        "FAILURE": "Delivery problem",
+        "UNKNOWN": "Status update"
+      },
       "switch": "Switch to own staff",
       "switchNamed": "Switch box {no} of {shop} to own staff",
       "title": "Switch this box to own staff?",
@@ -436,7 +449,18 @@
       "note": "Note (optional)",
       "noteHint": "Kept in the audit log, up to 500 characters.",
       "confirm": "Switch to own staff",
-      "done": "The box now goes with our own staff."
+      "done": "The box now goes with our own staff.",
+      "lost": {
+        "open": "Lost by carrier",
+        "named": "Mark box {no} of {shop} as lost by carrier",
+        "title": "Mark this box as lost by carrier?",
+        "body": "The buyer gets a full refund for this box, and Shopnetic pays the seller.",
+        "note": "Note",
+        "noteHint": "Required, 1 to 500 characters. Kept in the audit log.",
+        "noteRequired": "Enter a note.",
+        "confirm": "Mark as lost",
+        "done": "Box marked as lost by carrier."
+      }
     }
   }
 }

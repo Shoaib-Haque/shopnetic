@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { actorTypeSchema, cancelReasonSchema, type ActorType } from './order-actors.js';
 import type { SubOrderStatus } from './orders.js';
-import { labelSizeHintSchema, sellerBoxLabelSchema } from './carrier-labels.js';
+import {
+  labelSizeHintSchema,
+  sellerBoxLabelSchema,
+  trackingStatusSchema,
+} from './carrier-labels.js';
 import { deliveryWaySchema } from './shipping.js';
 
 /**
@@ -35,6 +39,17 @@ export const boxRefundSchema = z.object({
 
 export type BoxRefund = z.infer<typeof boxRefundSchema>;
 
+/** One scan event shown on buyer/seller/admin order pages (plan/50 SH5b). No PII or raw refs. */
+export const boxTrackingEventSchema = z.object({
+  status: trackingStatusSchema,
+  substatus: z.string().nullable(),
+  time: z.string().datetime(),
+  city: z.string().nullable(),
+  state: z.string().nullable(),
+  country: z.string().nullable(),
+});
+export type BoxTrackingEvent = z.infer<typeof boxTrackingEventSchema>;
+
 /** What every order page shows of a box. */
 export const orderBoxSchema = z.object({
   id: z.string().uuid(),
@@ -61,6 +76,10 @@ export const orderBoxSchema = z.object({
   way: deliveryWaySchema.default('own_staff'),
   /** The carrier's tracking number once its label is bought (SH-T37). */
   trackingNo: z.string().nullable().default(null),
+  /** Carrier tracking link once its label is bought (`https://` only, else null). */
+  trackingUrl: z.string().nullable().default(null),
+  /** Tracking scans for carrier boxes, newest first (plan/50 SH5b). */
+  trackingEvents: z.array(boxTrackingEventSchema).default([]),
 });
 export type OrderBox = z.infer<typeof orderBoxSchema>;
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   LABEL_SIDE_MAX_MM,
   LABEL_SIDE_MIN_MM,
@@ -263,6 +263,7 @@ export function CarrierLabelPanel({
 }) {
   const t = useTranslations('orders.labels');
   const tOrders = useTranslations('orders');
+  const locale = useLocale();
   const online = useOnline();
   const [opening, setOpening] = useState(false);
   const openingRef = useRef(false);
@@ -323,9 +324,25 @@ export function CarrierLabelPanel({
                 })}
           </p>
           {label.trackingNo ? (
-            <p className="break-all text-muted-foreground">
-              {t('tracking', { number: label.trackingNo })}
-            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="break-all text-muted-foreground">
+                {t('tracking', { number: label.trackingNo })}
+              </p>
+              {box.trackingUrl ? (
+                <a
+                  href={box.trackingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-primary underline underline-offset-2 hover:opacity-80"
+                >
+                  {t('trackOnCarrier')}
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                </a>
+              ) : null}
+            </div>
+          ) : null}
+          {label.status === 'bought' || (box.trackingEvents?.length ?? 0) > 0 ? (
+            <CarrierTrackingHistory events={box.trackingEvents ?? []} locale={locale} />
           ) : null}
           {label.status === 'void_pending' ? (
             <p className="text-muted-foreground">{t('state.void_pending')}</p>
@@ -385,6 +402,51 @@ export function CarrierLabelPanel({
           </Button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+function formatScanTime(iso: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
+    new Date(iso),
+  );
+}
+
+function CarrierTrackingHistory({
+  events,
+  locale,
+}: {
+  events: SellerOrderBox['trackingEvents'];
+  locale: string;
+}) {
+  const t = useTranslations('orders.labels');
+  const latest = events[0];
+  if (!latest) {
+    return <p className="text-xs text-muted-foreground">{t('noNews')}</p>;
+  }
+  return (
+    <div className="space-y-1 text-xs text-muted-foreground" data-testid="carrier-tracking">
+      <p className="font-medium text-foreground">
+        <span>{t(`trackingStatus.${latest.status}`)}</span>
+        {' · '}
+        <span>
+          {t.rich('lastNews', {
+            time: () => <time dateTime={latest.time}>{formatScanTime(latest.time, locale)}</time>,
+          })}
+        </span>
+      </p>
+      <ul aria-label={t('scansLabel')} className="space-y-0.5 border-l pl-3">
+        {events.map((ev, index) => {
+          const place = [ev.city, ev.state, ev.country].filter(Boolean).join(', ');
+          return (
+            <li key={`${ev.time}-${ev.status}-${index}`} className="break-words">
+              <time dateTime={ev.time}>{formatScanTime(ev.time, locale)}</time>
+              {place ? ` · ${place}` : ''}
+              {ev.substatus ? ` (${ev.substatus})` : ''}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

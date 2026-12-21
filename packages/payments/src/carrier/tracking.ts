@@ -391,6 +391,19 @@ export async function processTrackingEvent(
       await tx.trackingEvent.update({ where: { id: ev.id }, data: { processedAt: now } });
     }
 
+    // SH5b: every worked scan re-reads open order pages, also when the box status did not change
+    // (a second TRANSIT, PRE_TRANSIT, FAILURE). Ids only; the page reads the scans itself.
+    if (label.parcelId) {
+      await tx.orderOutbox.create({
+        data: {
+          aggregateType: 'sub_order',
+          aggregateId: label.subOrderId,
+          eventType: DomainEvent.SUBORDER_TRACKING_UPDATED,
+          payload: { subOrderId: label.subOrderId, parcelId: label.parcelId },
+        },
+      });
+    }
+
     await tx.shippingLabel.update({
       where: { id: resolvedLabelId },
       data: {

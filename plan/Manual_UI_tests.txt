@@ -1268,3 +1268,25 @@ in that zone; a seller with stock of X in a warehouse.
         list shows but no Void, Correction or Bill paid. Own-staff delivery lists never show carrier boxes. [50 SH-T52, SH-T55]
 [ ] T551. Slow API, 500, malformed answer and offline on Get label, Void, Correction, Bill paid and Switch -> message, inputs
         stay, one request; 390 px and dark mode: dialog, box list and labels page without sideways scroll. [50 F1-F3, F5]
+
+========== 26. Carrier tracking and problem cases (written 2026-12-18 by Agy, plan/50 SH5b) ==========
+Needs: CARRIER_PROVIDER=fake (or Shippo test key), CARRIER_WEBHOOK_TOKEN and CARRIER_WEBHOOK_HMAC_SECRET set in apps/api/.env;
+the workers and realtime gateway running; a card order with a bought carrier label (from section 25).
+[ ] T552. Buyer, seller and admin order pages before any scan -> "No news yet" and "Track on carrier site" link (opens new tab).
+        Own-staff boxes are unchanged. [50 D5, D6]
+[ ] T553. Run `pnpm --filter @shopnetic/payments carrier:send-event -- --label <label id> --status TRANSIT --api <review API url>` -> buyer order page updates live without
+        reload to "In transit", last news time, and scan list newest first (time only when place is missing). [50 D5, D19]
+[ ] T554. Run `pnpm --filter @shopnetic/payments carrier:send-event -- --label <label id> --status DELIVERED --api <review API url>` -> box moves to Delivered; buyer gets
+        delivered email with invoice. [50 D19]
+[ ] T555. On a second carrier box, run `pnpm --filter @shopnetic/payments carrier:send-event -- --label <label id> --status RETURNED --api <review API url>` -> box moves to
+        Returning, buyer refunded, seller notice has no word about a driver; seller marks "Received back" -> Returned. [50 D19]
+[ ] T556. On an open carrier box, run `pnpm --filter @shopnetic/payments carrier:send-event -- --label <label id> --status FAILURE --api <review API url>` -> label flagged
+        "Carrier problem" on Admin Labels and Admin order page; seller gets bell notice; Admin with shipping:manage uses
+        "Mark as checked" with a required note -> flag clears (409 refreshes row). [50 D20, D21]
+[ ] T557. Admin Labels: filter by attention reason (`carrier_problem`, `scan_after_void`, `scan_after_close`, `no_scan`,
+        `no_news`); "Mark as checked" clears inspection flags; 3-day no-scan sweep sends seller bell + email. [50 D21, D22]
+[ ] T558. Admin order page with shipping:manage -> "Lost by carrier" on a waiting/packed/picked_up carrier box with required
+        note (empty refused) -> buyer refunded in full, seller paid by Shopnetic, button hidden after; hidden without
+        shipping:manage. [50 D23]
+[ ] T559. Slow API, 500, 409, offline and double click on "Lost by carrier" and "Mark as checked" -> error shown, note stays,
+        one request; 390 px and dark mode on buyer/seller/admin tracking lists and modals fit without sideways scroll. [50 F1-F3, F5]

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { orderBox } from './box-view.js';
 import { toOrderDetailView } from './order-mapper.js';
 
 const ADDRESS = {
@@ -155,6 +156,7 @@ describe('toOrderDetailView wallet part (plan/47 RT4)', () => {
                 cancelledBy: null,
                 cancelReason: null,
                 way: 'own_staff',
+                updatedAt: at,
                 lines: [],
               },
             ],
@@ -171,5 +173,101 @@ describe('toOrderDetailView wallet part (plan/47 RT4)', () => {
     );
     expect(view.subOrders.map((s) => s.canCancel)).toEqual([true, false]);
     expect(view.subOrders[1]?.deliveryCode).toBe('123456');
+  });
+
+  it('orderBox: keeps https trackingUrl, strips non-https, and maps trackingEvents', () => {
+    const labelRow = {
+      id: 'lbl-1',
+      parcelId: 'b1',
+      status: 'bought' as const,
+      carrier: 'USPS',
+      service: 'Ground',
+      estDays: 3,
+      trackingNo: '9400111',
+      trackingUrl: 'https://track.example.com/9400111',
+      failureCode: null,
+      fileKey: 'lbl.pdf',
+      costMinor: 500n,
+      createdAt: new Date('2026-12-18T08:00:00.000Z'),
+      trackingEvents: [
+        {
+          status: 'TRANSIT' as const,
+          substatus: 'Arrived at hub',
+          time: '2026-12-18T12:00:00.000Z',
+          city: 'Austin',
+          state: 'TX',
+          country: 'US',
+        },
+        {
+          status: 'PRE_TRANSIT' as const,
+          substatus: null,
+          time: '2026-12-18T09:00:00.000Z',
+          city: null,
+          state: null,
+          country: null,
+        },
+      ],
+    };
+    const mapped = orderBox(
+      {
+        id: 'b1',
+        boxNo: 1,
+        status: 'picked_up',
+        packedAt: new Date('2026-12-18T08:00:00.000Z'),
+        pickedUpAt: new Date('2026-12-18T09:00:00.000Z'),
+        deliveredAt: null,
+        packBy: null,
+        cancelledBy: null,
+        cancelReason: null,
+        way: 'carrier',
+        updatedAt: new Date('2026-12-18T12:00:00.000Z'),
+        lines: [],
+      },
+      { by: 'buyer', partStatus: 'picked_up', now: new Date(), refund: null, label: labelRow },
+    );
+    expect(mapped.trackingUrl).toBe('https://track.example.com/9400111');
+    expect(mapped.trackingEvents).toEqual([
+      {
+        status: 'TRANSIT',
+        substatus: 'Arrived at hub',
+        time: '2026-12-18T12:00:00.000Z',
+        city: 'Austin',
+        state: 'TX',
+        country: 'US',
+      },
+      {
+        status: 'PRE_TRANSIT',
+        substatus: null,
+        time: '2026-12-18T09:00:00.000Z',
+        city: null,
+        state: null,
+        country: null,
+      },
+    ]);
+
+    const unsafe = orderBox(
+      {
+        id: 'b2',
+        boxNo: 1,
+        status: 'packed',
+        packedAt: new Date(),
+        pickedUpAt: null,
+        deliveredAt: null,
+        packBy: null,
+        cancelledBy: null,
+        cancelReason: null,
+        way: 'carrier',
+        updatedAt: new Date(),
+        lines: [],
+      },
+      {
+        by: 'buyer',
+        partStatus: 'packed',
+        now: new Date(),
+        refund: null,
+        label: { ...labelRow, trackingUrl: 'javascript:alert(1)' },
+      },
+    );
+    expect(unsafe.trackingUrl).toBeNull();
   });
 });

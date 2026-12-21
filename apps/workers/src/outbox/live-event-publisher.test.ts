@@ -242,6 +242,8 @@ describe('createLiveEventPublisher', () => {
       [DomainEvent.SUBORDER_RETURNING, 'returning'],
       [DomainEvent.SUBORDER_RETURNED, 'returned'],
       [DomainEvent.SUBORDER_CANCELLED, 'cancelled'],
+      // plan/50 SH5b: a carrier scan re-reads the buyer's order page.
+      [DomainEvent.SUBORDER_TRACKING_UPDATED, 'tracking'],
     ] as const;
 
     for (const [ev, expectedStatus] of statuses) {

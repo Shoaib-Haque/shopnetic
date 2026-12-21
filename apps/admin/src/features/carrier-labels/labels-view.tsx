@@ -7,9 +7,11 @@ import {
   CARRIER_BILL_MAX_MINOR,
   CARRIER_CORRECTION_MAX_MINOR,
   formatMoney,
+  labelAttentionReasonSchema,
   labelStatusSchema,
   type AdminLabelList,
   type AdminLabelRow,
+  type LabelAttentionReason,
   type LabelStatus,
 } from '@shopnetic/contracts';
 import {
@@ -31,10 +33,12 @@ import { PageHeader } from '@/components/crud/page-header';
 import { ScrollLoadError, ScrollLoadSkeleton } from '@/components/crud/scroll-load-states';
 import { parseAmount } from '@/features/shipping/zone-form';
 import { useDebouncedSearch } from '@/hooks/use-debounced-search';
+import { NoteArea } from '@/features/deliveries/note-area';
 import {
   correctLabel,
   labelsErrorKey,
   listLabels,
+  markLabelChecked,
   payCarrierBill,
   voidLabel,
   type LabelFilters,
@@ -67,6 +71,7 @@ export function LabelsView({
   const id = useId();
   const money = (minor: number): string => formatMoney(minor, 'USD', locale);
   const [attention, setAttention] = useState(false);
+  const [attentionReason, setAttentionReason] = useState<LabelAttentionReason | typeof ALL>(ALL);
   const [status, setStatus] = useState<LabelStatus | typeof ALL>(ALL);
   const [carrier, setCarrier] = useState('');
   const [day, setDay] = useState('');
@@ -75,6 +80,7 @@ export function LabelsView({
   const [loadingMore, setLoadingMore] = useState(false);
   const [voiding, setVoiding] = useState<AdminLabelRow | null>(null);
   const [correcting, setCorrecting] = useState<AdminLabelRow | null>(null);
+  const [checking, setChecking] = useState<AdminLabelRow | null>(null);
   const [billing, setBilling] = useState(false);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
@@ -84,11 +90,12 @@ export function LabelsView({
   const filtersOf = useCallback(
     (): LabelFilters => ({
       attention,
+      ...(attentionReason === ALL ? {} : { attentionReason }),
       ...(status === ALL ? {} : { status }),
       ...(carrierText ? { carrier: carrierText } : {}),
       ...(day ? { day } : {}),
     }),
-    [attention, status, carrierText, day],
+    [attention, attentionReason, status, carrierText, day],
   );
 
   const load = useCallback(async (): Promise<void> => {
@@ -217,6 +224,30 @@ export function LabelsView({
             </SelectContent>
           </Select>
         </div>
+        <div className="w-full sm:w-48">
+          <label htmlFor={`${id}-attention-reason`} className="text-sm font-medium">
+            {t('attentionReasonLabel')}
+          </label>
+          <Select
+            value={attentionReason}
+            onValueChange={(v) => {
+              const parsed = labelAttentionReasonSchema.safeParse(v);
+              setAttentionReason(parsed.success ? parsed.data : ALL);
+            }}
+          >
+            <SelectTrigger id={`${id}-attention-reason`} className="min-h-11">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>{t('anyAttentionReason')}</SelectItem>
+              {labelAttentionReasonSchema.options.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {t(`attentionReasons.${r}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <div className="w-full sm:w-40">
           <Field label={t('carrier')} htmlFor={`${id}-carrier`}>
             <Input
@@ -274,7 +305,11 @@ export function LabelsView({
                     {t(`states.${row.status}`)}
                   </StatusBadge>
                   {row.attention ? (
-                    <StatusBadge tone="danger">{t('needsAttention')}</StatusBadge>
+                    <StatusBadge tone="danger">
+                      {row.attentionReason
+                        ? t(`attentionReasons.${row.attentionReason}`)
+                        : t('needsAttention')}
+                    </StatusBadge>
                   ) : null}
                 </p>
                 <p className="break-words text-muted-foreground">{row.shopName}</p>
@@ -315,6 +350,19 @@ export function LabelsView({
                         onClick={() => setCorrecting(row)}
                       >
                         {t('correction.open')}
+                      </Button>
+                    ) : null}
+                    {row.attentionReason === 'carrier_problem' ||
+                    row.attentionReason === 'scan_after_void' ||
+                    row.attentionReason === 'scan_after_close' ? (
+                      <Button
+                        variant="outline"
+                        className="min-h-11"
+                        disabled={busy}
+                        aria-label={t('check.named', { number: row.orderNumber })}
+                        onClick={() => setChecking(row)}
+                      >
+                        {t('check.open')}
                       </Button>
                     ) : null}
                   </div>
@@ -367,6 +415,21 @@ export function LabelsView({
               () => correctLabel(correcting.id, body),
               t('correction.done'),
               () => setCorrecting(null),
+              showError,
+            )
+          }
+        />
+      ) : null}
+      {checking ? (
+        <CheckLabelModal
+          row={checking}
+          busy={busy}
+          onClose={() => setChecking(null)}
+          onSave={(note, showError) =>
+            void write(
+              () => markLabelChecked(checking.id, { note }),
+              t('check.done', { number: checking.orderNumber }),
+              () => setChecking(null),
               showError,
             )
           }
@@ -641,5 +704,69 @@ function TextField(props: {
         onChange={(e) => props.onChange(e.target.value)}
       />
     </Field>
+  );
+}
+
+/** Clears an inspection attention flag with an audit-log note (plan/50 SH5b). */
+function CheckLabelModal({
+  row,
+  busy,
+  onClose,
+  onSave,
+}: {
+  row: AdminLabelRow;
+  busy: boolean;
+  onClose: () => void;
+  onSave: (note: string, showError: (key: string) => void) => void;
+}) {
+  const t = useTranslations('shipping.labels');
+  const id = useId();
+  const [note, setNote] = useState('');
+  const [tried, setTried] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const noteRequired = note.trim() === '';
+
+  function submit(e: FormEvent): void {
+    e.preventDefault();
+    setTried(true);
+    if (busy || noteRequired) return;
+    setFailure(null);
+    onSave(note.trim(), setFailure);
+  }
+
+  return (
+    <FormModal
+      open
+      onOpenChange={(next) => (next || busy ? undefined : onClose())}
+      title={t('check.title')}
+      description={`${row.orderNumber} — ${t('check.body')}`}
+      onSubmit={submit}
+      submitting={busy}
+      submitLabel={t('check.confirm')}
+      dirty={note !== ''}
+    >
+      <div className="space-y-4">
+        {failure ? (
+          <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+            {t(`errors.${failure}`)}
+          </p>
+        ) : null}
+        <Field
+          label={t('check.note')}
+          htmlFor={`${id}-note`}
+          hint={t('check.noteHint')}
+          error={tried && noteRequired ? t('check.noteRequired') : undefined}
+        >
+          <NoteArea
+            id={`${id}-note`}
+            value={note}
+            maxLength={500}
+            invalid={tried && noteRequired}
+            readOnly={busy}
+            onChange={setNote}
+          />
+        </Field>
+      </div>
+    </FormModal>
   );
 }

@@ -291,7 +291,19 @@
       },
       "carrier": {
         "by": "Delivered by carrier",
-        "tracking": "Delivered by carrier · tracking number {tracking}"
+        "tracking": "Delivered by carrier · tracking number {tracking}",
+        "trackOnCarrier": "Track on carrier site",
+        "noNews": "No news yet",
+        "lastNews": "Last news: {time}",
+        "scansLabel": "Tracking history",
+        "status": {
+          "PRE_TRANSIT": "Label created, awaiting carrier pickup",
+          "TRANSIT": "In transit",
+          "DELIVERED": "Delivered",
+          "RETURNED": "Returned to sender",
+          "FAILURE": "Delivery problem",
+          "UNKNOWN": "Status update"
+        }
       }
     },
     "messages": {

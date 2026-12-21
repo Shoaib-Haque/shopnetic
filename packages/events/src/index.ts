@@ -77,6 +77,8 @@ export const DomainEvent = {
   SUBORDER_SHIP_BY_REMINDER: 'suborder.ship_by_reminder',
   SUBORDER_CARRIER_NO_SCAN: 'suborder.carrier_no_scan',
   SUBORDER_CARRIER_PROBLEM: 'suborder.carrier_problem',
+  /** A carrier scan was worked (plan/50 SH5b): live re-read of the order page only. */
+  SUBORDER_TRACKING_UPDATED: 'suborder.tracking_updated',
   // returns (plan/47 RT1, RT2)
   RETURN_REQUESTED: 'return.requested',
   RETURN_CANCELLED: 'return.cancelled',

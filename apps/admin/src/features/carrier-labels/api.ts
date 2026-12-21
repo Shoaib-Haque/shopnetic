@@ -5,13 +5,15 @@ import {
   type AdminLabelListQuery,
   type CarrierBill,
   type LabelCorrection,
+  type LostByCarrier,
+  type MarkLabelChecked,
   type SwitchToOwnStaff,
 } from '@shopnetic/contracts';
 import { AdminApiError, adminApi } from '@/features/admin-api/client';
 
 /** The filters the screen sends; the API adds the rest. */
 export type LabelFilters = Partial<
-  Pick<AdminLabelListQuery, 'status' | 'carrier' | 'day' | 'cursor'>
+  Pick<AdminLabelListQuery, 'status' | 'carrier' | 'day' | 'cursor' | 'attentionReason'>
 > & { attention?: boolean };
 
 /** plan/50 SH-T55: carrier labels with cost, through the BFF. A wrong answer is an error. */
@@ -47,11 +49,26 @@ export const switchToOwnStaff = async (boxId: string, body: SwitchToOwnStaff): P
   });
 };
 
+export const markLostByCarrier = async (boxId: string, body: LostByCarrier): Promise<void> => {
+  await adminApi(`/shipping/boxes/${encodeURIComponent(boxId)}/lost`, {
+    method: 'POST',
+    body,
+  });
+};
+
+export const markLabelChecked = async (labelId: string, body: MarkLabelChecked): Promise<void> => {
+  await adminApi(`/shipping/labels/${encodeURIComponent(labelId)}/check`, {
+    method: 'POST',
+    body,
+  });
+};
+
 const ERROR_KEYS: Partial<Record<string, string>> = {
   OFFLINE: 'offline',
   CONFLICT: 'stale',
   LABEL_NOT_FOUND: 'gone',
   PARCEL_NOT_FOUND: 'gone',
+  NOT_FOUND: 'gone',
   FORBIDDEN: 'forbidden',
   RATE_LIMITED: 'rateLimited',
   CARRIER_NOT_AVAILABLE: 'carrierOff',

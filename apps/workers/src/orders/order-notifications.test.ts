@@ -148,4 +148,23 @@ describe('dispatchOrderNotifications', () => {
     expect(retry).toBe(0);
     expect(publish).not.toHaveBeenCalled();
   });
+
+  it('maps carrier_no_scan and carrier_problem to seller bell notifications', async () => {
+    expect(isOrderNotificationEvent(DomainEvent.SUBORDER_CARRIER_NO_SCAN)).toBe(true);
+    expect(isOrderNotificationEvent(DomainEvent.SUBORDER_CARRIER_PROBLEM)).toBe(true);
+    const noScan = await buildOrderNotifications(
+      job(DomainEvent.SUBORDER_CARRIER_NO_SCAN),
+      reader(),
+    );
+    expect(noScan).toMatchObject([
+      { accountId: SELLER, audience: 'seller', type: 'seller.carrier_no_scan' },
+    ]);
+    const problem = await buildOrderNotifications(
+      job(DomainEvent.SUBORDER_CARRIER_PROBLEM),
+      reader(),
+    );
+    expect(problem).toMatchObject([
+      { accountId: SELLER, audience: 'seller', type: 'seller.carrier_problem' },
+    ]);
+  });
 });

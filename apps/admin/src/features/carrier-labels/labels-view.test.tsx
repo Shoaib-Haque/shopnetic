@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { adminLabelListSchema, type AdminLabelList } from '@shopnetic/contracts';
 import { AdminApiError } from '@/features/admin-api/client';
 import { renderAdmin } from '@/test/render';
-import { correctLabel, listLabels, payCarrierBill, voidLabel } from './api';
+import { correctLabel, listLabels, markLabelChecked, payCarrierBill, voidLabel } from './api';
 import { LabelsView } from './labels-view';
 
 vi.mock('./api', async (importOriginal) => {
@@ -14,6 +14,7 @@ vi.mock('./api', async (importOriginal) => {
     voidLabel: vi.fn(),
     correctLabel: vi.fn(),
     payCarrierBill: vi.fn(),
+    markLabelChecked: vi.fn(),
     switchToOwnStaff: vi.fn(),
   };
 });
@@ -296,5 +297,50 @@ describe('LabelsView writes', () => {
     expect(await screen.findByText('Could not do this. Please try again.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /retry|try again/i }));
     expect(await screen.findByText('SN-261217-AAA1')).toBeTruthy();
+  });
+
+  it('shows attention reasons and Mark as checked on inspection flags with required note and 409 refresh', async () => {
+    const flagged = adminLabelListSchema.parse({
+      items: [
+        row(1, {
+          attention: true,
+          attentionReason: 'carrier_problem',
+        }),
+        row(2, { attention: true, attentionReason: 'no_scan' }),
+      ],
+      nextCursor: null,
+      attentionCount: 2,
+      owedMinor: 0,
+    });
+    vi.mocked(listLabels).mockResolvedValue(flagged);
+    renderAdmin(<LabelsView locale="en" root="/r" canManage />);
+    expect(await screen.findByText('Carrier problem')).toBeTruthy();
+    expect(screen.getByText('No scan in 7 days')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Mark label of order SN-261217-AAA1 as checked' }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Mark label of order SN-261217-AAA2 as checked' }),
+    ).toBeNull();
+
+    vi.mocked(markLabelChecked).mockRejectedValueOnce(new AdminApiError('CONFLICT', 409));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Mark label of order SN-261217-AAA1 as checked' }),
+    );
+    const submit = await screen.findByRole('button', { name: 'Mark as checked' });
+    fireEvent.click(submit);
+    expect(await screen.findByText('Enter a note.')).toBeTruthy();
+    expect(vi.mocked(markLabelChecked)).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Note'), {
+      target: { value: '  checked with carrier  ' },
+    });
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(vi.mocked(markLabelChecked)).toHaveBeenCalledWith(uuid(1), {
+        note: 'checked with carrier',
+      }),
+    );
+    await waitFor(() => expect(vi.mocked(listLabels)).toHaveBeenCalledTimes(2));
   });
 });

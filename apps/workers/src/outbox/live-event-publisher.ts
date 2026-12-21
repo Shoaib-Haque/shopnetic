@@ -36,6 +36,7 @@ const SUBORDER_STATUS_EVENTS: Record<string, string> = {
   [DomainEvent.SUBORDER_CANCELLED]: 'cancelled',
   [DomainEvent.SUBORDER_BOX_CANCELLED]: 'box_cancelled',
   [DomainEvent.SUBORDER_BOX_SPLIT]: 'box_split',
+  [DomainEvent.SUBORDER_TRACKING_UPDATED]: 'tracking',
 };
 
 const DISPUTE_STATUS_FALLBACK: Record<string, string> = {

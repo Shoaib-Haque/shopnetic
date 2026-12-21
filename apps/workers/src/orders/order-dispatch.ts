@@ -98,6 +98,8 @@ const DISPATCH_ORDER_EVENTS = new Set<string>([
   DomainEvent.SUBORDER_PICKED_UP,
   DomainEvent.SUBORDER_ATTEMPT_FAILED,
   DomainEvent.SUBORDER_RETURNING,
+  DomainEvent.SUBORDER_CARRIER_NO_SCAN,
+  DomainEvent.SUBORDER_CARRIER_PROBLEM,
   DomainEvent.SUBORDER_DELIVERED,
   DomainEvent.SUBORDER_CANCELLED,
   DomainEvent.SUBORDER_BOX_CANCELLED,
@@ -476,6 +478,51 @@ export async function buildOrderDispatchJobs(
           ),
         );
       }
+      break;
+    }
+
+    case DomainEvent.SUBORDER_CARRIER_NO_SCAN: {
+      if (!p.sellerAccountId) break;
+      out.push(
+        makeJob(
+          job.id,
+          'seller.carrier_no_scan',
+          p.sellerAccountId,
+          {
+            ...baseInApp,
+            itemsText,
+            sellerLink,
+            _inAppPayload: baseInApp,
+            _fallbackSubject: `Order ${order}: carrier has not scanned your box`,
+            _fallbackText: body(
+              `The carrier has not scanned your box for order ${order} yet.`,
+              itemsText,
+              'Hand the box to the carrier or check the tracking.',
+              sellerLink,
+            ),
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+
+    case DomainEvent.SUBORDER_CARRIER_PROBLEM: {
+      if (!p.sellerAccountId) break;
+      out.push(
+        makeJob(
+          job.id,
+          'seller.carrier_problem',
+          p.sellerAccountId,
+          {
+            ...baseInApp,
+            _inAppPayload: baseInApp,
+            _fallbackSubject: `Order ${order}: carrier delivery problem`,
+            _fallbackText: `Carrier reported a delivery problem for order ${order}.\n`,
+          },
+          correlationId,
+        ),
+      );
       break;
     }
 

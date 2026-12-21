@@ -109,6 +109,19 @@
       "attention": "Needs attention ({count})",
       "status": "Status",
       "anyStatus": "Any status",
+      "attentionReasonLabel": "Attention reason",
+      "anyAttentionReason": "Any reason",
+      "attentionReasons": {
+        "void_refused": "Void refused",
+        "duplicate": "Duplicate label",
+        "too_expensive": "Too expensive",
+        "failed_stale": "Failed for 24+ hours",
+        "carrier_problem": "Carrier problem",
+        "scan_after_void": "Scan after void",
+        "scan_after_close": "Scan after close",
+        "no_scan": "No scan in 7 days",
+        "no_news": "No news in 7 days"
+      },
       "carrier": "Carrier",
       "day": "Created on",
       "box": "box {no}",
@@ -164,6 +177,17 @@
         "body": "Shopnetic still owes the carrier {owed}. Book a bill that was paid outside Shopnetic.",
         "save": "Book payment",
         "done": "Bill payment booked."
+      },
+      "check": {
+        "open": "Mark as checked",
+        "named": "Mark label of order {number} as checked",
+        "title": "Mark this label as checked?",
+        "body": "Clears this flag after you have checked it with the carrier.",
+        "note": "Note",
+        "noteHint": "Required, 1 to 500 characters. Kept in the audit log.",
+        "noteRequired": "Enter a note.",
+        "confirm": "Mark as checked",
+        "done": "Label of order {number} marked as checked."
       },
       "form": {
         "amount": "Amount ($)",

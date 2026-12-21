@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { NextIntlClientProvider } from 'next-intl';
 import {
   orderDetailViewSchema,
+  trackingStatusSchema,
   type BuyerOrderBox,
   type OrderDetailView,
   type SubOrderView,
@@ -14,6 +15,7 @@ import cartMessages from '../../../../messages/en/cart.json';
 const messages = { ...orderMessages, ...cartMessages };
 import { arrivedLines } from '../arrived-lines';
 import { OrderDetailView as View } from './order-detail-view';
+import { CarrierLine } from './order-boxes';
 import { OrderConfirmationView } from './order-confirmation-view';
 
 vi.mock('next/navigation', () => ({
@@ -831,6 +833,8 @@ describe('confirmation page', () => {
       deliveryCode: null,
       way: 'own_staff' as const,
       trackingNo: null,
+      trackingUrl: null,
+      trackingEvents: [],
     };
     await show(
       order(
@@ -895,6 +899,8 @@ describe('confirmation page', () => {
       deliveryCode: null,
       way: 'own_staff',
       trackingNo: null,
+      trackingUrl: null,
+      trackingEvents: [],
       ...over,
     });
     const part = (second: Partial<BuyerOrderBox>) =>
@@ -972,6 +978,8 @@ describe('delivered by carrier (plan/50 SH4b)', () => {
     deliveryCode: null,
     way: 'carrier',
     trackingNo: null,
+    trackingUrl: null,
+    trackingEvents: [],
     ...over,
   });
 
@@ -1051,5 +1059,133 @@ describe('delivered by carrier (plan/50 SH4b)', () => {
       </NextIntlClientProvider>,
     );
     expect(await screen.findByText('Delivered by carrier')).toBeDefined();
+  });
+
+  it('carrier tracking: shows no news yet when empty, then live-updates scans newest first without place separator when missing', async () => {
+    const initial = order([
+      parcel(1, {
+        status: 'packed',
+        boxes: [
+          carrierBox(1, {
+            status: 'packed',
+            trackingNo: '9400111899',
+            trackingUrl: 'https://track.example.com/9400111899',
+            trackingEvents: [],
+          }),
+        ],
+      }),
+    ]);
+    const updated = order([
+      parcel(1, {
+        status: 'picked_up',
+        boxes: [
+          carrierBox(1, {
+            status: 'picked_up',
+            trackingNo: '9400111899',
+            trackingUrl: 'https://track.example.com/9400111899',
+            trackingEvents: [
+              {
+                status: 'TRANSIT',
+                substatus: 'In transit to destination',
+                time: '2026-12-18T12:00:00.000Z',
+                city: 'Austin',
+                state: 'TX',
+                country: 'US',
+              },
+              {
+                status: 'PRE_TRANSIT',
+                substatus: null,
+                time: '2026-12-18T08:00:00.000Z',
+                city: null,
+                state: null,
+                country: null,
+              },
+            ],
+          }),
+        ],
+      }),
+    ]);
+    let calls = 0;
+    fetchRealtimeTicketMock.mockResolvedValueOnce({
+      ticket: 'buyer-ticket',
+      expiresIn: 60,
+      renewWithin: 300,
+      realtimeUrl: 'http://localhost:4001',
+    });
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input).includes('/api/orders/')) {
+        calls += 1;
+        return json({ data: calls === 1 ? initial : updated });
+      }
+      return json({}, 404);
+    });
+    mockSocket.handlers.clear();
+
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <View locale="en" orderNumber="SN-1" />
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByText('No news yet')).toBeDefined();
+    const link = screen.getByRole('link', { name: 'Track on carrier site' });
+    expect(link.getAttribute('href')).toBe('https://track.example.com/9400111899');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+
+    mockSocket.handlers.get('order.updated')?.({
+      orderNumber: 'SN-1',
+      subOrderId: uuid(101),
+      status: 'picked_up',
+    });
+
+    await waitFor(
+      () => {
+        expect(screen.getByText('In transit')).toBeDefined();
+      },
+      { timeout: 3000 },
+    );
+    const items = screen.getByRole('list', { name: 'Tracking history' }).querySelectorAll('li');
+    expect(items.length).toBe(2);
+    expect(items[0]?.textContent).toContain('Austin, TX, US');
+    expect(items[1]?.textContent).not.toContain(' · ');
+    // Live, not polled: one read at load, one after the event, none while the page stays open.
+    expect(calls).toBe(2);
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(calls).toBe(2);
+  });
+
+  it('every tracking status has its own text in our words', () => {
+    const texts = trackingStatusSchema.options.map((s) => {
+      cleanup();
+      render(
+        <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+          <CarrierLine
+            box={{
+              way: 'carrier',
+              trackingNo: '1Z',
+              trackingUrl: null,
+              trackingEvents: [
+                {
+                  status: s,
+                  substatus: null,
+                  time: '2026-12-18T12:00:00.000Z',
+                  city: null,
+                  state: null,
+                  country: null,
+                },
+              ],
+            }}
+            locale="en"
+          />
+        </NextIntlClientProvider>,
+      );
+      return screen.getByTestId('carrier-tracking').querySelector('p.font-medium span')
+        ?.textContent;
+    });
+    expect(
+      texts.every((t) => typeof t === 'string' && t.length > 0 && !/[A-Z]{2,}_?/.test(t)),
+    ).toBe(true);
+    expect(new Set(texts).size).toBe(trackingStatusSchema.options.length);
   });
 });

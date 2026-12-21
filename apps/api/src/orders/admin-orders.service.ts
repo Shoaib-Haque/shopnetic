@@ -5,6 +5,8 @@ import {
   addressViewSchema,
   adminShippingAddressSchema,
   isLateForBuyer,
+  LABEL_ATTENTION_FAILED_HOURS,
+  labelAttentionReasonSchema,
   type AdminCancelRequest,
   type BoxRefund,
   type AdminOrderBox,
@@ -14,6 +16,7 @@ import {
   type AdminOrderParcel,
   type AdminOrderSummary,
   type AdminTaxTransaction,
+  type LabelAttentionReason,
   type ParcelPayment,
   type ParcelReturnSummary,
   type SendBackRequest,
@@ -31,6 +34,7 @@ import type { RequestMeta } from '../identity/identity.service.js';
 import { StockService } from '../inventory/stock.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { buildStripeTestDashboardUrl } from '../payment/reconciliation.service.js';
+import { attentionReasonSql, attentionSql } from '../shipping/labels-admin.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   boxLabels,
@@ -39,7 +43,7 @@ import {
   orderBox,
   sellerBoxLabel,
   warehouseNames,
-  type BoxLabelRow,
+  type BoxLabelWithEvents,
 } from './box-view.js';
 import { campaignEntrySelect, campaignLineView } from './campaign-line.js';
 import { lineTitle } from './line-title.js';
@@ -238,6 +242,22 @@ export class AdminOrdersService {
       ? await this.returns.loadParcelReturns(order.subOrders.map((s) => s.id))
       : new Map<string, ParcelReturnSummary[]>();
     const now = new Date();
+    const labelIds = [...labels.values()].map((l) => l.id);
+    const attentionReasons = new Map<string, LabelAttentionReason>();
+    if (labelIds.length > 0) {
+      const cutoff24h = new Date(now.getTime() - LABEL_ATTENTION_FAILED_HOURS * 3_600_000);
+      const cutoff7d = new Date(now.getTime() - 7 * 86_400_000);
+      const flagged = await this.prisma.$queryRaw<
+        { id: string; reason: string | null }[]
+      >(Prisma.sql`
+        SELECT l."id", ${attentionReasonSql(cutoff24h, cutoff7d)} AS "reason"
+        FROM "shipping"."label" l
+        WHERE l."id" = ANY(${labelIds}::uuid[]) AND ${attentionSql(cutoff24h, cutoff7d)}`);
+      for (const row of flagged) {
+        const parsed = labelAttentionReasonSchema.safeParse(row.reason);
+        if (parsed.success) attentionReasons.set(row.id, parsed.data);
+      }
+    }
     return {
       id: order.id,
       orderNumber: order.orderNumber,
@@ -260,7 +280,7 @@ export class AdminOrdersService {
           chargebackOf.get(s.id) ?? null,
           emails,
           warehouses,
-          { refunds: refundOfBox, failed: failedBoxes, labels },
+          { refunds: refundOfBox, failed: failedBoxes, labels, attentionReasons },
           now,
           taxTransactionsOf.get(s.id) ?? [],
           docs.get(s.id),
@@ -392,7 +412,9 @@ interface BoxRefunds {
   /** Refused by the bank. */
   failed: ReadonlySet<string>;
   /** The label of each carrier box (plan/50 SH-T37). */
-  labels: ReadonlyMap<string, BoxLabelRow>;
+  labels: ReadonlyMap<string, BoxLabelWithEvents>;
+  /** Attention reasons keyed by labelId (plan/50 SH5b). */
+  attentionReasons?: ReadonlyMap<string, LabelAttentionReason>;
 }
 
 function toBox(
@@ -403,15 +425,16 @@ function toBox(
   refunds: BoxRefunds,
   now: Date,
 ): AdminOrderBox {
+  const label = refunds.labels.get(p.id) ?? null;
   return {
     ...orderBox(p, {
       by: 'staff',
       partStatus,
       now,
       refund: refunds.refunds.get(p.id) ?? null,
-      label: refunds.labels.get(p.id) ?? null,
+      label,
     }),
-    label: sellerBoxLabel(refunds.labels.get(p.id)),
+    label: sellerBoxLabel(label),
     labelSize: null,
     labelCharges: false,
     warehouseName: p.warehouseId === null ? null : (warehouses.get(p.warehouseId) ?? null),
@@ -439,6 +462,12 @@ function toBox(
     // Only the seller splits a box.
     canSplit: false,
     refundFailed: refunds.failed.has(p.id),
+    attentionReason: label ? (refunds.attentionReasons?.get(label.id) ?? null) : null,
+    updatedAt: p.updatedAt.toISOString(),
+    canMarkLost:
+      p.way === 'carrier' &&
+      label?.status === 'bought' &&
+      (p.status === 'waiting' || p.status === 'packed' || p.status === 'picked_up'),
   };
 }
 
