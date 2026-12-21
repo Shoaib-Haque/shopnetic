@@ -343,6 +343,7 @@ Carrier return labels and drop-off points; restocking fees; partial-amount refun
 
 ## Changelog
 
+- 2026-12-21 — Notice dates fixed (Claude, not yet on review): the buyer's "rejected" and "partly accepted" emails no longer repeat the review sentence; the seller's "arrived" and "inspect" notices show the deadline as a date and time in UTC instead of a raw timestamp. Templates unchanged.
 - 2026-12-17 — `50` SH3: an item can be returned once its own box arrived; the window starts with the last box. The refund steps are shared with the refund of one box (`applyPartialRefund`).
 - 2026-12-11 — Plan written. Owner decisions RT-D1–RT-D13 taken (window 14 days, escrow stays 7 days with recovery, pickup cost by reason, COD to wallet with manual cash-out, refund after inspection with 2-day auto-accept, no restocking fee, auto-approval, replacement once, returnable flags per category and offer, escalation to disputes, rejected items sent back, 20 % commission admin fee max $5). Claude's proposals RT-P1–RT-P10 wait for the owner's OK. Batches RT0–RT5.
 - 2026-12-11 — Agy briefs written (`tmp/agy-returns/`); permissions refined: `return:read` for Service Admin, `return:manage` and `wallet:manage` for Admin / Super Admin.

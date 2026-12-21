@@ -91,6 +91,18 @@ function dateText(date: Date): string {
   return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
 }
 
+/** A deadline to the minute, e.g. "Dec 23, 2026, 11:38 AM UTC"; empty when there is none. */
+function deadlineText(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const text = new Intl.DateTimeFormat('en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(iso));
+  // Some ICU versions put a narrow no-break space before AM/PM.
+  return `${text.replace(/\u202f/g, ' ')} UTC`;
+}
+
 function body(...parts: (string | null)[]): string {
   return `${parts.filter((p) => p !== null).join('\n\n')}\n`;
 }
@@ -1010,7 +1022,7 @@ export async function buildOrderDispatchJobs(
 
     case DomainEvent.RETURN_RECEIVED: {
       const parsed = returnRequestedPayload
-        .extend({ sellerDeadlineAt: z.string().optional() })
+        .extend({ sellerDeadlineAt: z.string().datetime().optional() })
         .parse(job.payload);
       if (p.sellerAccountId) {
         const inApp = {
@@ -1018,7 +1030,7 @@ export async function buildOrderDispatchJobs(
           returnId: parsed.returnId,
           returnNumber: parsed.returnNumber,
         };
-        const deadlineAt = parsed.sellerDeadlineAt ?? '';
+        const deadlineAt = deadlineText(parsed.sellerDeadlineAt);
         out.push(
           makeJob(
             job.id,
@@ -1044,7 +1056,7 @@ export async function buildOrderDispatchJobs(
 
     case DomainEvent.RETURN_INSPECT_REMINDER: {
       const parsed = returnRequestedPayload
-        .extend({ sellerDeadlineAt: z.string().nullable().optional() })
+        .extend({ sellerDeadlineAt: z.string().datetime().nullable().optional() })
         .parse(job.payload);
       if (p.sellerAccountId) {
         const inApp = {
@@ -1052,7 +1064,7 @@ export async function buildOrderDispatchJobs(
           returnId: parsed.returnId,
           returnNumber: parsed.returnNumber,
         };
-        const deadlineAt = parsed.sellerDeadlineAt ?? '';
+        const deadlineAt = deadlineText(parsed.sellerDeadlineAt);
         out.push(
           makeJob(
             job.id,
@@ -1099,10 +1111,12 @@ export async function buildOrderDispatchJobs(
             ? `Your return ${parsed.returnNumber} for order ${order} was accepted. Your refund will follow shortly.`
             : parsed.outcome === 'partly_rejected'
               ? `Some items in return ${parsed.returnNumber} were accepted (your refund will follow) and some were rejected.`
-              : `Your return ${parsed.returnNumber} for order ${order} was rejected after inspection. You can ask Shopnetic to review within 7 days.`;
+              : `Your return ${parsed.returnNumber} for order ${order} was rejected after inspection.`;
         // RT5 (RT-T18): the last day to ask Shopnetic to review, on the return page.
-        const deadline = parsed.escalationDeadlineAt
-          ? `You can ask Shopnetic to review the rejected items on the return page until ${new Date(parsed.escalationDeadlineAt).toUTCString()}.`
+        // The templates bring their own sentence, so they get the date alone.
+        const escalationDeadline = deadlineText(parsed.escalationDeadlineAt);
+        const reviewHint = escalationDeadline
+          ? `You can ask Shopnetic to review the rejected items on the return page until ${escalationDeadline}.`
           : null;
         out.push(
           makeJob(
@@ -1113,9 +1127,9 @@ export async function buildOrderDispatchJobs(
               ...inApp,
               buyerLink,
               _inAppPayload: inApp,
-              escalationDeadline: deadline ?? '',
+              escalationDeadline,
               _fallbackSubject: `Return ${parsed.returnNumber} ${parsed.outcome.replace('_', ' ')}`,
-              _fallbackText: body(summary, deadline, buyerLink),
+              _fallbackText: body(summary, reviewHint, buyerLink),
             },
             correlationId,
           ),

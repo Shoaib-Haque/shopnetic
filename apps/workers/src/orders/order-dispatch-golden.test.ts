@@ -698,3 +698,53 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
     expect(String(approved?.payload['_fallbackText'])).toContain('6-digit return code');
   });
 });
+
+describe('Return deadlines are readable (seeded templates and fallback texts)', () => {
+  const RETURN = {
+    returnId: '0193a000-0000-7000-8000-000000000030',
+    returnNumber: 'RT-261221-AAAAAA',
+    subOrderId: SUB_ID,
+    orderId: ORDER_ID,
+  };
+  const ISO = '2026-12-23T05:38:51.123Z';
+  const DATE = 'Dec 23, 2026, 5:38 AM UTC';
+
+  it.each([
+    [DomainEvent.RETURN_RECEIVED, { sellerDeadlineAt: ISO }, 'seller.return_arrived'],
+    [
+      DomainEvent.RETURN_INSPECT_REMINDER,
+      { sellerDeadlineAt: ISO },
+      'seller.return_inspect_reminder',
+    ],
+    [
+      DomainEvent.RETURN_INSPECTED,
+      { outcome: 'rejected', escalationDeadlineAt: ISO },
+      'buyer.return_inspected.rejected',
+    ],
+    [
+      DomainEvent.RETURN_INSPECTED,
+      { outcome: 'partly_rejected', escalationDeadlineAt: ISO },
+      'buyer.return_inspected.partly_rejected',
+    ],
+  ])('%s %o', async (event, extra, eventKey) => {
+    const jobs = await buildOrderDispatchJobs(
+      makeJob(event, { ...RETURN, ...extra }),
+      makeReader(makeParcel()),
+      LINKS,
+    );
+    const job = jobs.find((j) => j.eventKey === eventKey);
+    const text = (channel: string) =>
+      renderTemplateString(
+        DEFAULT_NOTIFICATION_TEMPLATES.find(
+          (t) => t.eventKey === eventKey && t.channel === channel,
+        )!.bodyTemplate,
+        job!.payload,
+      );
+    for (const mail of [text('email'), String(job!.payload['_fallbackText'])]) {
+      expect(mail.split(DATE)).toHaveLength(2);
+      expect(mail.match(/ask Shopnetic/g)?.length ?? 0).toBe(eventKey.startsWith('buyer') ? 1 : 0);
+    }
+    expect(`${text('email')} ${text('in_app')}`).not.toMatch(/\{\{|T\d\d:\d\d|within 7 days/);
+    if (eventKey.startsWith('seller')) expect(text('in_app')).toContain(DATE);
+  });
+});
