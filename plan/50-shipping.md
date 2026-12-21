@@ -349,6 +349,57 @@ From Shippo's documentation, to be confirmed in SH5a step 1 the way the SH4a pro
   - **Live update (finished by Claude 2026-12-21):** every worked scan batch of a label with a box writes one `suborder.tracking_updated` outbox row (ids only); the live publisher sends `order.updated` (status `tracking`) to the buyer, so a scan that does not move the box (a second TRANSIT, PRE_TRANSIT, FAILURE) also re-reads the open order page. No polling.
   - **Manual UI tests (`plan/Manual_UI_tests.txt`):** Section 26 (`T552`–`T559`) covering D5, D6, D19–D23 with `carrier:send-event` commands.
 
+### 4.5c Carrier returns, replacements and send-backs (SH6, written 2026-12-21 after SH5 passed on review; wins over SH-T28 and SH-T58 where they differ)
+
+**Probe results for SH6** (Claude, 2026-12-21, Shippo test key, Shippo's sample addresses; scripts `tmp/shipping/sh6/return-probe*.mjs`, log `tmp/shipping/sh6/return-probe.log`):
+- A pay-on-use return label works when the shipment is written **in the outbound direction** (from = seller, to = buyer) with `extra.is_return: true`: Shippo turns it round. USPS Ground Advantage, same price as the outbound rate ($6.77 in test), tracking number, PDF, our metadata `label:<id>` back, found again by its rate. The SH4a probe had sent the addresses the other way round, which USPS refused (`user_input_problem`, "toAddress … more information is needed").
+- A void of a return label answers `ERROR` with no message: return labels are paid only when used, so there is nothing to void.
+- A plain label with the addresses swapped (buyer → seller) also works and can be voided; it is the fallback if a carrier refuses `is_return`.
+- UPS return services are not on this Shippo account ("Return Services accessories are unavailable"); only USPS gives return labels. To check again before live mode.
+- SH6a step 1 (2026-12-21): `carrier:probe` now asks the return label through our own provider (`quote` with `isReturn`): "rates USPS; ok", our label id back. The printed test label reads "USPS Ground Advantage Returns", from the buyer to the seller's warehouse, "no postage necessary" (image `tmp/shipping/sh6/return-label-test-1.png`).
+
+**Owner decisions (confirmed 2026-12-21, Claude's proposals accepted)**
+
+- **SH-D8** A return lost or ruined by the carrier on its way to the seller: the buyer is refunded as for an accepted return (seller-fault rules, no pickup fee) and **Shopnetic pays the seller** what that refund took from the seller (`carrier_loss` to the seller's available balance, as SH-D7 after SH5a-fix), because Shopnetic bought the label. Admin uses the existing "Accept as lost" on the return; for a carrier return it pays the seller too.
+- **SH-D9** A return label the buyer never uses: the buyer has **14 days** from the label to drop the box off; a reminder on day 10; no scan by day 14 → the return is cancelled ("not sent"), nothing is charged (pay-on-use). The buyer can ask again while the return window (RT-D1) is still open.
+
+**Who goes which way (SH-T58 made exact)**
+
+- **SH-T71** `return_request.way` (`own_staff` / `carrier`), set when the return is made: `carrier` when every box that held the returned lines went by carrier and the provider is not `none`; otherwise `own_staff` (pickup by staff, as today). A mixed return (lines from a carrier box and an own-staff box) is `own_staff`. Never changes later except by the admin "Switch to own staff" (SH-T77).
+- **SH-T72** A replacement parcel (`47` RT5) takes the `way` of the part it replaces, so its boxes go by carrier in a carrier zone. The seller gets its label like any box; `partPaymentOf` already says "nothing to pay"; the label cost is Shopnetic's (`carrier_cost_expense`), as the delivery is free for the buyer (RT-D8).
+- **SH-T73** A send-back (RT-D12) of a carrier return goes back by carrier: the seller gets a `send_back` label from the warehouse to the buyer in the seller portal (same size dialog as "Get label"), paid by Shopnetic at once (normal label, voidable). Own-staff send-backs stay as they are.
+
+**Return label (kind `return`)**
+
+- **SH-T74** `shipping.label` gains `return_id` (nullable, index; no foreign key, like `parcel_id`; check: a label that is not `outbound` has a `return_id`; at most one open label of each kind per return). A `return` or `send_back` label has `return_id` set and `parcel_id` null. `boxLabels` keeps reading `kind = outbound` only.
+- **SH-T75** Buying a return label: the return is made in its transaction with a `pending` label row (key, size); the network call runs after the commit in a job, as SH-T24 (one shared buy step, `kind` decides the direction and `is_return`). From = the seller's default warehouse, to = the buyer's order address, `is_return: true`. Size: the largest outbound label of the boxes that held the lines. A failed buy is retried by the label sweeper; after 24 hours the return is in "Needs attention" (`return_label_failed`). No capture, no charge at buy.
+- **SH-T76** Cost: nothing is booked at buy. At the **first scan** the label cost is booked (`carrier_label` journal, Dr `carrier_cost_expense` / Cr `carrier_payable`, ref the label). The return fee rules of RT-D3 stay as they are ($4.99 off the refund on changed-mind, charged to the seller on seller-fault); the difference to the real label cost is Shopnetic's, as for outbound labels.
+- **SH-T77** "Switch to own staff" for an `approved` carrier return without a scan (admin, `return:manage`, note): `way` becomes `own_staff`, the return goes to the pickup pool, the label is left unused (nothing to pay). Audited.
+- **SH-T78** Privacy: the buyer downloads the label PDF through a short signed link from the return page; the file is deleted 30 days after the return is received or cancelled (same job as SH-T27). The buyer gets no return code for a carrier return (no driver).
+
+**Tracking of return and send-back labels**
+
+- **SH-T79** `processTrackingEvent` works by label kind. `return`: first physical scan → return `in_transit` (`return.picked_up`, buyer and seller told as today); `DELIVERED` → `received` (sets `seller_deadline_at`, the inspection clock of RT-D5); `RETURNED` (back at the buyer) and `FAILURE` → "Needs attention" `carrier_problem`, the return does not move. `send_back`: first scan → `send_back_picked_up_at`; `DELIVERED` → `closed` (`return.sent_back`). A return never goes backwards; scans after `received`, `closed` or `cancelled` set `scan_after_close`. Every worked scan writes `return.tracking_updated` for a live re-read of the return page (ids only).
+- **SH-T80** Sweeper (in the existing return sweeper): carrier return in `approved` with a bought label and no scan → reminder on day 10 (`buyer.return_label_reminder`, once), cancel on day 14 (SH-D9, `return.cancelled` with reason `not_sent`). A `send_back` label without a scan for 7 days → "Needs attention" `no_scan`, and the seller is reminded.
+- **SH-T81** "Needs attention" (one SQL rule, L2 of SH5a-fix) adds `return_label_failed` and covers return and send-back labels: `carrier_problem`, `scan_after_close`, `no_scan` (send-back only). "Mark as checked" clears them as for boxes.
+
+**Lost return (SH-D8)**
+
+- **SH-T82** The admin "Accept as lost" of an `in_transit` return (RT5) on a carrier return refunds the buyer with seller-fault rules (no pickup fee) and books `carrier_loss` for what the refund took from the seller (to `seller_available`). Own-staff returns keep today's rule.
+
+**Report (Group E3)**
+
+- **SH-T83** Admin "Shipping costs by zone" (`shipping:labels:read`): per zone and UTC day range (at most 366 days, by label bought day): outbound shipping fees charged, return fees charged, label costs (bought, minus voids, plus corrections), number of labels, and fee minus cost. Read from the ledger and the label table, not a rollup; CSV. Own-staff zones show fees only.
+
+**As built in SH6a so far** (Claude, 2026-12-21)
+- Step 1: probe return check as above. Step 3: `QuoteParams.isReturn` sends `extra.is_return` and keeps only `RETURN_CARRIERS` (USPS) rates, in the Shippo and the fake provider (no rate left → `no_rate`).
+- Step 2: migration `20270120100000_shipping_sh6_carrier_returns`: `return_request.way` (default `own_staff`), `return_request.label_reminded_at`, `label.return_id`, check `label_return_check`, unique `label_one_open_per_return_key`, indexes `label_return_id_idx`, `return_request_way_status_idx`.
+
+**Batches**
+
+- **SH6a** (backend): step 1 probe extension (`carrier:probe` gets the return-label check in the right direction, PDF text check), migrations (`return_request.way`, `label.return_id`, new attention and cancel reason values), SH-T71 to SH-T82, notices `buyer.return_label_ready`, `buyer.return_label_reminder`, script `carrier:send-event` for return labels. No screens.
+- **SH6b** (screens and report): buyer return page (download label, steps by scan, no code, live), seller return page (tracking; send-back "Get label"), admin returns console (way, label, Switch to own staff, Accept as lost text for carrier), labels page with return labels, SH-T83 report with CSV, manual tests, full re-test on review of orders, returns and payouts (Group E).
+
 ### 4.6 Permissions and tests
 
 - **SH-T30** `shipping:manage` (exists) for zones. New `seller:shipments:manage` for split, label and void, checked in the service with the seller's id (`CODING-RULES` I1). New `shipping:labels:read` for the admin cost list.
@@ -368,7 +419,7 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | **Part 2** | | |
 | SH4 | Carrier: in two parts. **SH4a** probe, provider, label table and operations, capture at the label, ledger, jobs, API (SH-T32 to SH-T53 without screens). **SH4b** screens: zone way, no cash, seller "Get label" and void, admin labels and costs, texts for the buyer (SH-T54, SH-T55). SH4a is built in two runs: steps 1 to 3 (probe, data, provider) built 2026-12-17 by Claude, all must-haves of the probe passed, checked on review; steps 4 to 6 (operations, API, jobs) built 2026-12-17 by Claude. SH4b built 2026-12-18 by Claude. All of SH4 passed on review 2026-12-18. | SH3, provider test account |
 | SH5 | Tracking (section 4.5b), in two parts. **SH5a** (built 2026-12-18) data, provider methods, webhook, tracking job, shared pick-up and delivered functions, daily check, no-scan jobs, "Lost by carrier" API and journal (SH-D7), test script (SH-T59 to SH-T66, SH-T69, SH-T70). **SH5b** (built 2026-12-18, passed on review 2026-12-21) tracking on the buyer, seller and admin order pages, new reasons and the "Lost by carrier" button, notices, manual tests (SH-T67, SH-T68). | SH4 passed (2026-12-18); SH5a passed on review with SH5a-fix (2026-12-18) |
-| SH6 | Carrier returns, replacements and send-backs (SH-T28), reports fee against cost, full re-test of orders, returns and payouts. | SH5 |
+| SH6 | Carrier returns, replacements and send-backs (section 4.5c, SH-T71 to SH-T83), in two parts. **SH6a** backend: return labels (pay on use), send-back labels, replacement by carrier, tracking of return labels, unused label cancel, lost return. **SH6b** screens, costs-by-zone report, full re-test of orders, returns and payouts. | SH5 passed (2026-12-21) |
 
 ## 6. UI Tests Specification
 
@@ -432,6 +483,11 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 - E1 Approved return in a carrier zone → the buyer downloads a label; scan and arrival move the return; inspection and refund as in `47`.
 - E2 A replacement and a send-back in a carrier zone use a label.
 - E3 Admin report: shipping fees, label costs and the difference per zone.
+- E4 Carrier return page: "Preparing your label", then "Download label" (opens through a short link); no return code; steps move by scan (sent, arrived) without a reload; the seller sees the same steps.
+- E5 Unused return label: reminder on day 10, cancelled as "not sent" on day 14; the buyer can ask again only inside the return window.
+- E6 Admin returns console: way, label and its state; "Switch to own staff" on an approved carrier return without a scan puts it in the pickup pool; "Accept as lost" on a carrier return refunds the buyer and pays the seller (SH-D8).
+- E7 A mixed return (items from a carrier box and an own-staff box) goes to the pickup pool.
+- E8 Send-back by carrier: the seller gets the label from the return page; scan and delivery close the return; no driver text anywhere.
 
 ### Group F — Loading, Error & Network Resiliency
 
@@ -467,6 +523,7 @@ A test account at the chosen service, its test key and webhook secret in `.env` 
 
 ## Changelog
 
+- 2026-12-21 — SH6 written as section 4.5c (SH-T71 to SH-T83) after a return-label probe (Claude, Shippo test key): pay-on-use return labels work when sent in the outbound direction with `is_return`; split into SH6a and SH6b. Owner decisions SH-D8 (Shopnetic pays the seller for a lost carrier return) and SH-D9 (14 days to send, reminder on day 10) confirmed the same day.
 - 2026-12-21 — SH5b passed on review (Claude, commit 5b94eb2a): the "Last news" time shows. Admin dialogs and the seller page are left to the owner's manual tests T556 to T558.
 - 2026-12-21 — SH5b checked on review (Claude, commit 15d7810d): not passed for one display bug. Scans, links, filter, live update on every scan, both seller notices, 390 px and dark mode work; "Last news" showed no time on the buyer, seller and admin pages (fixed in main, tests now check the time). Admin dialogs and the seller page not seen live (sign-in).
 - 2026-12-21 — SH5b finished by Claude after agy stopped before the gates: live re-read on every scan (`suborder.tracking_updated`), admin error codes matched to the API (`CONFLICT`, `NOT_FOUND`), integration test rewritten (4 tests), same-frame double click and no-polling tests, every status has its own text, manual test commands fixed. Not yet checked on review.
