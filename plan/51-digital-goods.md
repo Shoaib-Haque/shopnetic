@@ -1,0 +1,178 @@
+# 51 — Digital goods: files and licence keys
+
+Status: planned 2026-12-21. Owner decisions DG-D1 to DG-D6 taken. Claude's proposals (section 1) wait for the owner's yes. Nothing built.
+Phase: `21` Phase 2b #5 (after shipping `50`, before recommendations v1).
+Related: `42-order-lifecycle.md` (seller part, ledger), `44-stripe-payments.md` (card holds), `45-payouts.md` (escrow release), `33-tax-and-vat-engine.md`, `34-coupons-and-promotions.md`, `46-invoices.md`, `47-returns.md` (refund per item), `35-reviews-ratings-and-disputes.md` (disputes), `50-shipping.md` (boxes), `15-realtime-and-notifications.md`.
+
+Shorthand in this file: **DG-D** = owner decision, **DG-P** = Claude's proposal, **DG-T** = technical decision taken by Claude, **DG0…DG5** = build batches. **Seller part** = what one seller sells in one order (`orders.sub_order`); one card hold, one invoice. **Digital part** = a seller part with only digital items. **Release** = the moment the buyer may download the file or see the key. **First use** = the first download of a file, or the first time a key is shown.
+
+## 0. Owner decisions (2026-12-21)
+
+| # | Decision |
+| --- | --- |
+| DG-D1 | **Files and licence keys**, both. |
+| DG-D2 | **Refund until first use:** within 14 days if the file was not downloaded or the key was not shown. After that only if it is faulty or not as described, through a dispute. |
+| DG-D3 | **One checkout, two charges.** Digital items of a seller are charged and released at once; physical items are charged when they ship, as today. Orders, refunds and payouts are tested again in full. |
+| DG-D4 | **Only sellers we allow.** Staff switch digital selling on per seller. New products still go through the normal review. |
+| DG-D5 | **The seller's money is held for 14 days** after the release (physical: 7 days after delivery). |
+| DG-D6 | **A bought file can be downloaded for 1 year, at most 10 times.** |
+
+## 1. Claude's proposals (DG-P, accepted when the owner starts DG0)
+
+| # | Proposal | Why |
+| --- | --- | --- |
+| DG-P1 | **A key can be read again without an end date.** The year and the 10 downloads count for files only. | DG-D6 speaks about files. A buyer needs the key again on a new computer, and showing it costs nothing. |
+| DG-P2 | **10 downloads per file and purchase.** The seller or staff can add 10 more; each time is logged. The year is not extended. | Lost files happen; the log shows misuse. |
+| DG-P3 | **No cash on delivery when the cart has a digital item.** Card and wallet only. | The item is released at once, so it must be paid at once. |
+| DG-P4 | **Extra bank check (3-D Secure) is asked for every card payment of a digital part.** | Stolen cards are used for digital goods first. This is the "simple guard" of `21`; the fraud phase adds its hold at the same step. |
+| DG-P5 | **Allowed files:** PDF, EPUB, MP3, WAV, MP4, JPG, PNG, ZIP; at most 10 files per offer, 500 MB each. No programs; software is sold as a key. | Programs are the main way to spread viruses. |
+| DG-P6 | **Every file is scanned for viruses before it can be sold,** with a scanner on our own server. A file that is not scanned yet cannot be sold. | A ZIP can hide anything. No file leaves our servers. |
+| DG-P7 | **Staff can open the files in the review.** A replaced file is scanned again; buyers whose year still runs get the new version. | Fixing a mistake in a book should reach those who paid. |
+| DG-P8 | **Buyers keep what they bought** when the seller stops, is suspended or removes the product. Files are deleted 30 days after the last buyer's year ends. | The buyer paid for a year. |
+| DG-P9 | **Digital-only orders still ask for a US address,** as billing address, without delivery choices. | Sales tax depends on it. |
+| DG-P10 | **One of a file per order; keys up to the offer's limit.** Buying a file again while the year still runs shows "You already own this". | A second copy of a file is almost always a mistake. |
+
+## 2. Where we start (read in the code, 2026-12-21)
+
+- **Checkout is built on "one seller = one part".** Prices, coupons, points, wallet, tax and card holds in `checkout.service.ts` are maps by seller id. The database allows one hold per seller and checkout (`checkout_authorization`, unique on session + seller).
+- **The card is charged when the first box leaves.** `requestCapture` can already charge a part without a box, but only tests use it that way.
+- **The status of a part comes from its boxes** (`50` SH-T13). A digital part has none.
+- **Discounts are saved per order line,** so they can be split between two parts without new rules. Points and wallet are split per seller only.
+- **Escrow release and the dispute window share one constant,** `ESCROW_RELEASE_DAYS` = 7.
+- **The checkout hold needs stock in a warehouse.** A file has no stock.
+- **Private files with short signed links exist** (`createViewUrl`), and so does encryption for secrets (`SecretBoxService`). The workers do not have that encryption key.
+- **Tax codes per category and product exist** (`33` TX-D4). Digital codes only have to be chosen.
+
+## 3. Worked example
+
+One seller, 10 % seller code, tax 8.25 % on everything, commission 10 %. Shirt $25.00, e-book $10.00, shipping $4.99.
+
+| | Physical part (shirt) | Digital part (e-book) |
+| --- | --- | --- |
+| Items less code | $22.50 | $9.00 |
+| Shipping | $4.99 | – |
+| Tax | $2.27 | $0.74 |
+| **Total** | **$29.76** | **$9.74** |
+| Card held | at placement | at placement |
+| Card charged | when the box leaves | right after placement |
+| Invoice | when charged | right after placement |
+| Commission | $2.25 | $0.90 |
+| Seller's money free | 7 days after delivery | 14 days after release |
+
+The buyer sees one order of $39.50 and two lines on the card statement. If the e-book is refunded unused on day 5, the buyer gets $9.74 back and the shop's $0.90 commission is reversed; the shirt is not touched.
+
+## 4. Technical design (DG-T, taken by Claude)
+
+### 4.1 The main choice
+
+- **DG-T1 Digital items get their own seller part.** The key of a part changes from "seller" to "seller + kind" (`physical` / `digital`). Hold, charge, tax, invoice, escrow, refund and chat stay per part and keep working as they are. Rejected: one part with two charges, because one hold can be charged only once (`50`, note on SH-P7).
+- **DG-T2 Discounts are still worked out per seller,** over all of the seller's items, so a code or spend tier does not change because the cart is mixed. Then each line takes its own discount to its part. Points and wallet are split between the parts by their totals; the last part takes the rounding cent.
+- **DG-T3 A digital part has no box** and goes `pending` → `confirmed` → `delivered` in the release step. "Delivered" is shown as "Ready to download" or "Key ready". Every query that expects a box is checked in DG0.
+
+### 4.2 Data (expand-only migrations, dated after `20270120100000`)
+
+- **DG-T4** `catalog.product.kind` (`physical` default / `digital_file` / `digital_key`). It cannot change once the product has an offer.
+- **DG-T5** `orders.sub_order.kind` (`physical` default / `digital`); the same column on `checkout_authorization`. Its unique key becomes session + seller + kind.
+- **DG-T6** New schema `digital`:
+  - `file`: offer, name, storage key, size, type, checksum, version, scan status (`waiting` / `clean` / `refused`), replaced_by.
+  - `license_key`: offer, encrypted value, keyed hash (finds duplicates), status (`free` / `held` / `sold` / `withdrawn`), checkout session, order line.
+  - `access`: order line, unit number, file set or key, released_at, first_used_at, ends_at, downloads left per file, status (`active` / `ended` / `refunded` / `blocked`).
+  - `access_event`: append-only log of downloads, key views, added downloads, blocks. No IP address or key value in application logs.
+- **DG-T7** `seller.seller.digital_allowed_at` and `digital_allowed_by`. Switching off stops new sales only.
+- **DG-T8 Stock.** Keys: the free keys are the stock; the hold takes key rows with the same expiry as today's stock hold, and "Only N left" counts them. Files: always available. All readers of stock (product page, cart, search, buy box) are listed and changed in DG1.
+
+### 4.3 Checkout, charge and release
+
+- **DG-T9** A cart with only digital items skips delivery and has no shipping. In a mixed cart, free-shipping limits and shipping codes look at the physical items only. An address outside our zones blocks only the physical items.
+- **DG-T10** Placement holds one card amount per part. Right after the order is saved, the digital part is charged with the existing capture step; wallet-only parts use the existing wallet step. If the bank does not answer, the settle job finishes it and the buyer sees "We are confirming your payment".
+- **DG-T11 One release function,** in `packages/payments`, called in the transaction that books the charge. It makes the `access` rows and writes one outbox event. The fraud phase puts its hold here. Calling it twice releases once.
+- **DG-T12** A charge that is declined after the hold cancels only the digital part, frees its keys and tells the buyer. The physical part stays.
+- **DG-T13** The key is decrypted only in the API when the buyer asks to see it. It is never in an email, a log, an export or a list. Emails link to the order.
+- **DG-T14** A download asks the API for a link that lives 5 minutes and is made for this buyer. One link counts as one download. Asking again within those 5 minutes for the same file does not count again.
+
+### 4.4 Refund, dispute, chargeback
+
+- **DG-T15** "Refund" on an unused item within 14 days is done at once, without the seller. First use and refund lock the same `access` row, so only one of them wins. An unused key goes back to stock.
+- **DG-T16** After first use the buyer can open a dispute "Faulty or not as described" for 14 days after the release. A refund from it ends the access. A key that was shown never goes back to stock.
+- **DG-T17** The refund uses the existing per-line refund: tax, code share, points, wallet, commission and credit note.
+- **DG-T18** An open chargeback blocks the access; a won one opens it again.
+- **DG-T19** Hold time and dispute window depend on the kind: 7 days physical, 14 days digital. One helper is used by the release job, the dispute window and the screens.
+
+### 4.5 Jobs, notices, permissions
+
+- **DG-T20** Jobs: virus scan of new files; reminder 30 days before the year ends; end access; delete files (DG-P8); low key stock (5 or fewer) to the seller.
+- **DG-T21** Notices: buyer "ready", "payment not completed", "refunded", "access ends soon"; seller "sold", "keys running out", "file refused". Every notice gets its bell text in the same batch.
+- **DG-T22** Permissions: `seller:digital:manage` (scoped to the shop, like the other new seller permissions), staff `digital:manage` (allow a seller, add downloads, block access). Reading a key as staff is not possible.
+- **DG-T23** Packing slips, shipping reports and "missing weight" leave digital items out. Sales reports and payouts include them.
+
+## 5. Batches
+
+| Batch | Contents | Done when |
+| --- | --- | --- |
+| DG0 | Probe on Stripe test mode: 3-D Secure asked for on demand, charge right after the hold, digital tax codes for "1 year of access". List of every place that expects one part per seller, a box or stock. Migrations and rules (contracts), nothing visible | Probe results and the list are in this file; all current tests pass unchanged |
+| DG1 | Staff allow a seller; product kind; seller uploads files and pastes or imports keys; scan; review shows files; stock of keys | An allowed seller can prepare a product; buyers cannot buy it yet |
+| DG2 | Part key "seller + kind" in cart, checkout, tax, coupons, points, wallet, holds and placement | A mixed cart gives two parts with the numbers of section 3; carts without digital items give exactly the same amounts as before |
+| DG3 | Charge after placement, release, order page, "My downloads", links, key view, invoice, notices | A buyer pays and downloads within a minute |
+| DG4 | Refund until first use, disputes, chargeback block, 14-day hold, jobs | All refund paths balance in the ledger |
+| DG5 | Admin screens (digital sales, access log, add downloads, block), storefront filter and badges, reports, full re-test of orders, refunds and payouts | Section 6 passes on review |
+
+DG2 has the highest risk: it changes the code that every order uses. It ships alone, with a comparison test of old and new amounts over many random carts.
+
+## 6. UI Tests Specification
+
+### Group A — Selling (DG1)
+
+- A1 A seller who is not allowed sees no digital choice and a line how to ask; the API refuses too. Staff switch it on → the choice appears; audit row.
+- A2 File product: upload PDF and ZIP → "Being checked", then "Ready". A program file or one above 500 MB is refused with a clear message.
+- A3 Test virus file → "Refused"; the offer cannot be sold; the seller is told.
+- A4 Keys: paste 5 lines with 1 duplicate → 4 added, the duplicate is named. The list shows only the last 4 characters.
+- A5 Staff open the files in the review and approve; the product shows "Instant download" or "Licence key".
+
+### Group B — Buying (DG2, DG3)
+
+- B1 E-book only → no delivery step, no shipping, billing address asked, no cash on delivery. After paying: "Ready to download" and an email with a link.
+- B2 Shirt and e-book of one seller → one checkout, one payment step; totals as in section 3; the e-book is ready at once, the shirt "To confirm".
+- B3 Seller code, spend tier, points and wallet on a mixed cart → order total equals the sum of both parts to the cent.
+- B4 Card that needs the bank check → check once, then both holds. Check refused → nothing is charged and the cart stays.
+- B5 Two buyers take the last key at the same time → one gets it, the other sees "Out of stock".
+- B6 An address outside our zones: e-book can be bought, the shirt cannot.
+- B7 Owning the file already → "You already own this" with a link to it.
+
+### Group C — Using (DG3)
+
+- C1 Download → counter goes from 10 to 9; again within 5 minutes → still 9. After 10 → message and "Ask the seller". The seller adds 10.
+- C2 "Show key" asks once ("no refund after this"), then shows the key with a copy button; it can be read again later.
+- C3 Another buyer, a guest or an old link → no file.
+- C4 Year over → "Access ended" and no download; a key can still be read. Reminder mail 30 days before.
+- C5 Seller suspended or product removed → the buyer can still download.
+
+### Group D — Refunds and money (DG4)
+
+- D1 Unused file on day 5 → "Refund" → money back at once, access ended, credit note; the physical part is unchanged.
+- D2 After a download or after the key was shown → no "Refund"; "Report a problem" opens a dispute. Staff grant it → refund, access ended.
+- D3 Refund and first download at the same moment → only one succeeds.
+- D4 Day 14 passes → the seller's money is free; not before. The physical part keeps 7 days.
+- D5 Chargeback → access blocked, staff see why; won → open again.
+- D6 Refunded unused key is sold to the next buyer; a shown key never.
+
+### Group E — Staff and re-test (DG5)
+
+- E1 Staff see digital sales with the access log, add downloads and block with a note; the key itself is never shown.
+- E2 Orders without digital items: place, pack, deliver, cancel, return, pay out → as before.
+- E3 Seller statement, reports and invoices contain both parts once.
+
+### Group F — Loading, Error & Network Resiliency
+
+- F1 Slow API → skeletons on "My downloads", files and keys; the counter is never shown as 0 while loading.
+- F2 500 or malformed answer on download, show key and refund → message with Try again; no download is counted.
+- F3 Offline → offline message; an interrupted upload can be started again. Double click on Refund, Show key and Download → one request.
+- F4 Scanner down → files stay "Being checked"; everything else works.
+- F5 390 px and dark mode: downloads, key dialog, seller file and key screens without sideways scroll.
+
+## 7. Left out for now
+
+Subscriptions, streaming in the browser, automatic updates, activation limits and checks of keys, keys from the seller's own server, watermarks with the buyer's name, gifts, sales outside the USA, refunds started by the seller.
+
+## Changelog
+
+- 2026-12-21 — Written by Claude after the owner's six decisions.
