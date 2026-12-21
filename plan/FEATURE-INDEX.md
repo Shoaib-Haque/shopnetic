@@ -489,7 +489,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 | Per-sub-order shipping calculation (multi-seller cart split) | Shipped | `39` section 2,4 | Calculated per parcel, from the address's zone since `50` SH1. |
 | Immutable shipping quote snapshot on order placement | Shipped | `39` section 2,3 | Shipping amount is saved on the sub-order; zone, weight and days too since `50` SH1. |
 | Free-shipping / promo zeroing (struck-through original fee) | Shipped | `39` section 2,5 | Free-over threshold and free-shipping codes with the old fee struck through (`34` C2), passed on review 2026-11-30. |
-| Live carrier-rate API integration (FedEx/UPS/DHL-style) | Building | `50` SH4–SH6 / `39` section 6 | Owner 2026-12-16: carrier next to own staff, as part 2: labels, tracking, returns. SH4a and SH4b passed on review 2026-12-18. SH5a with SH5a-fix passed on review 2026-12-18. SH5b built 2026-12-18: buyer, seller and admin order tracking lists + `trackingUrl`, admin `attentionReason` filter + `Mark as checked` + `Lost by carrier` UI, `seller.carrier_no_scan` & `seller.carrier_problem` notices, manual tests T552–T559. Next: SH6 carrier returns. |
+| Live carrier-rate API integration (FedEx/UPS/DHL-style) | Building | `50` SH4–SH6 / `39` section 6 | Owner 2026-12-16: carrier next to own staff, as part 2: labels, tracking, returns. SH4a and SH4b passed on review 2026-12-18. SH5a with SH5a-fix passed on review 2026-12-18. SH5b passed on review 2026-12-21: buyer, seller and admin order tracking lists + `trackingUrl`, admin `attentionReason` filter + `Mark as checked` + `Lost by carrier` UI, `seller.carrier_no_scan` & `seller.carrier_problem` notices, manual tests T552–T559. Next: SH6 carrier returns. |
 
 ## 42 — Order lifecycle, delivery, COD and ledger
 
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-21 — `50` SH5b passed on review: carrier row text only (stays Building until SH6). Done unchanged 132/245 = 53.9 % (launch 57.4 %).
 - 2026-12-18 — `50` SH5b built: carrier tracking UIs, `attentionReason` filter & `Mark as checked`, `Lost by carrier` UI, carrier notices, manual tests T552–T559 (stays Building until SH6). Done unchanged 132/245 = 53.9 % (launch 57.4 %).
 - 2026-12-18 — `50` SH5a with SH5a-fix passed on review: carrier row text only (stays Building until SH5b + SH6). Done unchanged 132/245 = 53.9 % (launch 57.4 %).
 - 2026-12-18 — `50` SH5a built: carrier integration status text updated (stays Building until SH5b + SH6). Done unchanged 132/245 = 53.9 % (launch 57.4 %).
