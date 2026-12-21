@@ -10,6 +10,7 @@ import { recordBoxChange, startBoxBack } from '../operations/box-over.js';
 import { inTransaction, lockParcel } from '../operations/common.js';
 import { syncOrderStatus } from '../operations/parcel.js';
 import { runRefund, type RefundCall } from '../operations/refund.js';
+import { processReturnLabelEvents } from './return-tracking.js';
 import { earnPointsForParcel } from '../points/points.js';
 import {
   PaymentError,
@@ -159,6 +160,15 @@ export async function processTrackingEvent(
   }
 
   const resolvedLabelId = labelId;
+  // plan/50 SH-T79: return and send-back labels move the return, not a box.
+  const owner = await ctx.prisma.shippingLabel.findUnique({
+    where: { id: resolvedLabelId },
+    select: { returnId: true },
+  });
+  if (owner?.returnId) {
+    const n = await processReturnLabelEvents(ctx, resolvedLabelId, owner.returnId, now);
+    return { outcome: 'processed', eventsProcessed: n };
+  }
   const txResult = await inTransaction(ctx.prisma, async (tx) => {
     await lockLabelRow(tx, resolvedLabelId);
     const pending = await tx.trackingEvent.findMany({
@@ -594,11 +604,16 @@ export async function findDailyTrackingCheckLabels(
     Prisma.sql`
       SELECT l."id", l."provider", l."carrier", l."tracking_no" AS "trackingNo"
       FROM "shipping"."label" l
-      JOIN "orders"."parcel" p ON p."id" = l."parcel_id"
+      LEFT JOIN "orders"."parcel" p ON p."id" = l."parcel_id"
+      LEFT JOIN "orders"."return_request" r ON r."id" = l."return_id"
       WHERE l."status" = 'bought'
         AND l."tracking_no" IS NOT NULL
-        AND p."way" = 'carrier'
-        AND p."status" IN ('packed', 'picked_up')
+        AND (
+          (p."way" = 'carrier' AND p."status" IN ('packed', 'picked_up'))
+          -- SH-T79: open return and send-back labels too.
+          OR (r."way" = 'carrier' AND l."kind" = 'return' AND r."status" IN ('approved', 'in_transit'))
+          OR (r."way" = 'carrier' AND l."kind" = 'send_back' AND r."status" = 'sending_back')
+        )
         AND COALESCE(l."last_event_at", l."bought_at", l."created_at") <= ${staleCutoff}
         AND (l."checked_at" IS NULL OR l."checked_at" <= ${checkedCutoff})
       ORDER BY l."checked_at" ASC NULLS FIRST, l."id" ASC

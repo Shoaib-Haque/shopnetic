@@ -22,6 +22,7 @@ export {
 export { beginPartCancel, type PartCancelCall } from './operations/part-cancel.js';
 export * from './carrier/labels.js';
 export * from './carrier/return-labels.js';
+export * from './carrier/return-tracking.js';
 export * from './carrier/tracking.js';
 export * from './carrier/webhook-hmac.js';
 export { shippoCarrierToken } from './carrier/shippo-carrier.js';

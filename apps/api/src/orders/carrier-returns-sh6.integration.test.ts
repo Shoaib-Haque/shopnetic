@@ -4,6 +4,7 @@ import { DomainEvent } from '@shopnetic/events';
 import {
   ensureReturnLabel,
   FakeCarrierProvider,
+  findDailyTrackingCheckLabels,
   findReturnsWantingLabel,
   lookUpBuyingLabel,
   processTrackingEvent,
@@ -23,7 +24,7 @@ const SIZE = { weightG: 900, lengthMm: 300, widthMm: 200, heightMm: 100 };
 const SENDER = { email: 'labels@shopnetic.test', phone: '+15550100100' };
 const meta = {};
 
-describe.skipIf(!hasDb)('Carrier return labels, plan/50 SH6a steps 4-5 (integration)', () => {
+describe.skipIf(!hasDb)('Carrier return labels, plan/50 SH6a steps 4-6 (integration)', () => {
   let kit: BoxesKit;
   let ctx: LabelContext;
   let returns: ReturnsService;
@@ -67,7 +68,8 @@ describe.skipIf(!hasDb)('Carrier return labels, plan/50 SH6a steps 4-5 (integrat
 
   afterAll(() => kit.close());
 
-  async function scan(trackingNo: string, status: 'TRANSIT' | 'DELIVERED', at: Date) {
+  type ScanStatus = 'PRE_TRANSIT' | 'TRANSIT' | 'DELIVERED' | 'RETURNED' | 'FAILURE';
+  async function scan(trackingNo: string, status: ScanStatus, at: Date) {
     const [rec] = await recordTrackingEvents(kit.prisma, {
       provider: 'fake',
       source: 'webhook',
@@ -196,6 +198,8 @@ describe.skipIf(!hasDb)('Carrier return labels, plan/50 SH6a steps 4-5 (integrat
       (await kit.prisma.returnRequest.findUniqueOrThrow({ where: { id: created.id } })).way,
     ).toBe('own_staff');
     expect(await kit.prisma.shippingLabel.count({ where: { returnId: created.id } })).toBe(0);
+    // Left open it would sit in the shared driver pool of other tests.
+    await returns.cancelBuyerReturn(o.buyerId, created.returnNumber);
 
     const carrierBox = await deliveredByCarrier();
     expect(await returnWayOf(kit.prisma, [carrierBox.lineId], false)).toBe('own_staff');
@@ -265,5 +269,155 @@ describe.skipIf(!hasDb)('Carrier return labels, plan/50 SH6a steps 4-5 (integrat
       }),
     ).toBe(0);
     expect(await ensureReturnLabel(ctx, created.id)).toBeNull();
+  });
+
+  // ─── Step 6: scans move the return (SH-T79) and book the label at first use (SH-T76) ───
+
+  async function carrierReturn() {
+    const o = await deliveredByCarrier();
+    const created = await ask(o);
+    const label = await kit.prisma.shippingLabel.findFirstOrThrow({
+      where: { returnId: created.id, kind: 'return' },
+    });
+    return { ...o, ret: created, label };
+  }
+  const journals = (labelId: string) =>
+    kit.prisma.ledgerJournal.findMany({ where: { refType: 'label', refId: labelId } });
+  const outboxOf = (returnId: string, eventType: string) =>
+    kit.prisma.orderOutbox.count({ where: { aggregateId: returnId, eventType } });
+  const retOf = (id: string) => kit.prisma.returnRequest.findUniqueOrThrow({ where: { id } });
+  const labelOf = (id: string) => kit.prisma.shippingLabel.findUniqueOrThrow({ where: { id } });
+
+  it('drop-off scan → in transit and the label is booked once; delivered → received with the 2-day clock', async () => {
+    const { ret, label, boxId } = await carrierReturn();
+    const t0 = Date.now();
+    await scan(label.trackingNo!, 'PRE_TRANSIT', new Date(t0 - 50 * 60_000));
+    expect((await retOf(ret.id)).status).toBe('approved');
+    expect(await journals(label.id)).toHaveLength(0);
+
+    await scan(label.trackingNo!, 'TRANSIT', new Date(t0 - 40 * 60_000));
+    const moving = await retOf(ret.id);
+    expect(moving.status).toBe('in_transit');
+    expect(moving.pickedUpAt?.getTime()).toBe(t0 - 40 * 60_000);
+    const booked = await journals(label.id);
+    expect(booked).toHaveLength(1);
+    expect(booked[0]!.type).toBe('carrier_label');
+    expect(await outboxOf(ret.id, DomainEvent.RETURN_PICKED_UP)).toBe(1);
+
+    await scan(label.trackingNo!, 'TRANSIT', new Date(t0 - 30 * 60_000));
+    expect(await journals(label.id)).toHaveLength(1);
+    expect(await outboxOf(ret.id, DomainEvent.RETURN_PICKED_UP)).toBe(1);
+
+    await scan(label.trackingNo!, 'DELIVERED', new Date(t0 - 20 * 60_000));
+    const arrived = await retOf(ret.id);
+    expect(arrived.status).toBe('received');
+    const clock = arrived.sellerDeadlineAt!.getTime() - arrived.receivedAt!.getTime();
+    expect(clock).toBe(2 * 86_400_000);
+    expect(await outboxOf(ret.id, DomainEvent.RETURN_RECEIVED)).toBe(1);
+    expect(await outboxOf(ret.id, DomainEvent.RETURN_TRACKING_UPDATED)).toBe(4);
+    expect(await kit.prisma.returnEvent.count({ where: { returnId: ret.id } })).toBeGreaterThan(3);
+    // The original box is not touched by the return label.
+    expect((await kit.prisma.parcel.findUniqueOrThrow({ where: { id: boxId } })).status).toBe(
+      'delivered',
+    );
+    // A late scan never moves it back.
+    await scan(label.trackingNo!, 'TRANSIT', new Date(t0 - 35 * 60_000));
+    expect((await retOf(ret.id)).status).toBe('received');
+    expect((await labelOf(label.id)).failureCode).toBeNull();
+    const daily = await findDailyTrackingCheckLabels(
+      kit.prisma,
+      new Date(t0 + 3 * 86_400_000),
+      5000,
+    );
+    expect(daily.map((l) => l.id)).not.toContain(label.id);
+  });
+
+  it('a missed drop-off scan still goes through in transit; problems only flag the label', async () => {
+    const a = await carrierReturn();
+    await scan(a.label.trackingNo!, 'DELIVERED', new Date(Date.now() - 60_000));
+    const ra = await retOf(a.ret.id);
+    expect(ra.status).toBe('received');
+    expect(ra.pickedUpAt).not.toBeNull();
+    expect(await journals(a.label.id)).toHaveLength(1);
+
+    const b = await carrierReturn();
+    const daily = await findDailyTrackingCheckLabels(
+      kit.prisma,
+      new Date(Date.now() + 3 * 86_400_000),
+      5000,
+    );
+    expect(daily.map((l) => l.id)).toContain(b.label.id);
+    await scan(b.label.trackingNo!, 'FAILURE', new Date(Date.now() - 30 * 60_000));
+    expect((await retOf(b.ret.id)).status).toBe('approved');
+    expect((await labelOf(b.label.id)).failureCode).toBe('carrier_problem');
+    await scan(b.label.trackingNo!, 'TRANSIT', new Date(Date.now() - 20 * 60_000));
+    expect((await retOf(b.ret.id)).status).toBe('in_transit');
+    expect((await labelOf(b.label.id)).failureCode).toBeNull();
+    await scan(b.label.trackingNo!, 'RETURNED', new Date(Date.now() - 10 * 60_000));
+    expect((await retOf(b.ret.id)).status).toBe('in_transit');
+    expect((await labelOf(b.label.id)).failureCode).toBe('carrier_problem');
+  });
+
+  it('a label used after the buyer cancelled is booked and flagged, the return stays cancelled', async () => {
+    const { ret, label, buyerId } = await carrierReturn();
+    await returns.cancelBuyerReturn(buyerId, ret.returnNumber);
+    await scan(label.trackingNo!, 'TRANSIT', new Date(Date.now() - 60_000));
+    expect((await retOf(ret.id)).status).toBe('cancelled');
+    expect((await labelOf(label.id)).failureCode).toBe('scan_after_close');
+    expect(await journals(label.id)).toHaveLength(1);
+  });
+
+  it('a send-back label: first scan = left the seller, delivered = closed (send-back is paid at buy)', async () => {
+    const { ret, label } = await carrierReturn();
+    await scan(label.trackingNo!, 'DELIVERED', new Date(Date.now() - 3_600_000));
+    await kit.prisma.returnLine.updateMany({
+      where: { returnId: ret.id },
+      data: { inspection: 'rejected' },
+    });
+    await kit.prisma.returnRequest.update({
+      where: { id: ret.id },
+      data: { status: 'sending_back' },
+    });
+    const back = await kit.prisma.shippingLabel.create({
+      data: {
+        kind: 'send_back',
+        returnId: ret.id,
+        subOrderId: label.subOrderId,
+        sellerId: label.sellerId,
+        status: 'bought',
+        provider: 'fake',
+        rateRef: `fake_rate.ok.USPS.${randomUUID().slice(0, 8)}`,
+        transactionRef: `fake_tx.${randomUUID()}`,
+        trackingNo: `SB${randomUUID().slice(0, 12)}`,
+        carrier: 'USPS',
+        service: 'Ground Advantage',
+        costMinor: 677n,
+        weightG: 900,
+        lengthMm: 300,
+        widthMm: 200,
+        heightMm: 100,
+        boughtAt: new Date(),
+      },
+    });
+    const daily = await findDailyTrackingCheckLabels(
+      kit.prisma,
+      new Date(Date.now() + 3 * 86_400_000),
+      5000,
+    );
+    expect(daily.map((l) => l.id)).toContain(back.id);
+    await scan(back.trackingNo!, 'TRANSIT', new Date(Date.now() - 30 * 60_000));
+    const left = await retOf(ret.id);
+    expect(left.status).toBe('sending_back');
+    expect(left.sendBackPickedUpAt).not.toBeNull();
+    await scan(back.trackingNo!, 'DELIVERED', new Date(Date.now() - 10 * 60_000));
+    const closed = await retOf(ret.id);
+    expect(closed.status).toBe('closed');
+    expect(closed.closedAt).not.toBeNull();
+    expect(await kit.prisma.returnLine.count({ where: { returnId: ret.id, isOpen: true } })).toBe(
+      0,
+    );
+    expect(await outboxOf(ret.id, DomainEvent.RETURN_SENT_BACK)).toBe(1);
+    // Send-back labels are booked when bought, never again at the scan.
+    expect(await journals(back.id)).toHaveLength(0);
   });
 });
