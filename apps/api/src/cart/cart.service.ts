@@ -24,6 +24,7 @@ import { writeCartOutbox } from './cart-outbox.js';
 import { CartRevalidationService } from './cart-revalidation.service.js';
 import { getOwnerKey, type CartOwner } from './cart.types.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
+import { fileCap } from './digital-cap.js';
 
 export { PLATFORM_LINE_QTY_CAP, MAX_CART_LINES, MAX_SAVED_ITEMS };
 
@@ -164,7 +165,7 @@ export class CartService {
       });
     }
 
-    const maxCap = Math.min(offer.maxQty ?? lineCap, availableStock, lineCap);
+    const maxCap = Math.min(offer.maxQty ?? lineCap, availableStock, lineCap, fileCap(offer));
     let requestedQty = Math.max(dto.qty, minQty);
     let wasClamped = false;
     if (requestedQty > maxCap) {
@@ -332,7 +333,7 @@ export class CartService {
     const availableStock = Math.max(0, offer.totalAvailable);
     const minQty = offer.minQty ?? 1;
     const lineCap = this.getLineCap();
-    const maxCap = Math.min(offer.maxQty ?? lineCap, availableStock, lineCap);
+    const maxCap = Math.min(offer.maxQty ?? lineCap, availableStock, lineCap, fileCap(offer));
 
     let finalQty = Math.max(dto.qty, minQty);
     let wasClamped = false;
@@ -737,7 +738,7 @@ export class CartService {
           try {
             const liveOffer = await this.offerService.get(guestItem.offerId);
             availableStock = Math.max(0, liveOffer.totalAvailable);
-            maxOfferQty = liveOffer.maxQty ?? lineCap;
+            maxOfferQty = Math.min(liveOffer.maxQty ?? lineCap, fileCap(liveOffer));
           } catch {
             // keep fallback limits
           }

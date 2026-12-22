@@ -31,7 +31,10 @@
           "stateRequired": "Please select a valid US state",
           "postalCodeInvalid": "ZIP code must be 5 digits or ZIP+4 (e.g. 78701 or 78701-1234)",
           "phoneInvalid": "Phone must be in E.164 format (+1 followed by 10 digits)"
-        }
+        },
+        "billingTitle": "1. Billing Address",
+        "billingNote": "Everything in this order is digital, so nothing is shipped. We need a US address for the bill and the tax.",
+        "useForBilling": "Use this address"
       },
       "delivery": {
         "title": "2. Delivery Review",
@@ -49,7 +52,10 @@
         "qtyLabel": "Qty: {qty}",
         "continueToPayment": "Continue to payment",
         "boxes": "Arrives in {count} boxes",
-        "byCarrier": "Delivered by carrier"
+        "byCarrier": "Delivered by carrier",
+        "digitalHeading": "Digital items from {sellerName}",
+        "digitalReady": "Ready to download or view right after payment",
+        "noShipping": "No shipping"
       },
       "payment": {
         "title": "3. Payment Method",
@@ -70,7 +76,8 @@
           "email_unverified": "Verify your email address to pay in cash.",
           "over_limit": "This order is too large to pay in cash.",
           "several_boxes": "Not possible for this order: a seller sends it in more than one box.",
-          "carrier_zone": "Not possible at this address: a carrier delivers here and takes no cash."
+          "carrier_zone": "Not possible at this address: a carrier delivers here and takes no cash.",
+          "digital_items": "Not possible for this order: digital items are paid by card when you place the order."
         },
         "codSplit": "Each seller sends a parcel of its own. You pay each one when it arrives:",
         "codExact": "Please have the exact amount ready.",
@@ -211,7 +218,8 @@
         "generic": "We couldn't update your wallet use. Please try again.",
         "server": "Something went wrong on our side. Please try again.",
         "offline": "You are offline. Reconnect to use your wallet."
-      }
+      },
+      "alreadyOwned": "You already own this. Find it in your orders; remove it from your cart to go on."
     },
     "points": {
       "heading": "Use points",

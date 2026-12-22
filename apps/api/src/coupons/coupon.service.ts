@@ -48,6 +48,8 @@ export interface SessionPoints {
   applied: number;
   maxUsable: number;
   perSeller: Map<string, bigint>;
+  /** plan/51 DG-T2: points per line, so each seller part takes its own lines' points. */
+  perLine: Map<string, bigint>;
   /** EX2: points expiring within 30 days. */
   expiring: { points: number; expiresAt: string } | null;
 }
@@ -97,6 +99,7 @@ function withPoints(
       applied: result.applied,
       maxUsable: result.maxUsable,
       perSeller: result.perSeller,
+      perLine: result.perLine,
       expiring,
     },
   };
@@ -143,6 +146,7 @@ function toLineForEval(line: CheckoutLine): LineForEval {
     unitPriceMinor: line.unitPriceMinor,
     qty: line.qty,
     onSale: line.onSale,
+    digital: line.kind === 'digital',
   };
 }
 
@@ -399,7 +403,7 @@ export class CouponService {
     await this.prisma.$transaction(async (tx) => {
       const session = await tx.checkoutSession.findFirst({
         where: { id: sessionId, accountId, status: 'open' },
-        include: { lines: true },
+        include: { lines: { orderBy: { id: 'asc' } } },
       });
       if (!session) {
         throw new AppError('CHECKOUT_SESSION_NOT_FOUND', 404, {
@@ -583,7 +587,7 @@ export class CouponService {
     const normalized = normalizeCode(codeRaw);
     const session = await this.prisma.checkoutSession.findFirst({
       where: { id: sessionId, accountId, status: 'open' },
-      include: { lines: true },
+      include: { lines: { orderBy: { id: 'asc' } } },
     });
     if (!session) {
       throw new AppError('CHECKOUT_SESSION_NOT_FOUND', 404, {

@@ -156,7 +156,7 @@ export function StepReviewPlace({
           <div className="space-y-4">
             {session.groups.map((group) => (
               <div
-                key={group.sellerId}
+                key={`${group.sellerId}:${group.kind}`}
                 className="rounded-card border border-border bg-background p-4 space-y-3"
               >
                 <div className="flex items-center justify-between border-b border-border pb-2 text-caption">

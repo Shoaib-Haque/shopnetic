@@ -1,5 +1,9 @@
 import type { Prisma } from '@shopnetic/db';
-import type { PaymentProviderName, PaymentProviderRegistry } from '@shopnetic/payments';
+import {
+  releaseExpiredKeys,
+  type PaymentProviderName,
+  type PaymentProviderRegistry,
+} from '@shopnetic/payments';
 
 export const CHECKOUT_HOLD_QUEUE_NAME = 'checkout-hold-sweep';
 export const CHECKOUT_HOLD_SCHEDULER_ID = 'checkout-hold-every-minute';
@@ -87,6 +91,15 @@ export async function sweepCheckoutHolds({
         },
       });
     }
+  }
+
+  // 1b) plan/51 DG-T8: licence keys whose hold ran out go back to the free keys.
+  if (prisma.$executeRaw) {
+    const freedKeys = await releaseExpiredKeys(
+      { $executeRaw: prisma.$executeRaw.bind(prisma) },
+      now,
+    );
+    if (freedKeys > 0) logger?.info({ freedKeys }, 'Released expired licence key holds');
   }
 
   // 2) Find and expire open sessions past expiresAt

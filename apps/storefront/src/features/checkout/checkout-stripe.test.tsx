@@ -121,6 +121,7 @@ function makeStripeSession(twoSellers = true): CheckoutSessionView {
     campaignPriceMinor: null,
     campaignPlatformPartMinor: 0,
     campaignSellerPartMinor: 0,
+    kind: 'physical' as const,
   };
   const line2 = {
     id: '0193a000-0000-7000-8000-000000000012',
@@ -144,6 +145,7 @@ function makeStripeSession(twoSellers = true): CheckoutSessionView {
     campaignPriceMinor: null,
     campaignPlatformPartMinor: 0,
     campaignSellerPartMinor: 0,
+    kind: 'physical' as const,
   };
   const groups = twoSellers
     ? [
@@ -165,6 +167,7 @@ function makeStripeSession(twoSellers = true): CheckoutSessionView {
           deliverBy: null,
           boxCount: 1,
           way: 'own_staff' as const,
+          kind: 'physical' as const,
           lines: [line1],
         },
         {
@@ -185,6 +188,7 @@ function makeStripeSession(twoSellers = true): CheckoutSessionView {
           deliverBy: null,
           boxCount: 1,
           way: 'own_staff' as const,
+          kind: 'physical' as const,
           lines: [line2],
         },
       ]
@@ -207,6 +211,7 @@ function makeStripeSession(twoSellers = true): CheckoutSessionView {
           deliverBy: null,
           boxCount: 1,
           way: 'own_staff' as const,
+          kind: 'physical' as const,
           lines: [line1],
         },
       ];
@@ -214,6 +219,7 @@ function makeStripeSession(twoSellers = true): CheckoutSessionView {
   return {
     id: '0193a000-0000-7000-8000-000000000001',
     status: 'open',
+    needsDelivery: true,
     currency: 'USD',
     addressId: mockAddress.id,
     wallet: null,

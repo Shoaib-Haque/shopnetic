@@ -98,6 +98,7 @@ export class CartRevalidationService {
         availableStock = Math.max(0, offer.totalAvailable);
         offerMinQty = offer.minQty ?? 1;
         offerMaxQty = offer.maxQty ?? null;
+        if (offer.productKind === 'digital_file') offerMaxQty = 1; // plan/51 DG-P10
 
         try {
           const seller = await this.sellerService.get(offer.sellerId);

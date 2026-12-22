@@ -1,3 +1,4 @@
+import { digitalAvailable } from '@shopnetic/payments';
 import { loadListedCampaignPrices, type Prisma, type PrismaClient } from '@shopnetic/db';
 import { resolveBuybox } from '@shopnetic/contracts';
 import { createLogger } from '@shopnetic/observability';
@@ -9,10 +10,12 @@ export interface BuyboxRecalculateTx
   $executeRaw: Prisma.TransactionClient['$executeRaw'];
   variant: {
     findUnique: Prisma.TransactionClient['variant']['findUnique'];
+    findMany: Prisma.TransactionClient['variant']['findMany'];
   };
   offer: {
     findMany: Prisma.TransactionClient['offer']['findMany'];
   };
+  licenseKey: Pick<Prisma.TransactionClient['licenseKey'], 'groupBy'>;
   seller: {
     findMany: Prisma.TransactionClient['seller']['findMany'];
     findUnique: Prisma.TransactionClient['seller']['findUnique'];
@@ -72,12 +75,22 @@ export async function recalculateBuybox(
       { now, countHeld: false },
     );
 
+    // plan/51 DG-T8: free keys or "always" for a digital offer, which has no stock rows.
+    const digitalUnits =
+      variant?.product && variant.product.kind !== 'physical'
+        ? await digitalAvailable(
+            tx,
+            rawOffers.map((o) => o.id),
+          )
+        : undefined;
+
     const resolved = resolveBuybox({
       offers: rawOffers,
       approvedSellerIds,
       productCurrency: variant?.product?.currency,
       campaignPrices,
       now,
+      digitalUnits,
     });
 
     let winningSellerName: string | null = null;

@@ -1784,26 +1784,28 @@ model CheckoutSession {
 
 /// Frozen cart line item captured in a checkout session.
 model CheckoutLine {
-  id                        String  @id @default(uuid(7)) @db.Uuid
-  sessionId                 String  @map("session_id") @db.Uuid
-  cartItemId                String  @map("cart_item_id") @db.Uuid
-  offerId                   String  @map("offer_id") @db.Uuid
-  sellerId                  String  @map("seller_id") @db.Uuid
-  variantId                 String  @map("variant_id") @db.Uuid
-  productId                 String  @map("product_id") @db.Uuid
+  id                        String   @id @default(uuid(7)) @db.Uuid
+  sessionId                 String   @map("session_id") @db.Uuid
+  cartItemId                String   @map("cart_item_id") @db.Uuid
+  offerId                   String   @map("offer_id") @db.Uuid
+  sellerId                  String   @map("seller_id") @db.Uuid
+  variantId                 String   @map("variant_id") @db.Uuid
+  productId                 String   @map("product_id") @db.Uuid
   qty                       Int
-  unitPriceMinor            BigInt  @map("unit_price_minor")
-  listUnitPriceMinor        BigInt? @map("list_unit_price_minor")
-  onSale                    Boolean @default(false) @map("on_sale")
+  unitPriceMinor            BigInt   @map("unit_price_minor")
+  listUnitPriceMinor        BigInt?  @map("list_unit_price_minor")
+  onSale                    Boolean  @default(false) @map("on_sale")
   /// Volume % that set the unit price (plan/34 VP6); 0 when none.
-  volumeBps                 Int     @default(0) @map("volume_bps")
-  titleSnapshot             Json    @map("title_snapshot") @db.JsonB
-  mediaKey                  String? @map("media_key")
-  sellerNameSnapshot        String  @map("seller_name_snapshot")
-  campaignEntryId           String? @map("campaign_entry_id") @db.Uuid
-  campaignPriceMinor        BigInt? @map("campaign_price_minor")
-  campaignPlatformPartMinor BigInt  @default(0) @map("campaign_platform_part_minor")
-  campaignSellerPartMinor   BigInt  @default(0) @map("campaign_seller_part_minor")
+  volumeBps                 Int      @default(0) @map("volume_bps")
+  titleSnapshot             Json     @map("title_snapshot") @db.JsonB
+  mediaKey                  String?  @map("media_key")
+  sellerNameSnapshot        String   @map("seller_name_snapshot")
+  campaignEntryId           String?  @map("campaign_entry_id") @db.Uuid
+  campaignPriceMinor        BigInt?  @map("campaign_price_minor")
+  campaignPlatformPartMinor BigInt   @default(0) @map("campaign_platform_part_minor")
+  campaignSellerPartMinor   BigInt   @default(0) @map("campaign_seller_part_minor")
+  /// plan/51 DG2: the seller part this line goes to (from the product kind).
+  kind                      PartKind @default(physical)
 
   session CheckoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
@@ -2820,8 +2822,6 @@ model CheckoutAuthorization {
   createdAt        DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  /// Dropped in plan/51 DG2, when a seller can have two parts in one checkout.
-  @@unique([sessionId, sellerId], map: "checkout_auth_session_seller_key")
   @@unique([sessionId, sellerId, kind], map: "checkout_auth_session_seller_kind_key")
   @@index([sessionId, status], map: "checkout_auth_session_status_idx")
   @@map("checkout_authorization")

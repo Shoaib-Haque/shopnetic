@@ -329,7 +329,10 @@ export function StepPayment({
                         <>
                           <span className="block">{t('codSplit')}</span>
                           {groups.map((g) => (
-                            <span key={g.sellerId} className="flex justify-between gap-3">
+                            <span
+                              key={`${g.sellerId}:${g.kind}`}
+                              className="flex justify-between gap-3"
+                            >
                               <span className="min-w-0 break-words">{g.sellerName}</span>
                               <span className="shrink-0 font-semibold tabular-nums">
                                 {formatMoney(g.totalMinor, currency, locale)}
@@ -518,7 +521,10 @@ export function StepPayment({
                         <>
                           <span className="block">{t('codSplit')}</span>
                           {groups.map((g) => (
-                            <span key={g.sellerId} className="flex justify-between gap-3">
+                            <span
+                              key={`${g.sellerId}:${g.kind}`}
+                              className="flex justify-between gap-3"
+                            >
                               <span className="min-w-0 break-words">{g.sellerName}</span>
                               <span className="shrink-0 font-semibold tabular-nums">
                                 {formatMoney(g.totalMinor, currency, locale)}

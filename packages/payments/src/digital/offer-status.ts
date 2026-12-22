@@ -51,10 +51,14 @@ export async function refreshDigitalOfferStatus(
   const kind: ProductKind = variant.product.kind;
   if (kind === 'physical') return null;
   const stock = await digitalOfferStock(tx, offerId);
+  // plan/51 DG2: a key held by an open checkout is still for sale until it is sold; without this the
+  // offer would turn "Out of stock" under the buyer who holds its last key.
+  const heldKeys =
+    kind === 'digital_key' ? await tx.licenseKey.count({ where: { offerId, status: 'held' } }) : 0;
   const next = digitalOfferStatus({
     current: offer.status,
     approved: offer.digitalApprovedAt !== null,
-    sellable: digitalOfferSellable(kind, stock),
+    sellable: digitalOfferSellable(kind, { ...stock, freeKeys: stock.freeKeys + heldKeys }),
   });
   if (next !== offer.status) {
     await tx.offer.update({ where: { id: offerId }, data: { status: next } });

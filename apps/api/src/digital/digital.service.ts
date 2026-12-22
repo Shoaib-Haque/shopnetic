@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { BuyboxService } from '../inventory/buybox.service.js';
 import { z } from 'zod';
 import { assertCan, Permission, type Actor } from '@shopnetic/auth';
 import {
@@ -85,8 +86,23 @@ export class DigitalService {
     private readonly secretBox: SecretBoxService,
     private readonly sellers: SellerService,
     audit: AuditService,
+    @Optional() private readonly buybox?: BuyboxService,
   ) {
     this.record = auditRecordFor(audit, 'digital');
+  }
+
+  /**
+   * The offer's status rule (DG-T28), then its buy box: a digital offer can win it once it can be
+   * sold (plan/51 DG-T8).
+   */
+  private async refreshOffer(tx: Prisma.TransactionClient, offerId: string): Promise<void> {
+    await refreshDigitalOfferStatus(tx, offerId);
+    if (!this.buybox) return;
+    const offer = await tx.offer.findUnique({
+      where: { id: offerId },
+      select: { variantId: true },
+    });
+    if (offer) await this.buybox.recalculate(offer.variantId, tx);
   }
 
   // ── Seller ─────────────────────────────────────────────────────────────────
@@ -256,7 +272,7 @@ export class DigitalService {
           sha256,
         },
       });
-      await refreshDigitalOfferStatus(tx, offerId);
+      await this.refreshOffer(tx, offerId);
       return saved;
     });
     return fileView(row);
@@ -276,7 +292,7 @@ export class DigitalService {
       if (done.count === 0) {
         throw new AppError('DIGITAL_FILE_NOT_FOUND', 404, { detail: 'file not found' });
       }
-      await refreshDigitalOfferStatus(tx, offerId);
+      await this.refreshOffer(tx, offerId);
     });
   }
 
@@ -318,7 +334,7 @@ export class DigitalService {
         });
       }
       if (fresh.length > 0) await tx.licenseKey.createMany({ data: fresh });
-      await refreshDigitalOfferStatus(tx, offerId);
+      await this.refreshOffer(tx, offerId);
       return { added: fresh.length, duplicates, tooLong: parsed.tooLong };
     });
   }
@@ -363,7 +379,7 @@ export class DigitalService {
             })
           : new AppError('DIGITAL_KEY_NOT_FOUND', 404, { detail: 'key not found' });
       }
-      await refreshDigitalOfferStatus(tx, offerId);
+      await this.refreshOffer(tx, offerId);
     });
   }
 
@@ -502,7 +518,7 @@ export class DigitalService {
               }
             : { digitalApprovedAt: null, digitalApprovedBy: null, digitalReviewNote: body.note },
       });
-      await refreshDigitalOfferStatus(tx, offerId);
+      await this.refreshOffer(tx, offerId);
     });
     await this.record(
       actor,

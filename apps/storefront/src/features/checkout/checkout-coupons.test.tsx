@@ -61,6 +61,7 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
   return {
     id: '0193a000-0000-7000-8000-000000000001',
     status: 'open',
+    needsDelivery: true,
     currency: 'USD',
     pointsDiscountMinor: 0,
     points: null,
@@ -110,12 +111,14 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
         campaignPriceMinor: null,
         campaignPlatformPartMinor: 0,
         campaignSellerPartMinor: 0,
+        kind: 'physical' as const,
       },
     ],
     groups: [
       {
         boxCount: 1,
         way: 'own_staff',
+        kind: 'physical' as const,
         sellerId: '0193a000-0000-7000-8000-000000000024',
         sellerName: 'Apex Sellers',
         itemsSubtotalMinor: 5000,
@@ -154,6 +157,7 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
             campaignPriceMinor: null,
             campaignPlatformPartMinor: 0,
             campaignSellerPartMinor: 0,
+            kind: 'physical' as const,
           },
         ],
       },

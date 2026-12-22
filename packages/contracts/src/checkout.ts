@@ -7,6 +7,7 @@ import { appliedDealViewSchema, dealNudgeViewSchema } from './bogo-deals.js';
 import { checkoutPointsViewSchema } from './points.js';
 import { checkoutWalletViewSchema } from './wallet.js';
 import { deliveryWaySchema } from './shipping.js';
+import { partKindSchema } from './digital.js';
 
 export const checkoutSessionStatusSchema = z.enum(['open', 'placed', 'abandoned', 'expired']);
 export type CheckoutSessionStatus = z.infer<typeof checkoutSessionStatusSchema>;
@@ -36,11 +37,18 @@ export const checkoutLineViewSchema = z.object({
   campaignPriceMinor: z.number().int().min(0).nullable().default(null),
   campaignPlatformPartMinor: z.number().int().min(0).default(0),
   campaignSellerPartMinor: z.number().int().min(0).default(0),
+  /** plan/51 DG-T1: the seller part this line goes to. */
+  kind: partKindSchema.default('physical'),
 });
 export type CheckoutLineView = z.infer<typeof checkoutLineViewSchema>;
 
+/**
+ * One seller part (plan/51 DG-T1): a seller with physical and digital items has two groups, one per
+ * `kind`. A digital part has no shipping, box or delivery day.
+ */
 export const sellerCheckoutGroupSchema = z.object({
   sellerId: z.string().uuid(),
+  kind: partKindSchema.default('physical'),
   sellerName: z.string(),
   itemsSubtotalMinor: z.number().int().min(0),
   shippingMinor: z.number().int().min(0),
@@ -77,6 +85,8 @@ export const codStatusSchema = z.enum([
   'several_boxes',
   // plan/50 SH-T54: the address is in a zone a carrier delivers; a carrier takes no cash.
   'carrier_zone',
+  // plan/51 DG-P3: the cart has a digital item; it is paid by card when the order is placed.
+  'digital_items',
 ]);
 export type CodStatus = z.infer<typeof codStatusSchema>;
 
@@ -133,6 +143,11 @@ export const checkoutSessionViewSchema = z.object({
   wallet: checkoutWalletViewSchema.nullable().default(null),
   groups: z.array(sellerCheckoutGroupSchema),
   lines: z.array(checkoutLineViewSchema),
+  /**
+   * plan/51 DG-T9: false when every line is digital; then there is no delivery step and no
+   * shipping, and the address is the billing address (DG-P9).
+   */
+  needsDelivery: z.boolean().default(true),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });

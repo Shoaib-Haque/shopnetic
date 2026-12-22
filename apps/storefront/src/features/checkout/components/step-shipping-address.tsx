@@ -39,6 +39,8 @@ export interface StepShippingAddressProps {
   onOpen: () => void;
   onSelectAddress: (addressId: string) => Promise<void>;
   onAddressCreated: (address: AddressView) => void;
+  /** plan/51 DG-P9: every item is digital; the address is asked as the billing address. */
+  billing?: boolean;
 }
 
 export function StepShippingAddress({
@@ -49,6 +51,7 @@ export function StepShippingAddress({
   onOpen,
   onSelectAddress,
   onAddressCreated,
+  billing = false,
 }: StepShippingAddressProps) {
   const t = useTranslations('checkout.steps.shipping');
   const tErrors = useTranslations('checkout.errors');
@@ -146,7 +149,10 @@ export function StepShippingAddress({
           >
             {isCompleted ? <Check className="h-4 w-4" /> : '1'}
           </span>
-          <h2 className="text-h3 text-foreground">{t('title')}</h2>
+          <div>
+            <h2 className="text-h3 text-foreground">{t(billing ? 'billingTitle' : 'title')}</h2>
+            {billing && <p className="text-caption text-muted-foreground">{t('billingNote')}</p>}
+          </div>
         </div>
 
         {isCompleted && !isOpen && (
@@ -225,7 +231,7 @@ export function StepShippingAddress({
                           }}
                           className="h-11 min-h-[44px] text-caption font-semibold px-4"
                         >
-                          {t('deliverHere')}
+                          {t(billing ? 'useForBilling' : 'deliverHere')}
                         </Button>
                       </div>
                     </div>

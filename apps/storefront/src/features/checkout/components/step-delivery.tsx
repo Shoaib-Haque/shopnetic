@@ -111,15 +111,23 @@ export function StepDelivery({
                       (c.ownerType === 'seller' ? c.sellerId === group.sellerId : true),
                   )?.code ?? null)
                 : null;
+            // plan/51 DG-T1: a seller can have a physical and a digital part. Deals show once per
+            // seller, on the physical part when there is one.
+            const digital = group.kind === 'digital';
+            const showDeals =
+              !digital ||
+              !session.groups.some((g) => g.sellerId === group.sellerId && g.kind === 'physical');
             return (
               <div
-                key={group.sellerId}
+                key={`${group.sellerId}:${group.kind}`}
                 className="rounded-card border border-border bg-background p-4 space-y-4"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-border pb-3 gap-1">
                   <div>
                     <h3 className="text-body-sm font-bold text-foreground">
-                      {t('sellerHeading', { sellerName: group.sellerName })}
+                      {t(digital ? 'digitalHeading' : 'sellerHeading', {
+                        sellerName: group.sellerName,
+                      })}
                     </h3>
                     <p className="text-caption text-muted-foreground">
                       <DeliveryTime group={group} locale={locale} />
@@ -138,7 +146,11 @@ export function StepDelivery({
                         {formatMoney(group.fullShippingMinor, session.currency, locale)}
                       </span>
                     )}
-                    {group.delivers ? (
+                    {digital ? (
+                      <span className="text-body-sm font-semibold text-muted-foreground">
+                        {t('noShipping')}
+                      </span>
+                    ) : group.delivers ? (
                       <span
                         className={`text-body-sm font-semibold ${isFree ? 'text-success' : 'text-foreground'}`}
                       >
@@ -159,12 +171,14 @@ export function StepDelivery({
                 </div>
 
                 {/* C4 deals on this parcel, then what is missing for the next set (BG13). */}
-                <DealBannerList
-                  applied={session.appliedDeals.filter((d) => d.sellerId === group.sellerId)}
-                  nudges={session.dealNudges.filter((n) => n.sellerId === group.sellerId)}
-                  locale={locale}
-                  currency={session.currency}
-                />
+                {showDeals && (
+                  <DealBannerList
+                    applied={session.appliedDeals.filter((d) => d.sellerId === group.sellerId)}
+                    nudges={session.dealNudges.filter((n) => n.sellerId === group.sellerId)}
+                    locale={locale}
+                    currency={session.currency}
+                  />
+                )}
 
                 {/* Items in this shipment */}
                 <div className="divide-y divide-border/60">

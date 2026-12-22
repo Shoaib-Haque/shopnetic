@@ -99,10 +99,12 @@ function makeSession(paymentProvider: 'stripe' | 'fake' = 'stripe'): CheckoutSes
     campaignPriceMinor: null,
     campaignPlatformPartMinor: 0,
     campaignSellerPartMinor: 0,
+    kind: 'physical' as const,
   };
   return {
     id: '0193a000-0000-7000-8000-000000000001',
     status: 'open',
+    needsDelivery: true,
     currency: 'USD',
     addressId: mockAddress.id,
     wallet: null,
@@ -131,6 +133,7 @@ function makeSession(paymentProvider: 'stripe' | 'fake' = 'stripe'): CheckoutSes
       {
         boxCount: 1,
         way: 'own_staff',
+        kind: 'physical' as const,
         sellerId: line.sellerId,
         sellerName: 'Seller A',
         itemsSubtotalMinor: 2000,

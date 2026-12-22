@@ -144,6 +144,18 @@ export function CheckoutView({ locale }: { locale: string }) {
     review: false,
   });
 
+  // plan/51 DG-T9: an order with only digital items has no delivery step; the address is the
+  // billing address (DG-P9), so the buyer goes on to payment.
+  const goPastAddress = useCallback((sess: Pick<CheckoutSessionView, 'needsDelivery'> | null) => {
+    if (sess && !sess.needsDelivery) {
+      setCompletedSteps((prev) => ({ ...prev, shipping: true, delivery: true }));
+      setActiveStep('payment');
+      return;
+    }
+    setCompletedSteps((prev) => ({ ...prev, shipping: true }));
+    setActiveStep('delivery');
+  }, []);
+
   // Stock hold state
   const [holdExpiresAt, setHoldExpiresAt] = useState<Date | null>(null);
   const [holdRemainingSeconds, setHoldRemainingSeconds] = useState<number | null>(null);
@@ -285,6 +297,12 @@ export function CheckoutView({ locale }: { locale: string }) {
             router.replace(`/${locale}/cart`);
             return;
           }
+          // plan/51 DG-P10 (B7): the buyer already owns this file and its year still runs.
+          if (sessionJson?.error?.code === 'DIGITAL_ALREADY_OWNED') {
+            notify.error(tErrors('alreadyOwned'));
+            router.replace(`/${locale}/cart`);
+            return;
+          }
           if (sessionJson?.error?.code === 'CART_BLOCKED') {
             notify.error(tErrors('reviewCartFirst'));
             router.replace(`/${locale}/cart`);
@@ -355,8 +373,7 @@ export function CheckoutView({ locale }: { locale: string }) {
 
         // Advance steps based on session state
         if (sessionAddressId) {
-          setCompletedSteps((prev) => ({ ...prev, shipping: true }));
-          setActiveStep('delivery');
+          goPastAddress(sess);
         } else if (initialAddressId) {
           // If address exists but not set on session, set it
           void handleSelectAddress(initialAddressId, sess.id);
@@ -407,8 +424,7 @@ export function CheckoutView({ locale }: { locale: string }) {
       }
 
       setSession(json.data);
-      setCompletedSteps((prev) => ({ ...prev, shipping: true }));
-      setActiveStep('delivery');
+      goPastAddress(json.data);
     } catch {
       notify.error(tErrors('updateAddressNetwork'));
     }
@@ -1200,8 +1216,7 @@ export function CheckoutView({ locale }: { locale: string }) {
   const handleContinueCurrentStep = () => {
     if (activeStep === 'shipping') {
       if (selectedAddressId) {
-        setCompletedSteps((prev) => ({ ...prev, shipping: true }));
-        setActiveStep('delivery');
+        goPastAddress(session);
       } else {
         notify.error(tErrors('selectShippingAddress'));
       }
@@ -1297,22 +1312,25 @@ export function CheckoutView({ locale }: { locale: string }) {
             onAddressCreated={(newAddr) => {
               setAddresses((prev) => [newAddr, ...prev]);
             }}
+            billing={!session.needsDelivery}
           />
 
-          {/* Step 2: Delivery Review */}
-          <StepDelivery
-            session={session}
-            locale={locale}
-            isOpen={activeStep === 'delivery'}
-            isCompleted={completedSteps.delivery}
-            onOpen={() => setActiveStep('delivery')}
-            isOffline={isOffline}
-            onChangeAddress={() => setActiveStep('shipping')}
-            onContinue={() => {
-              setCompletedSteps((prev) => ({ ...prev, delivery: true }));
-              setActiveStep('payment');
-            }}
-          />
+          {/* Step 2: Delivery Review (none when every item is digital, plan/51 DG-T9) */}
+          {session.needsDelivery && (
+            <StepDelivery
+              session={session}
+              locale={locale}
+              isOpen={activeStep === 'delivery'}
+              isCompleted={completedSteps.delivery}
+              onOpen={() => setActiveStep('delivery')}
+              isOffline={isOffline}
+              onChangeAddress={() => setActiveStep('shipping')}
+              onContinue={() => {
+                setCompletedSteps((prev) => ({ ...prev, delivery: true }));
+                setActiveStep('payment');
+              }}
+            />
+          )}
 
           {/* Step 3: Payment Method */}
           <StepPayment
@@ -1431,8 +1449,7 @@ export function CheckoutView({ locale }: { locale: string }) {
                 type="button"
                 onClick={() => {
                   if (selectedAddressId) {
-                    setCompletedSteps((prev) => ({ ...prev, shipping: true }));
-                    setActiveStep('delivery');
+                    goPastAddress(session);
                   } else {
                     notify.error(tErrors('selectShippingAddress'));
                   }

@@ -32,10 +32,17 @@ import {
   type OrderDetailView,
   POINTS_MIN_BALANCE,
   POINTS_STEP,
+  partKindOf,
+  type PartKind,
 } from '@shopnetic/contracts';
 import {
   allocateWallet,
+  digitalKinds,
+  holdLicenseKeys,
   lockWallet,
+  refreshDigitalOfferStatus,
+  releaseHeldKeys,
+  sellHeldKeys,
   ensureBoxes,
   mapStripeDeclineError,
   planBoxes,
@@ -63,6 +70,7 @@ import { ShippingPriceService, type ShippingQuote } from '../shipping/shipping-p
 import { PLACEMENT_MIN_REMAINING_MS, TaxService, type TaxQuoteResult } from '../tax/tax.service.js';
 import { TaxInputsService } from '../tax/tax-inputs.service.js';
 import { changedMindReturnable } from '../catalog/returnable.js';
+import { ownedFileOffers } from '../digital/owned-files.js';
 import {
   parseStoredTaxQuote,
   type StoredTaxQuote,
@@ -151,30 +159,88 @@ function toCouponEvalLines<
   );
 }
 
-function mergeSellerDiscounts(
-  couponPerSeller: ReadonlyMap<
-    string,
-    { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }
-  >,
+/**
+ * plan/51 DG-T1: a seller part is seller + kind. The physical part keeps the bare seller id, so a
+ * cart without digital items has the same keys (tax parcels, card holds, sub-orders) as before.
+ */
+export function partKey(sellerId: string, kind: PartKind): string {
+  return kind === 'digital' ? `${sellerId}:digital` : sellerId;
+}
+
+function partOf(l: Pick<CheckoutLine, 'sellerId' | 'kind'>): string {
+  return partKey(l.sellerId, l.kind);
+}
+
+interface CheckoutPart {
+  key: string;
+  sellerId: string;
+  kind: PartKind;
+}
+
+/** The parts of these lines in line order: the order of tax parcels and sub-orders. */
+function partsOf(lines: readonly Pick<CheckoutLine, 'sellerId' | 'kind'>[]): CheckoutPart[] {
+  const parts = new Map<string, CheckoutPart>();
+  for (const l of lines) {
+    const key = partOf(l);
+    if (!parts.has(key)) parts.set(key, { key, sellerId: l.sellerId, kind: l.kind });
+  }
+  return [...parts.values()];
+}
+
+/** A per-line amount added up per part. */
+function sumByPart(
+  lines: readonly Pick<CheckoutLine, 'id' | 'sellerId' | 'kind'>[],
+  perLine: ReadonlyMap<string, bigint> | undefined,
+): Map<string, bigint> {
+  const out = new Map<string, bigint>();
+  for (const l of lines) {
+    const amount = perLine?.get(l.id);
+    if (amount === undefined) continue;
+    const key = partOf(l);
+    out.set(key, (out.get(key) ?? 0n) + amount);
+  }
+  return out;
+}
+
+type DiscountParts = { platformDiscountMinor: bigint; sellerDiscountMinor: bigint };
+
+/**
+ * plan/51 DG-T2: codes, deals, tiers and points are worked out per seller over all of the seller's
+ * items; each line takes its own share to its part. Campaign parts are per line already (CM-T21).
+ */
+function partDiscounts(
+  perLine: ReadonlyMap<string, DiscountParts>,
   lines: readonly Pick<
     CheckoutLine,
-    'sellerId' | 'campaignEntryId' | 'campaignPlatformPartMinor' | 'campaignSellerPartMinor'
+    | 'id'
+    | 'sellerId'
+    | 'kind'
+    | 'campaignEntryId'
+    | 'campaignPlatformPartMinor'
+    | 'campaignSellerPartMinor'
   >[],
-): Map<string, { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }> {
-  const merged = new Map<string, { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }>();
-  for (const [sId, d] of couponPerSeller.entries()) {
-    merged.set(sId, { ...d });
-  }
+): Map<string, DiscountParts> {
+  const out = new Map<string, DiscountParts>();
   for (const l of lines) {
-    if (!l.campaignEntryId) continue;
-    const prev = merged.get(l.sellerId) ?? { platformDiscountMinor: 0n, sellerDiscountMinor: 0n };
-    merged.set(l.sellerId, {
-      platformDiscountMinor: prev.platformDiscountMinor + l.campaignPlatformPartMinor,
-      sellerDiscountMinor: prev.sellerDiscountMinor + l.campaignSellerPartMinor,
+    const key = partOf(l);
+    const prev = out.get(key) ?? { platformDiscountMinor: 0n, sellerDiscountMinor: 0n };
+    const d = perLine.get(l.id);
+    const campaign = l.campaignEntryId !== null;
+    out.set(key, {
+      platformDiscountMinor:
+        prev.platformDiscountMinor +
+        (d?.platformDiscountMinor ?? 0n) +
+        (campaign ? l.campaignPlatformPartMinor : 0n),
+      sellerDiscountMinor:
+        prev.sellerDiscountMinor +
+        (d?.sellerDiscountMinor ?? 0n) +
+        (campaign ? l.campaignSellerPartMinor : 0n),
     });
   }
-  return merged;
+  return out;
 }
+
+const isPhysical = (l: Pick<CheckoutLine, 'kind'>): boolean => l.kind === 'physical';
 
 interface GroupMeta {
   shippingMinor: number;
@@ -250,8 +316,11 @@ export function toCheckoutSessionView(
   wallet: CheckoutWalletView | null = null,
   campaignNames: ReadonlyMap<string, string> = new Map(),
 ): CheckoutSessionView {
-  // Group lines by seller
-  const sellerMap = new Map<string, { sellerName: string; lines: CheckoutLineView[] }>();
+  // One group per seller part (plan/51 DG-T1). Every map passed in is keyed by `partKey`.
+  const sellerMap = new Map<
+    string,
+    { sellerId: string; kind: PartKind; sellerName: string; lines: CheckoutLineView[] }
+  >();
 
   const lineViews: CheckoutLineView[] = session.lines.map((line) => {
     const titleObj = line.titleSnapshot as Record<string, unknown> | null;
@@ -284,38 +353,46 @@ export function toCheckoutSessionView(
       campaignPriceMinor: line.campaignPriceMinor !== null ? Number(line.campaignPriceMinor) : null,
       campaignPlatformPartMinor: Number(line.campaignPlatformPartMinor),
       campaignSellerPartMinor: Number(line.campaignSellerPartMinor),
+      kind: line.kind,
     };
 
-    let group = sellerMap.get(line.sellerId);
+    const key = partOf(line);
+    let group = sellerMap.get(key);
     if (!group) {
-      group = { sellerName: line.sellerNameSnapshot, lines: [] };
-      sellerMap.set(line.sellerId, group);
+      group = {
+        sellerId: line.sellerId,
+        kind: line.kind,
+        sellerName: line.sellerNameSnapshot,
+        lines: [],
+      };
+      sellerMap.set(key, group);
     }
     group.lines.push(lv);
 
     return lv;
   });
 
-  const groups: SellerCheckoutGroup[] = Array.from(sellerMap.entries()).map(([sellerId, group]) => {
+  const groups: SellerCheckoutGroup[] = Array.from(sellerMap.entries()).map(([key, group]) => {
     const itemsSubtotalMinor = group.lines.reduce((acc, l) => acc + l.lineTotalMinor, 0);
-    const meta = groupMeta.get(sellerId);
+    const meta = groupMeta.get(key);
     const shippingMinor = meta ? meta.shippingMinor : 0;
     const shippingDiscountMinor = meta ? meta.shippingDiscountMinor : 0;
     const taxMinor = meta ? meta.taxMinor : 0;
     const handlingDays = meta ? meta.handlingDays : 1;
-    const sellerDisc = perSellerDiscounts.get(sellerId);
+    const sellerDisc = perSellerDiscounts.get(key);
     const discountMinor = Number(
       (sellerDisc?.platformDiscountMinor ?? 0n) + (sellerDisc?.sellerDiscountMinor ?? 0n),
     );
-    const spendTierDiscountMinor = Number(perSellerSpendTier.get(sellerId) ?? 0n);
-    const dealDiscountMinor = Number(deals.perSellerDeal?.get(sellerId) ?? 0n);
+    const spendTierDiscountMinor = Number(perSellerSpendTier.get(key) ?? 0n);
+    const dealDiscountMinor = Number(deals.perSellerDeal?.get(key) ?? 0n);
     const totalMinor =
       Math.max(0, itemsSubtotalMinor - discountMinor) +
       Math.max(0, shippingMinor - shippingDiscountMinor) +
       taxMinor;
 
     return {
-      sellerId,
+      sellerId: group.sellerId,
+      kind: group.kind,
       sellerName: group.sellerName,
       itemsSubtotalMinor,
       shippingMinor,
@@ -323,7 +400,7 @@ export function toCheckoutSessionView(
       discountMinor,
       spendTierDiscountMinor,
       dealDiscountMinor,
-      pointsDiscountMinor: Number(perSellerPoints.get(sellerId) ?? 0n),
+      pointsDiscountMinor: Number(perSellerPoints.get(key) ?? 0n),
       shippingDiscountMinor,
       totalMinor,
       handlingDays,
@@ -365,6 +442,7 @@ export function toCheckoutSessionView(
     orderId: session.orderId,
     groups,
     lines: lineViews,
+    needsDelivery: session.lines.some(isPhysical),
     createdAt: session.createdAt.toISOString(),
     updatedAt: session.updatedAt.toISOString(),
   };
@@ -561,35 +639,37 @@ export class CheckoutService {
   private readonly taxInputs: TaxInputsService;
 
   /**
-   * plan/33 TX-T7: one tax parcel per seller (in `sellerOrder`), lines at their amount after
-   * codes, deals, tiers and points (plan/34 T8), shipping after shipping discounts.
+   * plan/33 TX-T7: one tax parcel per seller part (`parts`, plan/51 DG-T1), lines at their amount
+   * after codes, deals, tiers and points (plan/34 T8), shipping after shipping discounts. A digital
+   * part has no shipping and no ship-from address: it is taxed where the buyer is.
    */
   private async taxInput(
     accountId: string,
     address: AddressView,
     lines: readonly Pick<
       CheckoutLine,
-      'id' | 'sellerId' | 'productId' | 'qty' | 'unitPriceMinor'
+      'id' | 'sellerId' | 'kind' | 'productId' | 'qty' | 'unitPriceMinor'
     >[],
-    sellerOrder: readonly string[],
+    parts: readonly CheckoutPart[],
     couponEval: Pick<SessionEvaluation, 'perLine' | 'perSellerShipping'>,
     shippingBySeller: ReadonlyMap<string, bigint>,
   ): Promise<{ input: TaxQuoteInput; exempt: CheckoutTaxExempt | null }> {
     const [codes, shipFrom, exempt] = await Promise.all([
       this.taxInputs.taxCodesFor(lines.map((l) => l.productId)),
-      this.taxInputs.shipFromFor(sellerOrder),
+      this.taxInputs.shipFromFor([...new Set(parts.map((p) => p.sellerId))]),
       this.taxInputs.exemptionFor(accountId),
     ]);
-    const parcels: TaxParcelInput[] = sellerOrder.map((sellerId) => {
-      const shippingMinor = shippingBySeller.get(sellerId) ?? 0n;
-      const shipDisc = couponEval.perSellerShipping.get(sellerId);
+    const parcels: TaxParcelInput[] = parts.map((part) => {
+      const physical = part.kind === 'physical';
+      const shippingMinor = physical ? (shippingBySeller.get(part.sellerId) ?? 0n) : 0n;
+      const shipDisc = physical ? couponEval.perSellerShipping.get(part.sellerId) : undefined;
       const shipDiscTotal =
         (shipDisc?.platformShippingDiscountMinor ?? 0n) +
         (shipDisc?.sellerShippingDiscountMinor ?? 0n);
       return {
-        key: sellerId,
+        key: part.key,
         lines: lines
-          .filter((l) => l.sellerId === sellerId)
+          .filter((l) => partOf(l) === part.key)
           .map((l) => {
             const gross = l.unitPriceMinor * BigInt(l.qty);
             const d = couponEval.perLine.get(l.id);
@@ -602,7 +682,7 @@ export class CheckoutService {
             };
           }),
         shippingMinor: shippingMinor > shipDiscTotal ? shippingMinor - shipDiscTotal : 0n,
-        shipFrom: shipFrom.get(sellerId) ?? null,
+        shipFrom: physical ? (shipFrom.get(part.sellerId) ?? null) : null,
       };
     });
     return { input: { address, exempt: exempt !== null, parcels }, exempt };
@@ -617,9 +697,9 @@ export class CheckoutService {
     address: AddressView,
     lines: readonly Pick<
       CheckoutLine,
-      'id' | 'sellerId' | 'productId' | 'qty' | 'unitPriceMinor'
+      'id' | 'sellerId' | 'kind' | 'productId' | 'qty' | 'unitPriceMinor'
     >[],
-    sellerOrder: readonly string[],
+    parts: readonly CheckoutPart[],
     couponEval: Pick<SessionEvaluation, 'perLine' | 'perSellerShipping'>,
     shippingBySeller: ReadonlyMap<string, bigint>,
   ): Promise<{
@@ -631,7 +711,7 @@ export class CheckoutService {
       session.accountId,
       address,
       lines,
-      sellerOrder,
+      parts,
       couponEval,
       shippingBySeller,
     );
@@ -653,12 +733,14 @@ export class CheckoutService {
 
   /**
    * How many boxes each seller sends: from the units this session holds, or before the hold from
-   * the stock of this moment.
+   * the stock of this moment. Physical lines only: a digital part has no box (plan/51 DG-T3).
    */
   private async boxCounts(
     session: Pick<CheckoutSession, 'id'> & { lines: CheckoutLine[] },
   ): Promise<ReadonlyMap<string, number>> {
-    const offerIds = session.lines.map((l) => l.offerId);
+    const lines = session.lines.filter(isPhysical);
+    if (lines.length === 0) return new Map();
+    const offerIds = lines.map((l) => l.offerId);
     const [held, stocks] = await Promise.all([
       this.prisma.stockReservation.findMany({
         where: { sessionId: session.id, status: { in: ['held', 'committed'] } },
@@ -677,7 +759,7 @@ export class CheckoutService {
       }),
     ]);
     if (held.length > 0) {
-      const sellerOf = new Map(session.lines.map((l) => [l.offerId, l.sellerId]));
+      const sellerOf = new Map(lines.map((l) => [l.offerId, l.sellerId]));
       const warehouses = new Map<string, Set<string>>();
       for (const h of held) {
         const sellerId = sellerOf.get(h.offerId);
@@ -688,7 +770,7 @@ export class CheckoutService {
       return new Map([...warehouses].map(([sellerId, own]) => [sellerId, own.size]));
     }
     return new Map(
-      [...planSellerBoxes(session.lines, stocks)].map(([sellerId, plan]) => [
+      [...planSellerBoxes(lines, stocks)].map(([sellerId, plan]) => [
         sellerId,
         plan.ok ? plan.boxes.length : 1,
       ]),
@@ -702,9 +784,12 @@ export class CheckoutService {
     knownQuote?: ShippingQuote,
   ): Promise<CheckoutSessionView> {
     const offerIds = session.lines.map((l) => l.offerId);
-    const quote = address
-      ? (knownQuote ?? (await this.shippingPrices.quote(address, session.lines)))
-      : undefined;
+    // plan/51 DG-T9: only physical items are shipped; a digital-only cart has no zone or fee.
+    const physicalLines = session.lines.filter(isPhysical);
+    const quote =
+      address && physicalLines.length > 0
+        ? (knownQuote ?? (await this.shippingPrices.quote(address, physicalLines)))
+        : undefined;
     const shippingBySeller = new Map<string, bigint>();
     const fullShippingBySeller = new Map<string, bigint>();
     const shippingForItems = quote
@@ -756,18 +841,20 @@ export class CheckoutService {
     const appliedCoupons = await this.coupons.getActiveClaims(session.id);
     const offerMap = new Map(offers.map((o) => [o.id, o.handlingDays]));
 
-    // Group lines by seller
+    // Group lines by seller part (plan/51 DG-T1)
+    const parts = partsOf(session.lines);
     const sellerSubtotals = new Map<string, bigint>();
     const sellerOfferIds = new Map<string, string[]>();
 
     for (const line of session.lines) {
-      const cur = sellerSubtotals.get(line.sellerId) ?? 0n;
-      sellerSubtotals.set(line.sellerId, cur + line.unitPriceMinor * BigInt(line.qty));
+      const key = partOf(line);
+      const cur = sellerSubtotals.get(key) ?? 0n;
+      sellerSubtotals.set(key, cur + line.unitPriceMinor * BigInt(line.qty));
 
-      let oList = sellerOfferIds.get(line.sellerId);
+      let oList = sellerOfferIds.get(key);
       if (!oList) {
         oList = [];
-        sellerOfferIds.set(line.sellerId, oList);
+        sellerOfferIds.set(key, oList);
       }
       oList.push(line.offerId);
     }
@@ -780,12 +867,11 @@ export class CheckoutService {
     let taxExempt: CheckoutTaxExempt | null = null;
     let storedTax: StoredTaxQuote | null = null;
     if (address) {
-      const sellerList = Array.from(sellerSubtotals.keys());
       const taxed = await this.quoteForView(
         session,
         address,
         couponEvalLines,
-        sellerList,
+        parts,
         couponEval,
         shippingBySeller,
       );
@@ -794,18 +880,33 @@ export class CheckoutService {
       storedTax = taxed.result?.stored ?? null;
       const taxQuotes = taxed.result?.parcels.map((p) => p.taxMinor) ?? [];
 
-      for (let i = 0; i < sellerList.length; i++) {
-        const sellerId = sellerList[i]!;
+      for (let i = 0; i < parts.length; i++) {
+        const part = parts[i]!;
+        const sellerId = part.sellerId;
+        const taxMinor = taxQuotes[i] ?? 0n;
+        if (part.kind === 'digital') {
+          // plan/51 DG-T3, DG-T9: no shipping, box or delivery day.
+          groupMeta.set(part.key, {
+            shippingMinor: 0,
+            shippingDiscountMinor: 0,
+            taxMinor: Number(taxMinor),
+            handlingDays: 1,
+            delivers: true,
+            fullShippingMinor: 0,
+            deliverBy: null,
+            boxCount: 1,
+          });
+          continue;
+        }
         const shipMinor = shippingBySeller.get(sellerId) ?? 0n;
         const shipDisc = couponEval.perSellerShipping.get(sellerId);
         const shipDiscTotal =
           (shipDisc?.platformShippingDiscountMinor ?? 0n) +
           (shipDisc?.sellerShippingDiscountMinor ?? 0n);
-        const taxMinor = taxQuotes[i] ?? 0n;
-        const lineOffers = sellerOfferIds.get(sellerId) ?? [];
+        const lineOffers = sellerOfferIds.get(part.key) ?? [];
         const handlingDays = Math.max(...lineOffers.map((oid) => offerMap.get(oid) ?? 1), 1);
 
-        groupMeta.set(sellerId, {
+        groupMeta.set(part.key, {
           shippingMinor: Number(shipMinor),
           shippingDiscountMinor: Number(shipDiscTotal),
           taxMinor: Number(taxMinor),
@@ -818,21 +919,24 @@ export class CheckoutService {
         });
       }
     } else {
-      for (const [sellerId] of sellerSubtotals.entries()) {
-        const lineOffers = sellerOfferIds.get(sellerId) ?? [];
-        const handlingDays = Math.max(...lineOffers.map((oid) => offerMap.get(oid) ?? 1), 1);
+      for (const part of parts) {
+        const lineOffers = sellerOfferIds.get(part.key) ?? [];
+        const physical = part.kind === 'physical';
+        const handlingDays = physical
+          ? Math.max(...lineOffers.map((oid) => offerMap.get(oid) ?? 1), 1)
+          : 1;
 
-        groupMeta.set(sellerId, {
+        groupMeta.set(part.key, {
           shippingMinor: 0,
           shippingDiscountMinor: 0,
           taxMinor: 0,
           handlingDays,
-          boxCount: boxCounts.get(sellerId) ?? 1,
+          boxCount: physical ? (boxCounts.get(part.sellerId) ?? 1) : 1,
         });
       }
     }
 
-    const combinedPerSellerDiscounts = mergeSellerDiscounts(couponEval.perSeller, session.lines);
+    const combinedPerSellerDiscounts = partDiscounts(couponEval.perLine, session.lines);
 
     // M1: keep session-level totals in sync with live tier/coupon/group evaluation
     let nextItemsSubtotalMinor = 0n;
@@ -888,7 +992,7 @@ export class CheckoutService {
           grandTotalMinor: nextGrandTotalMinor,
           ...(storedTax ? { taxQuote: storedTax } : {}),
         },
-        include: { lines: true },
+        include: { lines: { orderBy: { id: 'asc' } } },
       });
     }
 
@@ -902,7 +1006,7 @@ export class CheckoutService {
         session = await this.prisma.checkoutSession.update({
           where: { id: session.id },
           data: { walletAppliedMinor: nextWallet },
-          include: { lines: true },
+          include: { lines: { orderBy: { id: 'asc' } } },
         });
       }
     }
@@ -922,6 +1026,7 @@ export class CheckoutService {
       this.env.COD_MAX_ORDER_MINOR,
       boxCounts,
       quote?.zone.way ?? null,
+      physicalLines.length < session.lines.length,
     );
     const appliedSpendTiers: AppliedSpendTierView[] = couponEval.appliedSpendTiers.map((t) => ({
       tierId: t.tierId,
@@ -966,17 +1071,17 @@ export class CheckoutService {
       combinedPerSellerDiscounts,
       appliedSpendTiers,
       spendTierNudges,
-      couponEval.perSellerSpendTier,
+      sumByPart(session.lines, couponEval.perLineSpendTier),
       {
         appliedDeals: couponEval.appliedDeals.map(toAppliedDealView),
         dealNudges: computeDealNudges(evalLines, liveDeals, couponEval.appliedDeals).map(
           toDealNudgeView,
         ),
-        perSellerDeal: couponEval.perSellerDeal,
+        perSellerDeal: sumByPart(session.lines, couponEval.perLineDeal),
         perLineDeal: couponEval.perLineDeal,
       },
       toCheckoutPointsView(couponEval.points),
-      couponEval.points?.perSeller,
+      sumByPart(session.lines, couponEval.points?.perLine),
       this.paymentProvider.name,
       { status: taxStatus, exempt: taxExempt },
       wallet,
@@ -989,6 +1094,8 @@ export class CheckoutService {
       where: { accountId, status: 'active' },
       include: {
         items: {
+          // A fixed order, so a cent that rounding leaves over always goes to the same part.
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           include: {
             alerts: {
               where: { resolvedAt: null },
@@ -1030,9 +1137,32 @@ export class CheckoutService {
     const variantIds = cart.items.map((i) => i.variantId);
     const variants = await this.prisma.variant.findMany({
       where: { id: { in: variantIds } },
-      select: { id: true, productId: true },
+      select: { id: true, productId: true, product: { select: { kind: true } } },
     });
     const variantProductMap = new Map(variants.map((v) => [v.id, v.productId]));
+    const variantKindMap = new Map(variants.map((v) => [v.id, v.product.kind]));
+
+    // plan/51 DG-P10: one copy of a file per order, and not again while the buyer's year runs.
+    const fileItems = cart.items.filter((i) => variantKindMap.get(i.variantId) === 'digital_file');
+    const tooManyCopies = fileItems.filter((i) => i.qty > 1).map((i) => i.id);
+    if (tooManyCopies.length > 0) {
+      throw new AppError('CART_BLOCKED', 409, {
+        detail: 'A file can be bought once per order',
+        extra: { lineIds: tooManyCopies },
+      });
+    }
+    const owned = await ownedFileOffers(
+      this.prisma,
+      accountId,
+      fileItems.map((i) => i.offerId),
+    );
+    const ownedItem = fileItems.find((i) => owned.has(i.offerId));
+    if (ownedItem) {
+      throw new AppError('DIGITAL_ALREADY_OWNED', 409, {
+        detail: 'You already own this',
+        extra: { lineIds: [ownedItem.id], offerId: ownedItem.offerId },
+      });
+    }
 
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 60 minutes
 
@@ -1047,7 +1177,7 @@ export class CheckoutService {
           status: 'open',
           expiresAt: { gt: new Date() },
         },
-        include: { lines: true },
+        include: { lines: { orderBy: { id: 'asc' } } },
       });
 
       const offerIds = cart.items.map((i) => i.offerId);
@@ -1108,6 +1238,7 @@ export class CheckoutService {
         });
 
         await returnHeldStock(tx, held, 'checkout_session_replaced');
+        await releaseHeldKeys(tx, existingSession.id);
         await this.coupons.releaseClaims(tx, existingSession.id);
         await tx.campaignClaim.deleteMany({ where: { sessionId: existingSession.id } });
 
@@ -1162,13 +1293,14 @@ export class CheckoutService {
             titleSnapshot: titleSnapshot as object,
             mediaKey,
             sellerNameSnapshot,
+            kind: partKindOf(variantKindMap.get(item.variantId) ?? 'physical'),
           },
         });
       }
 
       return tx.checkoutSession.findUniqueOrThrow({
         where: { id: created.id },
-        include: { lines: true },
+        include: { lines: { orderBy: { id: 'asc' } } },
       });
     });
 
@@ -1186,7 +1318,7 @@ export class CheckoutService {
   async getSession(accountId: string, sessionId: string): Promise<CheckoutSessionView> {
     const session = await this.prisma.checkoutSession.findFirst({
       where: { id: sessionId, accountId },
-      include: { lines: true },
+      include: { lines: { orderBy: { id: 'asc' } } },
     });
 
     if (!session) {
@@ -1213,7 +1345,7 @@ export class CheckoutService {
   ): Promise<CheckoutSessionView> {
     const session = await this.prisma.checkoutSession.findFirst({
       where: { id: sessionId, accountId, status: 'open' },
-      include: { lines: true },
+      include: { lines: { orderBy: { id: 'asc' } } },
     });
 
     if (!session) {
@@ -1337,7 +1469,7 @@ export class CheckoutService {
   ): Promise<CheckoutSessionView> {
     const session = await this.prisma.checkoutSession.findFirst({
       where: { id: sessionId, accountId },
-      include: { lines: true },
+      include: { lines: { orderBy: { id: 'asc' } } },
     });
     if (!session) {
       throw new AppError('CHECKOUT_SESSION_NOT_FOUND', 404, {
@@ -1353,9 +1485,12 @@ export class CheckoutService {
       if (addr) addressView = toAddressView(addr);
     }
 
-    const quote = addressView
-      ? await this.shippingPrices.quote(addressView, session.lines)
-      : undefined;
+    // plan/51 DG-T9: physical items only; a digital-only cart has no zone or fee.
+    const physicalLines = session.lines.filter(isPhysical);
+    const quote =
+      addressView && physicalLines.length > 0
+        ? await this.shippingPrices.quote(addressView, physicalLines)
+        : undefined;
     const shippingBySeller = new Map<string, bigint>();
     const shippingForItems = quote
       ? (discountedItemsBySeller: Map<string, bigint>): Map<string, bigint> => {
@@ -1407,7 +1542,7 @@ export class CheckoutService {
         session,
         addressView,
         couponEvalLines,
-        Array.from(sellerSubtotals.keys()),
+        partsOf(session.lines),
         couponEval,
         shippingBySeller,
       );
@@ -1435,7 +1570,7 @@ export class CheckoutService {
         grandTotalMinor,
         ...(storedTax ? { taxQuote: storedTax } : {}),
       },
-      include: { lines: true },
+      include: { lines: { orderBy: { id: 'asc' } } },
     });
 
     return this.enrichSessionView(updated, addressView, quote);
@@ -1524,7 +1659,7 @@ export class CheckoutService {
   private async dealChanged(accountId: string, sessionId: string): Promise<AppError> {
     const session = await this.prisma.checkoutSession.findFirstOrThrow({
       where: { id: sessionId, accountId },
-      include: { lines: true },
+      include: { lines: { orderBy: { id: 'asc' } } },
     });
     const offers = await this.prisma.offer.findMany({
       where: { id: { in: session.lines.map((l) => l.offerId) } },
@@ -1558,7 +1693,7 @@ export class CheckoutService {
   async holdStock(accountId: string, sessionId: string): Promise<HoldResponse> {
     const session = await this.prisma.checkoutSession.findFirst({
       where: { id: sessionId, accountId, status: 'open' },
-      include: { lines: true },
+      include: { lines: { orderBy: { id: 'asc' } } },
     });
 
     if (!session) {
@@ -1620,7 +1755,9 @@ export class CheckoutService {
         });
         // Lock every stock row this hold may touch, in id order, before changing any (OL-3):
         // two checkouts with the same items in a different order then wait instead of deadlocking.
-        const offerIds = [...new Set(session.lines.map((l) => l.offerId))];
+        // Digital lines have no stock rows (plan/51 DG-T8).
+        const physicalLines = session.lines.filter(isPhysical);
+        const offerIds = [...new Set(physicalLines.map((l) => l.offerId))];
         const oldStockIds = [...new Set(oldHeld.map((r) => r.stockId))];
         await tx.$queryRaw(Prisma.sql`
         SELECT "id" FROM "inventory"."stock"
@@ -1642,13 +1779,14 @@ export class CheckoutService {
             where: { sessionId, status: 'held' },
           });
         }
+        await releaseHeldKeys(tx, sessionId);
 
         const reservationsMade: { stockId: string; offerId: string; qty: number }[] = [];
         const shortLines: { offerId: string; available: number }[] = [];
 
         // One plan per seller: as few boxes as possible (plan/50 SH-P5, SH-T12).
         const plans = planSellerBoxes(
-          session.lines,
+          physicalLines,
           await tx.stock.findMany({
             where: { offerId: { in: offerIds } },
             include: { warehouse: { select: { isDefault: true } } },
@@ -1669,6 +1807,23 @@ export class CheckoutService {
             if (count !== 1) throw new Error(`Stock row ${item.stockId} changed under its lock`);
             reservationsMade.push({ stockId: item.stockId, offerId: item.offerId, qty: item.qty });
           }
+        }
+
+        // plan/51 DG-T8: a key line holds free keys with the same expiry; a file is always there.
+        const digitalLines = session.lines.filter((l) => !isPhysical(l));
+        const kinds = await digitalKinds(
+          tx,
+          digitalLines.map((l) => l.offerId),
+        );
+        const keyQty = new Map<string, number>();
+        for (const l of digitalLines) {
+          if (kinds.get(l.offerId) !== 'digital_key') continue;
+          keyQty.set(l.offerId, (keyQty.get(l.offerId) ?? 0) + l.qty);
+        }
+        for (const offerId of [...keyQty.keys()].sort(byId)) {
+          const qty = keyQty.get(offerId) ?? 0;
+          const took = await holdLicenseKeys(tx, { sessionId, offerId, qty, until: expiresAt });
+          if (took < qty) shortLines.push({ offerId, available: took });
         }
 
         if (shortLines.length > 0) {
@@ -1772,7 +1927,7 @@ export class CheckoutService {
         const order = await this.prisma.order.findUnique({
           where: { idempotencyKey },
           include: {
-            subOrders: { include: { lines: true } },
+            subOrders: { include: { lines: { orderBy: { id: 'asc' } } } },
             events: true,
           },
         });
@@ -1814,7 +1969,7 @@ export class CheckoutService {
         where: { idempotencyKey },
         include: {
           subOrders: {
-            include: { lines: true },
+            include: { lines: { orderBy: { id: 'asc' } } },
           },
           events: true,
         },
@@ -1843,7 +1998,10 @@ export class CheckoutService {
           await new Promise((r) => setTimeout(r, 200));
           const placed = await this.prisma.order.findFirst({
             where: { checkoutSessionId: sessionId },
-            include: { subOrders: { include: { lines: true } }, events: true },
+            include: {
+              subOrders: { include: { lines: { orderBy: { id: 'asc' } } } },
+              events: true,
+            },
           });
           if (placed) {
             if (placed.accountId !== accountId) {
@@ -1875,7 +2033,7 @@ export class CheckoutService {
       // Check if session is already placed (e.g. from another tab with different idempotency key) (D2)
       const existingSession = await this.prisma.checkoutSession.findFirst({
         where: { id: sessionId, accountId },
-        include: { lines: true },
+        include: { lines: { orderBy: { id: 'asc' } } },
       });
 
       if (!existingSession) {
@@ -1888,7 +2046,7 @@ export class CheckoutService {
         const order = await this.prisma.order.findUnique({
           where: { id: existingSession.orderId },
           include: {
-            subOrders: { include: { lines: true } },
+            subOrders: { include: { lines: { orderBy: { id: 'asc' } } } },
             events: true,
           },
         });
@@ -1956,13 +2114,30 @@ export class CheckoutService {
       }
 
       // plan/50 SH-T10: before any pricing, because there is no fee for an address we do not serve.
+      // plan/51 DG-T9: only physical items need a zone; the address of a digital-only order is its
+      // billing address (DG-P9), and an address we do not serve blocks only the physical items.
       const addressView = addressViewSchema.parse(session.addressSnapshot);
-      const quote = await this.shippingPrices.quote(addressView, session.lines);
-      if (!quote.zone.delivers) {
+      const physicalLines = session.lines.filter(isPhysical);
+      const hasDigital = physicalLines.length < session.lines.length;
+      const keyOfferIds = new Set(
+        [
+          ...(await digitalKinds(
+            this.prisma,
+            session.lines.filter((l) => !isPhysical(l)).map((l) => l.offerId),
+          )),
+        ]
+          .filter(([, kind]) => kind === 'digital_key')
+          .map(([offerId]) => offerId),
+      );
+      const quote =
+        physicalLines.length > 0
+          ? await this.shippingPrices.quote(addressView, physicalLines)
+          : undefined;
+      if (quote && !quote.zone.delivers) {
         throw new AppError('ZONE_NOT_SERVED', 409, {
           detail: 'Shopnetic does not deliver to this address',
           extra: {
-            lineIds: session.lines.map((l) => l.id),
+            lineIds: physicalLines.map((l) => l.id),
             session: await this.enrichSessionView(session, addressView, quote),
           },
         });
@@ -1982,13 +2157,15 @@ export class CheckoutService {
         { accountId, excludeSessionId: sessionId, now },
       );
 
+      // Keyed by seller part (plan/51 DG-T1).
       for (const line of session.lines) {
         const r = linePrices.get(line.id)!;
         const lineTotal = r.unitPriceMinor * BigInt(line.qty);
         freshItemsSubtotal += lineTotal;
 
-        const currentSellerTotal = sellerSubtotals.get(line.sellerId) ?? 0n;
-        sellerSubtotals.set(line.sellerId, currentSellerTotal + lineTotal);
+        const key = partOf(line);
+        const currentSellerTotal = sellerSubtotals.get(key) ?? 0n;
+        sellerSubtotals.set(key, currentSellerTotal + lineTotal);
 
         const repriced = {
           ...line,
@@ -1996,10 +2173,10 @@ export class CheckoutService {
         };
         repricedLines.push(repriced);
 
-        let groupLines = sellerLines.get(line.sellerId);
+        let groupLines = sellerLines.get(key);
         if (!groupLines) {
           groupLines = [];
-          sellerLines.set(line.sellerId, groupLines);
+          sellerLines.set(key, groupLines);
         }
         groupLines.push(repriced);
       }
@@ -2021,17 +2198,20 @@ export class CheckoutService {
       const couponEval = await this.coupons.evaluateForSession(
         couponEvalLines,
         sessionId,
-        (discountedItemsBySeller) => {
-          for (const [sellerId, discountedItems] of discountedItemsBySeller.entries()) {
-            shippingBySeller.set(sellerId, quote.price(sellerId, discountedItems).feeMinor);
-          }
-          return shippingBySeller;
-        },
+        quote
+          ? (discountedItemsBySeller: Map<string, bigint>): Map<string, bigint> => {
+              for (const [sellerId, discountedItems] of discountedItemsBySeller.entries()) {
+                shippingBySeller.set(sellerId, quote.price(sellerId, discountedItems).feeMinor);
+              }
+              return shippingBySeller;
+            }
+          : undefined,
         liveTiers,
         undefined,
         liveDeals,
       );
-      const combinedPerSellerDiscounts = mergeSellerDiscounts(couponEval.perSeller, repricedLines);
+      const combinedPerSellerDiscounts = partDiscounts(couponEval.perLine, repricedLines);
+      const pointsByPart = sumByPart(repricedLines, couponEval.points?.perLine);
       let totalCampaignDiscountMinor = 0n;
       for (const l of repricedLines) {
         if (l.campaignEntryId) {
@@ -2044,6 +2224,9 @@ export class CheckoutService {
 
       let freshShippingTotal = 0n;
       const subOrderBreakdowns: {
+        /** `partKey(sellerId, kind)` (plan/51 DG-T1). */
+        key: string;
+        kind: PartKind;
         sellerId: string;
         sellerName: string;
         itemsMinor: bigint;
@@ -2066,29 +2249,34 @@ export class CheckoutService {
         lines: (typeof session.lines)[number][];
       }[] = [];
 
-      for (const [sellerId, itemsMinor] of sellerSubtotals.entries()) {
-        const shippingMinor = shippingBySeller.get(sellerId) ?? 0n;
+      for (const part of partsOf(repricedLines)) {
+        const { key, kind, sellerId } = part;
+        const itemsMinor = sellerSubtotals.get(key) ?? 0n;
+        // plan/51 DG-T9: shipping and its discounts belong to the physical part only.
+        const physical = kind === 'physical';
+        const shippingMinor = physical ? (shippingBySeller.get(sellerId) ?? 0n) : 0n;
         freshShippingTotal += shippingMinor;
-        const disc = combinedPerSellerDiscounts.get(sellerId);
+        const disc = combinedPerSellerDiscounts.get(key);
         const platformDiscountMinor = disc?.platformDiscountMinor ?? 0n;
         const sellerDiscountMinor = disc?.sellerDiscountMinor ?? 0n;
-        const shipDisc = couponEval.perSellerShipping.get(sellerId);
+        const shipDisc = physical ? couponEval.perSellerShipping.get(sellerId) : undefined;
         const platformShippingDiscountMinor = shipDisc?.platformShippingDiscountMinor ?? 0n;
         const sellerShippingDiscountMinor = shipDisc?.sellerShippingDiscountMinor ?? 0n;
 
-        const lines = sellerLines.get(sellerId) ?? [];
+        const lines = sellerLines.get(key) ?? [];
         const sellerName = lines[0]?.sellerNameSnapshot ?? 'Seller';
-        const handlingDays = Math.max(
-          ...lines.map((l) => offerMap.get(l.offerId)?.handlingDays ?? 1),
-          1,
-        );
+        const handlingDays = physical
+          ? Math.max(...lines.map((l) => offerMap.get(l.offerId)?.handlingDays ?? 1), 1)
+          : 1;
 
         subOrderBreakdowns.push({
+          key,
+          kind,
           sellerId,
           sellerName,
           itemsMinor,
           platformDiscountMinor,
-          pointsDiscountMinor: couponEval.points?.perSeller.get(sellerId) ?? 0n,
+          pointsDiscountMinor: pointsByPart.get(key) ?? 0n,
           sellerDiscountMinor,
           platformShippingDiscountMinor,
           sellerShippingDiscountMinor,
@@ -2111,7 +2299,7 @@ export class CheckoutService {
         accountId,
         addressView,
         couponEvalLines,
-        subOrderBreakdowns.map((b) => b.sellerId),
+        subOrderBreakdowns,
         couponEval,
         shippingBySeller,
       );
@@ -2220,7 +2408,7 @@ export class CheckoutService {
               grandTotalMinor: freshGrandTotal,
               ...(taxed.stored ? { taxQuote: taxed.stored } : {}),
             },
-            include: { lines: true },
+            include: { lines: { orderBy: { id: 'asc' } } },
           });
         });
 
@@ -2241,7 +2429,7 @@ export class CheckoutService {
         const updatedSession = await this.prisma.checkoutSession.update({
           where: { id: sessionId },
           data: { walletAppliedMinor: freshWalletApplied },
-          include: { lines: true },
+          include: { lines: { orderBy: { id: 'asc' } } },
         });
         throw new AppError('WALLET_CHANGED', 409, {
           detail: 'Your wallet balance changed. Please review before placing.',
@@ -2250,10 +2438,10 @@ export class CheckoutService {
       }
       const walletShares = allocateWallet(
         freshWalletApplied,
-        subOrderBreakdowns.map((b) => ({ key: b.sellerId, totalMinor: b.totalMinor })),
+        subOrderBreakdowns.map((b) => ({ key: b.key, totalMinor: b.totalMinor })),
       );
       for (const b of subOrderBreakdowns) {
-        b.walletPaidMinor = walletShares.get(b.sellerId) ?? 0n;
+        b.walletPaidMinor = walletShares.get(b.key) ?? 0n;
         b.cardMinor = b.totalMinor - b.walletPaidMinor;
       }
 
@@ -2266,7 +2454,8 @@ export class CheckoutService {
           freshGrandTotal,
           this.env.COD_MAX_ORDER_MINOR,
           await this.boxCounts(session),
-          quote.zone.way,
+          quote?.zone.way ?? null,
+          hasDigital,
         );
         if (cod !== 'available') {
           throw new AppError('COD_NOT_AVAILABLE', 409, {
@@ -2279,14 +2468,19 @@ export class CheckoutService {
       // 6) Authorize each sub-order via PaymentProvider; cash on delivery has no hold
       const authorizations: {
         subOrderId: string;
+        key: string;
         sellerId: string;
         providerRef: string;
         amountMinor: bigint;
         authExpiresAt: Date;
       }[] = [];
       const createdRefsThisAttempt = new Set<string>();
-      const requiresActionItems: { sellerId: string; clientSecret: string; providerRef: string }[] =
-        [];
+      const requiresActionItems: {
+        sellerId: string;
+        kind: PartKind;
+        clientSecret: string;
+        providerRef: string;
+      }[] = [];
       let firstDeclineCode: string | null = null;
       let pmRef = '';
       let usingSavedCard = false;
@@ -2349,13 +2543,17 @@ export class CheckoutService {
         const existingAuths = await this.prisma.checkoutAuthorization.findMany({
           where: { sessionId },
         });
-        const existingBySeller = new Map(existingAuths.map((a) => [a.sellerId, a]));
-        const subOrderBySeller = new Map(subOrderBreakdowns.map((b) => [b.sellerId, b]));
+        // One card hold per seller part (plan/51 DG-T10).
+        const existingBySeller = new Map(
+          existingAuths.map((a) => [partKey(a.sellerId, a.kind), a]),
+        );
+        const subOrderBySeller = new Map(subOrderBreakdowns.map((b) => [b.key, b]));
 
         // Cancel any open holds whose seller/amount/PM/provider no longer matches (SP-T10).
         for (const existing of existingAuths) {
           if (existing.status !== 'authorized' && existing.status !== 'requires_action') continue;
-          const matching = subOrderBySeller.get(existing.sellerId);
+          const existingKey = partKey(existing.sellerId, existing.kind);
+          const matching = subOrderBySeller.get(existingKey);
           const stillMatches =
             matching !== undefined &&
             existing.provider === this.paymentProvider.name &&
@@ -2367,15 +2565,22 @@ export class CheckoutService {
               where: { id: existing.id },
               data: { status: 'cancelled' },
             });
-            existingBySeller.delete(existing.sellerId);
+            existingBySeller.delete(existingKey);
           }
         }
 
         for (const subOrder of subOrderBreakdowns) {
           // Paid wholly with the wallet: no hold for this parcel.
           if (subOrder.cardMinor === 0n) continue;
-          const tempSubOrderId = `sub_${subOrder.sellerId}`;
-          const existing = existingBySeller.get(subOrder.sellerId);
+          const tempSubOrderId = `sub_${subOrder.key}`;
+          const existing = existingBySeller.get(subOrder.key);
+          const authKey = {
+            sessionId_sellerId_kind: {
+              sessionId,
+              sellerId: subOrder.sellerId,
+              kind: subOrder.kind,
+            },
+          };
           const canReuse =
             existing !== undefined &&
             existing.provider === this.paymentProvider.name &&
@@ -2393,11 +2598,12 @@ export class CheckoutService {
                   currency: 'USD',
                   customerRef,
                   paymentMethodRef: pmRef,
-                  idempotencyKey: `${idempotencyKey}:${subOrder.sellerId}:${subOrder.cardMinor}:${pmRef}`,
+                  idempotencyKey: `${idempotencyKey}:${subOrder.key}:${subOrder.cardMinor}:${pmRef}`,
                   metadata: {
                     checkoutSessionId: sessionId,
                     sellerId: subOrder.sellerId,
                     accountId,
+                    ...(subOrder.kind === 'digital' ? { partKind: 'digital' } : {}),
                   },
                 });
           } catch (err: unknown) {
@@ -2416,12 +2622,13 @@ export class CheckoutService {
 
           if (authRes.status === 'declined') {
             await this.prisma.checkoutAuthorization.upsert({
-              where: { sessionId_sellerId: { sessionId, sellerId: subOrder.sellerId } },
+              where: authKey,
               create: {
                 sessionId,
                 sellerId: subOrder.sellerId,
+                kind: subOrder.kind,
                 provider: this.paymentProvider.name,
-                providerRef: existing?.providerRef ?? `declined_${subOrder.sellerId}`,
+                providerRef: existing?.providerRef ?? `declined_${subOrder.key}`,
                 amountMinor: subOrder.cardMinor,
                 paymentMethodRef: pmRef,
                 status: 'declined',
@@ -2438,10 +2645,11 @@ export class CheckoutService {
 
           if (authRes.status === 'requires_action') {
             await this.prisma.checkoutAuthorization.upsert({
-              where: { sessionId_sellerId: { sessionId, sellerId: subOrder.sellerId } },
+              where: authKey,
               create: {
                 sessionId,
                 sellerId: subOrder.sellerId,
+                kind: subOrder.kind,
                 provider: this.paymentProvider.name,
                 providerRef: authRes.providerRef,
                 amountMinor: subOrder.cardMinor,
@@ -2458,6 +2666,7 @@ export class CheckoutService {
             });
             requiresActionItems.push({
               sellerId: subOrder.sellerId,
+              kind: subOrder.kind,
               clientSecret: authRes.clientSecret,
               providerRef: authRes.providerRef,
             });
@@ -2465,10 +2674,11 @@ export class CheckoutService {
           }
 
           await this.prisma.checkoutAuthorization.upsert({
-            where: { sessionId_sellerId: { sessionId, sellerId: subOrder.sellerId } },
+            where: authKey,
             create: {
               sessionId,
               sellerId: subOrder.sellerId,
+              kind: subOrder.kind,
               provider: this.paymentProvider.name,
               providerRef: authRes.providerRef,
               amountMinor: subOrder.cardMinor,
@@ -2486,6 +2696,7 @@ export class CheckoutService {
 
           authorizations.push({
             subOrderId: tempSubOrderId,
+            key: subOrder.key,
             sellerId: subOrder.sellerId,
             providerRef: authRes.providerRef,
             amountMinor: subOrder.cardMinor,
@@ -2530,6 +2741,7 @@ export class CheckoutService {
             extra: {
               actions: requiresActionItems.map((a) => ({
                 sellerId: a.sellerId,
+                kind: a.kind,
                 clientSecret: a.clientSecret,
               })),
             },
@@ -2554,9 +2766,10 @@ export class CheckoutService {
             RETURNING "id", "stock_id", "qty", "offer_id"
           `;
 
-          // Verify full coverage of required quantities per offer
+          // Verify full coverage of required quantities per offer (physical; keys are checked when
+          // they are sold below)
           const requiredByOffer = new Map<string, number>();
-          for (const line of session.lines) {
+          for (const line of physicalLines) {
             requiredByOffer.set(line.offerId, (requiredByOffer.get(line.offerId) ?? 0) + line.qty);
           }
           const committedByOffer = new Map<string, number>();
@@ -2662,7 +2875,11 @@ export class CheckoutService {
             },
           });
           const sellerMap = new Map(sellers.map((s) => [s.id, s]));
+          // Keyed by part (plan/51 DG-T1); deals keep one sub-order per seller (the physical one
+          // when there is one: a deal's saving is already on its order lines).
           const subOrderIdBySeller = new Map<string, string>();
+          const dealSubOrderBySeller = new Map<string, string>();
+          const soldKeyOffers = new Set<string>();
 
           const affectedCampaignIdsForBudget = new Set<string>();
           const soldOutEntryIds: string[] = [];
@@ -2675,10 +2892,12 @@ export class CheckoutService {
               throw new Error(`Seller ${b.sellerId} not found while placing order`);
             const commissionBps =
               sellerRecord.commissionOverrideBps ?? this.env.COMMISSION_DEFAULT_BPS;
-            const autoAccept = sellerRecord.shop?.autoAcceptOrders ?? false;
+            // plan/51 DG-T3: a digital part waits "pending" for its release (DG3); no ship-by day.
+            const physical = b.kind === 'physical';
+            const autoAccept = physical && (sellerRecord.shop?.autoAcceptOrders ?? false);
             const subOrderStatus = autoAccept ? 'confirmed' : 'pending';
             const confirmedAt = autoAccept ? newOrder.placedAt : null;
-            const shipByDate = shipBy(newOrder.placedAt, b.handlingDays);
+            const shipByDate = physical ? shipBy(newOrder.placedAt, b.handlingDays) : null;
             const commBase =
               b.itemsMinor > b.sellerDiscountMinor ? b.itemsMinor - b.sellerDiscountMinor : 0n;
             const commMinor = commissionMinor(commBase, commissionBps);
@@ -2704,19 +2923,28 @@ export class CheckoutService {
                 totalMinor: b.totalMinor,
                 walletPaidMinor: b.walletPaidMinor,
                 handlingDays: b.handlingDays,
-                // plan/50 SH-T5: later zone edits never change a placed order.
-                zoneId: quote.zone.id,
-                zoneName: quote.zone.name,
-                way: quote.zone.way,
-                weightG: quote.weightG(b.sellerId),
-                daysMin: quote.zone.daysMin,
-                daysMax: quote.zone.daysMax,
+                kind: b.kind,
+                // plan/50 SH-T5: later zone edits never change a placed order. None for a digital
+                // part (plan/51 DG-T3).
+                ...(physical && quote
+                  ? {
+                      zoneId: quote.zone.id,
+                      zoneName: quote.zone.name,
+                      way: quote.zone.way,
+                      weightG: quote.weightG(b.sellerId),
+                      daysMin: quote.zone.daysMin,
+                      daysMax: quote.zone.daysMax,
+                    }
+                  : {}),
                 shipBy: shipByDate,
                 commissionBps,
                 commissionMinor: commMinor,
               },
             });
-            subOrderIdBySeller.set(b.sellerId, subOrder.id);
+            subOrderIdBySeller.set(b.key, subOrder.id);
+            if (physical || !dealSubOrderBySeller.has(b.sellerId)) {
+              dealSubOrderBySeller.set(b.sellerId, subOrder.id);
+            }
 
             if (autoAccept) {
               await tx.orderEvent.create({
@@ -2772,11 +3000,30 @@ export class CheckoutService {
                   volumeBps: line.volumeBps,
                   campaignEntryId: line.campaignEntryId,
                   campaignPlatformDiscountMinor: line.campaignPlatformPartMinor,
+                  // plan/51: a digital item is refunded through its own rules (DG4), not returned.
                   changedMindReturnable:
+                    physical &&
                     (categoryReturnableByProductId.get(line.productId) ?? true) &&
                     (offerMap.get(line.offerId)?.changedMindReturnable ?? true),
                 },
               });
+
+              // plan/51 DG-T8: the keys this session holds for the line are sold to it.
+              if (!physical && keyOfferIds.has(line.offerId)) {
+                const sold = await sellHeldKeys(tx, {
+                  sessionId,
+                  offerId: line.offerId,
+                  qty: line.qty,
+                  orderLineId: createdOrderLine.id,
+                  now,
+                });
+                if (sold < line.qty) {
+                  throw new AppError('HOLD_EXPIRED', 409, {
+                    detail: 'Stock hold has expired. Please hold again.',
+                  });
+                }
+                soldKeyOffers.add(line.offerId);
+              }
 
               if (line.campaignEntryId) {
                 const lockedEntry = lockedCampaignEntryMap.get(line.campaignEntryId);
@@ -2820,10 +3067,10 @@ export class CheckoutService {
               }
             }
 
-            // plan/50 SH-P5: one box per warehouse the units came from.
-            await ensureBoxes(tx, subOrder.id);
+            // plan/50 SH-P5: one box per warehouse the units came from. No box for a digital part.
+            if (physical) await ensureBoxes(tx, subOrder.id);
 
-            const authInfo = authorizations.find((a) => a.sellerId === b.sellerId);
+            const authInfo = authorizations.find((a) => a.key === b.key);
             if (authInfo) {
               await tx.paymentAuthorization.create({
                 data: {
@@ -2839,6 +3086,11 @@ export class CheckoutService {
                 },
               });
             }
+          }
+
+          // A key offer whose last key was sold now shows "Out of stock" (DG-T28 rule).
+          for (const offerId of [...soldKeyOffers].sort(byId)) {
+            await refreshDigitalOfferStatus(tx, offerId);
           }
 
           for (const cid of affectedCampaignIdsForBudget) {
@@ -2863,7 +3115,11 @@ export class CheckoutService {
               tx,
               newOrder.id,
               accountId,
-              couponEval.appliedSpendTiers,
+              // Each part takes its own lines' share of a tier (plan/51 DG-T2).
+              couponEval.appliedSpendTiers.map((t) => ({
+                ...t,
+                perSellerMinor: sumByPart(repricedLines, t.perLineMinor),
+              })),
               subOrderIdBySeller,
               now,
             );
@@ -2874,7 +3130,7 @@ export class CheckoutService {
               newOrder.id,
               accountId,
               couponEval.appliedDeals,
-              subOrderIdBySeller,
+              dealSubOrderBySeller,
               now,
             );
           }
@@ -2885,7 +3141,7 @@ export class CheckoutService {
             accountId,
             newOrder.id,
             subOrderBreakdowns.map((b) => ({
-              subOrderId: subOrderIdBySeller.get(b.sellerId) ?? '',
+              subOrderId: subOrderIdBySeller.get(b.key) ?? '',
               points: Number(b.pointsDiscountMinor),
             })),
             now,
@@ -2901,7 +3157,7 @@ export class CheckoutService {
             for (const b of subOrderBreakdowns) {
               await reserveParcelWallet(
                 tx,
-                subOrderIdBySeller.get(b.sellerId) ?? '',
+                subOrderIdBySeller.get(b.key) ?? '',
                 accountId,
                 b.walletPaidMinor,
               );
@@ -3061,7 +3317,7 @@ export class CheckoutService {
             where: { id: newOrder.id },
             include: {
               subOrders: {
-                include: { lines: true },
+                include: { lines: { orderBy: { id: 'asc' } } },
               },
               events: true,
             },
@@ -3109,7 +3365,7 @@ export class CheckoutService {
           const placedOrder = await this.prisma.order.findUnique({
             where: { id: err.orderId },
             include: {
-              subOrders: { include: { lines: true } },
+              subOrders: { include: { lines: { orderBy: { id: 'asc' } } } },
               events: true,
             },
           });
@@ -3128,7 +3384,7 @@ export class CheckoutService {
               OR: [{ idempotencyKey }, { checkoutSessionId: sessionId }],
             },
             include: {
-              subOrders: { include: { lines: true } },
+              subOrders: { include: { lines: { orderBy: { id: 'asc' } } } },
               events: true,
             },
           });
@@ -3288,6 +3544,7 @@ export class CheckoutService {
       });
 
       await returnHeldStock(tx, held, 'checkout_released');
+      await releaseHeldKeys(tx, sessionId);
       await this.coupons.releaseClaims(tx, sessionId);
       await tx.campaignClaim.deleteMany({ where: { sessionId } });
 

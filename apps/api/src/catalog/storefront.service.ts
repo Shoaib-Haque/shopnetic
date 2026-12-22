@@ -30,6 +30,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { publicMediaUrl } from '../common/media-url.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { SearchService } from '../search/search.service.js';
+import { digitalAvailable } from '@shopnetic/payments';
 import {
   changedMindReturnable,
   resolveCategoryChangedMindReturnable,
@@ -341,14 +342,24 @@ export class StorefrontService {
       { offerIds: offers.map((o) => o.id) },
       { now },
     );
+    // plan/51 DG-T8: free keys of a key offer; a file offer is always available.
+    const digitalUnits =
+      product.kind === 'physical'
+        ? new Map<string, number>()
+        : await digitalAvailable(
+            this.prisma,
+            offers.map((o) => o.id),
+          );
     const variants: StorefrontVariant[] = product.variants.map((variant) => {
       const variantOffers = offers.filter((o) => o.variantId === variant.id);
       const buybox = buyboxMap.get(variant.id);
 
       const mappedOffers: StorefrontProductOffer[] = variantOffers.map((o) => {
         const seller = sellerMap.get(o.sellerId);
-        const onHand = o.stocks.reduce((acc, s) => acc + Math.max(0, s.onHand - s.reserved), 0);
-        const allowsBackorder = o.stocks.some((s) => s.backorder);
+        const digital = digitalUnits.get(o.id);
+        const onHand =
+          digital ?? o.stocks.reduce((acc, s) => acc + Math.max(0, s.onHand - s.reserved), 0);
+        const allowsBackorder = digital === undefined && o.stocks.some((s) => s.backorder);
         const inStock = onHand > 0 || allowsBackorder;
         const activeSale = activeSalePriceMinor(o, now);
         const campaign = campaignPrices.get(o.id);
@@ -555,14 +566,33 @@ export class StorefrontService {
               WHEN o.sale_price_minor IS NOT NULL THEN o.normal_price_minor
               ELSE NULL
             END)::bigint AS list_price_minor,
-            COALESCE(
-              (
-                SELECT SUM(GREATEST(0, s.on_hand - s.reserved)) > 0
-                  OR BOOL_OR(COALESCE(s.backorder, false))
-                FROM "inventory"."stock" s
-                WHERE s.offer_id = o.id
-              ),
-              false
+            (
+              COALESCE(
+                (
+                  SELECT SUM(GREATEST(0, s.on_hand - s.reserved)) > 0
+                    OR BOOL_OR(COALESCE(s.backorder, false))
+                  FROM "inventory"."stock" s
+                  WHERE s.offer_id = o.id
+                ),
+                false
+              )
+              -- plan/51 DG-T8: a file is always there; a key offer has stock while it has free keys.
+              OR EXISTS (
+                SELECT 1
+                FROM "catalog"."variant" dv
+                JOIN "catalog"."product" dp ON dp.id = dv.product_id
+                WHERE dv.id = o.variant_id
+                  AND (
+                    dp.kind = 'digital_file'
+                    OR (
+                      dp.kind = 'digital_key'
+                      AND EXISTS (
+                        SELECT 1 FROM "digital"."license_key" k
+                        WHERE k.offer_id = o.id AND k.status = 'free'
+                      )
+                    )
+                  )
+              )
             ) AS in_stock
           FROM priced_offer o
         ),

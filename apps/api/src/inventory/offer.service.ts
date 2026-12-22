@@ -21,7 +21,11 @@ import type {
   Stock as StockRow,
   Warehouse as WarehouseRow,
 } from '@shopnetic/db';
-import { refreshDigitalOfferStatus } from '@shopnetic/payments';
+import {
+  DIGITAL_FILE_AVAILABLE,
+  freeKeyCounts,
+  refreshDigitalOfferStatus,
+} from '@shopnetic/payments';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AppError } from '../common/app-error.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -113,8 +117,17 @@ export class OfferService {
       updatedAt: s.updatedAt.toISOString(),
     }));
 
-    const totalOnHand = stocks.reduce((sum, s) => sum + s.onHand, 0);
-    const totalAvailable = stocks.reduce((sum, s) => sum + s.available, 0);
+    // plan/51 DG-T8: a digital offer has no stock rows; free keys are its stock, a file is always
+    // available.
+    const productKind = variant?.product.kind ?? 'physical';
+    const digitalUnits =
+      productKind === 'digital_key'
+        ? ((await freeKeyCounts(this.prisma, [offer.id])).get(offer.id) ?? 0)
+        : productKind === 'digital_file'
+          ? DIGITAL_FILE_AVAILABLE
+          : null;
+    const totalOnHand = digitalUnits ?? stocks.reduce((sum, s) => sum + s.onHand, 0);
+    const totalAvailable = digitalUnits ?? stocks.reduce((sum, s) => sum + s.available, 0);
     const isBuyboxWinner = buybox?.winningOfferId === offer.id;
 
     return {
@@ -150,7 +163,7 @@ export class OfferService {
       isBuyboxWinner,
       isProductLive,
       productTitle,
-      productKind: variant?.product.kind ?? 'physical',
+      productKind,
       digitalReview:
         !variant || variant.product.kind === 'physical'
           ? null

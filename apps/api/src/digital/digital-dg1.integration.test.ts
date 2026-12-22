@@ -1,3 +1,4 @@
+import { DIGITAL_FILE_AVAILABLE } from '@shopnetic/payments';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Permission, Role, type Actor } from '@shopnetic/auth';
@@ -30,7 +31,7 @@ async function code(p: Promise<unknown>): Promise<string> {
   return 'resolved';
 }
 
-/** plan/51 DG1, Group A: an allowed seller prepares a product; buyers cannot buy it yet. */
+/** plan/51 DG1, Group A: an allowed seller prepares a product; staff review it before it sells. */
 describe.skipIf(!hasDb)('Digital goods DG1 (integration)', () => {
   const prisma = getPrismaClient();
   const db = prisma as PrismaService;
@@ -40,7 +41,7 @@ describe.skipIf(!hasDb)('Digital goods DG1 (integration)', () => {
   const storage = new StorageService(env);
   const secretBox = new SecretBoxService(env);
   const sellers = new SellerService(db, audit, buybox);
-  const digital = new DigitalService(db, storage, secretBox, sellers, audit);
+  const digital = new DigitalService(db, storage, secretBox, sellers, audit, buybox);
   const offers = new OfferService(db, audit, buybox);
   const stock = new StockService(db, audit, buybox);
   const products = new ProductService(db, audit);
@@ -196,7 +197,8 @@ describe.skipIf(!hasDb)('Digital goods DG1 (integration)', () => {
       changedMindReturnable: false,
       productKind: 'digital_file',
       digitalReview: 'waiting',
-      totalAvailable: 0,
+      // DG2 (DG-T8): a file is always available; the status keeps buyers out until approved.
+      totalAvailable: DIGITAL_FILE_AVAILABLE,
     });
     // DG-T4: the kind is locked once an offer exists.
     expect(await code(products.update(fileProductId, { kind: 'physical' }, staff, meta))).toBe(
@@ -251,7 +253,7 @@ describe.skipIf(!hasDb)('Digital goods DG1 (integration)', () => {
     expect(await statusOf(offer.id)).toBe('under_review');
   });
 
-  it('A5: staff open a clean file and approve; buyers still cannot buy (no stock to sell)', async () => {
+  it('A5: staff open a clean file and approve; the offer can then win the buy box (DG2)', async () => {
     const offer = await prisma.offer.findFirstOrThrow({ where: { variantId: fileVariant } });
     await prisma.digitalFile.updateMany({
       where: { offerId: offer.id },
@@ -289,8 +291,8 @@ describe.skipIf(!hasDb)('Digital goods DG1 (integration)', () => {
       ),
     ).toBe('CONFLICT');
     const listed = await offers.get(offer.id);
-    expect(listed.totalAvailable).toBe(0);
-    expect(listed.isBuyboxWinner).toBe(false);
+    expect(listed.totalAvailable).toBe(DIGITAL_FILE_AVAILABLE);
+    expect(listed.isBuyboxWinner).toBe(true);
   });
 
   it('replacing a file makes a new version to check; removing takes it off; at most 10 files', async () => {

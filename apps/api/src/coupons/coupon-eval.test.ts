@@ -8,6 +8,7 @@ import {
   checkLimits,
   evaluateSessionCoupons,
   computeSpendTierNudges,
+  isLineEligible,
   type LineForEval,
   type CouponForEval,
   type SpendTierForEval,
@@ -912,5 +913,79 @@ describe('automatic spend tiers (plan/34 C3 ST2–ST8, CP-D20–CP-D26)', () => 
 
     const nTop = computeSpendTierNudges([line('l1', 'sellerA', 20_000n, 1)], [t]);
     expect(nTop).toHaveLength(0);
+  });
+});
+
+describe('evaluateSessionCoupons with digital lines (plan/51 DG2)', () => {
+  const shirt = line('shirt', 'sellerA', 2500n, 1);
+  const ebook: LineForEval = { ...line('ebook', 'sellerA', 1000n, 1), digital: true };
+
+  it('prices shipping on the physical items only; a digital-only seller has no parcel', () => {
+    const seen: Map<string, bigint>[] = [];
+    evaluateSessionCoupons([shirt, ebook], [], (items) => {
+      seen.push(new Map(items));
+      return new Map([...items.keys()].map((k) => [k, 499n]));
+    });
+    expect(seen[0]?.get('sellerA')).toBe(2500n);
+
+    const onlyDigital: Map<string, bigint>[] = [];
+    evaluateSessionCoupons([ebook], [], (items) => {
+      onlyDigital.push(new Map(items));
+      return new Map();
+    });
+    expect(onlyDigital[0]?.size).toBe(0);
+  });
+
+  it('a free-shipping code does not count digital items for its minimum or eligibility', () => {
+    const freeShip = {
+      ...platformCoupon({ kind: 'free_shipping', percentBps: null }),
+      id: 'ship',
+      minSpendMinor: 0n,
+    };
+    const res = evaluateSessionCoupons([shirt, ebook], [freeShip], new Map([['sellerA', 499n]]));
+    const breakdown = res.perCoupon.find((p) => p.couponId === 'ship');
+    expect(breakdown?.eligibleMinor).toBe(2500n);
+    expect(res.shippingDiscountTotalMinor).toBe(499n);
+    expect(isLineEligible(ebook, freeShip)).toBe(false);
+    expect(isLineEligible(ebook, platformCoupon())).toBe(true);
+  });
+
+  it('a seller code works over all of the seller items; each line keeps its own share', () => {
+    const res = evaluateSessionCoupons(
+      [shirt, ebook],
+      [
+        {
+          ...sellerCoupon('sellerA', { kind: 'percent', percentBps: 1000, amountMinor: null }),
+          id: 'ten',
+          minSpendMinor: 3000n,
+        },
+      ],
+    );
+    expect(res.perLine.get('shirt')?.sellerDiscountMinor).toBe(250n);
+    expect(res.perLine.get('ebook')?.sellerDiscountMinor).toBe(100n);
+  });
+
+  it('keeps the spend tier saving per line so it can follow the part', () => {
+    const res = evaluateSessionCoupons([shirt, ebook], [], undefined, [
+      {
+        id: 'tier',
+        name: 'Spend 30 save 7',
+        ownerType: 'seller',
+        sellerId: 'sellerA',
+        sellerName: 'A',
+        appliesToSaleItems: true,
+        budgetMinor: null,
+        spentMinor: 0n,
+        createdAt: new Date('2026-01-01'),
+        steps: [{ thresholdMinor: 3000n, saveMinor: 700n }],
+      },
+    ]);
+    const tier = res.appliedSpendTiers[0];
+    expect(tier?.discountMinor).toBe(700n);
+    const shirtPart = res.perLineSpendTier.get('shirt') ?? 0n;
+    const ebookPart = res.perLineSpendTier.get('ebook') ?? 0n;
+    expect(shirtPart + ebookPart).toBe(700n);
+    expect(shirtPart).toBe(500n);
+    expect(tier?.perLineMinor.get('ebook')).toBe(ebookPart);
   });
 });

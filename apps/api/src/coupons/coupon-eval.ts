@@ -20,6 +20,11 @@ export interface LineForEval {
   unitPriceMinor: bigint;
   qty: number;
   onSale: boolean;
+  /**
+   * plan/51 DG-T9: a digital line has no shipping. It counts for item codes, tiers and deals like
+   * any line, but not for free-shipping codes or the shipping fee. Missing means physical.
+   */
+  digital?: boolean;
 }
 
 /** Line value after C4 deals: what spend tiers measure (CP-D32). */
@@ -65,8 +70,15 @@ export function computeEligibleMinor(lines: LineForEval[], coupon: CouponForEval
 
 export function isLineEligible(
   line: LineForEval,
-  promo: { ownerType: CouponOwnerType; sellerId: string | null; appliesToSaleItems: boolean },
+  promo: {
+    ownerType: CouponOwnerType;
+    sellerId: string | null;
+    appliesToSaleItems: boolean;
+    kind?: string;
+  },
 ): boolean {
+  // plan/51 DG-T9: free-shipping codes look at the physical items only.
+  if (promo.kind === 'free_shipping' && line.digital === true) return false;
   // Seller filter
   if (promo.ownerType !== 'platform' && line.sellerId !== promo.sellerId) return false;
   // Sale item filter
@@ -298,6 +310,8 @@ export interface AppliedSpendTierResult {
   saveMinor: bigint;
   discountMinor: bigint;
   perSellerMinor: Map<string, bigint>;
+  /** plan/51 DG-T2: the same discount per line, so each part takes its own lines' share. */
+  perLineMinor: Map<string, bigint>;
 }
 
 export interface SpendTierNudgeResult {
@@ -327,6 +341,8 @@ export interface SessionCouponEvaluation {
   perLine: Map<string, { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }>;
   perSeller: Map<string, { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }>;
   perSellerSpendTier: Map<string, bigint>;
+  /** plan/51 DG-T2: spend tier saving per line (part of perLine's amounts). */
+  perLineSpendTier: Map<string, bigint>;
   perSellerShipping: Map<
     string,
     { platformShippingDiscountMinor: bigint; sellerShippingDiscountMinor: bigint }
@@ -636,6 +652,7 @@ export function evaluateSessionCoupons(
   // Step 0: Automatic spend tiers (seller tiers first, then platform tier)
   const winningTiers = selectWinningTiers(lines, spendTiers, perLineDeal);
   const appliedSpendTiers: AppliedSpendTierResult[] = [];
+  const perLineSpendTier = new Map<string, bigint>();
   let spendTierDiscountTotalMinor = 0n;
 
   for (const { tier, step } of winningTiers) {
@@ -652,9 +669,12 @@ export function evaluateSessionCoupons(
       discountMinor,
     );
     const perSellerMinor = new Map<string, bigint>();
+    const perLineMinor = new Map<string, bigint>();
     for (const l of eligibleLines) {
       const lineDisc = lineDiscounts.get(l.id) ?? 0n;
       if (lineDisc <= 0n) continue;
+      perLineMinor.set(l.id, lineDisc);
+      perLineSpendTier.set(l.id, (perLineSpendTier.get(l.id) ?? 0n) + lineDisc);
       remainingByLine.set(l.id, (remainingByLine.get(l.id) ?? 0n) - lineDisc);
 
       const curLine = perLine.get(l.id)!;
@@ -681,6 +701,7 @@ export function evaluateSessionCoupons(
       saveMinor: step.saveMinor,
       discountMinor,
       perSellerMinor,
+      perLineMinor,
     });
   }
 
@@ -750,9 +771,11 @@ export function evaluateSessionCoupons(
   const discountTotalMinor =
     dealDiscountTotalMinor + spendTierDiscountTotalMinor + couponDiscountTotalMinor;
 
-  // Step 2 & 3: items after item discounts per seller -> shipping per seller
+  // Step 2 & 3: items after item discounts per seller -> shipping per seller. Physical items only
+  // (plan/51 DG-T9): a seller with only digital items has no parcel to price.
   const discountedItemsBySeller = new Map<string, bigint>();
   for (const l of lines) {
+    if (l.digital === true) continue;
     discountedItemsBySeller.set(
       l.sellerId,
       (discountedItemsBySeller.get(l.sellerId) ?? 0n) + (remainingByLine.get(l.id) ?? 0n),
@@ -837,6 +860,7 @@ export function evaluateSessionCoupons(
     perLine,
     perSeller,
     perSellerSpendTier,
+    perLineSpendTier,
     perSellerShipping,
   };
 }

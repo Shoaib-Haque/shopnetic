@@ -132,6 +132,7 @@ const mockAddress: AddressView = {
 const mockSession: CheckoutSessionView = {
   id: 'a0000000-0000-0000-0000-000000000001',
   status: 'open',
+  needsDelivery: true,
   currency: 'USD',
   pointsDiscountMinor: 0,
   points: null,
@@ -179,12 +180,14 @@ const mockSession: CheckoutSessionView = {
       campaignPriceMinor: null,
       campaignPlatformPartMinor: 0,
       campaignSellerPartMinor: 0,
+      kind: 'physical' as const,
     },
   ],
   groups: [
     {
       boxCount: 1,
       way: 'own_staff',
+      kind: 'physical' as const,
       sellerId: 'e0000000-0000-0000-0000-000000000001',
       sellerName: 'Apex Store',
       itemsSubtotalMinor: 5000,
@@ -223,6 +226,7 @@ const mockSession: CheckoutSessionView = {
           campaignPriceMinor: null,
           campaignPlatformPartMinor: 0,
           campaignSellerPartMinor: 0,
+          kind: 'physical' as const,
         },
       ],
     },
@@ -238,6 +242,7 @@ describe('parcelDiscountMinor (CM-T21)', () => {
       ...group.lines[0]!,
       campaignPlatformPartMinor: 150,
       campaignSellerPartMinor: 350,
+      kind: 'physical' as const,
     };
     const deal = { ...group, lines: [line], discountMinor: 500 };
     expect(parcelDiscountMinor(deal)).toBe(0);
@@ -1707,5 +1712,131 @@ describe('Checkout Component Tests & Step State Machine', () => {
       expect(screen.getByRole('radio', { name: /Visa/ })).toHaveProperty('checked', true);
       globalThis.fetch = originalFetch;
     });
+  });
+});
+
+describe('Digital items at checkout (plan/51 DG2)', () => {
+  const physical = mockSession.groups[0]!;
+  const ebookLine = {
+    ...physical.lines[0]!,
+    id: 'b0000000-0000-0000-0000-0000000000e1',
+    title: 'Field Guide e-book',
+    kind: 'digital' as const,
+  };
+  const digitalGroup = {
+    ...physical,
+    kind: 'digital' as const,
+    shippingMinor: 0,
+    fullShippingMinor: 0,
+    deliverBy: null,
+    lines: [ebookLine],
+  };
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+  it('B2: a mixed order shows the digital part of the same seller with no shipping', () => {
+    const html = wrap(
+      <StepDelivery
+        session={{ ...mockSession, groups: [physical, digitalGroup] }}
+        locale="en"
+        isOpen={true}
+        isCompleted={false}
+        onOpen={vi.fn()}
+        onContinue={vi.fn()}
+        onChangeAddress={vi.fn()}
+      />,
+    );
+    expect(html).toContain(`Digital items from ${physical.sellerName}`);
+    expect(html).toContain('Ready to download or view right after payment');
+    expect(html).toContain('No shipping');
+    expect(html).toContain('Field Guide e-book');
+  });
+
+  it('asks the address as the billing address when every item is digital', () => {
+    const html = wrap(
+      <StepShippingAddress
+        addresses={[mockAddress]}
+        selectedAddressId={mockAddress.id}
+        isOpen={true}
+        isCompleted={false}
+        onSelectAddress={vi.fn()}
+        onOpen={vi.fn()}
+        onAddressCreated={vi.fn()}
+        billing
+      />,
+    );
+    expect(html).toContain('1. Billing Address');
+    expect(html).toContain('nothing is shipped');
+    expect(html).not.toContain('Deliver to this address');
+  });
+
+  it('cash is off with the digital reason', () => {
+    renderWithIntl(
+      <StepPayment
+        cod="digital_items"
+        groups={[physical, digitalGroup]}
+        currency="USD"
+        locale="en"
+        selectedMethod="pm_card_visa"
+        onSelectMethod={vi.fn()}
+        isOpen={true}
+        isCompleted={false}
+        onOpen={vi.fn()}
+        onContinue={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('radio', { name: /Cash on delivery/ })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    expect(
+      screen.getByText(
+        'Not possible for this order: digital items are paid by card when you place the order.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('B1: an e-book only order skips the delivery step and goes on to payment', async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/checkout/sessions' && (!init || init.method === 'POST')) {
+        return json({
+          data: {
+            ...mockSession,
+            addressId: mockAddress.id,
+            needsDelivery: false,
+            shippingTotalMinor: 0,
+            cod: 'digital_items',
+            groups: [digitalGroup],
+            lines: [ebookLine],
+          },
+        });
+      }
+      if (url === '/api/addresses') return json({ data: [mockAddress] });
+      return new Response('{}', { status: 200 });
+    });
+    renderWithIntl(<CheckoutView locale="en" />);
+    await waitFor(() => {
+      expect(screen.getAllByText('1. Billing Address').length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByText('2. Delivery Review')).toBeNull();
+    expect(screen.queryAllByText('Continue to payment')).toHaveLength(0);
+  });
+
+  it('B7: a file the buyer already owns goes back to the cart with the reason', async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/checkout/sessions') {
+        return json(
+          {
+            error: { code: 'DIGITAL_ALREADY_OWNED', message: 'You already own this', status: 409 },
+          },
+          409,
+        );
+      }
+      return new Response('{}', { status: 200 });
+    });
+    renderWithIntl(<CheckoutView locale="en" />);
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith('/en/cart'));
   });
 });

@@ -20,11 +20,13 @@ describe('recalculateBuybox worker utility', () => {
     const mockTx: BuyboxRecalculateTx = {
       $executeRaw: mockExecuteRaw,
       variant: {
+        findMany: vi.fn().mockResolvedValue([]),
         findUnique: vi.fn().mockResolvedValue({
           id: variantId,
-          product: { currency: 'USD' },
+          product: { currency: 'USD', kind: 'physical' },
         }),
       },
+      licenseKey: { groupBy: vi.fn().mockResolvedValue([]) },
       offer: {
         findMany: vi.fn().mockResolvedValue([
           {
@@ -109,11 +111,13 @@ describe('recalculateBuybox worker utility', () => {
     const mockTx: BuyboxRecalculateTx = {
       $executeRaw: mockExecuteRaw,
       variant: {
+        findMany: vi.fn().mockResolvedValue([]),
         findUnique: vi.fn().mockResolvedValue({
           id: variantId,
-          product: { currency: 'USD' },
+          product: { currency: 'USD', kind: 'physical' },
         }),
       },
+      licenseKey: { groupBy: vi.fn().mockResolvedValue([]) },
       offer: {
         findMany: vi.fn().mockResolvedValue([
           {
@@ -176,11 +180,13 @@ describe('recalculateBuybox worker utility', () => {
     const mockTx: BuyboxRecalculateTx = {
       $executeRaw: mockExecuteRaw,
       variant: {
+        findMany: vi.fn().mockResolvedValue([]),
         findUnique: vi.fn().mockResolvedValue({
           id: variantId,
-          product: { currency: 'USD' },
+          product: { currency: 'USD', kind: 'physical' },
         }),
       },
+      licenseKey: { groupBy: vi.fn().mockResolvedValue([]) },
       offer: {
         findMany: vi.fn().mockResolvedValue([
           {
@@ -248,11 +254,13 @@ describe('recalculateBuybox worker utility', () => {
     const mockTx: BuyboxRecalculateTx = {
       $executeRaw: mockExecuteRaw,
       variant: {
+        findMany: vi.fn().mockResolvedValue([]),
         findUnique: vi.fn().mockResolvedValue({
           id: variantId,
-          product: { currency: 'USD' },
+          product: { currency: 'USD', kind: 'physical' },
         }),
       },
+      licenseKey: { groupBy: vi.fn().mockResolvedValue([]) },
       offer: {
         findMany: vi.fn().mockResolvedValue([
           {

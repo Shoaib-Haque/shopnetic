@@ -454,9 +454,11 @@ export function CheckoutOrderSummary({
               locale={locale}
               currency={session.currency}
               totalSubtotalMinor={session.itemsSubtotalMinor}
-              subtotalBySeller={
-                new Map(session.groups.map((g) => [g.sellerId, g.itemsSubtotalMinor]))
-              }
+              subtotalBySeller={session.groups.reduce(
+                // A seller's physical and digital parts count together (plan/51 DG-T2).
+                (m, g) => m.set(g.sellerId, (m.get(g.sellerId) ?? 0) + g.itemsSubtotalMinor),
+                new Map<string, number>(),
+              )}
               reachedTierIds={session.appliedSpendTiers.map((t) => t.tierId)}
             />
           </div>

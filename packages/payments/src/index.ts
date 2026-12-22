@@ -21,6 +21,16 @@ export {
 } from './operations/part-payment.js';
 export { beginPartCancel, type PartCancelCall } from './operations/part-cancel.js';
 export { digitalOfferStock, refreshDigitalOfferStatus } from './digital/offer-status.js';
+export {
+  DIGITAL_FILE_AVAILABLE,
+  digitalAvailable,
+  digitalKinds,
+  freeKeyCounts,
+  holdLicenseKeys,
+  releaseExpiredKeys,
+  releaseHeldKeys,
+  sellHeldKeys,
+} from './digital/key-hold.js';
 export * from './carrier/labels.js';
 export * from './carrier/return-labels.js';
 export * from './carrier/return-tracking.js';

@@ -22,6 +22,8 @@ export function DeliveryTime({
   isCod?: boolean;
 }) {
   const t = useTranslations('checkout.steps.delivery');
+  // plan/51 DG-T3: a digital part has no box or delivery day.
+  if (group.kind === 'digital') return <>{t('digitalReady')}</>;
   return (
     <>
       {group.deliverBy

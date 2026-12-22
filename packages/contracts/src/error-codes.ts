@@ -355,6 +355,8 @@ export const ErrorCode = {
   PRODUCT_KIND_LOCKED: 'PRODUCT_KIND_LOCKED',
   /** plan/51: a digital offer has no warehouse stock. */
   DIGITAL_NO_STOCK: 'DIGITAL_NO_STOCK',
+  /** plan/51 DG-P10: the buyer already owns this file and its year still runs (`offerId`). */
+  DIGITAL_ALREADY_OWNED: 'DIGITAL_ALREADY_OWNED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

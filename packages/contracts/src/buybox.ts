@@ -23,6 +23,11 @@ export interface ResolveBuyboxParams {
   /** Campaign price per offer id, from `loadListedCampaignPrices` (plan/49 CM-T6). */
   campaignPrices?: ReadonlyMap<string, Pick<ListedCampaignPrice, 'priceMinor' | 'soldOut'>>;
   now?: Date | undefined;
+  /**
+   * plan/51 DG-T8: units of digital offers, which have no stock rows (free keys; a file is always
+   * there). An offer in this map uses it instead of its stock rows.
+   */
+  digitalUnits?: ReadonlyMap<string, number> | undefined;
 }
 
 export interface ResolvedBuyboxWinner {
@@ -49,7 +54,8 @@ export interface ResolvedBuybox {
  * Rules:
  * 1. Only active offers from approved sellers are eligible.
  * 2. Effective price: the campaign price while it is on, else the active sale price, else `priceMinor`.
- * 3. Qualifying offers must have available stock (`onHand - reserved > 0`) or allow backorders.
+ * 3. Qualifying offers must have available stock (`onHand - reserved > 0`) or allow backorders; a
+ *    digital offer counts its free keys, a file offer is always available (`digitalUnits`).
  * 4. Competition is scoped to the product reference currency (default 'USD') if any qualifying offers match it,
  *    otherwise scopes to the currency with the most qualifying offers.
  * 5. Winner ranking:
@@ -65,6 +71,7 @@ export function resolveBuybox({
   productCurrency = 'USD',
   campaignPrices,
   now = new Date(),
+  digitalUnits,
 }: ResolveBuyboxParams): ResolvedBuybox {
   const approvedSet =
     approvedSellerIds instanceof Set ? approvedSellerIds : new Set(approvedSellerIds);
@@ -75,8 +82,10 @@ export function resolveBuybox({
   };
 
   const withAvailability = eligibleOffers.map((o) => {
-    const totalAvailable = o.stocks.reduce((sum, s) => sum + Math.max(0, s.onHand - s.reserved), 0);
-    const allowsBackorder = o.stocks.some((s) => s.backorder);
+    const digital = digitalUnits?.get(o.id);
+    const totalAvailable =
+      digital ?? o.stocks.reduce((sum, s) => sum + Math.max(0, s.onHand - s.reserved), 0);
+    const allowsBackorder = digital === undefined && o.stocks.some((s) => s.backorder);
     return {
       offer: o,
       effectivePrice: getEffectivePrice(o),

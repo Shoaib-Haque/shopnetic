@@ -72,8 +72,29 @@ export async function buildSearchDocumentForVariant(
     { now, countHeld: false },
   );
 
+  // plan/51 DG-T8: a digital offer has no stock rows. A file is always there; a key offer has
+  // stock while it has free keys.
+  const freeKeys =
+    product.kind === 'digital_key'
+      ? new Map(
+          (
+            await prisma.licenseKey.groupBy({
+              by: ['offerId'],
+              where: { offerId: { in: offers.map((o) => o.id) }, status: 'free' },
+              _count: { _all: true },
+            })
+          ).map((r) => [r.offerId, r._count._all]),
+        )
+      : new Map<string, number>();
+  const unitsOf = (o: (typeof offers)[number]): number =>
+    product.kind === 'digital_file'
+      ? 1
+      : product.kind === 'digital_key'
+        ? (freeKeys.get(o.id) ?? 0)
+        : o.stocks.reduce((sum, s) => sum + Math.max(0, s.onHand - s.reserved), 0);
+
   for (const offer of offers) {
-    const available = offer.stocks.reduce((sum, s) => sum + Math.max(0, s.onHand - s.reserved), 0);
+    const available = unitsOf(offer);
     const allowsBackorder = offer.stocks.some((s) => s.backorder);
     if (available > 0 || allowsBackorder) {
       inStock = true;
@@ -119,7 +140,7 @@ export async function buildSearchDocumentForVariant(
     offers.flatMap((o) => {
       const sellerSlug = shopSlugBySeller.get(o.sellerId);
       if (!sellerSlug) return [];
-      const available = o.stocks.reduce((sum, s) => sum + Math.max(0, s.onHand - s.reserved), 0);
+      const available = unitsOf(o);
       const activeSale = activeSalePriceMinor(o, now);
       const listed = campaignPrices.get(o.id);
       const campaign = listed?.soldOut ? undefined : listed;
