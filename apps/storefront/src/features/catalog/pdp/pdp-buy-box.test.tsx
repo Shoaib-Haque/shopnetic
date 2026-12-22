@@ -15,6 +15,7 @@ import { PdpBuyBox, SaleEndsLine, formatSaleEndDate } from './pdp-buy-box';
 import { PdpSelectionProvider } from './pdp-selection';
 
 const baseProduct: StorefrontProductDetail = {
+  kind: 'physical',
   id: 'prod-1',
   slug: 'test-tee',
   titleI18n: { en: 'Test Tee' },
@@ -36,9 +37,13 @@ const baseProduct: StorefrontProductDetail = {
   media: [],
 };
 
-function render(variant: StorefrontVariant): string {
+function render(
+  variant: StorefrontVariant,
+  kind: StorefrontProductDetail['kind'] = 'physical',
+): string {
   const product: StorefrontProductDetail = {
     ...baseProduct,
+    kind,
     variants: [variant],
     selectedVariantId: variant.id,
   };
@@ -520,5 +525,54 @@ describe('PdpBuyBox return policy line (RT0)', () => {
     });
     expect(html).toContain('Returns for faulty items only');
     expect(html).not.toContain('14-day returns');
+  });
+});
+
+describe('PdpBuyBox digital product (plan/51 DG-T59)', () => {
+  const variant: StorefrontVariant = {
+    id: 'var-dg-1',
+    sku: 'SKU-DG-1',
+    comboSignature: 'var-dg-1',
+    status: 'active',
+    optionValues: [],
+    buyBoxOfferId: 'off-dg-1',
+    buyBoxPriceMinor: 1999,
+    inStock: true,
+    offers: [
+      {
+        id: 'off-dg-1',
+        sellerId: 'sel-1',
+        sellerName: 'Acme',
+        sellerSlug: 'acme',
+        isSellerVerified: true,
+        sellerRatingAvg: 0,
+        sellerRatingCount: 0,
+        variantId: 'var-dg-1',
+        priceMinor: 1999,
+        salePriceMinor: null,
+        campaign: null,
+        saleEndsAt: null,
+        currency: 'USD',
+        condition: 'new',
+        conditionNotes: null,
+        handlingDays: 1,
+        changedMindReturnable: false,
+        inStock: true,
+        availableQuantity: 999,
+      },
+    ],
+  };
+
+  it('a download shows instant delivery and the refund rule, not shipping or returns', () => {
+    const html = render(variant, 'digital_file');
+    expect(html).toContain('Instant download');
+    expect(html).toContain('Instant, in My downloads once paid');
+    expect(html).toContain('Refund if not used, within 14 days');
+    expect(html).not.toContain('Ships within');
+    expect(html).not.toContain('Returns for faulty items only');
+  });
+
+  it('a licence key says so', () => {
+    expect(render(variant, 'digital_key')).toContain('Licence key');
   });
 });

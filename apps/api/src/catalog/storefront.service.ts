@@ -462,6 +462,7 @@ export class StorefrontService {
       selectedVariantId: pickDefaultVariantId(variants),
       returnWindowDays: this.env.RETURN_WINDOW_DAYS ?? 14,
       changedMindReturnable: categoryReturnable,
+      kind: product.kind,
       ratingAvg: Number(product.ratingAvg ?? 0),
       ratingCount: product.ratingCount ?? 0,
     };

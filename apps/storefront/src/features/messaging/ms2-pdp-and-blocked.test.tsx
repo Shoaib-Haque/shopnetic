@@ -68,6 +68,7 @@ const offer2: StorefrontProductOffer = {
 };
 
 const product: StorefrontProductDetail = {
+  kind: 'physical',
   id: '66666666-6666-4666-8666-666666666666',
   slug: 'classic-cotton-tee',
   titleI18n: { en: 'Classic Cotton Tee' },

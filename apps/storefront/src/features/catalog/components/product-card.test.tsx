@@ -80,6 +80,8 @@ describe('ProductCard', () => {
     ratingCount: 0,
     inStock: true,
     isActive: true,
+    productKind: 'physical',
+    isDigital: false,
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };
@@ -93,6 +95,16 @@ describe('ProductCard', () => {
     expect(html).toContain('$25.00');
     // Offers span a price range, so the line names the lowest offer.
     expect(html).toContain('3 offers from $25.00');
+  });
+
+  it('plan/51 DG-T58: a digital product says how it arrives; a physical one has no badge', () => {
+    expect(render(dummyProduct)).not.toContain('Instant download');
+    expect(render({ ...dummyProduct, productKind: 'digital_file', isDigital: true })).toContain(
+      'Instant download',
+    );
+    expect(render({ ...dummyProduct, productKind: 'digital_key', isDigital: true })).toContain(
+      'Licence key',
+    );
   });
 
   it('links to PDP with locale and slug', () => {

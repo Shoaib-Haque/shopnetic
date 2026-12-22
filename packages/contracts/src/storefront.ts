@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { localizedTextSchema, mediaVariantsSchema } from './catalog.js';
 import { productDescriptionDocSchema } from './catalog-description.js';
+import { productKindSchema } from './digital.js';
 import { sellerReplyBucketSchema } from './messaging.js';
 
 export const storefrontProductOfferSchema = z.object({
@@ -137,6 +138,8 @@ export const storefrontProductDetailSchema = z.object({
   /** plan/47 RT-D1, RT-D10: return window in days and category-level changed-mind rule. */
   returnWindowDays: z.number().int().positive().optional(),
   changedMindReturnable: z.boolean().optional(),
+  /** plan/51 DG-T59: a digital product shows instant delivery and the refund rule instead. */
+  kind: productKindSchema.default('physical'),
   ratingAvg: z.number().default(0),
   ratingCount: z.number().default(0),
 });

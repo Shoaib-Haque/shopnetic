@@ -7,6 +7,7 @@ const labels = {
   brandName: (s: string) => `brand:${s}`,
   price: (min: number | undefined, max: number | undefined) => `${min ?? ''}-${max ?? ''}`,
   inStock: 'In stock only',
+  digital: 'Digital only',
 };
 const open = { categoryFixed: false, brandFixed: false };
 
@@ -59,5 +60,21 @@ describe('buildFilterChips (plan/40 section 6.5)', () => {
 
   it('clear all keeps the query and sort, drops every filter', () => {
     expect(clearAllHref('/en/search', params)).toBe('/en/search?q=tee&sortBy=newest');
+  });
+});
+
+describe('plan/51 DG-T57: "Digital only" filter', () => {
+  const params = parseListingParams({ q: 'guide', digitalOnly: 'true' });
+
+  it('reads the URL key, shows a chip that removes it, and counts it', () => {
+    expect(params.digitalOnly).toBe(true);
+    const chips = buildFilterChips('/en/search', params, open, labels);
+    expect(chips).toEqual([{ key: 'digital', label: 'Digital only', href: '/en/search?q=guide' }]);
+    expect(countActiveChips(params, open)).toBe(1);
+    expect(clearAllHref('/en/search', params)).toBe('/en/search?q=guide');
+  });
+
+  it('a malformed value is off', () => {
+    expect(parseListingParams({ digitalOnly: 'yes' }).digitalOnly).toBe(false);
   });
 });

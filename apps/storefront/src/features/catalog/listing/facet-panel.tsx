@@ -119,6 +119,12 @@ export async function FacetPanel({
           label={t('inStock')}
           selectedLabel={t('selected')}
         />
+        <FacetCheckLink
+          href={listingHref(basePath, params, { digitalOnly: !params.digitalOnly })}
+          checked={params.digitalOnly}
+          label={t('digitalOnly')}
+          selectedLabel={t('selected')}
+        />
       </FacetSection>
 
       {showBrands && brands.length > 0 && (
@@ -150,6 +156,7 @@ export async function FacetPanel({
               <input key={b} type="hidden" name="brand" value={b} />
             ))}
             {params.inStockOnly && <input type="hidden" name="inStockOnly" value="true" />}
+            {params.digitalOnly && <input type="hidden" name="digitalOnly" value="true" />}
             {params.sortBy !== 'relevance' && (
               <input type="hidden" name="sortBy" value={params.sortBy} />
             )}

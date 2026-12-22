@@ -10,6 +10,7 @@ import { productLd } from './product-ld';
 
 describe('productLd', () => {
   const baseProduct: StorefrontProductDetail = {
+    kind: 'physical',
     id: 'prod-1',
     slug: 'cool-shirt',
     titleI18n: { en: 'Cool Shirt' },

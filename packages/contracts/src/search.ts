@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { localizedTextSchema } from './catalog.js';
+import { productKindSchema } from './digital.js';
 
 export const searchSortBySchema = z.enum([
   'relevance',
@@ -87,6 +88,9 @@ export const searchDocumentSchema = z.object({
   ratingAvg: z.number().min(0).max(5).default(0), // Reserved for plan/35
   ratingCount: z.number().int().nonnegative().default(0),
   inStock: z.boolean().default(false),
+  /** plan/51 DG-T57: the product's kind (card badge) and a flag for the "Digital only" filter. */
+  productKind: productKindSchema.default('physical'),
+  isDigital: z.boolean().default(false),
   isActive: z.boolean().default(true),
   createdAt: z.number().int(), // Unix timestamp (ms)
   updatedAt: z.number().int(), // Unix timestamp (ms)
@@ -122,6 +126,11 @@ export const searchQueryRequestSchema = z.object({
   minPrice: z.coerce.number().int().nonnegative().optional(),
   maxPrice: z.coerce.number().int().nonnegative().optional(),
   inStockOnly: z
+    .union([z.boolean(), z.enum(['true', 'false'])])
+    .optional()
+    .transform((val) => (val === undefined ? undefined : val === true || val === 'true')),
+  /** plan/51 DG-T57: only downloads and licence keys. */
+  digitalOnly: z
     .union([z.boolean(), z.enum(['true', 'false'])])
     .optional()
     .transform((val) => (val === undefined ? undefined : val === true || val === 'true')),

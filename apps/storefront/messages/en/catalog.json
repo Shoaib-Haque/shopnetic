@@ -39,6 +39,7 @@
       "anyDepartment": "Any department",
       "availability": "Availability",
       "inStock": "In stock only",
+      "digitalOnly": "Digital only",
       "brands": "Brands",
       "seeMore": "See {count} more",
       "seeLess": "See less",
@@ -106,6 +107,12 @@
       "returnsLabel": "Returns",
       "returnsWindow": "{days}-day returns",
       "returnsFaultyOnly": "Returns for faulty items only",
+      "digital": {
+        "file": "Instant download",
+        "key": "Licence key",
+        "delivery": "Instant, in My downloads once paid",
+        "refund": "Refund if not used, within {days} days"
+      },
       "conditions": {
         "new": "New",
         "refurbished_like_new": "Refurbished – like new",
@@ -195,6 +202,8 @@
       "offersFrom": "{count, plural, one {# offer} other {# offers}} from {price}",
       "soldBy": "Sold by {seller}",
       "volumeDiscount": "Volume discount",
+      "instantDownload": "Instant download",
+      "licenceKey": "Licence key",
       "dealSoldOut": "Sold out at deal price",
       "dealClaimed": "{pct}% claimed",
       "dealClaimed": "{pct}% claimed"

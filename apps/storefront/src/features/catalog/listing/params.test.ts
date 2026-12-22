@@ -13,6 +13,7 @@ describe('parseListingParams', () => {
     expect(parseListingParams({})).toEqual({
       brands: [],
       inStockOnly: false,
+      digitalOnly: false,
       sortBy: 'relevance',
       page: 1,
     });
@@ -36,6 +37,7 @@ describe('parseListingParams', () => {
       minPrice: 10,
       maxPrice: 50.5,
       inStockOnly: true,
+      digitalOnly: false,
       sortBy: 'price_asc',
       page: 3,
     });
@@ -50,7 +52,13 @@ describe('parseListingParams', () => {
       categoryPath: 'Bad Slug"',
       brand: ['ok-brand', '"; drop'],
     });
-    expect(p).toEqual({ brands: ['ok-brand'], inStockOnly: false, sortBy: 'relevance', page: 1 });
+    expect(p).toEqual({
+      brands: ['ok-brand'],
+      inStockOnly: false,
+      digitalOnly: false,
+      sortBy: 'relevance',
+      page: 1,
+    });
   });
 
   it('swaps a reversed price range and caps the page number', () => {

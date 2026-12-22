@@ -49,6 +49,8 @@ export async function setupMeilisearchIndex(
       'brandSlug',
       'attributes',
       'inStock',
+      // plan/51 DG-T57: "Digital only" filter.
+      'isDigital',
       'isActive',
       'priceRangeMinor.min',
       'priceRangeMinor.max',

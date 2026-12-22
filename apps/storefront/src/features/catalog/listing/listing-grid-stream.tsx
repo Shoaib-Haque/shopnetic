@@ -141,6 +141,7 @@ export function ListingGridStream({
       sp.set('maxPrice', String(Math.round(params.maxPrice * factor)));
     }
     if (params.inStockOnly) sp.set('inStockOnly', 'true');
+    if (params.digitalOnly) sp.set('digitalOnly', 'true');
     if (params.sortBy) sp.set('sortBy', params.sortBy);
     sp.set('page', String(nextPage));
     sp.set('limit', String(LISTING_PAGE_SIZE));

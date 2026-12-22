@@ -21,6 +21,70 @@ describe('document-builder', () => {
     expect(doc).toBeNull();
   });
 
+  it('plan/51 DG-T57: a licence key product is digital, in stock while it has free keys', async () => {
+    const variantId = '018f0000-0000-7000-8000-000000000011';
+    const mockPrisma = {
+      variant: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: variantId,
+          skuCode: 'KEY-1',
+          status: 'active',
+          deletedAt: null,
+          createdAt: new Date('2026-01-01T00:00:00Z'),
+          updatedAt: new Date('2026-01-02T00:00:00Z'),
+          product: {
+            id: '018f0000-0000-7000-8000-000000000012',
+            slug: 'game-key',
+            status: 'active',
+            deletedAt: null,
+            kind: 'digital_key',
+            titleI18n: { en: 'Game key' },
+            descriptionI18n: { en: '' },
+            categoryId: '018f0000-0000-7000-8000-000000000003',
+            category: { slug: 'games', nameI18n: { en: 'Games' } },
+            brand: null,
+          },
+          optionValues: [],
+        }),
+      },
+      offer: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'offer-key',
+            sellerId: 'seller-a',
+            priceMinor: 1999,
+            salePriceMinor: null,
+            currency: 'USD',
+            stocks: [],
+          },
+        ]),
+      },
+      licenseKey: {
+        groupBy: vi.fn().mockResolvedValue([{ offerId: 'offer-key', _count: { _all: 2 } }]),
+      },
+      seller: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'seller-a',
+            ratingAvg: 0,
+            ratingCount: 0,
+            shop: { slug: 'apex', deletedAt: null },
+          },
+        ]),
+      },
+      volumePrice: { findMany: vi.fn().mockResolvedValue([]) },
+      campaignEntry: { findMany: vi.fn().mockResolvedValue([]) },
+      buybox: { findUnique: vi.fn().mockResolvedValue(null) },
+      mediaAsset: { findMany: vi.fn().mockResolvedValue([]) },
+      $queryRawUnsafe: vi.fn().mockResolvedValue([{ slug: 'games' }]),
+    } as object as PrismaClient;
+
+    const doc = await buildSearchDocumentForVariant(mockPrisma, variantId);
+    expect(doc?.productKind).toBe('digital_key');
+    expect(doc?.isDigital).toBe(true);
+    expect(doc?.inStock).toBe(true);
+  });
+
   it('builds full SearchDocument with buybox and attributes', async () => {
     const mockPrisma = {
       variant: {
@@ -142,6 +206,7 @@ describe('document-builder', () => {
     expect(doc?.categoryPath).toEqual(['electronics', 'cases']);
     expect(doc?.attributes).toEqual({ color: 'black' });
     expect(doc?.inStock).toBe(true);
+    expect(doc?.isDigital).toBe(false);
     expect(doc?.buyBoxPriceMinor).toBe(1200);
     expect(doc?.buyBoxWinningSellerName).toBe('TechStore');
     // plan/43 BM-D6: the buy box seller (seller-a) has enough ratings.

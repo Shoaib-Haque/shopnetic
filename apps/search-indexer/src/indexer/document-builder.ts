@@ -301,6 +301,8 @@ export async function buildSearchDocumentForVariant(
     ratingAvg: Number(product.ratingAvg ?? 0),
     ratingCount: product.ratingCount ?? 0,
     inStock,
+    productKind: product.kind,
+    isDigital: product.kind === 'digital_file' || product.kind === 'digital_key',
     isActive: true,
     createdAt: variant.createdAt.getTime(),
     updatedAt: variant.updatedAt.getTime(),

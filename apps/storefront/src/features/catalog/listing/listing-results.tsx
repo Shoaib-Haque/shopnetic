@@ -108,6 +108,7 @@ export async function ListingResults({
       minPrice: params.minPrice !== undefined ? Math.round(params.minPrice * factor) : undefined,
       maxPrice: params.maxPrice !== undefined ? Math.round(params.maxPrice * factor) : undefined,
       inStockOnly: params.inStockOnly || undefined,
+      digitalOnly: params.digitalOnly || undefined,
       sortBy: params.sortBy,
       page: params.page,
       limit: LISTING_PAGE_SIZE,

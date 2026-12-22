@@ -20,6 +20,7 @@ export interface ChipLabels {
   brandName: (slug: string) => string;
   price: (min: number | undefined, max: number | undefined) => string;
   inStock: string;
+  digital: string;
 }
 
 /** Active-filter chips; each removes exactly one filter. Pure (unit-tested). */
@@ -60,6 +61,13 @@ export function buildFilterChips(
       href: listingHref(basePath, params, withoutFilter(params, 'inStockOnly')),
     });
   }
+  if (params.digitalOnly) {
+    chips.push({
+      key: 'digital',
+      label: labels.digital,
+      href: listingHref(basePath, params, withoutFilter(params, 'digitalOnly')),
+    });
+  }
   return chips;
 }
 
@@ -69,7 +77,8 @@ export function countActiveChips(params: ListingParams, scope: ChipScope): numbe
     (!scope.categoryFixed && params.categoryPath ? 1 : 0) +
     (scope.brandFixed ? 0 : params.brands.length) +
     (params.minPrice !== undefined || params.maxPrice !== undefined ? 1 : 0) +
-    (params.inStockOnly ? 1 : 0)
+    (params.inStockOnly ? 1 : 0) +
+    (params.digitalOnly ? 1 : 0)
   );
 }
 
@@ -81,5 +90,6 @@ export function clearAllHref(basePath: string, params: ListingParams): string {
     minPrice: undefined,
     maxPrice: undefined,
     inStockOnly: false,
+    digitalOnly: false,
   });
 }

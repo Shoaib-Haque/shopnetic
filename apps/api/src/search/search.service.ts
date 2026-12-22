@@ -386,6 +386,7 @@ export function buildSearchFilter(
   } else if (request.inStockOnly) {
     clauses.push('inStock = true');
   }
+  if (request.digitalOnly) clauses.push('isDigital = true');
   if (request.categoryId) clauses.push(`categoryId = ${quoteFilterValue(request.categoryId)}`);
   if (request.categoryPath) {
     clauses.push(`categoryPath = ${quoteFilterValue(request.categoryPath)}`);

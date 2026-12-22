@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { ShieldCheck, ShoppingCart, Store, Truck, Check } from 'lucide-react';
 import {
+  DIGITAL_REFUND_DAYS,
   formatMoney,
   cartEnvelopeSchema,
   qtyReducedAlertPayloadSchema,
@@ -195,6 +196,7 @@ export function PdpBuyBox() {
   const { product, variant, gallery, locale } = usePdpSelection();
   const offer = buyBoxOffer(variant);
   const others = (variant?.offers ?? []).filter((o) => o.id !== offer?.id);
+  const isDigital = product?.kind === 'digital_file' || product?.kind === 'digital_key';
   const conditionLabel = (c: string) => (isConditionKey(c) ? t(`conditions.${c}`) : c);
 
   const [adding, setAdding] = useState(false);
@@ -403,10 +405,19 @@ export function PdpBuyBox() {
                 <Truck className="size-4" aria-hidden="true" />
                 {t('delivery')}
               </dt>
-              <dd>
-                {t('shipsIn', { days: offer.handlingDays })}
-                <PdpDeliveryDate handlingDays={offer.handlingDays} locale={locale} />
-              </dd>
+              {isDigital ? (
+                <dd data-testid="pdp-digital-delivery">
+                  <StatusBadge tone="neutral" className="mr-2">
+                    {t(product?.kind === 'digital_key' ? 'digital.key' : 'digital.file')}
+                  </StatusBadge>
+                  {t('digital.delivery')}
+                </dd>
+              ) : (
+                <dd>
+                  {t('shipsIn', { days: offer.handlingDays })}
+                  <PdpDeliveryDate handlingDays={offer.handlingDays} locale={locale} />
+                </dd>
+              )}
               <dt className="flex items-center gap-1.5 text-muted-foreground">
                 <Store className="size-4" aria-hidden="true" />
                 {t('soldBy')}
@@ -436,9 +447,11 @@ export function PdpBuyBox() {
                 {t('returnsLabel')}
               </dt>
               <dd data-testid="pdp-return-rule">
-                {offer.changedMindReturnable !== false
-                  ? t('returnsWindow', { days: product?.returnWindowDays ?? 14 })
-                  : t('returnsFaultyOnly')}
+                {isDigital
+                  ? t('digital.refund', { days: DIGITAL_REFUND_DAYS })
+                  : offer.changedMindReturnable !== false
+                    ? t('returnsWindow', { days: product?.returnWindowDays ?? 14 })
+                    : t('returnsFaultyOnly')}
               </dd>
             </dl>
           </>

@@ -24,6 +24,8 @@ export interface ListingParams {
   minPrice?: number;
   maxPrice?: number;
   inStockOnly: boolean;
+  /** plan/51 DG-T57: downloads and licence keys only. */
+  digitalOnly: boolean;
   sortBy: SearchSortBy;
   page: number;
 }
@@ -69,6 +71,7 @@ export function parseListingParams(raw: RawSearchParams): ListingParams {
   const params: ListingParams = {
     brands,
     inStockOnly: first(raw['inStockOnly']) === 'true',
+    digitalOnly: first(raw['digitalOnly']) === 'true',
     sortBy: sort.success ? sort.data : 'relevance',
     page: page.success ? page.data : 1,
   };
@@ -86,6 +89,7 @@ export function hasActiveFilters(p: ListingParams): boolean {
     p.minPrice !== undefined ||
     p.maxPrice !== undefined ||
     p.inStockOnly ||
+    p.digitalOnly ||
     p.categoryPath !== undefined
   );
 }
@@ -114,6 +118,7 @@ export function listingHref(
   if (next.minPrice !== undefined) qs.set('minPrice', String(next.minPrice));
   if (next.maxPrice !== undefined) qs.set('maxPrice', String(next.maxPrice));
   if (next.inStockOnly) qs.set('inStockOnly', 'true');
+  if (next.digitalOnly) qs.set('digitalOnly', 'true');
   if (next.sortBy && next.sortBy !== 'relevance') qs.set('sortBy', next.sortBy);
   if (next.page && next.page > 1) qs.set('page', String(next.page));
   const s = qs.toString();
@@ -123,7 +128,7 @@ export function listingHref(
 /** Remove one key (or one brand) from the current state — used by filter chips. */
 export function withoutFilter(
   current: ListingParams,
-  key: 'categoryPath' | 'brand' | 'price' | 'inStockOnly',
+  key: 'categoryPath' | 'brand' | 'price' | 'inStockOnly' | 'digitalOnly',
   brand?: string,
 ): ListingPatch {
   switch (key) {
@@ -135,6 +140,8 @@ export function withoutFilter(
       return { minPrice: undefined, maxPrice: undefined };
     case 'inStockOnly':
       return { inStockOnly: false };
+    case 'digitalOnly':
+      return { digitalOnly: false };
   }
 }
 

@@ -417,6 +417,12 @@ describe('buildSearchFilter', () => {
     expect(inStock).not.toContain('inStock = true');
   });
 
+  it('plan/51 DG-T57: "Digital only" keeps downloads and licence keys', () => {
+    const base = { sortBy: 'relevance' as const, page: 1, limit: 24 };
+    expect(buildSearchFilter({ ...base, digitalOnly: true })).toContain('isDigital = true');
+    expect(buildSearchFilter(base)).not.toContain('isDigital');
+  });
+
   it('filters by brand slug', () => {
     expect(
       buildSearchFilter({ sortBy: 'relevance', page: 1, limit: 24, brandSlugs: ['nike', 'bose'] }),

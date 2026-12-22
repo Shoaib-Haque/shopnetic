@@ -43,6 +43,8 @@ export interface ProductTileData {
   sellerLine: string | null;
   /** C5: the shown seller has a live volume price (plan/34 VP9/VP10). */
   volumeDiscount?: boolean;
+  /** plan/51 DG-T58: "Instant download" / "Licence key" badge; absent for physical products. */
+  digitalKind?: 'digital_file' | 'digital_key' | null;
   /** Campaign of the shown offer (plan/49); `soldOut`: its price is gone, the own price is shown. */
   campaign?: {
     name: string;
@@ -137,6 +139,11 @@ export function ProductTile({
             {data.title}
           </Link>
         </h3>
+        {data.digitalKind ? (
+          <StatusBadge tone="neutral" className="w-fit">
+            {t(data.digitalKind === 'digital_file' ? 'instantDownload' : 'licenceKey')}
+          </StatusBadge>
+        ) : null}
 
         {data.ratingCount > 0 && (
           <RatingStars
@@ -268,6 +275,7 @@ export function ProductCard({
         ratingAvg: product.ratingAvg,
         ratingCount: product.ratingCount,
         sellerLine,
+        digitalKind: product.productKind === 'physical' ? null : product.productKind,
         // C5: on a shop page that shop's volume price, else the buy-box seller's (VP10).
         volumeDiscount: shopSlug
           ? (shopOffer?.volumeMaxBps ?? null) !== null

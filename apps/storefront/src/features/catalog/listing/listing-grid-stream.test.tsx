@@ -46,6 +46,8 @@ const sampleProduct: SearchDocument = {
   ratingCount: 10,
   inStock: true,
   isActive: true,
+  productKind: 'physical',
+  isDigital: false,
   createdAt: 1000,
   updatedAt: 1000,
 };
@@ -53,6 +55,7 @@ const sampleProduct: SearchDocument = {
 const defaultParams: ListingParams = {
   brands: [],
   inStockOnly: false,
+  digitalOnly: false,
   sortBy: 'relevance',
   page: 1,
 };

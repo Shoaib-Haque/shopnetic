@@ -153,6 +153,9 @@ The buyer sees one order of $39.50 and two lines on the card statement. If the e
 - **DG-T54 Staff digital sales.** Staff with `digital:manage` find a sold unit by order number or buyer email (part of it is enough) and status. The view shows the item, seller, buyer, release, end, first use, downloads left per file, the access log (newest 200 events, with who and the note) and an open chargeback. A key shows only its last 4 characters; staff never see the value.
 - **DG-T55 Add downloads.** Staff add 10 downloads (`DIGITAL_DOWNLOADS_ADDED`) to one file or every file of a ready file item, with a 5 to 500 character note. Each file gets a `downloads_added` event; the audit log gets `digital.downloads_added` with before and after counts. A stale page gets 409 `CONFLICT` (`expectedUpdatedAt`), so a second click adds nothing.
 - **DG-T56 Block and open again.** Staff block a ready unit or open a blocked one again, always with a note (`blocked` / `unblocked` events, audit `digital.access_blocked` / `digital.access_unblocked`, target type `digital_access`, linked from the audit log). The buyer sees "Not available" and never the note. While a chargeback is open the unit cannot be opened again (409 `DIGITAL_CHARGEBACK_OPEN`); any other wrong state is 409 `DIGITAL_ACCESS_STATE` with the status as `reason`.
+- **DG-T57 Search filter.** The search document has `productKind` and `isDigital` (true only for `digital_file` and `digital_key`); `isDigital` is filterable. `digitalOnly=true` on search, category, brand and shop pages keeps only digital products; it shows as "Digital only" under Availability, as a chip, and survives paging and the price form. Old documents have no `isDigital` until the reindex, so the filter finds nothing until then.
+- **DG-T58 Card badge.** A search card of a digital product shows "Instant download" or "Licence key" under the title. Shop fallback and campaign tiles are built from other data and show no badge.
+- **DG-T59 Product page.** The product detail has `kind`. For a digital product the buy box shows the badge and "Instant, in My downloads once paid" instead of shipping time and date, and "Refund if not used, within 14 days" (`DIGITAL_REFUND_DAYS`) instead of the returns rule.
 
 ### DG3 as built (2026-12-22)
 
@@ -163,6 +166,15 @@ The buyer sees one order of $39.50 and two lines on the card statement. If the e
 - **Not done yet / next check:** browser check on review (B1, B2, B4 with a 3-D Secure test card, C1, C2, C3, C6 to C8, F1 to F3, F5); "Ask the seller" and adding downloads (C1 end) come with the staff and seller screens in DG5; the 30-day reminder and end of access (C4) are DG4 jobs; C5 not tested yet.
 
 ## 5. Batches
+
+### DG5b as built (2026-12-22): storefront
+
+- **Contracts:** `search.ts` document `productKind`, `isDigital`, request `digitalOnly`; `storefront.ts` product detail `kind`.
+- **Indexer:** `document-builder.ts` fills both fields; `isDigital` filterable in `meilisearch/setup.ts`. After deploy run `pnpm --filter @shopnetic/search-indexer reindex` (applies the settings and rebuilds every document).
+- **API:** `buildSearchFilter` adds `isDigital = true`; the storefront product detail returns `kind`.
+- **Storefront:** listing params, chips, facet panel, results, scroll loading and BFF `/api/search` carry `digitalOnly`; product card badge; buy box delivery and refund rows.
+- **Tests:** indexer key product (digital, in stock with free keys), filter clause, URL key and chip, card badges, buy box for a file and a key.
+- **Not done yet / next:** browser check on review (A6, A7 below), after the reindex.
 
 ### DG5a as built (2026-12-22): staff digital sales
 
@@ -264,6 +276,8 @@ DG2 has the highest risk: it changes the code that every order uses. It ships al
 - A3 Test virus file → "Refused"; the offer cannot be sold; the seller is told.
 - A4 Keys: paste 5 lines with 1 duplicate → 4 added, the duplicate is named. The list shows only the last 4 characters.
 - A5 Staff open the files in the review and approve; the product shows "Instant download" or "Licence key".
+- A6 (DG5b) Search with "Digital only" shows only downloads and keys, each card with "Instant download" or "Licence key"; removing the chip shows all again; paging keeps the filter.
+- A7 (DG5b) A digital product page shows the badge, "Instant, in My downloads once paid" and "Refund if not used, within 14 days", no shipping time or returns rule; a physical product page is unchanged.
 
 ### Group B — Buying (DG2, DG3)
 
@@ -321,6 +335,8 @@ DG2 has the highest risk: it changes the code that every order uses. It ships al
 Subscriptions, streaming in the browser, automatic updates, activation limits and checks of keys, keys from the seller's own server, watermarks with the buyer's name, gifts, sales outside the USA, refunds started by the seller.
 
 ## Changelog
+
+- 2026-12-22 — DG5b built (DG-T57 to DG-T59): "Digital only" search filter, card badges, product page delivery and refund rows for digital products. Needs a reindex on deploy. Not yet checked on review.
 
 - 2026-12-22 — DG5a E1 checked on review (staff digital sales); clear-search label fixed.
 - 2026-12-22 — DG5a built (DG-T54 to DG-T56): staff digital sales page with access log, add downloads and block / open again with a note; digital case placeholder fixed. Not yet checked on review.
