@@ -1216,6 +1216,14 @@
         "sellable": "Ready to sell",
         "notSellable": "Not ready to sell",
         "status": "Offer status: {status}",
+        "offerStatus": {
+          "active": "on sale",
+          "paused": "paused",
+          "out_of_stock": "nothing to sell",
+          "under_review": "under review",
+          "suppressed": "hidden by staff",
+          "unknown": "unknown"
+        },
         "note": "Note to seller: {note}",
         "files": "Files",
         "noFiles": "No files yet.",

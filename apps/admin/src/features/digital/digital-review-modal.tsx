@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ExternalLink } from 'lucide-react';
-import type { DigitalFile, DigitalOffer } from '@shopnetic/contracts';
+import { offerStatusSchema, type DigitalFile, type DigitalOffer } from '@shopnetic/contracts';
 import {
   Button,
   Modal,
@@ -113,6 +113,10 @@ export function DigitalReviewModal({ offer, onOpenChange, onReviewed }: DigitalR
   };
 
   const title = current.productTitle['en'] ?? current.skuCode;
+  const parsedStatus = offerStatusSchema.safeParse(current.status);
+  const offerStatusLabel = parsedStatus.success
+    ? t(`detail.offerStatus.${parsedStatus.data}`)
+    : t('detail.offerStatus.unknown');
 
   return (
     <Modal open onOpenChange={onOpenChange}>
@@ -130,7 +134,7 @@ export function DigitalReviewModal({ offer, onOpenChange, onReviewed }: DigitalR
               {current.sellable ? t('detail.sellable') : t('detail.notSellable')}
             </StatusBadge>
             <span className="text-xs text-muted-foreground">
-              {t('detail.status', { status: current.status })}
+              {t('detail.status', { status: offerStatusLabel })}
             </span>
           </div>
           {current.review === 'not_approved' && current.reviewNote ? (
