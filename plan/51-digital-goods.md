@@ -171,7 +171,8 @@ The buyer sees one order of $39.50 and two lines on the card statement. If the e
 - **Admin:** page `/digital-sales` (Operations, "Digital sales"): search with debounce, status tabs, scroll list, `?target=` opens one unit; dialog with the access log, "Add 10 downloads" (file picker when there are several files), "Block" / "Open again" with a note, Reload on errors, double-click guard. Audit rows `digital_access` link to it.
 - **Tests:** `digital-dg5.integration.test.ts` (3: search by order and email with the key never in the answer, add downloads with stale 409 and wrong-kind refusal, block / chargeback refusal / open again with audit rows); admin `digital-sales.test.tsx` (5).
 - **Small fix in the same change:** a digital case's message placeholder asks what does not work (`messagePlaceholderDigital`) instead of tracking details.
-- **Not done yet / next:** DG5b storefront filter and badges, product page without delivery and returns for a digital product; DG5c reports and statements, full re-test (Group E2, E3) and the open rows D2 end, D3 to D5, D9, Group F on review. E1 not yet checked on review.
+- **Not done yet / next:** DG5b storefront filter and badges, product page without delivery and returns for a digital product; DG5c reports and statements, full re-test (Group E2, E3) and the open rows D2 end, D3 to D5, D9, Group F on review.
+- **Review check E1 (2026-12-22, commit 1162ad7a, seeded test admin):** list of 4 sales, search by part of an order number; a refunded key shows no actions and no key; Add 10 downloads with a note, double click sends one request, 9 → 19 left, log shows staff and note; Block shows "Blocked" with the note in dialog and list, Open again back to Ready; a stale write gets 409 and changes nothing; the list answer has only `keyLast4`; three audit rows `digital_access` link back to the sale. Found and fixed: the search clear button said "Cancel" (now "Clear search"). Not checked: open chargeback on review (integration test only), Group F.
 
 ### DG4 as built (2026-12-22)
 
@@ -321,6 +322,7 @@ Subscriptions, streaming in the browser, automatic updates, activation limits an
 
 ## Changelog
 
+- 2026-12-22 — DG5a E1 checked on review (staff digital sales); clear-search label fixed.
 - 2026-12-22 — DG5a built (DG-T54 to DG-T56): staff digital sales page with access log, add downloads and block / open again with a note; digital case placeholder fixed. Not yet checked on review.
 
 - 2026-12-22 — DG4 built (DG-T46 to DG-T53): refund of unused items, whole-part and dispute refunds, digital dispute reason and 14-day window and hold, chargeback block, hourly digital job (end access, reminder, low keys, file cleanup), notices. All refund paths balance in the ledger in the scratch tests; browser check on review not done yet. UI spec D7 to D10 added.

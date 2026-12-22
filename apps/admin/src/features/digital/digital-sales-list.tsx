@@ -57,7 +57,7 @@ export function DigitalSalesList() {
           value={q}
           onValueChange={setQ}
           onClear={() => setQ('')}
-          clearLabel={t('detail.cancel')}
+          clearLabel={t('clearSearch')}
           placeholder={t('searchPlaceholder')}
           aria-label={t('searchLabel')}
           maxLength={SEARCH_MAX}

@@ -1378,7 +1378,8 @@
             "refunded": "Refunded"
           }
         },
-        "conflict": "Someone changed this item. Reload to see the latest."
+        "conflict": "Someone changed this item. Reload to see the latest.",
+        "clearSearch": "Clear search"
       }
     },
     "reviewQueue": {
