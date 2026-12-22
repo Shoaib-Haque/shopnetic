@@ -23,6 +23,7 @@
     "stripe:tax-setup": "tsx --env-file-if-exists=.env src/scripts/stripe-tax-setup.ts",
     "stripe:tax-probe": "tsx --env-file-if-exists=.env src/scripts/stripe-tax-probe.ts",
     "stripe:return-probe": "tsx --env-file-if-exists=.env src/scripts/stripe-return-probe.ts",
+    "stripe:digital-probe": "tsx --env-file-if-exists=.env src/scripts/stripe-digital-probe.ts",
     "carrier:probe": "tsx --env-file-if-exists=.env src/scripts/shippo-carrier-probe.ts",
     "carrier:send-event": "tsx --env-file-if-exists=.env src/scripts/run-carrier-send-event.ts"
   },

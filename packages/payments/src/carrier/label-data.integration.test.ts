@@ -96,7 +96,8 @@ describe.skipIf(!hasDb)('shipping.label data (SH-T35, SH-T36, SH-T41)', () => {
       'label_outbound_parcel_check',
     );
     const ret = await prisma.shippingLabel.create({
-      data: label({ kind: 'return', parcelId: null }),
+      // plan/50 SH6: a return label belongs to a return (`label_return_check`).
+      data: label({ kind: 'return', parcelId: null, returnId: randomUUID() }),
     });
     expect(ret.kind).toBe('return');
     await expect(

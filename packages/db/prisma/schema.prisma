@@ -25,7 +25,7 @@ datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
   extensions = [btree_gist, citext, ltree]
-  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger", "review", "promotion", "report", "messaging", "shipping"]
+  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger", "review", "promotion", "report", "messaging", "shipping", "digital"]
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -85,6 +85,7 @@ model Account {
   campaignEntriesDecided   CampaignEntry[]    @relation("CampaignEntryDecidedBy")
   slotItemsCreated         SlotItem[]         @relation("SlotItemCreatedBy")
   campaignReminders        CampaignReminder[]
+  digitalAccesses          DigitalAccess[]
 
   @@index([deletedAt])
   @@index([buyerStatus])
@@ -830,6 +831,8 @@ model Product {
   lastReviewNote     String?              @map("last_review_note") @db.Text
   /// plan/33 TX-T3: overrides the category's tax code. Check `^txcd_[0-9]{8}$` in SQL.
   taxCode            String?              @map("tax_code") @db.VarChar(20)
+  /// plan/51 DG-T4: cannot change once the product has an offer.
+  kind               ProductKind          @default(physical)
   ratingAvg          Decimal              @default(0) @map("rating_avg") @db.Decimal(3, 2)
   ratingCount        Int                  @default(0) @map("rating_count")
   options            ProductOption[]
@@ -845,6 +848,15 @@ model Product {
   @@index([status])
   @@index([deletedAt])
   @@map("product")
+  @@schema("catalog")
+}
+
+/// plan/51 DG-T4.
+enum ProductKind {
+  physical
+  digital_file
+  digital_key
+
   @@schema("catalog")
 }
 
@@ -1110,6 +1122,9 @@ model Seller {
   stripeUpdatedAt        DateTime?          @map("stripe_updated_at") @db.Timestamptz(6)
   replyBucket            SellerReplyBucket? @map("reply_bucket")
   replyBucketAt          DateTime?          @map("reply_bucket_at") @db.Timestamptz(6)
+  /// plan/51 DG-T7: staff allowed this seller to sell digital goods.
+  digitalAllowedAt       DateTime?          @map("digital_allowed_at") @db.Timestamptz(6)
+  digitalAllowedBy       String?            @map("digital_allowed_by") @db.Uuid
   createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt              DateTime?          @map("deleted_at") @db.Timestamptz(6)
@@ -1296,6 +1311,8 @@ model Offer {
   stocks          Stock[]
   priceHistory    OfferPriceHistory[]
   campaignEntries CampaignEntry[]
+  digitalFiles    DigitalFile[]
+  licenseKeys     LicenseKey[]
 
   // Note: A partial unique index on (seller_id, variant_id) WHERE deleted_at IS NULL
   // is maintained in migration SQL because Prisma cannot express partial indexes.
@@ -1643,6 +1660,14 @@ enum OrderStatus {
   @@schema("orders")
 }
 
+/// plan/51 DG-T5.
+enum PartKind {
+  physical
+  digital
+
+  @@schema("orders")
+}
+
 enum SubOrderStatus {
   pending
   confirmed
@@ -1864,6 +1889,8 @@ model SubOrder {
   daysMin                       Int?           @map("days_min")
   daysMax                       Int?           @map("days_max")
   /// plan/47 RT5: set on a replacement parcel (priced 0) made for this return.
+  /// plan/51 DG-T5: a seller has one physical and one digital part at most per order.
+  kind                          PartKind       @default(physical)
   replacementOfReturnId         String?        @unique(map: "sub_order_replacement_of_return_id_key") @map("replacement_of_return_id") @db.Uuid
   createdAt                     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1884,6 +1911,7 @@ model SubOrder {
   @@index([status, pickedUpAt], map: "sub_order_status_picked_up_idx")
   @@index([status, deliveredAt], map: "sub_order_status_delivered_idx")
   @@index([cancelledAt], map: "sub_order_cancelled_at_idx")
+  @@index([kind, status], map: "sub_order_kind_status_idx")
   @@map("sub_order")
   @@schema("orders")
 }
@@ -1921,12 +1949,14 @@ model OrderLine {
   campaignPlatformDiscountMinor BigInt   @default(0) @map("campaign_platform_discount_minor")
   createdAt                     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  subOrder         SubOrder       @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
+  subOrder         SubOrder        @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
   returnLines      ReturnLine[]
-  replacementOf    OrderLine?     @relation("ReplacementLine", fields: [replacementOfLineId], references: [id], onDelete: Restrict)
-  replacementLines OrderLine[]    @relation("ReplacementLine")
-  campaignEntry    CampaignEntry? @relation(fields: [campaignEntryId], references: [id], onDelete: Restrict)
+  replacementOf    OrderLine?      @relation("ReplacementLine", fields: [replacementOfLineId], references: [id], onDelete: Restrict)
+  replacementLines OrderLine[]     @relation("ReplacementLine")
+  campaignEntry    CampaignEntry?  @relation(fields: [campaignEntryId], references: [id], onDelete: Restrict)
   parcelLines      ParcelLine[]
+  licenseKeys      LicenseKey[]
+  digitalAccesses  DigitalAccess[]
 
   @@index([subOrderId], map: "order_line_sub_order_id_idx")
   @@index([replacementOfLineId], map: "order_line_replacement_of_line_id_idx")
@@ -2781,10 +2811,13 @@ model CheckoutAuthorization {
   amountMinor      BigInt                      @map("amount_minor")
   paymentMethodRef String?                     @map("payment_method_ref") @db.VarChar(128)
   status           CheckoutAuthorizationStatus
+  kind             PartKind                    @default(physical)
   createdAt        DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  /// Dropped in plan/51 DG2, when a seller can have two parts in one checkout.
   @@unique([sessionId, sellerId], map: "checkout_auth_session_seller_key")
+  @@unique([sessionId, sellerId, kind], map: "checkout_auth_session_seller_kind_key")
   @@index([sessionId, status], map: "checkout_auth_session_status_idx")
   @@map("checkout_authorization")
   @@schema("payment")
@@ -4396,56 +4429,56 @@ enum LabelStatus {
 /// label per box (partial unique index on `parcel_id` for pending, buying, bought). Parcel,
 /// sub-order, seller and capture ids are id-only.
 model ShippingLabel {
-  id              String      @id @default(uuid(7)) @db.Uuid
-  kind            LabelKind   @default(outbound)
-  parcelId        String?     @map("parcel_id") @db.Uuid
+  id                String      @id @default(uuid(7)) @db.Uuid
+  kind              LabelKind   @default(outbound)
+  parcelId          String?     @map("parcel_id") @db.Uuid
   /// plan/50 SH-T74: set for `return` and `send_back` labels (then `parcelId` is null).
-  returnId        String?     @map("return_id") @db.Uuid
-  subOrderId      String      @map("sub_order_id") @db.Uuid
-  sellerId        String      @map("seller_id") @db.Uuid
-  status          LabelStatus @default(pending)
-  provider        String      @db.VarChar(16)
-  shipmentRef     String?     @map("shipment_ref") @db.VarChar(64)
-  rateRef         String      @map("rate_ref") @db.VarChar(64)
-  transactionRef  String?     @map("transaction_ref") @db.VarChar(64)
-  voidRef         String?     @map("void_ref") @db.VarChar(64)
-  carrier         String      @db.VarChar(40)
-  service         String      @db.VarChar(80)
-  estDays         Int?        @map("est_days")
-  trackingNo      String?     @map("tracking_no") @db.VarChar(64)
-  trackingUrl     String?     @map("tracking_url") @db.VarChar(500)
-  costMinor       BigInt      @map("cost_minor")
-  currency        String      @default("USD") @db.Char(3)
-  weightG         Int         @map("weight_g")
-  lengthMm        Int         @map("length_mm")
-  widthMm         Int         @map("width_mm")
-  heightMm        Int         @map("height_mm")
+  returnId          String?     @map("return_id") @db.Uuid
+  subOrderId        String      @map("sub_order_id") @db.Uuid
+  sellerId          String      @map("seller_id") @db.Uuid
+  status            LabelStatus @default(pending)
+  provider          String      @db.VarChar(16)
+  shipmentRef       String?     @map("shipment_ref") @db.VarChar(64)
+  rateRef           String      @map("rate_ref") @db.VarChar(64)
+  transactionRef    String?     @map("transaction_ref") @db.VarChar(64)
+  voidRef           String?     @map("void_ref") @db.VarChar(64)
+  carrier           String      @db.VarChar(40)
+  service           String      @db.VarChar(80)
+  estDays           Int?        @map("est_days")
+  trackingNo        String?     @map("tracking_no") @db.VarChar(64)
+  trackingUrl       String?     @map("tracking_url") @db.VarChar(500)
+  costMinor         BigInt      @map("cost_minor")
+  currency          String      @default("USD") @db.Char(3)
+  weightG           Int         @map("weight_g")
+  lengthMm          Int         @map("length_mm")
+  widthMm           Int         @map("width_mm")
+  heightMm          Int         @map("height_mm")
   /// The provider's short-lived file link, until the file is copied to private storage.
-  providerFileUrl String?     @map("provider_file_url") @db.VarChar(1000)
-  fileKey         String?     @map("file_key") @db.VarChar(255)
-  fileDeletedAt   DateTime?   @map("file_deleted_at") @db.Timestamptz(6)
+  providerFileUrl   String?     @map("provider_file_url") @db.VarChar(1000)
+  fileKey           String?     @map("file_key") @db.VarChar(255)
+  fileDeletedAt     DateTime?   @map("file_deleted_at") @db.Timestamptz(6)
   /// Next choices of other carriers, tried when the carrier account refuses (SH-T42a).
-  fallbackRates   Json        @default("[]") @map("fallback_rates")
+  fallbackRates     Json        @default("[]") @map("fallback_rates")
   /// The capture this label started for its seller part (SH-T37 step 2).
-  captureId       String?     @map("capture_id") @db.Uuid
-  failureCode     String?     @map("failure_code") @db.VarChar(48)
-  tries           Int         @default(0)
+  captureId         String?     @map("capture_id") @db.Uuid
+  failureCode       String?     @map("failure_code") @db.VarChar(48)
+  tries             Int         @default(0)
   /// Looks into the provider's label list while a purchase answer is unknown (SH-T39).
-  lookups         Int         @default(0)
-  nextTryAt       DateTime?   @map("next_try_at") @db.Timestamptz(6)
-  createdBy       String?     @map("created_by") @db.Uuid
-  boughtAt        DateTime?   @map("bought_at") @db.Timestamptz(6)
-  failedAt        DateTime?   @map("failed_at") @db.Timestamptz(6)
-  voidRequestedAt    DateTime?   @map("void_requested_at") @db.Timestamptz(6)
-  voidedAt           DateTime?   @map("voided_at") @db.Timestamptz(6)
-  trackingStatus     String?     @map("tracking_status") @db.VarChar(24)
-  trackingSubstatus  String?     @map("tracking_substatus") @db.VarChar(80)
-  firstScanAt        DateTime?   @map("first_scan_at") @db.Timestamptz(6)
-  lastEventAt        DateTime?   @map("last_event_at") @db.Timestamptz(6)
-  checkedAt          DateTime?   @map("checked_at") @db.Timestamptz(6)
-  noScanRemindedAt   DateTime?   @map("no_scan_reminded_at") @db.Timestamptz(6)
-  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  lookups           Int         @default(0)
+  nextTryAt         DateTime?   @map("next_try_at") @db.Timestamptz(6)
+  createdBy         String?     @map("created_by") @db.Uuid
+  boughtAt          DateTime?   @map("bought_at") @db.Timestamptz(6)
+  failedAt          DateTime?   @map("failed_at") @db.Timestamptz(6)
+  voidRequestedAt   DateTime?   @map("void_requested_at") @db.Timestamptz(6)
+  voidedAt          DateTime?   @map("voided_at") @db.Timestamptz(6)
+  trackingStatus    String?     @map("tracking_status") @db.VarChar(24)
+  trackingSubstatus String?     @map("tracking_substatus") @db.VarChar(80)
+  firstScanAt       DateTime?   @map("first_scan_at") @db.Timestamptz(6)
+  lastEventAt       DateTime?   @map("last_event_at") @db.Timestamptz(6)
+  checkedAt         DateTime?   @map("checked_at") @db.Timestamptz(6)
+  noScanRemindedAt  DateTime?   @map("no_scan_reminded_at") @db.Timestamptz(6)
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@unique([provider, transactionRef], map: "label_provider_transaction_key")
   @@index([parcelId], map: "label_parcel_id_idx")
@@ -4482,4 +4515,175 @@ model TrackingEvent {
   @@index([trackingNo, receivedAt], map: "tracking_event_tracking_no_idx")
   @@map("tracking_event")
   @@schema("shipping")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Context: Digital goods (plan/51-digital-goods.md). Files and licence keys sold with an offer,
+// and what a buyer may download or read. Migration 20270121100000_digital_dg0_schema; the
+// partial unique indexes and the append-only trigger live in SQL only.
+
+enum FileScanStatus {
+  waiting
+  clean
+  refused
+
+  @@schema("digital")
+}
+
+enum LicenseKeyStatus {
+  free
+  held
+  sold
+  withdrawn
+
+  @@schema("digital")
+}
+
+enum AccessKind {
+  file
+  key
+
+  @@schema("digital")
+}
+
+enum AccessStatus {
+  active
+  ended
+  refunded
+  blocked
+
+  @@schema("digital")
+}
+
+enum AccessEventKind {
+  released
+  download
+  key_view
+  downloads_added
+  blocked
+  unblocked
+  ended
+  refunded
+
+  @@schema("digital")
+}
+
+/// A file sold with an offer. A replaced file keeps its row; `root_id` ties the versions together
+/// (one live version per root: partial unique index `file_one_live_version_key`).
+model DigitalFile {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  offerId     String         @map("offer_id") @db.Uuid
+  rootId      String         @map("root_id") @db.Uuid
+  version     Int            @default(1)
+  name        String         @db.VarChar(200)
+  storageKey  String         @unique(map: "file_storage_key_key") @map("storage_key") @db.VarChar(300)
+  mime        String         @db.VarChar(100)
+  sizeBytes   BigInt         @map("size_bytes")
+  sha256      String         @db.Char(64)
+  scanStatus  FileScanStatus @default(waiting) @map("scan_status")
+  scannedAt   DateTime?      @map("scanned_at") @db.Timestamptz(6)
+  replacedAt  DateTime?      @map("replaced_at") @db.Timestamptz(6)
+  deleteAfter DateTime?      @map("delete_after") @db.Timestamptz(6)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  offer  Offer                @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  events DigitalAccessEvent[]
+
+  @@unique([rootId, version], map: "file_root_version_key")
+  @@index([offerId], map: "file_offer_id_idx")
+  @@index([scanStatus], map: "file_scan_status_idx")
+  @@map("file")
+  @@schema("digital")
+}
+
+/// One licence key. `value_encrypted` is opened only in the API for the buyer (DG-T13).
+model LicenseKey {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  offerId        String           @map("offer_id") @db.Uuid
+  valueEncrypted String           @map("value_encrypted")
+  valueHash      String           @map("value_hash") @db.VarChar(128)
+  last4          String           @db.VarChar(4)
+  status         LicenseKeyStatus @default(free)
+  heldSessionId  String?          @map("held_session_id") @db.Uuid
+  heldUntil      DateTime?        @map("held_until") @db.Timestamptz(6)
+  orderLineId    String?          @map("order_line_id") @db.Uuid
+  soldAt         DateTime?        @map("sold_at") @db.Timestamptz(6)
+  withdrawnAt    DateTime?        @map("withdrawn_at") @db.Timestamptz(6)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  offer     Offer          @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  orderLine OrderLine?     @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
+  access    DigitalAccess?
+
+  @@unique([offerId, valueHash], map: "license_key_offer_hash_key")
+  @@index([offerId, status], map: "license_key_offer_status_idx")
+  @@index([orderLineId], map: "license_key_order_line_idx")
+  @@map("license_key")
+  @@schema("digital")
+}
+
+/// What one bought unit gives the buyer (DG-T11). Files end after a year; keys never.
+model DigitalAccess {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  orderLineId    String       @map("order_line_id") @db.Uuid
+  unitNo         Int          @map("unit_no")
+  kind           AccessKind
+  buyerAccountId String       @map("buyer_account_id") @db.Uuid
+  licenseKeyId   String?      @unique(map: "access_license_key_id_key") @map("license_key_id") @db.Uuid
+  status         AccessStatus @default(active)
+  releasedAt     DateTime     @map("released_at") @db.Timestamptz(6)
+  firstUsedAt    DateTime?    @map("first_used_at") @db.Timestamptz(6)
+  endsAt         DateTime?    @map("ends_at") @db.Timestamptz(6)
+  endedAt        DateTime?    @map("ended_at") @db.Timestamptz(6)
+  statusNote     String?      @map("status_note") @db.VarChar(500)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  orderLine  OrderLine                  @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
+  buyer      Account                    @relation(fields: [buyerAccountId], references: [id], onDelete: Restrict)
+  licenseKey LicenseKey?                @relation(fields: [licenseKeyId], references: [id], onDelete: Restrict)
+  allowances DigitalDownloadAllowance[]
+  events     DigitalAccessEvent[]
+
+  @@unique([orderLineId, unitNo], map: "access_line_unit_key")
+  @@index([buyerAccountId, releasedAt(sort: Desc)], map: "access_buyer_idx")
+  @@index([status, endsAt], map: "access_status_ends_idx")
+  @@map("access")
+  @@schema("digital")
+}
+
+/// Downloads left per file of one access, counted on the file's root (DG-D6, DG-P2).
+model DigitalDownloadAllowance {
+  accessId      String    @map("access_id") @db.Uuid
+  fileRootId    String    @map("file_root_id") @db.Uuid
+  downloadsLeft Int       @map("downloads_left")
+  lastLinkAt    DateTime? @map("last_link_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  access DigitalAccess @relation(fields: [accessId], references: [id], onDelete: Restrict)
+
+  @@id([accessId, fileRootId], map: "download_allowance_pkey")
+  @@map("download_allowance")
+  @@schema("digital")
+}
+
+/// Append-only (trigger `access_event_no_change`). No IP address and no key value.
+model DigitalAccessEvent {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  accessId       String          @map("access_id") @db.Uuid
+  kind           AccessEventKind
+  fileId         String?         @map("file_id") @db.Uuid
+  actorType      ActorType       @map("actor_type")
+  actorAccountId String?         @map("actor_account_id") @db.Uuid
+  note           String?         @db.VarChar(500)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  access DigitalAccess @relation(fields: [accessId], references: [id], onDelete: Restrict)
+  file   DigitalFile?  @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@index([accessId, createdAt], map: "access_event_access_idx")
+  @@map("access_event")
+  @@schema("digital")
 }

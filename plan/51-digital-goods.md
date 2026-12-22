@@ -1,6 +1,6 @@
 # 51 — Digital goods: files and licence keys
 
-Status: planned 2026-12-21. Owner decisions DG-D1 to DG-D6 taken. Claude's proposals (section 1) wait for the owner's yes. Nothing built.
+Status: DG0 built 2026-12-22 (probe run on the Stripe test sandbox, tables and rules; nothing visible), not yet checked on review. Owner decisions DG-D1 to DG-D6 taken; proposals DG-P1 to DG-P10 accepted when the owner started DG0 (2026-12-22).
 Phase: `21` Phase 2b #5 (after shipping `50`, before recommendations v1).
 Related: `42-order-lifecycle.md` (seller part, ledger), `44-stripe-payments.md` (card holds), `45-payouts.md` (escrow release), `33-tax-and-vat-engine.md`, `34-coupons-and-promotions.md`, `46-invoices.md`, `47-returns.md` (refund per item), `35-reviews-ratings-and-disputes.md` (disputes), `50-shipping.md` (boxes), `15-realtime-and-notifications.md`.
 
@@ -17,7 +17,7 @@ Shorthand in this file: **DG-D** = owner decision, **DG-P** = Claude's proposal,
 | DG-D5 | **The seller's money is held for 14 days** after the release (physical: 7 days after delivery). |
 | DG-D6 | **A bought file can be downloaded for 1 year, at most 10 times.** |
 
-## 1. Claude's proposals (DG-P, accepted when the owner starts DG0)
+## 1. Claude's proposals (DG-P, accepted 2026-12-22 when the owner started DG0)
 
 | # | Proposal | Why |
 | --- | --- | --- |
@@ -105,7 +105,41 @@ The buyer sees one order of $39.50 and two lines on the card statement. If the e
 - **DG-T22** Permissions: `seller:digital:manage` (scoped to the shop, like the other new seller permissions), staff `digital:manage` (allow a seller, add downloads, block access). Reading a key as staff is not possible.
 - **DG-T23** Packing slips, shipping reports and "missing weight" leave digital items out. Sales reports and payouts include them.
 
+### 4.6 Added after the DG0 probe (2026-12-22)
+
+- **DG-T24 Tax codes** (`DIGITAL_TAX_CODES` in contracts): e-book `txcd_10302000`, audio `txcd_10401100`, video `txcd_10402100`, image `txcd_10501000`, software key `txcd_10202000`, game key `txcd_10201000`. We use Stripe's "permanent rights" codes: the downloaded copy stays on the buyer's device, and only downloading it again ends after a year. Stripe's "limited rights" codes are for access that expires. **To confirm by the owner's tax adviser before live mode.** A product gets its code the same way as today (`33` TX-D4): admin sets it on the digital categories; a product may override it.
+- **DG-T25 The bank check needs the browser.** Asked for on a card payment, the hold always comes back as "needs action" (`requires_action`), even for a card that is not enrolled; the buyer finishes it on the checkout page, which already handles that step (`44`). So every card payment of a digital part has one check, and the physical part of the same checkout is not asked. A card that always needs the check is still asked once per part, as today with two sellers. A script cannot finish a check, so B4 is checked in the browser in DG3.
+- **DG-T26 Charging at once works:** a hold charged right after it was made gives the charge and the card fee straight away.
+- **DG-T27 One chat per part** (`48`): a mixed order has two chats with the same seller, one per part. Merging them is left out (section 7).
+
 ## 5. Batches
+
+### DG0 as built (2026-12-22)
+
+- **Probe** `pnpm --filter @shopnetic/payments stripe:digital-probe` (`src/scripts/digital-probe.ts`, 3 unit tests with a fake client). Run on review's Stripe test sandbox; output `tmp/digital/dg0/probe-run.txt`. Every hold it made was charged or cancelled. Results:
+
+| Step | Result |
+| --- | --- |
+| 1 Not enrolled card, check asked | needs action (browser step), see DG-T25 |
+| 2 Hold charged right after it was made | charged $9.74, card fee $0.58 |
+| 3 Card that supports the check, not asked | held, no check |
+| 4 Same card, check asked | needs action |
+| 5 Card that always needs the check, two holds | each needs its own action |
+| 6 Digital tax codes at Stripe | 93; the six of DG-T24 found |
+| 7 Tax on $10.00 each | TX: 83 cents for all; NY: 0 for e-book, audio, video and image, 89 and 88 cents for software and game keys; PA: 80 cents for all. General goods: TX 82, NY 89, PA 80 |
+
+- **Migration** `20270121100000_digital_dg0_schema`: `catalog.product.kind`, `orders.sub_order.kind` (index with status), `payment.checkout_authorization.kind` with the new key (session, seller, kind); the old key (session, seller) stays until DG2. `seller.seller.digital_allowed_at` / `_by` (both or neither). Schema `digital`: `file` (500 MB check, one live version per root), `license_key` (held needs a checkout and an end, sold needs a line; unique per offer and hash), `access` (file needs an end, key needs a key; one per unit and per key), `download_allowance` (never below 0), `access_event` (append-only trigger). Every old row is physical. Applied on two scratch databases; the schema and the SQL agree except for the id defaults and SQL-only indexes that earlier migrations also have.
+- **Contracts** `digital.ts`: kinds, `partKindOf`, the limits (365 days, 10 downloads, 14 days refund and hold, 5-minute links, 10 files of 500 MB, 5 keys "running out"), allowed file types (name and type must agree), `DIGITAL_TAX_CODES`, `escrowDaysFor`, `accessEndsAt`, `canRefundUnused`. 6 unit tests. Nothing uses them yet.
+- **Tests:** `digital-data.integration.test.ts` (7, payments, scratch DB). Removing three of the rules (file size, held key, append-only) made 3 of them fail; the rules were put back.
+- **List of places that assume one part per seller, a box or stock** (DG1 to DG3 change them, each with a test):
+  - *One part per seller:* `checkout.service.ts` (about 70 maps by seller: prices, discounts, shipping, tax parcels keyed by seller, holds `sessionId_sellerId`, the temporary id `sub_<sellerId>`, `subOrderIdBySeller`); `coupon-eval.ts` (about 40); `points-eval.ts`, `spend-tier.service.ts`, `shipping-price.service.ts`; wallet split per seller at placement. Database: `checkout_authorization` (session, seller).
+  - *Needs a box:* the order mapper, seller orders, admin orders and deliveries, delivery, returns (`arrived.ts`), documents (packing slip), `sub-order-change.ts`, the payments operations (capture, pickup, refund, void, cash, box over and refund, return refund and replacement, `lockParcel`, `syncOrderStatus`), labels and tracking, payout statement, ledger read, the deadline sweeper and the outbox processor.
+  - *Ship-by and pack deadlines:* `order-state.ts`, `box-view.ts`, seller and admin orders, admin reports, the deadline sweeper and the order notices and emails.
+  - *Stock:* stock, offer, buy box, bulk offers, catalog health, warehouses, the storefront and campaign services, search and the search indexer, the checkout hold and its sweeper, returns stock.
+  - *7 days:* `ESCROW_RELEASE_DAYS` in the escrow release job and `dispute-window.ts`; the return window in returns, storefront and messaging retention.
+  - *Cash on delivery:* `cod.ts` and checkout.
+- **Also found:** the SH4a test `label-data.integration.test.ts` made a return label without a return, which SH6's `label_return_check` refuses; the test now gives it a return (separate commit).
+
 
 | Batch | Contents | Done when |
 | --- | --- | --- |
@@ -175,4 +209,5 @@ Subscriptions, streaming in the browser, automatic updates, activation limits an
 
 ## Changelog
 
+- 2026-12-22 — DG0 built (Claude): probe run on the Stripe test sandbox (section 5), migration `20270121100000_digital_dg0_schema`, contracts `digital.ts`, DG-T24 to DG-T27 added. Proposals DG-P1 to DG-P10 accepted. Not yet checked on review.
 - 2026-12-21 — Written by Claude after the owner's six decisions.

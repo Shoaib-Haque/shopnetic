@@ -43,6 +43,10 @@ Both refuse a missing key and any live key (`sk_live_` / `rk_live_`), and never 
   goods in NY and PA, another ship-from state), records one as a tax transaction, tries the same reference
   again, makes a partial and a full reversal, and prints call times. Creates TEST tax records only. Exit 0
   done, 1 bad input / key / error, 2 Stripe Tax not set up (run `stripe:tax-setup`).
+- `pnpm --filter @shopnetic/payments stripe:digital-probe`: the digital goods probe (`plan/51` DG0). Makes
+  TEST card holds with and without the extra bank check (every one is charged or cancelled), charges one right
+  after the hold, lists Stripe's digital tax codes and calculates them in TX, NY and PA. Exit 0 done, 1 bad
+  key / Stripe error / no digital code.
 
 ## Carrier labels (`plan/50` section 4.5a)
 

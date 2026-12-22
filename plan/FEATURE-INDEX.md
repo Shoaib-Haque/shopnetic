@@ -12,8 +12,8 @@ not features and are left out of the totals.
 | Shipped | 134 |
 | Shipped (partial) | 18 |
 | Built, review pending | 6 |
-| Building | 0 |
-| Planned, scheduled | 1 |
+| Building | 1 |
+| Planned, scheduled | 0 |
 | Planned, unscheduled | 41 |
 | Flagged gap | 30 |
 | Deferred | 15 |
@@ -46,7 +46,7 @@ a single `Ctrl+F`, not a re-read.
 | **Shipped** | Built — confirmed against actual code (`apps/`, `packages/`), not just a doc's "Built" claim, since docs can lag reality. For work from `42` onward: also passed on the review stack. |
 | **Built, review pending** | Code and tests are in, but the flow has not yet passed in the browser on the review stack. |
 | **Building** | Has uncommitted/in-progress code in the working tree right now. |
-| **Planned, scheduled** | Specced and assigned to a numbered batch (today `51`). |
+| **Planned, scheduled** | Specced and assigned to a numbered batch (today none). |
 | **Decided** | An earlier open decision that the owner has settled. |
 | **Planned, unscheduled** | Fully specced in a plan doc, no code yet, not explicitly deferred. |
 | **Deferred** | Explicitly out-of-scope-for-v1 with a stated reason (usually `plan/00` section 5). |
@@ -75,7 +75,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Platform-run logistics (FBA-style) | Deferred | `00` section 5 | Sellers self-fulfil at launch. See also Q37 (hold on `38`'s hub/pickup-point variants). |
 | Advanced ML recommendations / personalization | Deferred | `00` section 5 | v1 is heuristic ("popular in category", "bought together"). |
 | Subscriptions / recurring orders | Deferred (but fully specced) | `00` section 5 / `36` section 1 | Tension flagged in `22` section C: `36` specs Smart Re-Order Subscriptions in detail while `00` defers "subscriptions" — not yet reconciled. |
-| Digital goods / downloads | Planned, scheduled | `51` DG0–DG5 | Files and licence keys, planned 2026-12-21 with six owner decisions. Was Deferred; owner moved it into launch scope 2026-12-10. **Before launch: `21` Phase 2b #5.** |
+| Digital goods / downloads | Building | `51` DG0–DG5 | Files and licence keys, planned 2026-12-21 with six owner decisions. DG0 built 2026-12-22 (probe, tables, rules; nothing visible). Was Deferred; owner moved it into launch scope 2026-12-10. **Before launch: `21` Phase 2b #5.** |
 | Seller ad platform (sponsored listings) | Deferred | `00` section 5 | Revenue feature, not core. |
 | Native mobile apps | Deferred | `00` section 5 | Responsive PWA-quality web first. |
 | Marketplace lending / seller financing | Deferred | `00` section 5 | Regulatory. |
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-22 — `51` DG0 built: digital goods Planned, scheduled → Building (1 → 0, Building 0 → 1). Done unchanged 134/245 = 54.7 % (launch 58.3 %).
 - 2026-12-21 — `51` Digital goods planned: Planned, unscheduled → Planned, scheduled (42 → 41, 0 → 1). Done unchanged 134/245 = 54.7 % (launch 58.3 %).
 - 2026-12-21 — `50` Shipping Shipped (SH0 to SH6): config tables and carrier integration Building → Shipped (Building 2 → 0). Done 132 → 134/245 = 54.7 % (launch 134/230 = 58.3 %).
 - 2026-12-21 — `50` SH6b checked on review: carrier row text only (stays Building until the two display fixes are looked at). Done unchanged 132/245 = 53.9 % (launch 57.4 %).

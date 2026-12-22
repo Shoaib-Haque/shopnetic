@@ -32,6 +32,7 @@ export * from './admin-orders.js';
 export * from './shipping.js';
 export * from './notifications.js';
 export * from './ledger.js';
+export * from './digital.js';
 export * from './reviews.js';
 export * from './coupons.js';
 export * from './spend-tiers.js';
