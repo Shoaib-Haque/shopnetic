@@ -487,6 +487,40 @@ Seller and admin rows: `plan/Manual_UI_tests.txt` section 21 (T460–T484).
 - [ ] **T504** Slots API slow or failing -> home, category and search show the normal page, no error, no empty space. [49 E6]
 - [ ] **T505** 390 px and dark mode: landing page, badges, countdown, hero and Featured row fit, the phone picture shows, no sideways scroll. [49 F5]
 
+### R16. Digital goods (plan/51 DG1–DG5)
+
+Seller and admin rows: `plan/Manual_UI_tests.txt` section 30 (T580–T595).
+
+- [x] **T596** (Passed by Claude on review 2026-12-22.) Search with "Digital only" -> only downloads and keys, each card with "Instant download" or "Licence key"; remove the chip -> all again; paging keeps the filter. [51 A6]
+- [x] **T597** (Passed by Claude on review 2026-12-22.) Digital product page: the badge, "Instant, in My downloads once paid", "Refund if not used, within 14 days"; no shipping time, returns rule, Condition or free-shipping code. A physical page is unchanged. [51 A7]
+- [x] **T598** (Passed by Claude on review 2026-12-22.) E-book only -> no delivery step, no shipping, billing address asked, no cash on delivery; after paying "Ready to download" and an email with a link. [51 B1]
+- [x] **T599** (Passed by Claude on review 2026-12-22.) Shirt and e-book of one seller -> one checkout and payment; the e-book is ready at once, the shirt "To confirm". [51 B2]
+- [x] **T600** (Passed by Claude on review 2026-12-22.) Seller code, spend tier, points and wallet on a mixed cart -> the order total equals both parts to the cent. [51 B3]
+- [x] **T601** (Passed by Claude on review 2026-12-22.) Card that needs the bank check -> checked once, then the holds; check refused -> nothing charged, the cart stays. [51 B4]
+- [x] **T602** (Passed by Claude on review 2026-12-22.) Two buyers take the last key at the same time -> one gets it, the other sees "Out of stock". [51 B5]
+- [x] **T603** (Passed by Claude on review 2026-12-22.) Address outside our zones: the e-book can be bought, the shirt cannot. [51 B6]
+- [x] **T604** (Passed by Claude on review 2026-12-22.) Owning the file already -> "You already own this" with a link. [51 B7]
+- [x] **T605** (Passed by Claude on review 2026-12-22.) Cart with an e-book only -> "Digital items: no shipping", summary shipping "None, digital items only"; mixed cart -> shipping for the shirt only. [51 B8]
+- [x] **T606** (Passed by Claude on review 2026-12-22.) Digital-only checkout steps: 1. Billing Address, 2. Payment Method, 3. Review; a mixed order lists the physical part first. [51 B9]
+- [ ] **T607** Download -> counter 10 to 9; again within 5 minutes -> still 9; after 10 -> message and "Ask the seller". [51 C1]
+- [ ] **T608** "Show key" asks once ("no refund after this"), then shows the key with Copy; it can be read again later. [51 C2]
+- [ ] **T609** Another buyer, a guest or an old link -> no file. [51 C3]
+- [x] **T610** (Passed by Claude on review 2026-12-22.) 30 days before a file's year ends -> one bell and one email; at the end the item shows "Download period over", no download; a key can still be read. [51 C4, D9]
+- [ ] **T611** Seller suspended or product removed -> the buyer can still download. [51 C5]
+- [ ] **T612** Order page: a digital part reads "Digital items" with "Ready", its files and keys and a link to My downloads; no steps, delivery date, code, Return or A-to-Z on the parcel line. Confirmation page wording for digital and all-digital orders. [51 C6]
+- [ ] **T613** Declined charge after the hold -> "Payment not completed. You were not charged."; one email; the physical part unchanged. [51 C7]
+- [ ] **T614** Payment step note: digital only -> charged right after placing; mixed -> also "each parcel is charged when it leaves the seller". [51 C8]
+- [x] **T615** (Passed by Claude on review 2026-12-22.) Unused item -> "Refund" -> money back at once, access ended, credit note in the email; the physical part unchanged. [51 D1]
+- [x] **T616** (Passed by Claude on review 2026-12-22.) After a download or a shown key -> no "Refund"; "Report a problem" opens a case (staff decide it: Manual_UI_tests T588). [51 D2]
+- [x] **T617** (Passed by Claude on review 2026-12-22.) Refund and first use at the same moment -> only one succeeds. [51 D3]
+- [x] **T618** (Passed by Claude on review 2026-12-22.) A refunded unused key is sold to the next buyer; a shown key never. [51 D6]
+- [x] **T619** (Passed by Claude on review 2026-12-22.) "Refund" asks first ("Keep it" sends nothing); a double click sends one request. [51 D7]
+- [x] **T620** (Passed by Claude on review 2026-12-22.) The A-to-Z dialog of a digital part says "Faulty, not working or not as described" and links to My downloads. [51 D8]
+- [ ] **T621** Slow API -> skeletons on My downloads, files and keys; the counter never shows 0 while loading. [51 F1]
+- [ ] **T622** 500 or malformed answer on download, show key and refund -> message with Try again; no download counted. [51 F2]
+- [ ] **T623** Offline -> offline message, Refund off; double click on Refund, Show key and Download -> one request. [51 F3]
+- [x] **T624** (Passed by Claude on review 2026-12-22.) 390 px and dark mode: My downloads and the key dialog fit, no sideways scroll. Slow hold -> "Place your order" off until the hold is back. [51 F5, F6]
+
 ## Coverage
 
 Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:
@@ -507,6 +541,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-12-22 — Section R16 (T596–T624): digital goods (`51` DG1–DG5), with what Claude checked on review marked; seller and admin rows T580–T595 in `Manual_UI_tests.txt` section 30.
 - 2026-12-14 — R13: T414–T421 added (wallet at checkout, cash-out, points, out of stock replacement, own error texts); staff money rows T422–T428 in `Manual_UI_tests.txt` section 19.
 - 2026-12-14 — R13: T408–T411 added (replacement cancelled -> refund, photo names, cash plus wallet).
 - 2026-12-14 — Section R13 (T386–T395): returns, replacements, escalation and send-back (`47` RT1–RT5). Seller, admin and delivery steps T396–T407 in `plan/Manual_UI_tests.txt` section 19.

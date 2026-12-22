@@ -18,6 +18,8 @@ Manual UI test status:
 - 2026-12-16 to 2026-12-21: sections 23 to 27 added (Boxes T518–T526, partial shipments T527–T537, carrier labels T538–T551,
   tracking T552–T559, carrier returns and costs T560–T569). Not run by the owner yet; what Claude checked on review is marked.
 - 2026-12-21: section 28 (Bell texts, T570) and section 29 (missing shipping tests, T571–T579) added. Not run by the owner yet.
+- 2026-12-22: section 30 added (Digital goods, seller and admin, T580–T595; buyer rows T596–T624 in plan/41 R16). Not run by the owner yet;
+  what Claude checked on review is marked.
 
 ========== 2. Storefront: moved to plan/41-storefront-manual-tests.md (2026-11-24, in git). Mark results there. ==========
 Only the admin / cross-app tests of the old list stay here.
@@ -1355,3 +1357,38 @@ makes UPS refuse. Dates are moved in the review database only.
         pickup with a code, no carrier label. [50 E7]
 [ ] T579. Carrier service down (Shippo test key, API machine without internet) -> checkout still works; "Get label" says "The
         carrier service does not answer...", nothing is charged; with internet again it works. [50 F4]
+
+========== 30. Digital goods — seller, admin (written 2026-12-22 by Claude, plan/51 DG1–DG5). Buyer rows are in plan/41 R16 ==========
+Needs: the ClamAV container (`docker compose --profile scan`), seller@ (Apex) with "Digital selling" on, admin@, buyer@. Dates are moved
+in the review database only (or ask Claude to run the hourly jobs with a later clock). [51 XN] = plan/51 section 6 row.
+--- Seller and staff: selling ---
+[x] T580. (Passed by Claude on review 2026-12-22.) Seller without "Digital selling": no digital choice in "Propose a product", a line on how to ask; the API refuses too.
+        Admin switches it on in the seller window -> the choice appears; audit row. [51 A1]
+[x] T581. (Passed by Claude on review 2026-12-22.) File product: upload a PDF and a ZIP -> "Being checked", then "Ready". A program file or one over 500 MB is refused
+        with a clear message. [51 A2]
+[x] T582. (Passed by Claude on review 2026-12-22.) Upload the EICAR test file -> "Refused", the offer cannot be sold, the seller gets a bell and an email. [51 A3]
+[x] T583. (Passed by Claude on review 2026-12-22.) Keys: paste 5 lines with 1 duplicate -> 4 added, the duplicate named; the list shows only the last 4 characters. [51 A4]
+[x] T584. (Passed by Claude on review 2026-12-22.) Admin Catalog -> Digital review: open the files (audited), approve; the product shows "Instant download" or
+        "Licence key". [51 A5]
+[x] T585. (Passed by Claude on review 2026-12-22.) Scanner stopped -> new files stay "Being checked"; the rest of the seller portal works. [51 F4]
+[x] T586. (Passed by Claude on review 2026-12-22.) A key offer drops to 5 free keys -> the seller gets one bell and email "Keys running out"; add keys and drop again ->
+        one more. [51 D10]
+--- Staff: digital sales and cases ---
+[x] T587. (Passed by Claude on review 2026-12-22.) Admin Digital sales: search by part of an order number or buyer email; the access log; "Add 10 downloads" with a
+        note (double click = one request); Block and Open again with a note; a stale window gets "changed by someone else"; the key
+        itself is never shown, the list holds only its last 4 characters; audit rows link back to the sale. [51 E1, C1 end]
+[x] T588. (Passed by Claude on review 2026-12-22.) A digital A-to-Z case: admin "Grant Claim & Refund Buyer" -> the rest of the part is refunded, every access ends,
+        the case is resolved; a double click sends one request. [51 D2]
+[ ] T589. Chargeback on a digital part (needs `stripe listen` for review): access blocked, staff see why in Digital sales; won ->
+        open again. [51 D5]
+--- Seller money and reports ---
+[x] T590. (Passed by Claude on review 2026-12-22.) Digital part released on 22 Dec: at 13 days 23 h the seller's money is still held, at 14 days it is free (hourly job
+        run with a later clock). A parcel keeps its 7 days. [51 D4]
+[x] T591. (Passed by Claude on review 2026-12-22.) Admin Reports for a day with a digital unit refund: Products shows 1 of 2 units refunded, the report equals the ledger;
+        a day with wallet-paid orders now passes the ledger check and becomes final. [51 E3, DG-T60, DG-T61]
+[ ] T592. Seller statement and invoices of a mixed order show the digital and the physical part once each. [51 E3]
+[ ] T593. Orders without digital items: place, pack, deliver, cancel, return, pay out -> as before (automated re-test passed; not
+        by hand). [51 E2]
+--- Resiliency ---
+[ ] T594. Seller file upload: go offline during the upload -> offline message; start it again and it finishes. [51 F3]
+[ ] T595. 390 px and dark mode: seller file and key screens, admin Digital sales and Digital review without sideways scroll. [51 F5]
