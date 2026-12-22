@@ -1,6 +1,6 @@
 # 51 — Digital goods: files and licence keys
 
-Status: DG0 built 2026-12-22 (probe run on the Stripe test sandbox, tables and rules; nothing visible), not yet checked on review. Owner decisions DG-D1 to DG-D6 taken; proposals DG-P1 to DG-P10 accepted when the owner started DG0 (2026-12-22).
+Status: DG0 built 2026-12-22 (probe run on the Stripe test sandbox, tables and rules; nothing visible), checked on review 2026-12-22. Owner decisions DG-D1 to DG-D6 taken; proposals DG-P1 to DG-P10 accepted when the owner started DG0 (2026-12-22).
 Phase: `21` Phase 2b #5 (after shipping `50`, before recommendations v1).
 Related: `42-order-lifecycle.md` (seller part, ledger), `44-stripe-payments.md` (card holds), `45-payouts.md` (escrow release), `33-tax-and-vat-engine.md`, `34-coupons-and-promotions.md`, `46-invoices.md`, `47-returns.md` (refund per item), `35-reviews-ratings-and-disputes.md` (disputes), `50-shipping.md` (boxes), `15-realtime-and-notifications.md`.
 
@@ -209,5 +209,6 @@ Subscriptions, streaming in the browser, automatic updates, activation limits an
 
 ## Changelog
 
+- 2026-12-22 — DG0 checked on review: migration applied, 5 `digital` tables, all 108 products and 168 seller parts physical; buyer's 50 old orders and the seller's orders open through the API, product page opens, no API errors. Review build needs the review API running (no code change).
 - 2026-12-22 — DG0 built (Claude): probe run on the Stripe test sandbox (section 5), migration `20270121100000_digital_dg0_schema`, contracts `digital.ts`, DG-T24 to DG-T27 added. Proposals DG-P1 to DG-P10 accepted. Not yet checked on review.
 - 2026-12-21 — Written by Claude after the owner's six decisions.
