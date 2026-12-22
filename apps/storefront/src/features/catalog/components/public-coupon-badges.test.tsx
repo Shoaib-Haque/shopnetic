@@ -121,6 +121,39 @@ describe('PublicCouponBadges', () => {
     ).toBeTruthy();
   });
 
+  it('hides free-shipping codes on a digital product, keeps the others (plan/51 DG-T59)', () => {
+    const base: PublicCouponView = {
+      id: '0193a000-0000-7000-8000-000000000006',
+      code: 'SHIPFREE',
+      ownerType: 'platform',
+      sellerId: null,
+      kind: 'free_shipping',
+      percentBps: null,
+      amountMinor: null,
+      maxDiscountMinor: null,
+      minSpendMinor: 0,
+      appliesToSaleItems: true,
+      endsAt: '2026-12-31T23:59:59.000Z',
+    };
+    const coupons: PublicCouponView[] = [
+      base,
+      {
+        ...base,
+        id: '0193a000-0000-7000-8000-000000000007',
+        code: 'TEN',
+        kind: 'percent',
+        percentBps: 1000,
+      },
+    ];
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={catalogMessages}>
+        <PublicCouponBadges coupons={coupons} locale="en" isDigital />
+      </NextIntlClientProvider>,
+    );
+    expect(container.textContent).not.toContain('SHIPFREE');
+    expect(container.textContent).toContain('with code TEN');
+  });
+
   it('renders public spend tier badge with multiple steps and hides when non-sale on sale item (ST13)', () => {
     const tiers = [
       {

@@ -225,6 +225,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
                 deals={publicDeals}
                 locale={locale}
                 isSalePrice={isSalePrice}
+                isDigital={product.kind === 'digital_file' || product.kind === 'digital_key'}
               />
               <VolumePriceTable rule={volumePrice} />
               <PdpBuyBox />

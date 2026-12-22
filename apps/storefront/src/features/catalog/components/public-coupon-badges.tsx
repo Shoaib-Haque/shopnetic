@@ -14,6 +14,8 @@ export interface PublicCouponBadgesProps {
   deals?: PublicDealView[];
   locale: string;
   isSalePrice?: boolean;
+  /** A digital product ships nothing: free-shipping codes do not apply (plan/51 DG-T59). */
+  isDigital?: boolean;
 }
 
 export function PublicCouponBadges({
@@ -22,9 +24,12 @@ export function PublicCouponBadges({
   deals = [],
   locale,
   isSalePrice = false,
+  isDigital = false,
 }: PublicCouponBadgesProps) {
   const t = useTranslations('catalog.pdp');
-  const visible = isSalePrice ? coupons.filter((c) => c.appliesToSaleItems) : coupons;
+  const visible = (isSalePrice ? coupons.filter((c) => c.appliesToSaleItems) : coupons).filter(
+    (c) => !isDigital || c.kind !== 'free_shipping',
+  );
   const visibleTiers = isSalePrice ? spendTiers.filter((st) => st.appliesToSaleItems) : spendTiers;
   // No deal badge on a sale item when the deal leaves sale items out (CP-D6, BG13).
   const visibleDeals = isSalePrice ? deals.filter((d) => d.appliesToSaleItems) : deals;

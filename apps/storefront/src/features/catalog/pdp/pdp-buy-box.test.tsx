@@ -570,6 +570,7 @@ describe('PdpBuyBox digital product (plan/51 DG-T59)', () => {
     expect(html).toContain('Refund if not used, within 14 days');
     expect(html).not.toContain('Ships within');
     expect(html).not.toContain('Returns for faulty items only');
+    expect(html).not.toContain('Condition');
   });
 
   it('a licence key says so', () => {
