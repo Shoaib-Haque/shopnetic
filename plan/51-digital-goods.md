@@ -174,7 +174,9 @@ The buyer sees one order of $39.50 and two lines on the card statement. If the e
 - **API:** `buildSearchFilter` adds `isDigital = true`; the storefront product detail returns `kind`.
 - **Storefront:** listing params, chips, facet panel, results, scroll loading and BFF `/api/search` carry `digitalOnly`; product card badge; buy box delivery and refund rows.
 - **Tests:** indexer key product (digital, in stock with free keys), filter clause, URL key and chip, card badges, buy box for a file and a key.
-- **Not done yet / next:** browser check on review (A6, A7 below), after the reindex.
+- **Review check (2026-12-22, commit c0f72cf6, after `reindex` on review: 157 documents):** checked on the server-rendered pages and the BFF, not in a browser (extension not connected). A6: "Digital only" gives 1–2 of 2 results (the DG1 file and key) with "Instant download" and "Licence key"; unfiltered 104 results, no badge on physical cards; the Availability link adds `digitalOnly=true`, the chip removes only it (other filters and sort kept); BFF `/api/search?digitalOnly=true` gives the same 2 for scroll loading. A7: both digital product pages show the badge, "Instant, in My downloads once paid" and "Refund if not used, within 14 days", no shipping time or returns rule; a physical product page still shows "Ships within" and "-day returns".
+- **Found on review (older, not DG5b):** the review search index holds 153 documents of products that no longer exist in the review database (left from an earlier reseed); they show as duplicate cards. `reindex` only adds, so it does not remove them.
+- **Not done yet / next:** a browser look at A6 and A7 (layout of the badge and chip).
 
 ### DG5a as built (2026-12-22): staff digital sales
 
@@ -336,6 +338,7 @@ Subscriptions, streaming in the browser, automatic updates, activation limits an
 
 ## Changelog
 
+- 2026-12-22 — DG5b A6 and A7 checked on review over HTTP after the reindex (no browser); stale search documents found on review.
 - 2026-12-22 — DG5b built (DG-T57 to DG-T59): "Digital only" search filter, card badges, product page delivery and refund rows for digital products. Needs a reindex on deploy. Not yet checked on review.
 
 - 2026-12-22 — DG5a E1 checked on review (staff digital sales); clear-search label fixed.
