@@ -46,6 +46,7 @@ import { StockAdjustModal } from './stock-adjust-modal';
 import { BuyboxStandingDialog } from './buybox-standing-dialog';
 import { ProposeProductModal } from './propose-product-modal';
 import { BulkImportModal } from './bulk-import-modal';
+import { fetchDigitalOffer } from '../digital/api';
 import { DigitalFilesDialog } from '../digital/digital-files-dialog';
 import { LicenseKeysDialog } from '../digital/license-keys-dialog';
 
@@ -60,6 +61,19 @@ export interface OfferListProps {
   digitalAllowed?: boolean;
   /** `?digital=<offerId>` (from the refused-file notice) opens that offer's files or keys. */
   openDigitalOfferId?: string | undefined;
+}
+
+/** The offer whose files or keys window is open. */
+interface DigitalTarget {
+  id: string;
+  kind: 'digital_file' | 'digital_key';
+  title: string;
+}
+
+function digitalTargetOf(offer: Offer): DigitalTarget | null {
+  const kind = offer.productKind;
+  if (!kind || kind === 'physical') return null;
+  return { id: offer.id, kind, title: offer.productTitle?.en || offer.skuCode || offer.id };
 }
 
 function filterParams(status: string, q: string): { status?: string; q?: string } {
@@ -78,7 +92,7 @@ export function OfferList({
   openDigitalOfferId,
 }: OfferListProps) {
   const t = useTranslations('offers');
-  const [digitalTarget, setDigitalTarget] = useState<Offer | null>(null);
+  const [digitalTarget, setDigitalTarget] = useState<DigitalTarget | null>(null);
   const openedDigitalRef = useRef(false);
 
   const [offers, setOffers] = useState<Offer[]>(initialOffers);
@@ -116,11 +130,30 @@ export function OfferList({
 
   useEffect(() => {
     if (!openDigitalOfferId || openedDigitalRef.current) return;
-    const target = initialOffers.find((o) => o.id === openDigitalOfferId);
-    if (target && target.productKind && target.productKind !== 'physical') {
-      openedDigitalRef.current = true;
-      setDigitalTarget(target);
+    openedDigitalRef.current = true;
+    const listed = initialOffers.find((o) => o.id === openDigitalOfferId);
+    if (listed) {
+      setDigitalTarget(digitalTargetOf(listed));
+      return;
     }
+    // Not on the first page: load just that offer.
+    let cancelled = false;
+    fetchDigitalOffer(openDigitalOfferId)
+      .then((d) => {
+        if (cancelled || d.productKind === 'physical') return;
+        setDigitalTarget({
+          id: d.offerId,
+          kind: d.productKind,
+          title: d.productTitle['en'] ?? d.skuCode,
+        });
+      })
+      .catch(() => {
+        // Gone or not this shop's offer: the list stays as it is.
+      });
+    return () => {
+      cancelled = true;
+      openedDigitalRef.current = false;
+    };
   }, [openDigitalOfferId, initialOffers]);
 
   /** The files or keys window changed the offer's status: show it in the row. */
@@ -623,7 +656,7 @@ export function OfferList({
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => setDigitalTarget(off)}
+                              onClick={() => setDigitalTarget(digitalTargetOf(off))}
                               title={
                                 off.productKind === 'digital_file'
                                   ? t('digital.files.open')
@@ -719,21 +752,21 @@ export function OfferList({
       />
 
       {/* plan/51: files or keys of a digital offer */}
-      {digitalTarget?.productKind === 'digital_file' ? (
+      {digitalTarget?.kind === 'digital_file' ? (
         <DigitalFilesDialog
           open
           onOpenChange={(o) => !o && setDigitalTarget(null)}
           offerId={digitalTarget.id}
-          title={digitalTarget.productTitle?.en || digitalTarget.skuCode || digitalTarget.id}
+          title={digitalTarget.title}
           allowed={digitalAllowed}
           onChanged={(d) => applyDigitalStatus(d.offerId, d.status, d.review)}
         />
-      ) : digitalTarget?.productKind === 'digital_key' ? (
+      ) : digitalTarget?.kind === 'digital_key' ? (
         <LicenseKeysDialog
           open
           onOpenChange={(o) => !o && setDigitalTarget(null)}
           offerId={digitalTarget.id}
-          title={digitalTarget.productTitle?.en || digitalTarget.skuCode || digitalTarget.id}
+          title={digitalTarget.title}
           allowed={digitalAllowed}
           onChanged={(d) => applyDigitalStatus(d.offerId, d.status, d.review)}
         />

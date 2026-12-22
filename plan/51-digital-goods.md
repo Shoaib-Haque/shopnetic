@@ -1,6 +1,6 @@
 # 51 — Digital goods: files and licence keys
 
-Status: DG0 built 2026-12-22 (probe run on the Stripe test sandbox, tables and rules; nothing visible), checked on review 2026-12-22. DG1 built 2026-12-22 (staff switch, product kind, files with virus check, keys, staff review); not yet checked on review. Owner decisions DG-D1 to DG-D6 taken; proposals DG-P1 to DG-P10 accepted when the owner started DG0 (2026-12-22).
+Status: DG0 built 2026-12-22 (probe run on the Stripe test sandbox, tables and rules; nothing visible), checked on review 2026-12-22. DG1 built 2026-12-22 (staff switch, product kind, files with virus check, keys, staff review), checked on review 2026-12-22 (A1–A5, F4; ClamAV `scan` profile). Owner decisions DG-D1 to DG-D6 taken; proposals DG-P1 to DG-P10 accepted when the owner started DG0 (2026-12-22).
 Phase: `21` Phase 2b #5 (after shipping `50`, before recommendations v1).
 Related: `42-order-lifecycle.md` (seller part, ledger), `44-stripe-payments.md` (card holds), `45-payouts.md` (escrow release), `33-tax-and-vat-engine.md`, `34-coupons-and-promotions.md`, `46-invoices.md`, `47-returns.md` (refund per item), `35-reviews-ratings-and-disputes.md` (disputes), `50-shipping.md` (boxes), `15-realtime-and-notifications.md`.
 
@@ -156,6 +156,7 @@ The buyer sees one order of $39.50 and two lines on the card statement. If the e
 - **Seller portal:** kind choice in "Propose a product" only for an allowed shop (else a line on how to ask); offer form hides condition, shipping time, returns and stock for a digital product; offer list shows the kind, the review state with the note, and a Files or Keys button; Files window (upload with progress and cancel, "Being checked" / "Ready" / "Refused", replace, remove, checks every 10 s while a file waits); Keys window (paste, .txt/.csv import, result with repeats by line, last 4 only, counts, withdraw, show more). `?digital=<offerId>` opens the window (link in the refused-file notice).
 - **Admin:** "Digital selling" switch in the seller window; page Catalog → Digital review (tabs waiting / not approved / approved / all, `?target=<offerId>`), detail with files (open checked ones), key counts, approve, reject with note; product form has the kind (refused with a clear message once the product has an offer).
 - **Tests:** API `digital-dg1.integration.test.ts` (8), file signature unit test (3), workers clamd / dispatch / scan sweeper (8), contracts and auth tests, seller dialogs (8), admin review (8).
+- **Review fixes (2026-12-22):** clamd crashed on `LogFile /dev/stdout` (line removed); the admin review window showed the raw offer status (now a label); the seller offers page loaded active offers only, so the `?digital=` link from the refused-file notice found no offer under review (now loads all, and fetches the offer if it is past the first page); the keys dialog date used `useFormatter` with no time zone (now `Intl.DateTimeFormat`).
 - **A5 note:** the storefront label "Instant download" / "Licence key" comes with the storefront work in DG5; in DG1 A5 checks the staff review.
 
 | Batch | Contents | Done when |
@@ -227,6 +228,7 @@ Subscriptions, streaming in the browser, automatic updates, activation limits an
 ## Changelog
 
 - 2026-12-22 — DG1 built (Claude): DG-T28 to DG-T32 added, DG-T8 as built noted, "DG1 as built" in section 5. Not yet checked on review.
+- 2026-12-22 — DG1 checked on review (Claude): A1–A5 and F4 pass with ClamAV (clean PDF Checked, EICAR zip Refused with bell and email, staff Open audited); four review fixes listed in section 5.
 
 - 2026-12-22 — DG0 checked on review: migration applied, 5 `digital` tables, all 108 products and 168 seller parts physical; buyer's 50 old orders and the seller's orders open through the API, product page opens, no API errors. Review build needs the review API running (no code change).
 - 2026-12-22 — DG0 built (Claude): probe run on the Stripe test sandbox (section 5), migration `20270121100000_digital_dg0_schema`, contracts `digital.ts`, DG-T24 to DG-T27 added. Proposals DG-P1 to DG-P10 accepted. Not yet checked on review.

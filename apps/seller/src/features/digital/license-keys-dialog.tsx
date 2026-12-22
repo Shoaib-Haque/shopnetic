@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   DIGITAL_KEYS_PER_ADD,
   parseLicenseKeyLines,
@@ -51,7 +51,8 @@ export function LicenseKeysDialog({
   onChanged,
 }: LicenseKeysDialogProps) {
   const t = useTranslations('offers.digital');
-  const format = useFormatter();
+  const locale = useLocale();
+  const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
   const [offer, setOffer] = useState<DigitalOffer | null>(null);
   const [keys, setKeys] = useState<LicenseKeyList | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -276,7 +277,7 @@ export function LicenseKeysDialog({
                     <li key={key.id} className="flex items-center gap-2 px-3 py-2 text-sm">
                       <span className="flex-1 font-mono">•••• {key.last4}</span>
                       <span className="hidden text-xs text-muted-foreground sm:inline">
-                        {format.dateTime(new Date(key.createdAt), { dateStyle: 'medium' })}
+                        {dateFormat.format(new Date(key.createdAt))}
                       </span>
                       <StatusBadge tone={tone(key.status)}>
                         {t(`keys.status.${key.status}`)}

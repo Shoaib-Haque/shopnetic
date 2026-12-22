@@ -41,7 +41,8 @@ export default async function OffersPage({ params, searchParams }: OffersPagePro
 
   if (token) {
     const [offersRes, warehousesRes] = await Promise.all([
-      callSellerApi('/offers', { method: 'GET', accessToken: token }),
+      // Same list as the "All Offers" tab (the API default is active only), so ?digital= finds an offer under review.
+      callSellerApi('/offers?status=all', { method: 'GET', accessToken: token }),
       callSellerApi('/warehouses', { method: 'GET', accessToken: token }),
     ]);
 

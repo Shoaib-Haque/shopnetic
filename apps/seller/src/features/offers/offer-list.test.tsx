@@ -448,4 +448,74 @@ describe('OfferList', () => {
       expect(screen.getByDisplayValue('159.99')).toBeInTheDocument();
     });
   });
+  describe('?digital= link from the refused-file notice (plan/51 DG1)', () => {
+    const OFFER_ID = '00000000-0000-4000-8000-000000000001';
+    const digitalOffer = {
+      offerId: OFFER_ID,
+      productId: '00000000-0000-4000-8000-000000000003',
+      productTitle: { en: 'Sample Pack' },
+      productKind: 'digital_file',
+      sellerId: '00000000-0000-4000-8000-000000000004',
+      shopName: 'Apex Goods',
+      skuCode: 'PACK-1',
+      status: 'under_review',
+      review: 'waiting',
+      reviewNote: null,
+      approvedAt: null,
+      sellable: false,
+      files: [],
+      keys: { free: 0, held: 0, sold: 0, withdrawn: 0 },
+      updatedAt: '2026-12-22T08:00:00.000Z',
+    };
+    const reply = (data: unknown): Response =>
+      new Response(JSON.stringify({ data, meta: {} }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+
+    beforeEach(() => {
+      (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) =>
+        String(url).startsWith('/api/seller/digital/offers/') ? reply(digitalOffer) : reply([]),
+      );
+    });
+
+    it('opens the files window of an offer on the first page', async () => {
+      const listed: Offer = {
+        ...baseOffers[0]!,
+        id: OFFER_ID,
+        productKind: 'digital_file',
+        productTitle: { en: 'Sample Pack' },
+        status: 'under_review',
+      };
+      renderSeller(
+        <OfferList
+          initialOffers={[listed]}
+          warehouses={baseWarehouses}
+          locale="en"
+          digitalAllowed
+          openDigitalOfferId={OFFER_ID}
+        />,
+      );
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent('Sample Pack');
+    });
+
+    it('loads an offer that is not in the list and opens its files window', async () => {
+      renderSeller(
+        <OfferList
+          initialOffers={baseOffers}
+          warehouses={baseWarehouses}
+          locale="en"
+          digitalAllowed
+          openDigitalOfferId={OFFER_ID}
+        />,
+      );
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent('Sample Pack');
+      expect(global.fetch).toHaveBeenCalledWith(
+        `/api/seller/digital/offers/${OFFER_ID}`,
+        undefined,
+      );
+    });
+  });
 });
