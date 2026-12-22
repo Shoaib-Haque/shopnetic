@@ -20,7 +20,8 @@
       "total": "Estimated Total",
       "checkoutGuest": "Sign in to check out",
       "checkout": "Proceed to checkout",
-      "resolveAlertsWarning": "Review items needing attention before proceeding"
+      "resolveAlertsWarning": "Review items needing attention before proceeding",
+      "noShipping": "None, digital items only"
     },
     "sellerGroup": {
       "soldBy": "Sold by",
@@ -29,7 +30,8 @@
       "deliverBy": "Get it by {date}",
       "addressForDate": "Enter your address at checkout for shipping and a delivery date",
       "notDelivered": "We do not deliver to your default address",
-      "sellerSubtotal": "Seller subtotal"
+      "sellerSubtotal": "Seller subtotal",
+      "digitalNoShipping": "Digital items: no shipping, ready right after payment"
     },
     "spendTiers": {
       "nudge": "Spend {missing} more to save {save}",

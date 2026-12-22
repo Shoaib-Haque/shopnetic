@@ -14,6 +14,7 @@
     "test": "vitest run --passWithNoTests",
     "test:integration": "vitest run --config vitest.integration.config.ts --passWithNoTests",
     "old-orders": "node --env-file-if-exists=.env --import @swc-node/register/esm-register src/scripts/cancel-old-orders.ts",
+    "digital-refresh": "node --env-file-if-exists=.env --import @swc-node/register/esm-register src/scripts/digital-refresh.ts",
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {

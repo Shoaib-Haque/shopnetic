@@ -97,6 +97,8 @@ export const cartLineItemSchema = z.object({
   campaignBuyerLimit: z.number().int().min(1).nullable().default(null),
   campaignBuyerBought: z.number().int().min(0).default(0),
   campaignDealClaimedPct: z.number().int().min(0).max(100).nullable().default(null),
+  /** plan/51 DG-T35: a digital item has no shipping or delivery day. */
+  digital: z.boolean().optional(),
   updatedAt: z.string().datetime(),
 });
 export type CartLineItem = z.infer<typeof cartLineItemSchema>;

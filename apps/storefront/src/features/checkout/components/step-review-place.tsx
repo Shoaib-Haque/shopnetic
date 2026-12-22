@@ -58,6 +58,8 @@ export function StepReviewPlace({
   isStockUnavailable = false,
 }: StepReviewPlaceProps) {
   const t = useTranslations('checkout.steps.review');
+  // No delivery step when every item is digital (plan/51 DG-T35).
+  const stepNumber = session.needsDelivery ? 4 : 3;
   const tSummary = useTranslations('checkout.summary');
   const tErrors = useTranslations('checkout.errors');
 
@@ -86,9 +88,9 @@ export function StepReviewPlace({
               isOpen ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
             }`}
           >
-            4
+            {stepNumber}
           </span>
-          <h2 className="text-h3 text-foreground">{t('title')}</h2>
+          <h2 className="text-h3 text-foreground">{t('title', { n: stepNumber })}</h2>
         </div>
 
         {!isOpen && canPlace && (

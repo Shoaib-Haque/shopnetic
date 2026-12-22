@@ -1,7 +1,7 @@
 import { DomainEvent } from '@shopnetic/events';
 import type { DigitalFileRefusedPayload } from '@shopnetic/contracts';
 import type { PrismaClient } from '@shopnetic/db';
-import { refreshDigitalOfferStatus } from '@shopnetic/payments';
+import { refreshDigitalOfferStatus, writeOfferUpdated } from '@shopnetic/payments';
 import { recalculateBuybox } from '../catalog-import/recalculate-buybox.js';
 import type { FileScanner } from './clamd.js';
 import type { OpenStoredFile } from './digital-storage.js';
@@ -101,9 +101,18 @@ export async function sweepDigitalFileScans(deps: {
       // plan/51 DG-T8: a file that passes can put the offer back on sale; its buy box follows.
       const offer = await deps.prisma.offer.findUnique({
         where: { id: file.offerId },
-        select: { variantId: true },
+        select: { variantId: true, sellerId: true },
       });
-      if (offer) await recalculateBuybox(deps.prisma, offer.variantId);
+      if (offer) {
+        await recalculateBuybox(deps.prisma, offer.variantId);
+        // Again after the buy box, which search reads (plan/51 DG-T38).
+        await writeOfferUpdated(deps.prisma, {
+          offerId: file.offerId,
+          sellerId: offer.sellerId,
+          variantId: offer.variantId,
+          statusChanged: false,
+        });
+      }
     }
   }
   if (result.clean + result.refused > 0) deps.logger.info({ ...result }, 'digital files checked');

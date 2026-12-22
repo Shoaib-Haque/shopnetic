@@ -95,7 +95,9 @@ export function SellerCartGroup({
 
       <p className="flex flex-wrap items-center gap-x-1.5 pt-3 text-body-sm text-muted-foreground">
         <Truck className="size-4 shrink-0" aria-hidden="true" />
-        {!shipping ? (
+        {items.length > 0 && items.every((i) => i.digital) ? (
+          t('digitalNoShipping')
+        ) : !shipping ? (
           t('addressForDate')
         ) : !shipping.delivers ? (
           <span className="text-destructive">{t('notDelivered')}</span>

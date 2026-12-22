@@ -412,6 +412,16 @@ export function toCheckoutSessionView(
       lines: group.lines,
     };
   });
+  // plan/51 DG-T1: a seller's physical part is shown before its digital part; sellers keep the order
+  // in which their first item comes.
+  const sellerOrder = new Map<string, number>();
+  for (const g of groups)
+    if (!sellerOrder.has(g.sellerId)) sellerOrder.set(g.sellerId, sellerOrder.size);
+  groups.sort(
+    (a, b) =>
+      (sellerOrder.get(a.sellerId) ?? 0) - (sellerOrder.get(b.sellerId) ?? 0) ||
+      Number(a.kind === 'digital') - Number(b.kind === 'digital'),
+  );
 
   return {
     id: session.id,
@@ -1748,8 +1758,18 @@ export class CheckoutService {
     const expiresAt = new Date(Date.now() + holdTtlMinutes * 60 * 1000);
 
     // Hold allocation CAS + stock_reservation insert in a single transaction (C8)
+    let liveHold: Date | null = null;
     try {
       await this.prisma.$transaction(async (tx) => {
+        // DG-T41: two hold calls of one session (a double click) run one after the other; the
+        // second sees the first one's hold and returns it, instead of reserving the stock again.
+        const [locked] = await tx.$queryRaw<{ hold_expires_at: Date | null }[]>`
+          SELECT "hold_expires_at" FROM "orders"."checkout_session"
+          WHERE "id" = ${sessionId}::uuid FOR UPDATE`;
+        if (locked?.hold_expires_at && locked.hold_expires_at > new Date()) {
+          liveHold = locked.hold_expires_at;
+          return;
+        }
         const oldHeld = await tx.stockReservation.findMany({
           where: { sessionId, status: 'held' },
         });
@@ -1899,7 +1919,7 @@ export class CheckoutService {
       throw err;
     }
 
-    return { holdExpiresAt: expiresAt.toISOString() };
+    return { holdExpiresAt: (liveHold ?? expiresAt).toISOString() };
   }
 
   async placeOrder(

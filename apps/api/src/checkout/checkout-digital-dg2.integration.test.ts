@@ -6,10 +6,15 @@ import {
   adjustPoints,
   creditWalletForRefund,
   FakePaymentProvider,
+  refreshDigitalOfferStatus,
   releaseExpiredKeys,
 } from '@shopnetic/payments';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { BuyboxService } from '../inventory/buybox.service.js';
+import { OfferService } from '../inventory/offer.service.js';
+import { SellerService } from '../seller/seller.service.js';
+import { CartRevalidationService } from '../cart/cart-revalidation.service.js';
 import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import { TaxService } from '../tax/tax.service.js';
 import { CheckoutService } from './checkout.service.js';
@@ -30,6 +35,7 @@ describe.skipIf(!hasDb)('Digital goods DG2: seller + kind parts (integration)', 
   let coupons: CouponService;
   let addresses: AddressService;
   let redis: RedisService;
+  let revalidation: CartRevalidationService;
   let savedZone: Awaited<ReturnType<PrismaClient['shippingZone']['findFirstOrThrow']>> | undefined;
 
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
@@ -87,7 +93,13 @@ describe.skipIf(!hasDb)('Digital goods DG2: seller + kind parts (integration)', 
             qty: i.qty ?? 1,
             addedPriceMinor: i.price,
             currency: 'USD',
-            snapshot: { productTitle: { en: 'DG2 item' }, sellerName: 'DG2 Shop' },
+            snapshot: {
+              productTitle: { en: 'DG2 item' },
+              variantTitle: 'Default',
+              sku: 'DG2-SKU',
+              sellerName: 'DG2 Shop',
+              condition: 'new',
+            },
           })),
         },
       },
@@ -187,6 +199,21 @@ describe.skipIf(!hasDb)('Digital goods DG2: seller + kind parts (integration)', 
       redis,
       coupons,
     );
+
+    {
+      const audit = new AuditService(prisma as PrismaService);
+      const pr = prisma as PrismaService;
+      const buybox = new BuyboxService(pr);
+      revalidation = new CartRevalidationService(
+        pr,
+        new OfferService(pr, audit, buybox),
+        new SellerService(pr, audit, buybox),
+        undefined,
+        undefined,
+        undefined,
+        new ShippingPriceService(pr),
+      );
+    }
 
     // The zone row is shared: remember it, use fixed amounts, put it back.
     savedZone = await prisma.shippingZone.findFirstOrThrow({ where: { isRest: true } });
@@ -505,5 +532,72 @@ describe.skipIf(!hasDb)('Digital goods DG2: seller + kind parts (integration)', 
       where: { accountId: b.accountId, kind: 'spend' },
     });
     expect(spends.reduce((sum, e) => sum + Math.abs(e.points), 0)).toBe(1000);
+  });
+
+  it('the cart shows no shipping for digital items, and only the shirt pays shipping', async () => {
+    const b = await buyer('cartship');
+    const load = () =>
+      prisma.cart.findFirstOrThrow({
+        where: { accountId: b.accountId, status: 'active' },
+        include: { items: true, alerts: { where: { acknowledgedAt: null, resolvedAt: null } } },
+      });
+    await cart(b.accountId, [{ ...ebook, price: 1000n }]);
+    const digitalOnly = await revalidation.revalidate(await load());
+    const onlyGroup = digitalOnly.groups[0]!;
+    expect(onlyGroup.items.every((i) => i.digital === true)).toBe(true);
+    expect(onlyGroup.shipping ?? null).toBeNull();
+
+    await cart(b.accountId, [
+      { ...ebook, price: 1000n },
+      { ...shirt, price: 2500n },
+    ]);
+    const mixed = await revalidation.revalidate(await load());
+    const g = mixed.groups[0]!;
+    expect(g.items.find((i) => i.offerId === shirt.offerId)?.digital).toBeUndefined();
+    expect(g.shipping).toMatchObject({ delivers: true, feeMinor: 499 });
+  });
+
+  it('the physical part of a seller comes before its digital part', async () => {
+    const b = await buyer('order');
+    await cart(b.accountId, [
+      { ...ebook, price: 1000n },
+      { ...shirt, price: 2500n },
+    ]);
+    const view = await session(b);
+    expect(view.groups.map((g) => g.kind)).toEqual(['physical', 'digital']);
+  });
+
+  it('a digital stock change writes offer.updated, so search shows it (DG-T38)', async () => {
+    const before = await prisma.inventoryOutbox.count({
+      where: { aggregateId: game.offerId, eventType: 'offer.updated' },
+    });
+    await addKeys(game.offerId, 1);
+    await prisma.$transaction((tx) => refreshDigitalOfferStatus(tx, game.offerId));
+    const after = await prisma.inventoryOutbox.count({
+      where: { aggregateId: game.offerId, eventType: 'offer.updated' },
+    });
+    expect(after).toBeGreaterThan(before);
+  });
+
+  it('two hold calls at once (a double click) hold the stock and the keys once (DG-T41)', async () => {
+    await addKeys(game.offerId, 2);
+    const b = await buyer('dbl');
+    await cart(b.accountId, [
+      { ...shirt, price: 2500n },
+      { ...game, price: 1500n },
+    ]);
+    const opened = await session(b);
+    const [a, c] = await Promise.all([
+      checkout.holdStock(b.accountId, opened.id),
+      checkout.holdStock(b.accountId, opened.id),
+    ]);
+    expect(a.holdExpiresAt).toBe(c.holdExpiresAt);
+    expect(
+      await prisma.stockReservation.count({ where: { sessionId: opened.id, status: 'held' } }),
+    ).toBe(1);
+    expect(
+      await prisma.licenseKey.count({ where: { heldSessionId: opened.id, status: 'held' } }),
+    ).toBe(1);
+    await checkout.abandonSession(b.accountId, opened.id);
   });
 });

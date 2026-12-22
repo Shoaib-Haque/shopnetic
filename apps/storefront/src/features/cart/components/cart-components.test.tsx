@@ -148,6 +148,38 @@ describe('Cart UI Components', () => {
     expect(closed).not.toContain('>Free<');
   });
 
+  it('digital items have no shipping in the group or the summary (plan/51 DG-T35)', () => {
+    const group = wrap(
+      <SellerCartGroup
+        sellerId="seller-1"
+        sellerName="Audio Direct"
+        subtotalMinor={999}
+        currency="USD"
+        items={[{ ...mockLineItem, digital: true }]}
+        locale="en"
+        onUpdateQty={vi.fn()}
+        onRemove={vi.fn()}
+        onSaveForLater={vi.fn()}
+        onAcknowledgeAlert={vi.fn()}
+      />,
+    );
+    expect(group).toContain('Digital items: no shipping, ready right after payment');
+    expect(group).not.toContain('Enter your address at checkout');
+    const sidebar = wrap(
+      <CartSummarySidebar
+        itemCount={1}
+        subtotalMinor={999}
+        currency="USD"
+        locale="en"
+        canCheckout
+        shippingMinor={0}
+        noShipping
+      />,
+    );
+    expect(sidebar).toContain('None, digital items only');
+    expect(sidebar).not.toContain('>Free<');
+  });
+
   it('CartSummarySidebar displays subtotal, shipping notice, and checkout CTA without unbacked buyer protection claim', () => {
     const html = wrap(
       <CartSummarySidebar

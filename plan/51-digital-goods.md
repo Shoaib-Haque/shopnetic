@@ -1,6 +1,6 @@
 # 51 — Digital goods: files and licence keys
 
-Status: DG0 built 2026-12-22 (probe run on the Stripe test sandbox, tables and rules; nothing visible), checked on review 2026-12-22. DG1 built 2026-12-22 (staff switch, product kind, files with virus check, keys, staff review), checked on review 2026-12-22 (A1–A5, F4; ClamAV `scan` profile). DG2 built 2026-12-22 (seller + kind parts in checkout; keys held and sold; files always in stock), not yet checked on review. Owner decisions DG-D1 to DG-D6 taken; proposals DG-P1 to DG-P10 accepted when the owner started DG0 (2026-12-22).
+Status: DG0 built 2026-12-22 (probe run on the Stripe test sandbox, tables and rules; nothing visible), checked on review 2026-12-22. DG1 built 2026-12-22 (staff switch, product kind, files with virus check, keys, staff review), checked on review 2026-12-22 (A1–A5, F4; ClamAV `scan` profile). DG2 built 2026-12-22 (seller + kind parts in checkout; keys held and sold; files always in stock), checked on review 2026-12-22 (B1, B2, B3, B5, B6, B7 and F-checks pass; fixes from the check built, not yet on review). Owner decisions DG-D1 to DG-D6 taken; proposals DG-P1 to DG-P10 accepted when the owner started DG0 (2026-12-22).
 Phase: `21` Phase 2b #5 (after shipping `50`, before recommendations v1).
 Related: `42-order-lifecycle.md` (seller part, ledger), `44-stripe-payments.md` (card holds), `45-payouts.md` (escrow release), `33-tax-and-vat-engine.md`, `34-coupons-and-promotions.md`, `46-invoices.md`, `47-returns.md` (refund per item), `35-reviews-ratings-and-disputes.md` (disputes), `50-shipping.md` (boxes), `15-realtime-and-notifications.md`.
 
@@ -130,6 +130,7 @@ The buyer sees one order of $39.50 and two lines on the card statement. If the e
 - **DG-T37 Files in stock.** A file offer always shows as available (`DIGITAL_FILE_AVAILABLE` = 999), one copy per order: the cart caps a file at 1 and checkout refuses more (`CART_BLOCKED`). A buyer whose access to the file still runs gets `DIGITAL_ALREADY_OWNED` (409) at the start of checkout and is sent back to the cart with "You already own this" (B7). The link to the file comes with "My downloads" in DG3.
 - **DG-T38 Stock readers.** Offer view, buy box (API and workers), product page, category lists and the search indexer count free keys, or 999 for a file. The buy box is worked out again after every file, key and review change, so an approved digital offer can win it.
 - **DG-T40 Line order.** Checkout lines are made from the cart items in a fixed order (added first, then id) and read back by id. Before, they came back in the order the database happened to keep them, so the cent left over when a wallet amount or a part's tax is shared out could fall on another part or line from one run to the next (totals were always right). Found by the comparison test below.
+- **DG-T41 One hold at a time.** A hold call first locks its checkout session row and returns the live hold if another call already made it. Before, two calls of one session at the same moment (a double click on "Continue to review") each reserved the stock and the keys, so a line of 1 held 2 units until the hold ran out. Found on the review check; older than DG2. The storefront also sends only one hold call at a time.
 - **DG-T39 Digital seller part.** At placement a digital part becomes its own `sub_order` with `kind = digital`, status `pending` (no automatic accept), no zone, no ship-by and no boxes; its lines cannot be returned. Charging right after placement and the release come in DG3.
 
 ## 5. Batches
@@ -177,7 +178,20 @@ The buyer sees one order of $39.50 and two lines on the card statement. If the e
 - **Tests:** `checkout-digital-dg2.integration.test.ts` (7, scratch DB): section 3 numbers to the cent (physical $29.76, digital $9.74, total $39.50, commission $2.25 / $0.90), B7, B1 (e-book only, outside our zones: tax 83 cents, total $10.83, no cash), B6, one file copy, B5 last key race with sold and out of stock, key release and sweeper, B3 points and wallet sums. Coupon unit tests (4 new), storefront checkout tests (5 new). All existing checkout, coupon, deal, spend tier, volume, tax, points and Stripe suites pass unchanged (they are the check that carts without digital items give the same amounts).
 - **Old and new amounts (2026-12-22):** `checkout-amounts-compare.integration.test.ts` places seeded random carts without digital items (4 sellers, one with two warehouses; platform and seller codes of each kind, a spend tier, a buy 2 get 1 deal, a volume price, points, wallet, card and cash) and writes every money figure: session view, order, seller parts, lines, holds, ledger, coupon, tier and deal uses, points, wallet. It runs only with `CHECKOUT_COMPARE_OUT`. `tmp/digital/dg2/compare/run.sh` runs it on the last commit (exported outside the repo) and on the new code, each on a fresh copy of the same scratch database, and compares the two files. First run: totals equal, but in 41 of 300 carts a cent of wallet or line tax sat on another part or line, because the lines came back in database order in both versions (DG-T40). With the fixed order in both: **identical**, 300 carts (seed 51002) and 500 carts (seed 7); all 500 placed, 376 with two or more sellers, 122 cash, 293 with codes, 225 with a spend tier, 72 with a deal, 85 with a volume price, 174 with points, 105 with wallet.
 - **Seen on the scratch database, not caused by DG2** (the last commit fails the same way): `cart.service` SH-T7 (fee 800, expected free) and `carrier-returns-sh6` SH-T83 (ledger 1354 cents apart), from data already in that database; the spend tier test leaves its `race-15` platform tier live, so the deal test fails when it runs after it on the same database.
-- **Known gaps, left for later batches:** campaign and Slots stock readers, catalog health, bulk offers and warehouses do not know about digital offers yet; search is not indexed again when keys change (only when the offer changes); the outbox `parcels` payload has no kind (DG3 adds it with the release).
+- **Known gaps, left for later batches:** campaign and Slots stock readers, catalog health, bulk offers and warehouses do not know about digital offers yet; the outbox `parcels` payload has no kind (DG3 adds it with the release).
+
+### DG2 review check and fixes (2026-12-22)
+
+- **Passed on review:** B1 (e-book only: "1. Billing Address", no delivery step, cash off with the digital reason, order with a digital part, pending, no zone, no ship-by, not returnable), B2 (two groups for one seller), B3 (two codes, 1000 points and wallet: parts add up to the cent; the key is sold to the line), B5 (another buyer holds every free key: the offer stays on sale for that buyer and the product page shows "Currently unavailable" to others; keys free again after the hold runs out), B6, B7. Resiliency: slow hold (Place order disabled until the hold is back), 500 on the hold (translated message with Try again), offline (own offline message).
+- **Fixed after the check (built in main, not yet on review):**
+  - The cart page counted digital lines in its shipping preview: an e-book alone showed "Shipping $4.99 · Get it by …". The cart now marks digital lines (`digital` on the cart line), quotes shipping on physical lines only, and shows "Digital items: no shipping, ready right after payment" for a digital-only seller group and "None, digital items only" in the summary (DG-T35).
+  - Checkout summary for a digital-only order said "Shipping & handling: FREE"; now "None, digital items only".
+  - Step numbers: with no delivery step, payment and review are 2 and 3 (were 3 and 4).
+  - A seller's physical part is listed before its digital part.
+  - Search showed approved digital offers as out of stock with no price: the buy box was worked out, but no `offer.updated` event went out, so the search document was never rebuilt. Every digital status refresh now writes `offer.updated`; the file scan sweeper writes it again after the buy box (DG-T38). One-time script for offers set up before this: `pnpm --filter @shopnetic/api digital-refresh` (lists) and `--apply` (refreshes status, buy box and search).
+  - Two hold calls at once reserved the stock twice (DG-T41).
+- **Tests added:** DG2 integration 4 new (cart preview without shipping for digital lines, physical part first, `offer.updated` on a key change, double hold call holds once; the last one fails without the lock); storefront 3 new (step numbers, summary without shipping, cart group and summary for digital).
+- **Left for DG3/DG5 (seen on the check):** payment note "charged when the parcel leaves" and the confirmation page "Shipping Address" for digital parts (DG3); product page shows delivery and returns for a digital product (DG5, A5 note).
 
 | Batch | Contents | Done when |
 | --- | --- | --- |
@@ -209,6 +223,8 @@ DG2 has the highest risk: it changes the code that every order uses. It ships al
 - B5 Two buyers take the last key at the same time → one gets it, the other sees "Out of stock".
 - B6 An address outside our zones: e-book can be bought, the shirt cannot.
 - B7 Owning the file already → "You already own this" with a link to it.
+- B8 Cart with an e-book only → the seller group says "Digital items: no shipping", the summary says shipping "None, digital items only", the estimated total has no shipping. Mixed cart → shipping only for the shirt.
+- B9 Digital-only checkout → steps read 1. Billing Address, 2. Payment Method, 3. Review; a mixed order lists the physical part first.
 
 ### Group C — Using (DG3)
 
@@ -239,6 +255,7 @@ DG2 has the highest risk: it changes the code that every order uses. It ships al
 - F2 500 or malformed answer on download, show key and refund → message with Try again; no download is counted.
 - F3 Offline → offline message; an interrupted upload can be started again. Double click on Refund, Show key and Download → one request.
 - F4 Scanner down → files stay "Being checked"; everything else works.
+- F6 Slow hold → "Place your order" disabled until the hold is back; double click on "Continue to review" → one hold request and one reservation per line.
 - F5 390 px and dark mode: downloads, key dialog, seller file and key screens without sideways scroll.
 
 ## 7. Left out for now
@@ -247,6 +264,7 @@ Subscriptions, streaming in the browser, automatic updates, activation limits an
 
 ## Changelog
 
+- 2026-12-22 — DG2 checked on review (B1, B2, B3, B5, B6, B7, resiliency). Fixes built: cart shipping preview and summaries for digital items, step numbers, physical part first, `offer.updated` for search on every digital refresh plus `digital-refresh` script, one hold at a time (DG-T41, older than DG2). UI spec B8, B9, F6 added.
 - 2026-12-22 — DG2 comparison test of old and new amounts built and run (identical over 300 + 500 random carts after DG-T40, fixed line order). DG-T40 added.
 - 2026-12-22 — DG2 built (Claude): DG-T33 to DG-T39 added, "DG2 as built" in section 5. Not yet checked on review.
 

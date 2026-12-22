@@ -20,7 +20,11 @@ export {
   type PartPayment,
 } from './operations/part-payment.js';
 export { beginPartCancel, type PartCancelCall } from './operations/part-cancel.js';
-export { digitalOfferStock, refreshDigitalOfferStatus } from './digital/offer-status.js';
+export {
+  digitalOfferStock,
+  refreshDigitalOfferStatus,
+  writeOfferUpdated,
+} from './digital/offer-status.js';
 export {
   DIGITAL_FILE_AVAILABLE,
   digitalAvailable,

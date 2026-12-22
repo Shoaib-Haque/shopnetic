@@ -462,11 +462,13 @@ export function CartView({ locale }: CartViewProps) {
     activeGroups.reduce((sum, g) => sum + groupSavings(g.sellerId, g.items), 0) +
       platformTierSavings,
   );
-  // plan/50 SH-T7: only when every group has one, so the total is never missing a fee.
-  const shippingMinor = activeGroups.reduce<number | null>(
-    (sum, g) => (sum === null || !g.shipping ? null : sum + g.shipping.feeMinor),
-    0,
-  );
+  // plan/50 SH-T7: only when every group has one, so the total is never missing a fee. A group of
+  // digital items only has no shipping at all (plan/51 DG-T35).
+  const shippingMinor = activeGroups.reduce<number | null>((sum, g) => {
+    if (sum === null) return null;
+    if (g.items.length > 0 && g.items.every((i) => i.digital)) return sum;
+    return g.shipping ? sum + g.shipping.feeMinor : null;
+  }, 0);
   const totalItemCount = activeGroups.reduce((sum, g) => sum + g.itemCount, 0);
 
   // Sync header badge dynamically with active item count excluding pending deletes (P3)
@@ -633,6 +635,10 @@ export function CartView({ locale }: CartViewProps) {
               savingsMinor={totalSavings}
               shippingMinor={shippingMinor}
               notDelivered={activeGroups.some((g) => g.shipping?.delivers === false)}
+              noShipping={
+                activeGroups.length > 0 &&
+                activeGroups.every((g) => g.items.length > 0 && g.items.every((i) => i.digital))
+              }
               currency="USD"
               locale={locale}
               canCheckout={canCheckout}

@@ -26,7 +26,8 @@ export async function digitalOfferStock(
 /**
  * Sets a digital offer's status from its review and what it can sell, after any change to its
  * files, keys or review. Locks the offer row so two changes do not race. Returns the new status,
- * or null when the offer is not a digital one.
+ * or null when the offer is not a digital one. Writes `offer.updated` to the inventory outbox, so
+ * search and the live product page pick up the new stock and status (plan/51 DG-T38).
  */
 export async function refreshDigitalOfferStatus(
   tx: Prisma.TransactionClient,
@@ -40,6 +41,7 @@ export async function refreshDigitalOfferStatus(
       digitalApprovedAt: true,
       deletedAt: true,
       variantId: true,
+      sellerId: true,
     },
   });
   if (!offer || offer.deletedAt) return null;
@@ -63,5 +65,29 @@ export async function refreshDigitalOfferStatus(
   if (next !== offer.status) {
     await tx.offer.update({ where: { id: offerId }, data: { status: next } });
   }
+  await writeOfferUpdated(tx, {
+    offerId,
+    sellerId: offer.sellerId,
+    variantId: offer.variantId,
+    statusChanged: next !== offer.status,
+  });
   return next;
+}
+
+/**
+ * The `offer.updated` inventory outbox event that offer edits write; search rebuilds the variant's
+ * document from it (with the buy box), and the live product page shows the new stock.
+ */
+export async function writeOfferUpdated(
+  tx: Pick<Prisma.TransactionClient, 'inventoryOutbox'>,
+  e: { offerId: string; sellerId: string; variantId: string; statusChanged: boolean },
+): Promise<void> {
+  await tx.inventoryOutbox.create({
+    data: {
+      aggregateType: 'offer',
+      aggregateId: e.offerId,
+      eventType: 'offer.updated',
+      payload: { ...e, priceChanged: false },
+    },
+  });
 }

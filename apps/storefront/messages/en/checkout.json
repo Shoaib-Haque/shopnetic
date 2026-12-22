@@ -58,7 +58,7 @@
         "noShipping": "No shipping"
       },
       "payment": {
-        "title": "3. Payment Method",
+        "title": "{n}. Payment Method",
         "change": "Change",
         "testModeBadge": "Test mode",
         "testCardsHeading": "Select a simulation test card",
@@ -94,7 +94,7 @@
         "walletCoversAll": "Your Shopnetic wallet pays the whole order. No card is needed."
       },
       "review": {
-        "title": "4. Review & Place Order",
+        "title": "{n}. Review & Place Order",
         "placeOrder": "Place your order",
         "placing": "Placing order...",
         "holdCountdown": "Items held for {time}",
@@ -138,7 +138,8 @@
       "points": "Points:",
       "parcelPoints": "Points:",
       "walletPaid": "Paid with wallet",
-      "toPay": "Left to pay"
+      "toPay": "Left to pay",
+      "noShipping": "None, digital items only"
     },
     "guest": {
       "title": "Sign in to check out",

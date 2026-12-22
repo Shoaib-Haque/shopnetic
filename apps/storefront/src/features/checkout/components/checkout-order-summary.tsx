@@ -333,13 +333,15 @@ export function CheckoutOrderSummary({
         <div className="flex items-center justify-between gap-2 text-caption sm:text-body-sm">
           <span className="text-muted-foreground">{t('shipping')}</span>
           <span className="text-right font-medium text-foreground">
-            {session.taxStatus === 'no_address'
-              ? t('shippingAfterAddress')
-              : !isServed(session)
-                ? t('shippingNotServed')
-                : session.shippingTotalMinor === 0
-                  ? t('free')
-                  : formatMoney(session.shippingTotalMinor, session.currency, locale)}
+            {!session.needsDelivery
+              ? t('noShipping')
+              : session.taxStatus === 'no_address'
+                ? t('shippingAfterAddress')
+                : !isServed(session)
+                  ? t('shippingNotServed')
+                  : session.shippingTotalMinor === 0
+                    ? t('free')
+                    : formatMoney(session.shippingTotalMinor, session.currency, locale)}
           </span>
         </div>
 

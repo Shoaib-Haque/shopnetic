@@ -17,6 +17,8 @@ interface CartSummarySidebarProps {
   shippingMinor?: number | null;
   /** Shopnetic does not deliver to the default address; checkout can still pick another. */
   notDelivered?: boolean;
+  /** plan/51 DG-T35: every item is digital, so there is nothing to ship. */
+  noShipping?: boolean;
   currency: 'USD';
   locale: string;
   canCheckout: boolean;
@@ -29,6 +31,7 @@ export function CartSummarySidebar({
   savingsMinor = 0,
   shippingMinor = null,
   notDelivered = false,
+  noShipping = false,
   currency,
   locale,
   canCheckout,
@@ -76,13 +79,15 @@ export function CartSummarySidebar({
                   : 'font-semibold text-foreground',
             )}
           >
-            {notDelivered
-              ? t('shippingNotDelivered')
-              : shippingMinor === null
-                ? t('shippingNotice')
-                : shippingMinor === 0
-                  ? t('shippingFree')
-                  : money(shippingMinor)}
+            {noShipping
+              ? t('noShipping')
+              : notDelivered
+                ? t('shippingNotDelivered')
+                : shippingMinor === null
+                  ? t('shippingNotice')
+                  : shippingMinor === 0
+                    ? t('shippingFree')
+                    : money(shippingMinor)}
           </dd>
         </div>
         <div className="flex items-center justify-between">

@@ -75,6 +75,8 @@ export class CartRevalidationService {
     const availableEvalLines: (LineForEval & { variantId: string })[] = [];
     const unavailableLines: CartLineItem[] = [];
     const handlingDaysByLine = new Map<string, number>();
+    // plan/51 DG-T35: digital lines have no shipping, zone or delivery day.
+    const digitalLineIds = new Set<string>();
     /** C5: list and sale price per available line, for the volume pass after the loop (VP5). */
     const listAndSale = new Map<
       string,
@@ -99,6 +101,7 @@ export class CartRevalidationService {
         offerMinQty = offer.minQty ?? 1;
         offerMaxQty = offer.maxQty ?? null;
         if (offer.productKind === 'digital_file') offerMaxQty = 1; // plan/51 DG-P10
+        if (offer.productKind !== 'physical') digitalLineIds.add(item.id);
 
         try {
           const seller = await this.sellerService.get(offer.sellerId);
@@ -236,6 +239,7 @@ export class CartRevalidationService {
       const maxQty = isAvailable ? Math.max(0, Math.min(maxAllowed, availableStock)) : 0;
 
       const lineItem: CartLineItem = {
+        ...(digitalLineIds.has(item.id) ? { digital: true } : {}),
         id: item.id,
         offerId: item.offerId,
         variantId: item.variantId,
@@ -284,6 +288,7 @@ export class CartRevalidationService {
           unitPriceMinor: livePriceMinor,
           qty: item.qty,
           onSale: isOnSale,
+          ...(digitalLineIds.has(item.id) ? { digital: true } : {}),
         });
       } else {
         unavailableLines.push(lineItem);
@@ -455,9 +460,10 @@ export class CartRevalidationService {
           : await loadLiveDeals(this.prisma, sellerIdsInCart)
         : [];
     // plan/50 SH-T7: the same rule as checkout, on the items after deals and tiers.
+    const physicalEvalLines = availableEvalLines.filter((l) => !l.digital);
     const shipQuote =
-      cart.accountId && availableEvalLines.length > 0
-        ? await this.shippingPrices?.quoteForBuyer(cart.accountId, availableEvalLines)
+      cart.accountId && physicalEvalLines.length > 0
+        ? await this.shippingPrices?.quoteForBuyer(cart.accountId, physicalEvalLines)
         : null;
     const itemsAfterSavings = new Map<string, bigint>();
     const tierEval = evaluateSessionCoupons(
@@ -474,11 +480,13 @@ export class CartRevalidationService {
       for (const item of g.items) {
         item.dealDiscountMinor = Number(tierEval.perLineDeal.get(item.id) ?? 0n);
       }
-      if (shipQuote) {
+      const physicalItems = g.items.filter((i) => !digitalLineIds.has(i.id));
+      if (shipQuote && physicalItems.length > 0) {
         g.shipping = shipQuote.cartView(
           g.sellerId,
-          itemsAfterSavings.get(g.sellerId) ?? BigInt(g.subtotalMinor),
-          Math.max(1, ...g.items.map((i) => handlingDaysByLine.get(i.id) ?? 1)),
+          itemsAfterSavings.get(g.sellerId) ??
+            physicalItems.reduce((sum, i) => sum + BigInt(i.lineTotalMinor), 0n),
+          Math.max(1, ...physicalItems.map((i) => handlingDaysByLine.get(i.id) ?? 1)),
           new Date(),
         );
       }

@@ -22,6 +22,8 @@ export type PaymentMethodRef =
   | 'cod';
 
 export interface StepPaymentProps {
+  /** 2 when the order has no delivery step (plan/51 DG-T35), else 3. */
+  stepNumber?: number;
   selectedMethod: PaymentMethodRef;
   paymentProvider?: 'fake' | 'stripe';
   amountMinor?: number;
@@ -50,6 +52,7 @@ export interface StepPaymentProps {
 }
 
 export function StepPayment({
+  stepNumber = 3,
   selectedMethod,
   paymentProvider = 'fake',
   amountMinor = 0,
@@ -128,10 +131,10 @@ export function StepPayment({
                   : 'bg-muted text-muted-foreground'
             }`}
           >
-            {isCompleted ? <Check className="h-4 w-4" /> : '3'}
+            {isCompleted ? <Check className="h-4 w-4" /> : stepNumber}
           </span>
           <div className="flex items-center gap-2">
-            <h2 className="text-h3 text-foreground">{t('title')}</h2>
+            <h2 className="text-h3 text-foreground">{t('title', { n: stepNumber })}</h2>
             <StatusBadge tone="neutral">{t('testModeBadge')}</StatusBadge>
           </div>
         </div>

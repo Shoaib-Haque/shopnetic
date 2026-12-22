@@ -1839,4 +1839,63 @@ describe('Digital items at checkout (plan/51 DG2)', () => {
     renderWithIntl(<CheckoutView locale="en" />);
     await waitFor(() => expect(replaceMock).toHaveBeenCalledWith('/en/cart'));
   });
+
+  it('numbers payment and review 2 and 3 when there is no delivery step', () => {
+    const digitalOnly = { ...mockSession, needsDelivery: false, groups: [digitalGroup] };
+    const payment = wrap(
+      <StepPayment
+        stepNumber={2}
+        cod="available"
+        groups={digitalOnly.groups}
+        currency="USD"
+        locale="en"
+        selectedMethod="pm_card_visa"
+        onSelectMethod={vi.fn()}
+        isOpen={true}
+        isCompleted={false}
+        onOpen={vi.fn()}
+        onContinue={vi.fn()}
+      />,
+    );
+    expect(payment).toContain('2. Payment Method');
+    const review = wrap(
+      <StepReviewPlace
+        isCod={false}
+        session={digitalOnly}
+        locale="en"
+        isOpen={true}
+        onOpen={vi.fn()}
+        onPlaceOrder={vi.fn()}
+        isPlacing={false}
+        holdRemainingSeconds={250}
+        holdExpired={false}
+        isHoldLive={true}
+        canPlace={true}
+        isOffline={false}
+        onRehold={vi.fn()}
+        isHolding={false}
+      />,
+    );
+    expect(review).toContain('3. Review &amp; Place Order');
+  });
+
+  it('the summary says there is no shipping when every item is digital', () => {
+    const html = wrap(
+      <CheckoutOrderSummary
+        session={{ ...mockSession, needsDelivery: false, groups: [digitalGroup] }}
+        locale="en"
+        canPlace={true}
+        isPlacing={false}
+        holdRemainingSeconds={null}
+        holdExpired={false}
+        isHoldLive={false}
+        isOffline={false}
+        onPlaceOrder={vi.fn()}
+        onRehold={vi.fn()}
+        isHolding={false}
+      />,
+    );
+    expect(html).toContain('None, digital items only');
+    expect(html).not.toContain('FREE');
+  });
 });

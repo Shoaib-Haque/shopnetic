@@ -166,6 +166,8 @@ export function CheckoutView({ locale }: { locale: string }) {
   // Place order state
   const [isPlacing, setIsPlacing] = useState(false);
   const placingRef = useRef(false);
+  // DG-T41: one hold call at a time, even when "Continue to review" is clicked twice quickly.
+  const holdingRef = useRef(false);
   const [placeErrorBanner, setPlaceErrorBanner] = useState<{
     type: 'total_changed' | 'stock_unavailable' | 'cart_blocked' | 'deal_quantity' | 'generic';
     message: string;
@@ -489,6 +491,8 @@ export function CheckoutView({ locale }: { locale: string }) {
   // Hold Stock handler
   const handleHoldStock = useCallback(
     async (sId: string, isRetry = false): Promise<boolean> => {
+      if (holdingRef.current && !isRetry) return false;
+      holdingRef.current = true;
       setIsHolding(true);
       try {
         const res = await fetch(`/api/checkout/sessions/${sId}/hold`, {
@@ -565,6 +569,7 @@ export function CheckoutView({ locale }: { locale: string }) {
         }
         return false;
       } finally {
+        holdingRef.current = false;
         setIsHolding(false);
       }
     },
@@ -1334,6 +1339,7 @@ export function CheckoutView({ locale }: { locale: string }) {
 
           {/* Step 3: Payment Method */}
           <StepPayment
+            stepNumber={session.needsDelivery ? 3 : 2}
             selectedMethod={paymentMethod}
             paymentProvider={session.paymentProvider}
             amountMinor={Math.max(0, session.grandTotalMinor - (session.wallet?.appliedMinor ?? 0))}
