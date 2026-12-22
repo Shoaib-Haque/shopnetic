@@ -90,7 +90,8 @@ Indexes needed by the rollup on the source tables (expand-only, `CREATE INDEX IF
 ### 3.3 Final days and the ledger check (RP-T4)
 
 - A day becomes **final** when it is at least 2 days old and the ledger check passes. Until then pages mark it "Provisional".
-- Ledger check for a day: rollup totals must equal the ledger journals created that UTC day, by type: sales (`sale` + `cod_sale`), commission (`commission` − `commission_reversal`), refunds (`refund`), card fees (`card_fee`), payouts (`payout_transfer` + `payout_outside` − `payout_transfer_reversal`). RP1 confirms each mapping in `packages/payments/src/ledger/journals.ts`; if a measure cannot be matched one to one, STOP and ask (do not loosen the check).
+- Ledger check for a day: rollup totals must equal the ledger journals created that UTC day, by type: sales (`sale` + `cod_sale`: card, cash and the wallet part, `wallet_reserved`), commission (`commission` − `commission_reversal`), refunds (`refund`: back to the card and to the buyer wallet), card fees (`card_fee`), payouts (`payout_transfer` + `payout_outside` − `payout_transfer_reversal`). RP1 confirms each mapping in `packages/payments/src/ledger/journals.ts`; if a measure cannot be matched one to one, STOP and ask (do not loosen the check).
+- A cash-on-delivery part the wallet paid in full takes no cash at the door: the rollup counts it as paid on the day of its `cod_sale` journal (plan/51 DG-T61, 2026-12-22).
 - On a mismatch: the day stays provisional, `ledger_ok = false`, and one reconciliation issue of new kind `report_ledger_mismatch` (`our_ref` = the day) with expected and actual per measure, using the existing issue writer. The next run that finds it equal sets `final` and resolves the issue. Shown on the existing admin Reconciliation page (label, hint, filter option).
 
 ### 3.4 API (RP-T5)

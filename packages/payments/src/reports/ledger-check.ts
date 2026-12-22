@@ -65,16 +65,23 @@ export async function checkAndFinalizeDay(
     for (const e of entries) {
       const jt = e.journal.type;
       const code = e.account.code;
+      // The buyer pays a part by card or cash plus any wallet part (plan/47 RT4).
       if (
         (jt === 'sale' || jt === 'cod_sale') &&
-        (code === 'gateway_clearing' || code.startsWith('cash_with_staff:'))
+        (code === 'gateway_clearing' ||
+          code === 'wallet_reserved' ||
+          code.startsWith('cash_with_staff:'))
       ) {
         ledgerSales += e.debitMinor;
       } else if (jt === 'commission' && code === 'commission_revenue') {
         ledgerCommission += e.creditMinor;
       } else if (jt === 'commission_reversal' && code === 'commission_revenue') {
         ledgerCommission -= e.debitMinor;
-      } else if (jt === 'refund' && code === 'gateway_clearing') {
+      } else if (
+        jt === 'refund' &&
+        (code === 'gateway_clearing' || code.startsWith('buyer_wallet:'))
+      ) {
+        // A refund goes back to the card or, for cash and wallet money, to the wallet.
         ledgerRefunds += e.creditMinor;
       } else if (jt === 'card_fee' && code === 'card_fee_expense') {
         ledgerCardFees += e.debitMinor;

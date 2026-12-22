@@ -440,8 +440,12 @@ export function PdpBuyBox() {
                   />
                 </div>
               </dd>
-              <dt className="text-muted-foreground">{t('condition')}</dt>
-              <dd>{conditionLabel(offer.condition)}</dd>
+              {isDigital ? null : (
+                <>
+                  <dt className="text-muted-foreground">{t('condition')}</dt>
+                  <dd>{conditionLabel(offer.condition)}</dd>
+                </>
+              )}
               <dt className="flex items-center gap-1.5 text-muted-foreground">
                 <ShieldCheck className="size-4" aria-hidden="true" />
                 {t('returnsLabel')}
@@ -480,10 +484,18 @@ export function PdpBuyBox() {
                 <li key={o.id} className="flex items-start justify-between gap-3 py-2">
                   <div className="flex flex-col gap-0.5">
                     <SellerName offer={o} locale={locale} />
-                    <span className="text-caption text-muted-foreground">
-                      {conditionLabel(o.condition)} · {t('shipsIn', { days: o.handlingDays })}
-                      {!o.inStock && ` · ${t('outOfStock')}`}
-                    </span>
+                    {isDigital ? (
+                      !o.inStock && (
+                        <span className="text-caption text-muted-foreground">
+                          {t('outOfStock')}
+                        </span>
+                      )
+                    ) : (
+                      <span className="text-caption text-muted-foreground">
+                        {conditionLabel(o.condition)} · {t('shipsIn', { days: o.handlingDays })}
+                        {!o.inStock && ` · ${t('outOfStock')}`}
+                      </span>
+                    )}
                     {o.sellerReplyBucket ? (
                       <span className="text-caption text-muted-foreground">
                         {t(`replyBuckets.${o.sellerReplyBucket}`)}

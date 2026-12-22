@@ -102,6 +102,7 @@ run('Report rollup and ledger check (plan/30 RP1, integration)', () => {
       '2026-12-03',
       '2026-12-04',
       '2026-12-05',
+      '2026-12-06',
     ]);
     await prisma.$disconnect();
   });
@@ -804,5 +805,141 @@ run('Report rollup and ledger check (plan/30 RP1, integration)', () => {
     expect(res.ops.fraudReportsResolved).toBe(1);
     expect(res.ops.reviewsHidden).toBe(1);
     expect(res.ops.parcelsFlaggedLate).toBe(1);
+  });
+  it('counts wallet money: a COD part paid wholly by the wallet, a card part with a wallet part, a refund to the wallet (plan/47 RT4)', async () => {
+    await cleanReportAndSourceTables(prisma, ['2026-12-06']);
+    const sellerAccountId = randomUUID();
+    const buyerAccountId = randomUUID();
+    const staffAccountId = randomUUID();
+    const sellerId = randomUUID();
+    await prisma.account.createMany({
+      data: [
+        { id: sellerAccountId, email: `s3-${sellerId}@rp1.test`, plane: 'marketplace' },
+        { id: buyerAccountId, email: `b3-${buyerAccountId}@rp1.test`, plane: 'marketplace' },
+        { id: staffAccountId, email: `st3-${staffAccountId}@rp1.test`, plane: 'staff' },
+      ],
+    });
+    await prisma.seller.create({
+      data: {
+        id: sellerId,
+        accountId: sellerAccountId,
+        legalName: 'Wallet Legal',
+        country: 'US',
+        status: 'approved',
+      },
+    });
+    const day6 = new Date('2026-12-06T10:00:00.000Z');
+    const part = (id: string, totalMinor: bigint, walletPaidMinor: bigint) => ({
+      id,
+      sellerId,
+      sellerNameSnapshot: 'Wallet',
+      status: 'delivered' as const,
+      itemsSubtotalMinor: totalMinor,
+      shippingMinor: 0n,
+      taxMinor: 0n,
+      totalMinor,
+      walletPaidMinor,
+      commissionMinor: totalMinor / 10n,
+      shipBy: day6,
+    });
+    const order = (paymentMethodType: 'cod' | 'card', sub: ReturnType<typeof part>) =>
+      prisma.order.create({
+        data: {
+          id: randomUUID(),
+          checkoutSessionId: randomUUID(),
+          idempotencyKey: randomUUID(),
+          orderNumber: `SN-RP1-W-${sub.id.slice(0, 8)}`,
+          accountId: buyerAccountId,
+          paymentMethodType,
+          currency: 'USD',
+          itemsSubtotalMinor: sub.totalMinor,
+          shippingTotalMinor: 0n,
+          taxTotalMinor: 0n,
+          grandTotalMinor: sub.totalMinor,
+          shippingAddress: {},
+          placedAt: day6,
+          subOrders: { create: [sub] },
+        },
+      });
+    const codId = randomUUID();
+    const cardId = randomUUID();
+    await order('cod', part(codId, 2000n, 2000n));
+    await order('card', part(cardId, 1500n, 500n));
+    const amounts = (totalMinor: bigint) => ({
+      itemsMinor: totalMinor,
+      shippingMinor: 0n,
+      taxMinor: 0n,
+      totalMinor,
+    });
+
+    // The COD part takes no cash at the door (no cash_collection row), only its COD sale journal.
+    await ensureAccountsAndPostAt(
+      prisma,
+      day6,
+      codSaleJournal({ subOrderId: codId, sellerId }, amounts(2000n), staffAccountId, 2000n),
+    );
+    await ensureAccountsAndPostAt(
+      prisma,
+      day6,
+      commissionJournal({ subOrderId: codId, sellerId }, amounts(2000n), 200n),
+    );
+    // The card part: 1000 captured, 500 from the wallet.
+    await prisma.paymentCapture.create({
+      data: {
+        subOrderId: cardId,
+        amountMinor: 1000n,
+        currency: 'USD',
+        status: 'succeeded',
+        idempotencyKey: `cap-w-${cardId}`,
+        succeededAt: day6,
+      },
+    });
+    await ensureAccountsAndPostAt(
+      prisma,
+      day6,
+      saleJournal({ subOrderId: cardId, sellerId }, amounts(1500n), 500n),
+    );
+    await ensureAccountsAndPostAt(
+      prisma,
+      day6,
+      commissionJournal({ subOrderId: cardId, sellerId }, amounts(1500n), 150n),
+    );
+    // The COD part refunded in full: all of it goes back to the wallet.
+    await prisma.paymentRefund.create({
+      data: {
+        subOrderId: codId,
+        amountMinor: 2000n,
+        currency: 'USD',
+        status: 'succeeded',
+        reason: 'full',
+        idempotencyKey: `ref-w-${codId}`,
+        succeededAt: day6,
+      },
+    });
+    await ensureAccountsAndPostAt(
+      prisma,
+      day6,
+      refundJournal({ subOrderId: codId, sellerId }, amounts(2000n), 'full', {
+        buyerAccountId,
+        minor: 2000n,
+      }),
+    );
+    await ensureAccountsAndPostAt(
+      prisma,
+      day6,
+      commissionReversalJournal({ subOrderId: codId, sellerId }, amounts(2000n), 200n),
+    );
+
+    const res = await rollupDay(prisma, '2026-12-06', new Date('2026-12-06T23:00:00.000Z'));
+    expect(res.platform.paidParcels).toBe(2);
+    expect(res.platform.buyerPaidMinor).toBe(3500n);
+    expect(res.platform.refundsMinor).toBe(2000n);
+    const chk = await checkAndFinalizeDay(
+      prisma,
+      '2026-12-06',
+      new Date('2026-12-09T00:00:00.000Z'),
+    );
+    expect(chk.mismatches).toEqual([]);
+    expect(chk).toMatchObject({ finalized: true, ledgerOk: true });
   });
 });

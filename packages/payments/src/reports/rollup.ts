@@ -208,6 +208,7 @@ type ReadTx = Pick<
   PrismaClient,
   | 'paymentCapture'
   | 'cashCollection'
+  | 'ledgerJournal'
   | 'paymentRefund'
   | 'subOrder'
   | 'order'
@@ -267,7 +268,8 @@ export async function computeDayRollup(tx: ReadTx, day: string | Date): Promise<
   };
 
   // 1. Paid parcels (card capture succeeded OR COD cash collected), deduplicated per subOrderId.
-  const [captures, collections] = await Promise.all([
+  // A COD part the wallet paid in full takes no cash: its COD sale journal marks the paid moment.
+  const [captures, collections, codSales] = await Promise.all([
     tx.paymentCapture.findMany({
       where: { status: 'succeeded', succeededAt: { gte: start, lt: end }, currency: USD },
       select: { subOrderId: true, feeMinor: true },
@@ -275,6 +277,15 @@ export async function computeDayRollup(tx: ReadTx, day: string | Date): Promise<
     tx.cashCollection.findMany({
       where: { createdAt: { gte: start, lt: end }, currency: USD },
       select: { subOrderId: true },
+    }),
+    tx.ledgerJournal.findMany({
+      where: {
+        type: 'cod_sale',
+        refType: 'sub_order',
+        createdAt: { gte: start, lt: end },
+        currency: USD,
+      },
+      select: { refId: true },
     }),
   ]);
 
@@ -286,6 +297,9 @@ export async function computeDayRollup(tx: ReadTx, day: string | Date): Promise<
   }
   for (const c of collections) {
     paidSubOrderIds.add(c.subOrderId);
+  }
+  for (const j of codSales) {
+    paidSubOrderIds.add(j.refId);
   }
 
   const paidParcelsList =
