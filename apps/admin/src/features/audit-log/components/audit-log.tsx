@@ -143,6 +143,9 @@ function targetHref(event: AuditEvent, locale: string, basePath: string): string
   if (event.targetType === 'platform_campaign') {
     return `/${locale}/${basePath}/campaigns/${encodeURIComponent(event.targetId)}`;
   }
+  if (event.targetType === 'digital_access') {
+    return `/${locale}/${basePath}/digital-sales?target=${encodeURIComponent(event.targetId)}`;
+  }
   if (event.targetType === 'platform_shipping' || event.targetType === 'shipping_zone') {
     return `/${locale}/${basePath}/settings/shipping`;
   }

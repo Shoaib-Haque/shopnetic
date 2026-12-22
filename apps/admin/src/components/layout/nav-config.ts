@@ -5,6 +5,7 @@ import {
   BookOpen,
   Boxes,
   FileDown,
+  KeyRound,
   Calculator,
   ClipboardCheck,
   ClipboardList,
@@ -97,6 +98,12 @@ export const NAV_SECTIONS: NavSection[] = [
         path: '/returns',
         icon: RotateCcw,
         requiredPermission: 'return:read',
+      },
+      {
+        key: 'digitalSales',
+        path: '/digital-sales',
+        icon: KeyRound,
+        requiredPermission: 'digital:manage',
       },
       {
         key: 'deliveries',

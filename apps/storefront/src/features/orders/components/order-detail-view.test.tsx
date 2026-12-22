@@ -1297,5 +1297,6 @@ describe('digital part (plan/51 DG3)', () => {
     expect(await screen.findByText('Faulty, not working or not as described')).toBeTruthy();
     expect(screen.getByTestId('dispute-digital-hint').textContent).toMatch(/My downloads/);
     expect(screen.queryByTestId('dispute-return-hint')).toBeNull();
+    expect(screen.getByPlaceholderText(/the key is not accepted/)).toBeTruthy();
   });
 });

@@ -1,9 +1,14 @@
 'use client';
 
 import {
+  adminDigitalSaleDetailSchema,
+  adminDigitalSaleSchema,
   digitalFileLinkSchema,
   digitalOfferSchema,
   sellerWithShopSchema,
+  type AccessStatus,
+  type AdminDigitalSale,
+  type AdminDigitalSaleDetail,
   type DigitalFileLink,
   type DigitalOffer,
   type DigitalReviewRequest,
@@ -69,5 +74,59 @@ export async function setSellerDigital(
   return parsed(
     sellerWithShopSchema,
     await adminApi<unknown>(`/digital/sellers/${sellerId}`, { method: 'PUT', body: { allowed } }),
+  );
+}
+
+// ── Digital sales (plan/51 DG5) ───────────────────────────────────────────────
+
+export interface DigitalSalePage {
+  items: AdminDigitalSale[];
+  nextCursor: string | undefined;
+}
+
+export async function listDigitalSales(opts: {
+  q: string;
+  status: AccessStatus | 'all';
+  cursor?: string;
+}): Promise<DigitalSalePage> {
+  const q = new URLSearchParams({ status: opts.status, limit: '25' });
+  if (opts.q.trim()) q.set('q', opts.q.trim());
+  if (opts.cursor) q.set('cursor', opts.cursor);
+  const res = await adminApi<{ data: unknown; meta?: { nextCursor?: string | null } }>(
+    `/digital/sales?${q.toString()}`,
+    { raw: true },
+  );
+  const items = parsed(z.array(adminDigitalSaleSchema), res.data);
+  return { items, nextCursor: res.meta?.nextCursor ?? undefined };
+}
+
+export async function getDigitalSale(accessId: string): Promise<AdminDigitalSaleDetail> {
+  return parsed(
+    adminDigitalSaleDetailSchema,
+    await adminApi<unknown>(`/digital/sales/${accessId}`),
+  );
+}
+
+export async function addDigitalDownloads(
+  accessId: string,
+  body: { expectedUpdatedAt: string; fileRootId: string | null; note: string },
+): Promise<AdminDigitalSaleDetail> {
+  return parsed(
+    adminDigitalSaleDetailSchema,
+    await adminApi<unknown>(`/digital/sales/${accessId}/downloads`, { method: 'POST', body }),
+  );
+}
+
+export async function setDigitalSaleBlocked(
+  accessId: string,
+  blocked: boolean,
+  body: { expectedUpdatedAt: string; note: string },
+): Promise<AdminDigitalSaleDetail> {
+  return parsed(
+    adminDigitalSaleDetailSchema,
+    await adminApi<unknown>(`/digital/sales/${accessId}/${blocked ? 'block' : 'unblock'}`, {
+      method: 'POST',
+      body,
+    }),
   );
 }

@@ -367,6 +367,10 @@ export const ErrorCode = {
   DIGITAL_FILE_NOT_READY: 'DIGITAL_FILE_NOT_READY',
   /** DG-T15: used, refund time over, or a case is open (`reason`: used | window | case | status). */
   DIGITAL_REFUND_NOT_ALLOWED: 'DIGITAL_REFUND_NOT_ALLOWED',
+  /** DG-T56: an open chargeback keeps the access blocked until the bank decides. */
+  DIGITAL_CHARGEBACK_OPEN: 'DIGITAL_CHARGEBACK_OPEN',
+  /** DG-T55, DG-T56: the action does not fit the item's status (`reason`: the status). */
+  DIGITAL_ACCESS_STATE: 'DIGITAL_ACCESS_STATE',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

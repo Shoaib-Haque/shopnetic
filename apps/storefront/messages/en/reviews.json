@@ -126,7 +126,8 @@
       "returnHint": "Damaged, faulty or not as described? Return or replace the items instead.",
       "returnLink": "Return or replace items",
       "digitalHint": "Not used it yet? You can get a refund at once in",
-      "digitalLink": "My downloads"
+      "digitalLink": "My downloads",
+      "messagePlaceholderDigital": "What does not work? For example: the file does not open, or the key is not accepted."
     }
   }
 }

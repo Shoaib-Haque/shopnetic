@@ -12,7 +12,11 @@
       "alreadyDeleted": "“{name}” was already deleted.",
       "alreadyRestored": "“{name}” was already restored.",
       "searchPlaceholder": "Search categories…",
-      "cols": { "name": "Name", "brand": "Brand", "status": "Status" },
+      "cols": {
+        "name": "Name",
+        "brand": "Brand",
+        "status": "Status"
+      },
       "tree": {
         "expand": "Expand",
         "collapse": "Collapse",
@@ -23,7 +27,11 @@
         "orphanHint": "This category’s parent isn’t in the current list — it’s shown at the top level.",
         "ariaLabel": "Category tree"
       },
-      "filter": { "active": "Live", "archived": "Archived", "all": "All" },
+      "filter": {
+        "active": "Live",
+        "archived": "Archived",
+        "all": "All"
+      },
       "status": {
         "active": "Active",
         "inactive": "Inactive",
@@ -178,8 +186,15 @@
       "empty": "No brands yet.",
       "noMatch": "No brands match your search.",
       "searchPlaceholder": "Search brands…",
-      "cols": { "name": "Name", "status": "Status", "aliases": "Aliases" },
-      "filter": { "live": "Live", "archived": "Archived" },
+      "cols": {
+        "name": "Name",
+        "status": "Status",
+        "aliases": "Aliases"
+      },
+      "filter": {
+        "live": "Live",
+        "archived": "Archived"
+      },
       "statusFilter": {
         "all": "All statuses",
         "pending": "Pending",
@@ -268,9 +283,19 @@
         "values": "Values",
         "status": "Status"
       },
-      "filter": { "live": "Live", "archived": "Archived" },
-      "statusFilter": { "all": "All statuses", "active": "Active", "deprecated": "Deprecated" },
-      "status": { "active": "Active", "deprecated": "Deprecated" },
+      "filter": {
+        "live": "Live",
+        "archived": "Archived"
+      },
+      "statusFilter": {
+        "all": "All statuses",
+        "active": "Active",
+        "deprecated": "Deprecated"
+      },
+      "status": {
+        "active": "Active",
+        "deprecated": "Deprecated"
+      },
       "dataType": {
         "select": "Select",
         "text": "Text",
@@ -1261,14 +1286,99 @@
       "errors": {
         "offline": "You seem to be offline. Check your connection and try again.",
         "general": "Something went wrong on our side. Please try again.",
-        "FORBIDDEN": "You do not have permission for digital review.",
+        "FORBIDDEN": "You do not have permission for digital goods.",
         "CONFLICT": "Someone changed this offer. Reload to see the latest.",
         "DIGITAL_OFFER_NOT_FOUND": "This offer could not be found.",
         "DIGITAL_FILE_NOT_FOUND": "This file is no longer there. Reload the offer.",
         "DIGITAL_FILE_NOT_CLEAN": "Only checked files can be opened.",
         "DIGITAL_REVIEW_NOT_READY": "Not ready: it needs a checked file (none waiting or refused) or a free key.",
         "PRODUCT_KIND_LOCKED": "The kind cannot change once the product has an offer.",
-        "RATE_LIMITED": "Too many actions at once. Wait a minute and try again."
+        "RATE_LIMITED": "Too many actions at once. Wait a minute and try again.",
+        "DIGITAL_ACCESS_NOT_FOUND": "This item was not found. Reload the list.",
+        "DIGITAL_ACCESS_STATE": "This cannot be done for the item in its current state. Reload to see it.",
+        "DIGITAL_CHARGEBACK_OPEN": "A chargeback is open for this order. The item stays blocked until the bank decides."
+      },
+      "sales": {
+        "title": "Digital sales",
+        "subtitle": "Find a sold file or key, see its access log, add downloads or block it. Keys are never shown here.",
+        "searchLabel": "Search digital sales",
+        "searchPlaceholder": "Order number or buyer email",
+        "statusLabel": "Status",
+        "status": {
+          "all": "All",
+          "active": "Ready",
+          "blocked": "Blocked",
+          "ended": "Ended",
+          "refunded": "Refunded"
+        },
+        "empty": "No digital sales found",
+        "emptyHint": "Try another order number or email, or another status.",
+        "cols": {
+          "item": "Item",
+          "order": "Order",
+          "buyer": "Buyer",
+          "status": "Status",
+          "released": "Released",
+          "actions": "Actions"
+        },
+        "kind": {
+          "file": "Download",
+          "key": "Licence key"
+        },
+        "unit": "Unit {n}",
+        "view": "View",
+        "detail": {
+          "close": "Close",
+          "reload": "Reload",
+          "order": "Order {number}",
+          "seller": "Sold by {name}",
+          "buyer": "Buyer {email}",
+          "released": "Released {date}",
+          "endsAt": "Access ends {date}",
+          "noEnd": "No end date",
+          "firstUsed": "First used {date}",
+          "notUsed": "Not used yet",
+          "key": "Key ending in {last4}",
+          "keyHidden": "Staff never see the key itself.",
+          "files": "Files",
+          "downloadsLeft": "{count, plural, one {# download left} other {# downloads left}}",
+          "chargeback": "A chargeback is open. The item stays blocked until the bank decides.",
+          "blockedNote": "Blocked: {note}",
+          "noteLabel": "Note (5 to 500 characters)",
+          "notePlaceholder": "Why? The note goes into the access log and the audit log. The buyer does not see it.",
+          "noteTooShort": "Write at least {min} characters.",
+          "addDownloads": "Add 10 downloads",
+          "addDownloadsFor": "For",
+          "allFiles": "All files",
+          "block": "Block",
+          "unblock": "Open again",
+          "confirmAdd": "Add downloads",
+          "confirmBlock": "Block item",
+          "confirmUnblock": "Open item again",
+          "cancel": "Cancel",
+          "added": "10 downloads added",
+          "blocked": "Item blocked",
+          "unblocked": "Item open again",
+          "log": "Access log",
+          "logEmpty": "Nothing has happened to this item yet.",
+          "by": {
+            "buyer": "Buyer",
+            "seller": "Seller",
+            "staff": "Staff",
+            "system": "System"
+          },
+          "event": {
+            "released": "Released",
+            "download": "Downloaded",
+            "key_view": "Key shown",
+            "downloads_added": "Downloads added",
+            "blocked": "Blocked",
+            "unblocked": "Opened again",
+            "ended": "Ended",
+            "refunded": "Refunded"
+          }
+        },
+        "conflict": "Someone changed this item. Reload to see the latest."
       }
     },
     "reviewQueue": {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import type { DigitalReviewState, FileScanStatus } from '@shopnetic/contracts';
+import type { AccessStatus, DigitalReviewState, FileScanStatus } from '@shopnetic/contracts';
 import { StatusBadge } from '@shopnetic/ui';
 
 export function DigitalReviewBadge({ review }: { review: DigitalReviewState }) {
@@ -20,6 +20,25 @@ export function FileScanBadge({ status }: { status: FileScanStatus }) {
   return (
     <StatusBadge
       tone={status === 'clean' ? 'success' : status === 'refused' ? 'danger' : 'warning'}
+    >
+      {t(status)}
+    </StatusBadge>
+  );
+}
+
+export function DigitalSaleStatusBadge({ status }: { status: AccessStatus }) {
+  const t = useTranslations('catalog.digital.sales.status');
+  return (
+    <StatusBadge
+      tone={
+        status === 'active'
+          ? 'success'
+          : status === 'blocked'
+            ? 'danger'
+            : status === 'refunded'
+              ? 'warning'
+              : 'neutral'
+      }
     >
       {t(status)}
     </StatusBadge>

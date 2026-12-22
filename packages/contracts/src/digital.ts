@@ -455,3 +455,91 @@ export type MyDigitalRefund = z.infer<typeof myDigitalRefundSchema>;
 /** DG-T13: the key itself, only in this answer, never cached. */
 export const myLicenseKeySchema = z.object({ value: z.string() });
 export type MyLicenseKey = z.infer<typeof myLicenseKeySchema>;
+
+// ── Staff: digital sales (plan/51 DG5) ──────────────────────────────────────
+
+export const ACCESS_EVENT_KINDS = [
+  'released',
+  'download',
+  'key_view',
+  'downloads_added',
+  'blocked',
+  'unblocked',
+  'ended',
+  'refunded',
+] as const;
+export const accessEventKindSchema = z.enum(ACCESS_EVENT_KINDS);
+export type AccessEventKind = z.infer<typeof accessEventKindSchema>;
+
+/** DG-T54: one sold unit as staff see it. The key is never here, only its last 4 characters. */
+export const adminDigitalSaleSchema = z.object({
+  id: z.string().uuid(),
+  kind: z.enum(['file', 'key']),
+  status: accessStatusSchema,
+  /** Why it is blocked (staff note, or "Chargeback <ref>"). */
+  statusNote: z.string().nullable(),
+  /** Blocked by an open chargeback: staff cannot open it again until the bank decides. */
+  chargebackOpen: z.boolean(),
+  orderId: z.string().uuid(),
+  orderNumber: z.string(),
+  subOrderId: z.string().uuid(),
+  unitNo: z.number().int().positive(),
+  title: z.string(),
+  sellerName: z.string(),
+  buyerEmail: z.string(),
+  releasedAt: z.string().datetime(),
+  endsAt: z.string().datetime().nullable(),
+  firstUsedAt: z.string().datetime().nullable(),
+  refunded: z.boolean(),
+  keyLast4: z.string().nullable(),
+  files: z.array(
+    z.object({ rootId: z.string().uuid(), name: z.string(), downloadsLeft: z.number().int() }),
+  ),
+  updatedAt: z.string().datetime(),
+});
+export type AdminDigitalSale = z.infer<typeof adminDigitalSaleSchema>;
+
+export const adminDigitalEventSchema = z.object({
+  id: z.string().uuid(),
+  kind: accessEventKindSchema,
+  at: z.string().datetime(),
+  actorType: z.enum(['buyer', 'seller', 'staff', 'system']),
+  actorEmail: z.string().nullable(),
+  fileName: z.string().nullable(),
+  note: z.string().nullable(),
+});
+export type AdminDigitalEvent = z.infer<typeof adminDigitalEventSchema>;
+
+export const adminDigitalSaleDetailSchema = adminDigitalSaleSchema.extend({
+  events: z.array(adminDigitalEventSchema),
+});
+export type AdminDigitalSaleDetail = z.infer<typeof adminDigitalSaleDetailSchema>;
+
+export const adminDigitalSaleListQuerySchema = z.object({
+  /** Order number or buyer email, part of it is enough. */
+  q: z.string().trim().max(200).optional(),
+  status: z.enum([...ACCESS_STATUSES, 'all']).default('all'),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+export type AdminDigitalSaleListQuery = z.infer<typeof adminDigitalSaleListQuerySchema>;
+
+/** A staff note: 5 to 500 characters, in the access log and the audit log; buyers never see it. */
+export const DIGITAL_STAFF_NOTE_MIN = 5;
+export const DIGITAL_STAFF_NOTE_MAX = 500;
+const staffNote = z.string().trim().min(DIGITAL_STAFF_NOTE_MIN).max(DIGITAL_STAFF_NOTE_MAX);
+
+/** DG-T55: `DIGITAL_DOWNLOADS_ADDED` more downloads for one file, or every file of the item. */
+export const adminAddDownloadsRequestSchema = z.object({
+  expectedUpdatedAt: z.string().datetime(),
+  fileRootId: z.string().uuid().nullable().default(null),
+  note: staffNote,
+});
+export type AdminAddDownloadsRequest = z.infer<typeof adminAddDownloadsRequestSchema>;
+
+/** DG-T56: block or open again, always with a note. */
+export const adminAccessBlockRequestSchema = z.object({
+  expectedUpdatedAt: z.string().datetime(),
+  note: staffNote,
+});
+export type AdminAccessBlockRequest = z.infer<typeof adminAccessBlockRequestSchema>;

@@ -131,7 +131,7 @@ export function OpenDisputeModal({
               id="dispute-message"
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder={t('messagePlaceholder')}
+              placeholder={t(digitalHref ? 'messagePlaceholderDigital' : 'messagePlaceholder')}
               minLength={10}
               maxLength={2000}
               rows={4}
