@@ -41,6 +41,8 @@ export interface LockedParcel {
    * capture, cash, sale, commission or escrow; every money step skips it.
    */
   isReplacement: boolean;
+  /** plan/51: a digital part; its refunds are per unit (DG-T46) and end the access. */
+  isDigital: boolean;
   authorization: {
     id: string;
     provider: PaymentProviderName;
@@ -91,6 +93,7 @@ export async function lockParcel(tx: LedgerTx, subOrderId: string): Promise<Lock
     buyerAccountId: sub.order.accountId,
     walletPaidMinor: sub.walletPaidMinor,
     isReplacement: sub.replacementOfReturnId !== null,
+    isDigital: sub.kind === 'digital',
     authorization,
   };
 }

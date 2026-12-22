@@ -3,6 +3,7 @@ import { Prisma } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
 import {
   DISPUTE_SELLER_SLA_HOURS,
+  disputeReasonFits,
   adjudicateDisputeInputSchema,
   createDisputeInputSchema,
   createMisinformationReportInputSchema,
@@ -561,12 +562,20 @@ export class ReportsDisputesService {
           sellerId: true,
           status: true,
           deliveredAt: true,
+          kind: true,
           totalMinor: true,
           order: { select: { accountId: true, orderNumber: true, paymentMethodType: true } },
         },
       });
       if (!sub || sub.order.accountId !== buyerAccountId) {
         throw new AppError('NOT_FOUND', 404, { detail: 'Sub-order not found' });
+      }
+      // plan/51 DG-T16: a digital part is "faulty or not as described", a parcel "not received".
+      if (!disputeReasonFits(sub.kind, input.claimReason)) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: 'This reason does not fit this order part',
+          extra: { field: 'claimReason' },
+        });
       }
       // Under the sub-order lock, so the escrow release cannot run between check and insert.
       const refusal = (await disputeRefusals(tx, sub.order.paymentMethodType, [sub])).get(sub.id);

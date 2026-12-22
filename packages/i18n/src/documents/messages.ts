@@ -24,6 +24,7 @@ export const documentMessagesEn = {
       refund: 'Refund',
       return: 'Returned items',
       box_not_delivered: 'Items not delivered',
+      digital_refund: 'Refund of digital items',
     },
   },
   order: 'Order',
@@ -33,7 +34,7 @@ export const documentMessagesEn = {
     shop: 'Shop: {name}',
     addressMissing: 'Business address not provided',
   },
-  buyer: { title: 'Bill and ship to' },
+  buyer: { title: 'Bill and ship to', titleNoShipping: 'Bill to' },
   lines: {
     item: 'Item',
     qty: 'Qty',

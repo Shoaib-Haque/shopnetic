@@ -106,7 +106,8 @@
         "not_received": "Item not received",
         "damaged": "Damaged in transit",
         "materially_different": "Materially different from listing",
-        "unauthorized": "Unauthorized charge"
+        "unauthorized": "Unauthorized charge",
+        "digital": "Faulty, not working or not as described"
       },
       "messageLabel": "Describe the issue",
       "messagePlaceholder": "Share tracking details or what went wrong...",
@@ -123,7 +124,9 @@
         "open": "A dispute for this parcel is already open."
       },
       "returnHint": "Damaged, faulty or not as described? Return or replace the items instead.",
-      "returnLink": "Return or replace items"
+      "returnLink": "Return or replace items",
+      "digitalHint": "Not used it yet? You can get a refund at once in",
+      "digitalLink": "My downloads"
     }
   }
 }

@@ -290,11 +290,20 @@ export function StepPayment({
                         <span>{t('saveCardLabel')}</span>
                       </label>
                     )}
-                    {groups.length > 1 && (
+                    {/* plan/51 DG3: a digital part is charged at once, a parcel when it leaves. */}
+                    {groups.some((g) => g.kind === 'digital') ? (
+                      <p className="mt-2.5 text-caption text-muted-foreground">
+                        {t(
+                          groups.every((g) => g.kind === 'digital')
+                            ? 'digitalChargeNote'
+                            : 'mixedChargeNote',
+                        )}
+                      </p>
+                    ) : groups.length > 1 ? (
                       <p className="mt-2.5 text-caption text-muted-foreground">
                         {t('multiSellerHoldNote')}
                       </p>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               </label>

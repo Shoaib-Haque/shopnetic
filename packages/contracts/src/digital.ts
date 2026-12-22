@@ -86,6 +86,10 @@ export function escrowDaysFor(kind: PartKind): number {
   return kind === 'digital' ? DIGITAL_ESCROW_DAYS : ESCROW_RELEASE_DAYS;
 }
 
+export function refundEndsAt(releasedAt: Date): Date {
+  return new Date(releasedAt.getTime() + DIGITAL_REFUND_DAYS * DAY_MS);
+}
+
 export function accessEndsAt(releasedAt: Date): Date {
   return new Date(releasedAt.getTime() + DIGITAL_ACCESS_DAYS * DAY_MS);
 }
@@ -352,3 +356,102 @@ export const digitalFileRefusedPayloadSchema = z.object({
   fileName: z.string(),
 });
 export type DigitalFileRefusedPayload = z.infer<typeof digitalFileRefusedPayloadSchema>;
+
+/** DG-T20: one notice per buyer and order part; ids and dates only, never a link or a key. */
+export const digitalAccessEndingPayloadSchema = z.object({
+  buyerAccountId: z.string().uuid(),
+  orderId: z.string().uuid(),
+  subOrderId: z.string().uuid(),
+  orderNumber: z.string(),
+  sellerName: z.string(),
+  titles: z.array(z.string()).min(1),
+  endsAt: z.string().datetime(),
+});
+export type DigitalAccessEndingPayload = z.infer<typeof digitalAccessEndingPayloadSchema>;
+
+/** DG-T20: an offer reached `DIGITAL_LOW_KEYS` free keys or fewer (once until keys are added). */
+export const digitalLowKeysPayloadSchema = z.object({
+  accountId: z.string().uuid(),
+  sellerId: z.string().uuid(),
+  offerId: z.string().uuid(),
+  title: z.string(),
+  keysLeft: z.number().int().nonnegative(),
+});
+export type DigitalLowKeysPayload = z.infer<typeof digitalLowKeysPayloadSchema>;
+
+// ── Buyer: what was bought (plan/51 DG3) ────────────────────────────────────
+
+export const ACCESS_STATUSES = ['active', 'ended', 'refunded', 'blocked'] as const;
+export const accessStatusSchema = z.enum(ACCESS_STATUSES);
+export type AccessStatus = z.infer<typeof accessStatusSchema>;
+
+/** One file of a bought file item: the newest checked version of a file the seller keeps. */
+export const myDigitalFileSchema = z.object({
+  rootId: z.string().uuid(),
+  name: z.string(),
+  sizeBytes: z.number().int().nonnegative(),
+  mime: z.string(),
+  /** DG-D6, DG-P2: downloads left of this file on this purchase. */
+  downloadsLeft: z.number().int().nonnegative(),
+});
+export type MyDigitalFile = z.infer<typeof myDigitalFileSchema>;
+
+/**
+ * One bought unit (a file item or a key). `status` is `ended` once a file's year is over even
+ * before the job marks it. A key's value is never in a list (DG-T13); `keyShown` says whether the
+ * buyer has seen it (no refund after that, DG-D2).
+ */
+export const myDigitalItemSchema = z.object({
+  id: z.string().uuid(),
+  kind: z.enum(['file', 'key']),
+  status: accessStatusSchema,
+  orderNumber: z.string(),
+  orderLineId: z.string().uuid(),
+  unitNo: z.number().int().positive(),
+  title: z.string(),
+  mediaKey: z.string().nullable(),
+  sellerName: z.string(),
+  releasedAt: z.string().datetime(),
+  /** Files: a year after the release; keys: null (they never end, DG-P1). */
+  endsAt: z.string().datetime().nullable(),
+  firstUsedAt: z.string().datetime().nullable(),
+  files: z.array(myDigitalFileSchema),
+  keyShown: z.boolean(),
+  /** DG-T15: unused, active, within 14 days of the release, and no case open on the part. */
+  canRefund: z.boolean().default(false),
+  /** The last moment of "Refund" (14 days after the release). */
+  refundEndsAt: z.string().datetime(),
+});
+export type MyDigitalItem = z.infer<typeof myDigitalItemSchema>;
+
+export const myDigitalListQuerySchema = z.object({
+  /** Only the items of this order (the order page). */
+  orderNumber: z.string().min(1).max(40).optional(),
+});
+export type MyDigitalListQuery = z.infer<typeof myDigitalListQuerySchema>;
+
+/** DG-T14: a link for this buyer, valid 5 minutes; asking again in that time does not count. */
+export const myDownloadLinkSchema = z.object({
+  url: z.string().url(),
+  expiresAt: z.string().datetime(),
+  downloadsLeft: z.number().int().nonnegative(),
+});
+export type MyDownloadLink = z.infer<typeof myDownloadLinkSchema>;
+
+/** DG-T15: "Refund" of unused items of one order part (all of them at once is fine). */
+export const myDigitalRefundRequestSchema = z.object({
+  accessIds: z.array(z.string().uuid()).min(1).max(50),
+});
+export type MyDigitalRefundRequest = z.infer<typeof myDigitalRefundRequestSchema>;
+
+export const myDigitalRefundSchema = z.object({
+  refundId: z.string().uuid(),
+  /** `pending`: the bank has not confirmed it yet; the items are refunded already. */
+  status: z.enum(['succeeded', 'pending', 'failed']),
+  items: z.array(myDigitalItemSchema),
+});
+export type MyDigitalRefund = z.infer<typeof myDigitalRefundSchema>;
+
+/** DG-T13: the key itself, only in this answer, never cached. */
+export const myLicenseKeySchema = z.object({ value: z.string() });
+export type MyLicenseKey = z.infer<typeof myLicenseKeySchema>;

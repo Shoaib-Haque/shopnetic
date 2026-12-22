@@ -15,6 +15,8 @@ import { DomainEvent, type MailSendJob } from '@shopnetic/events';
 import {
   beginPartCancel,
   cancelBox,
+  refreshDigitalOfferStatus,
+  returnSoldKeys,
   returnCommittedStock,
   returnSpentPoints,
   reverseCouponRedemptionsIfFullCancel,
@@ -385,7 +387,7 @@ export async function sweepOrderDeadlines({
   return result;
 }
 
-interface AutoCancelDeps {
+export interface AutoCancelDeps {
   prisma: PrismaClient;
   provider: PaymentProvider;
   providers?: PaymentProviderRegistry;
@@ -462,7 +464,12 @@ async function recalculateBuyboxes(
  * `lastBox`: only when that box is the last live one and still 7 days late (plan/50 SH-T46). A
  * part with a bought label is never cancelled by a job (SH-T48).
  */
-async function autoCancelSubOrder(
+/**
+ * The system cancel of a whole seller part (hold ran out, cash too late, a digital charge declined
+ * by plan/51 DG-T12): money back, stock and keys back, codes, campaigns and points reversed.
+ * `false`: the part could not or need not be cancelled (already moved on, a label was bought).
+ */
+export async function autoCancelSubOrder(
   deps: AutoCancelDeps,
   subOrderId: string,
   reason: SystemCancelReason,
@@ -478,7 +485,7 @@ async function autoCancelSubOrder(
         where: { id: subOrderId },
         include: {
           order: { select: { checkoutSessionId: true } },
-          lines: { select: { offerId: true } },
+          lines: { select: { offerId: true, variantId: true } },
         },
       });
       if (!sub || !canTransition(sub.status, 'cancelled', 'system').allowed) {
@@ -519,6 +526,13 @@ async function autoCancelSubOrder(
         stockSessionOf(sub),
         sub.lines.map((l) => l.offerId),
       );
+      // plan/51 DG-T12: keys sold to a part that never released go back to free.
+      if (sub.kind === 'digital' && (await returnSoldKeys(tx, sub.id)) > 0) {
+        for (const offerId of new Set(sub.lines.map((l) => l.offerId))) {
+          await refreshDigitalOfferStatus(tx, offerId);
+        }
+        variantIds.push(...sub.lines.map((l) => l.variantId));
+      }
       await reverseCouponRedemptionsIfFullCancel(tx, sub.orderId, now);
       await reverseCampaignUsesForSubOrder(tx, sub.id, now);
       // CP-D49: the parcel's points go back to the buyer.

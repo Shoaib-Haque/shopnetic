@@ -748,3 +748,62 @@ describe('Return deadlines are readable (seeded templates and fallback texts)', 
     if (eventKey.startsWith('seller')) expect(text('in_app')).toContain(DATE);
   });
 });
+
+describe('Digital part notices (plan/51 DG-T21)', () => {
+  const digital = (over: Partial<NoticeParcel> = {}) =>
+    makeParcel({
+      digital: true,
+      shipBy: null,
+      autoAccepted: true,
+      sellerEarnsMinor: 1350,
+      items: [{ title: 'Field Guide (PDF)', qty: 1 }],
+      ...over,
+    });
+  const sub = { orderId: ORDER_ID, subOrderId: SUB_ID };
+  const build = (eventType: string, parcel: NoticeParcel, extra: Record<string, unknown> = {}) =>
+    buildOrderDispatchJobs(makeJob(eventType, { ...sub, ...extra }), makeReader(parcel), LINKS);
+  const sameAsFallback = (job: { eventKey: string; payload: Record<string, unknown> }) => {
+    const tpl = DEFAULT_NOTIFICATION_TEMPLATES.find(
+      (t) => t.eventKey === job.eventKey && t.channel === 'email' && t.locale === 'en',
+    );
+    expect(tpl, `missing email template for ${job.eventKey}`).toBeDefined();
+    expect(renderTemplateString(tpl!.subject!, job.payload)).toBe(job.payload['_fallbackSubject']);
+    expect(renderTemplateString(tpl!.bodyTemplate, job.payload)).toBe(job.payload['_fallbackText']);
+  };
+
+  it('release: buyer "ready" and seller "sold", same text as the fallback, no key or link', async () => {
+    expect(isOrderDispatchEvent(DomainEvent.DIGITAL_RELEASED)).toBe(true);
+    const jobs = await build(DomainEvent.DIGITAL_RELEASED, digital());
+    expect(jobs.map((j) => [j.eventKey, j.accountIds])).toEqual([
+      ['buyer.digital_ready', [BUYER_ID]],
+      ['seller.digital_sold', [SELLER_ID]],
+    ]);
+    for (const j of jobs) sameAsFallback(j);
+    expect(String(jobs[1]!.payload['_fallbackText'])).toContain('You earn: $13.50');
+    expect(JSON.stringify(jobs)).not.toMatch(/storage\/view|token=|licen[cs]e ?key:/i);
+    // A physical part never sends these.
+    expect(await build(DomainEvent.DIGITAL_RELEASED, makeParcel())).toEqual([]);
+  });
+
+  it('no "please confirm / pack" notice for a digital part on placement', async () => {
+    expect(await build(DomainEvent.ORDER_PLACED, digital())).toEqual([]);
+  });
+
+  it('a declined charge is told once, by its cancel, and not to the seller', async () => {
+    expect(await build(DomainEvent.PAYMENT_CAPTURE_FAILED, digital(), { tryNo: 1 })).toEqual([]);
+    const jobs = await build(
+      DomainEvent.SUBORDER_CANCELLED,
+      digital({ cancelledBy: 'system', cancelReason: 'capture_failed' }),
+    );
+    expect(jobs.map((j) => j.eventKey)).toEqual(['buyer.order_cancelled.digital_payment']);
+    sameAsFallback(jobs[0]!);
+    expect(String(jobs[0]!.payload['_fallbackText'])).not.toMatch(/parcel/i);
+
+    const staff = await build(
+      DomainEvent.SUBORDER_CANCELLED,
+      digital({ cancelledBy: 'staff', cancelReason: 'cannot_fulfil' }),
+    );
+    expect(staff.map((j) => j.eventKey)).toEqual(['buyer.order_cancelled.digital']);
+    sameAsFallback(staff[0]!);
+  });
+});

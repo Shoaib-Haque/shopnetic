@@ -16,6 +16,7 @@ import {
   providerShippingTax,
   type ParcelAmounts,
   type PaymentProviderRegistry,
+  syncDigitalAccessForChargeback,
 } from '@shopnetic/payments';
 import { upsertReconciliationIssue } from './stripe-reconcile.js';
 
@@ -375,6 +376,8 @@ export async function processStripeEvent(
                   outcome,
                 },
               });
+              // plan/51 DG-T18: the buyer cannot use what is being charged back.
+              await syncDigitalAccessForChargeback(prisma, subOrder.id, dispute.id, outcome);
               reconNote = `RECON_DISPUTE_PARTIAL:${dispute.id}`;
               logger?.warn(
                 {
@@ -438,6 +441,8 @@ export async function processStripeEvent(
                   },
                   select: { id: true },
                 });
+                // plan/51 DG-T18: blocked while open, open again when won.
+                await syncDigitalAccessForChargeback(tx, subOrder.id, dispute.id, outcome);
 
                 // Always ensure opened journal exists (idempotent; handles out-of-order closed before created).
                 const existingOpened = await tx.ledgerJournal.findUnique({

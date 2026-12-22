@@ -122,6 +122,7 @@ const DISPATCH_ORDER_EVENTS = new Set<string>([
   DomainEvent.PAYMENT_REFUNDED,
   DomainEvent.PAYMENT_REFUND_FAILED,
   DomainEvent.PAYMENT_CAPTURE_FAILED,
+  DomainEvent.DIGITAL_RELEASED,
   DomainEvent.SUBORDER_SHIP_BY_REMINDER,
   DomainEvent.PAYMENT_HOLD_EXPIRING,
   DomainEvent.DISPUTE_OPENED,
@@ -181,6 +182,76 @@ export function refundDestination(
   };
 }
 
+/**
+ * plan/51 DG-T21: the buyer's items are ready (no key or link in the mail, DG-T13); the seller sold
+ * them. Both open the order.
+ */
+function digitalReleasedJobs(
+  eventId: string,
+  p: NoticeParcel,
+  inApp: NotificationPayload,
+  itemsText: string,
+  buyerLink: string,
+  sellerLink: string,
+  correlationId: string | undefined,
+): NotificationDispatchJob[] {
+  const out: NotificationDispatchJob[] = [];
+  if (p.buyerAccountId) {
+    out.push(
+      makeJob(
+        eventId,
+        'buyer.digital_ready',
+        p.buyerAccountId,
+        {
+          ...inApp,
+          itemsText,
+          buyerLink,
+          url: `/en/account/orders/${encodeURIComponent(p.orderNumber)}`,
+          _inAppPayload: inApp,
+          _fallbackSubject: `Order ${p.orderNumber}: your digital items are ready`,
+          _fallbackText: body(
+            `Your digital items from ${p.sellerName} are ready. Download your files or show your key on your order page, or in My downloads.`,
+            itemsText,
+            'Once you download a file or show a key, it can no longer be returned.',
+            buyerLink,
+          ),
+        },
+        correlationId,
+      ),
+    );
+  }
+  if (p.sellerAccountId) {
+    const earns =
+      p.sellerEarnsMinor != null
+        ? `You earn: ${formatMoney(p.sellerEarnsMinor, p.currency)}`
+        : null;
+    out.push(
+      makeJob(
+        eventId,
+        'seller.digital_sold',
+        p.sellerAccountId,
+        {
+          ...inApp,
+          itemsText,
+          earnsText: earns ?? '',
+          sellerLink,
+          url: `/en/orders/${p.subOrderId}`,
+          _inAppPayload: inApp,
+          _fallbackSubject: `Sold: order ${p.orderNumber}`,
+          _fallbackText: body(
+            'You sold digital items. The buyer was charged and can download them now. You have nothing to send.',
+            itemsText,
+            earns,
+            sellerLink,
+          ),
+        },
+        correlationId,
+      ),
+    );
+  }
+  return out;
+}
+
 function makeJob(
   eventId: string,
   eventKey: string,
@@ -216,7 +287,8 @@ export async function buildOrderDispatchJobs(
   if (job.eventType === DomainEvent.ORDER_PLACED) {
     const { orderId } = orderPayload.parse(job.payload);
     for (const p of await reader.parcelsOfOrder(orderId)) {
-      if (!p.sellerAccountId) continue;
+      // plan/51 DG-T21: a digital part is told when it sells (`seller.digital_sold`).
+      if (!p.sellerAccountId || p.digital) continue;
       const shipByDate = p.shipBy ? dateText(p.shipBy) : undefined;
       const caseKey = p.autoAccepted
         ? p.shipBy
@@ -300,6 +372,61 @@ export async function buildOrderDispatchJobs(
     orderNumber: order,
     sellerName: p.sellerName,
   };
+
+  // plan/51 DG-T21: a digital part is paid right after placement. A declined charge is told once,
+  // by its cancel; the seller hears of the part only when it sells.
+  if (p.digital) {
+    if (job.eventType === DomainEvent.DIGITAL_RELEASED) {
+      out.push(
+        ...digitalReleasedJobs(
+          job.id,
+          p,
+          baseInApp,
+          itemsText,
+          buyerLink,
+          sellerLink,
+          correlationId,
+        ),
+      );
+      return out;
+    }
+    if (job.eventType === DomainEvent.PAYMENT_CAPTURE_FAILED) return out;
+    if (job.eventType === DomainEvent.SUBORDER_CANCELLED) {
+      if (p.buyerAccountId && p.cancelledBy !== 'buyer') {
+        const inApp: NotificationPayload = {
+          ...baseInApp,
+          ...(p.cancelReason ? { reason: p.cancelReason } : {}),
+        };
+        const payment = p.cancelReason === 'capture_failed';
+        out.push(
+          makeJob(
+            job.id,
+            payment ? 'buyer.order_cancelled.digital_payment' : 'buyer.order_cancelled.digital',
+            p.buyerAccountId,
+            {
+              ...inApp,
+              itemsText,
+              buyerLink,
+              _inAppPayload: inApp,
+              _fallbackSubject: payment
+                ? `Order ${order}: payment not completed`
+                : `Order ${order}: digital items from ${p.sellerName} cancelled`,
+              _fallbackText: body(
+                payment
+                  ? `We could not charge your card for your digital items from ${p.sellerName}, so they were cancelled. You were not charged.`
+                  : `Your digital items from ${p.sellerName} were cancelled. You were not charged.`,
+                itemsText,
+                payment ? 'You can buy them again with another card.' : null,
+                buyerLink,
+              ),
+            },
+            correlationId,
+          ),
+        );
+      }
+      return out;
+    }
+  }
 
   switch (job.eventType) {
     case DomainEvent.SUBORDER_CONFIRMED: {
@@ -787,7 +914,10 @@ export async function buildOrderDispatchJobs(
       out.push(
         makeJob(
           job.id,
-          `buyer.payment_refunded${refundTo.caseSuffix}`,
+          // plan/51 DG4: a card refund of digital items names them, not a parcel.
+          p.digital && refundTo.caseSuffix === ''
+            ? 'buyer.payment_refunded.digital'
+            : `buyer.payment_refunded${refundTo.caseSuffix}`,
           p.buyerAccountId,
           {
             ...inApp,
@@ -807,7 +937,7 @@ export async function buildOrderDispatchJobs(
             _inAppPayload: inApp,
             _fallbackSubject: `Refund for order ${order}`,
             _fallbackText: body(
-              `We refunded ${amountFormatted} ${refundTo.text} for your parcel from ${p.sellerName}.${refundTo.cardWait}`,
+              `We refunded ${amountFormatted} ${refundTo.text} for your ${p.digital ? 'digital items' : 'parcel'} from ${p.sellerName}.${refundTo.cardWait}`,
               buyerLink,
             ),
           },

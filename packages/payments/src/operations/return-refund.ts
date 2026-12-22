@@ -35,6 +35,7 @@ import {
 } from './common.js';
 import {
   BOX_REFUND_REASON,
+  DIGITAL_REFUND_REASON,
   PARTIAL_REFUND,
   refundedUnits,
   unitsNotArrived,
@@ -603,8 +604,8 @@ async function storedAmounts(tx: LedgerTx, refundId: string): Promise<ReturnRefu
     },
   });
   const ret = refund.returnRequest;
-  if (!ret && refund.reason !== BOX_REFUND_REASON) {
-    throw new PaymentError('INVALID_STATE', 'Refund is not a return or box refund');
+  if (!ret && refund.reason !== BOX_REFUND_REASON && refund.reason !== DIGITAL_REFUND_REASON) {
+    throw new PaymentError('INVALID_STATE', 'Refund is not a return, box or digital refund');
   }
   const sub = await tx.subOrder.findUniqueOrThrow({
     where: { id: refund.subOrderId },
@@ -678,7 +679,11 @@ export async function applyPartialRefund(
       })
     : null;
   const box = await boxOfRefund(tx, refund.parcelId);
-  const source = ret ? `return:${ret.returnNumber}` : `box:${box.boxNo ?? ''}`;
+  const source = ret
+    ? `return:${ret.returnNumber}`
+    : refund.digital
+      ? 'digital'
+      : `box:${box.boxNo ?? ''}`;
   const a = await storedAmounts(tx, refundId);
   const { subOrderId, sellerId } = locked.parcel;
 
@@ -739,8 +744,9 @@ export async function applyPartialRefund(
 
   // RT-T11: points in the same share as the returned items.
   await returnSpentPointsForRefund(tx, subOrderId, refund.id, Number(a.pointsMinor));
+  // plan/51: digital units were in the buyer's hands, like returned items.
+  if (ret || refund.digital) await reverseEarnedPointsForRefund(tx, subOrderId, refund.id);
   if (ret) {
-    await reverseEarnedPointsForRefund(tx, subOrderId, refund.id);
     if (ret.status === 'accepted') {
       await tx.returnRequest.update({ where: { id: ret.id }, data: { status: 'refunded' } });
     }

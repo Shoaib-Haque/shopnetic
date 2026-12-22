@@ -52,7 +52,8 @@
       "themeLight": "Light",
       "themeDark": "Dark",
       "points": "Your points",
-      "wallet": "Your wallet"
+      "wallet": "Your wallet",
+      "downloads": "My downloads"
     },
     "carousel": {
       "prev": "Previous items",
@@ -156,6 +157,7 @@
       "lockedRequired": "Always on",
       "events": {
         "buyerOrderConfirmed": "Order confirmed by seller",
+        "buyerDigitalReady": "Digital items ready",
         "buyerParcelPickedUp": "Parcel on its way",
         "buyerParcelDelivered": "Parcel delivered",
         "buyerAttemptFailed": "Delivery attempt failed",
@@ -182,7 +184,8 @@
         "buyerPointsExpiring": "Points about to expire",
         "buyerAccountStatus": "Account suspended or restored",
         "buyerAccountDeletion": "Account deletion",
-        "buyerMessageNew": "New message from a seller (in-app only)"
+        "buyerMessageNew": "New message from a seller (in-app only)",
+        "buyerDigitalAccessEnding": "Download period ending"
       },
       "save": "Save preferences",
       "saved": "Notification preferences saved.",
@@ -206,6 +209,7 @@
       "unreadTag": "Unread",
       "items": {
         "buyer_order_confirmed": "Order {number} confirmed by {seller}",
+        "buyer_digital_ready": "Your digital items for order {number} are ready",
         "buyer_parcel_picked_up": "Parcel for order {number} is on its way",
         "buyer_parcel_delivered": "Order {number} was delivered",
         "buyer_attempt_failed": "Delivery attempt {attempt} failed for order {number}",
@@ -228,7 +232,8 @@
         "buyer_return_escalation_decided": "Shopnetic decided on return {returnNumber}",
         "buyer_replacement_sent": "There is news about the replacement for return {returnNumber}",
         "buyer_return_refunded": "Refund of {amount} issued for return {returnNumber}",
-        "buyer_campaign_started": "{name} has started"
+        "buyer_campaign_started": "{name} has started",
+        "buyer_digital_access_ending": "Order {number}: download your files soon, the download period ends in 30 days"
       }
     },
     "points": {
@@ -369,6 +374,81 @@
           "server": "Something went wrong on our side. Please try again.",
           "generic": "We couldn't send your request. Please try again."
         }
+      }
+    },
+    "digital": {
+      "metaTitle": "My downloads",
+      "title": "My downloads",
+      "subtitle": "The files and keys you bought.",
+      "loadError": "We could not load your digital items.",
+      "retry": "Try again",
+      "empty": "You have no digital items yet.",
+      "emptyCta": "Browse the shop",
+      "noneYet": "Your digital items are not ready yet.",
+      "order": "Order {number}",
+      "soldBy": "Sold by {seller}",
+      "status": {
+        "active": "Ready",
+        "ended": "Download period over",
+        "refunded": "Refunded",
+        "blocked": "Not available"
+      },
+      "availableUntil": "You can download until {date}",
+      "endedOn": "Download period ended on {date}",
+      "keyNeverEnds": "Your key does not expire.",
+      "downloadsLeft": "{count, plural, =0 {No downloads left} one {# download left} other {# downloads left}}",
+      "download": "Download",
+      "downloading": "Preparing…",
+      "firstUseNote": "Once you download a file or show a key, this item can no longer be returned.",
+      "noFiles": "The seller has no files ready right now. Please check again later.",
+      "showKey": "Show key",
+      "showingKey": "Opening…",
+      "hideKey": "Hide key",
+      "keyLabel": "Your key",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Could not copy. Select the key and copy it yourself.",
+      "confirm": {
+        "title": "Show your key?",
+        "body": "Once you see the key, you can no longer return this item or get a refund for it.",
+        "cancel": "Not now",
+        "confirm": "Show key",
+        "close": "Close"
+      },
+      "part": {
+        "title": "Digital items",
+        "noShipping": "Nothing to ship. Your items appear here once the payment is done.",
+        "confirming": "Confirming your payment. Your items will be ready in a moment.",
+        "failed": "Payment not completed. You were not charged.",
+        "cancelled": "These digital items were cancelled. You were not charged.",
+        "status": {
+          "waiting": "Confirming payment",
+          "ready": "Ready",
+          "cancelled": "Cancelled"
+        },
+        "openDownloads": "Open My downloads"
+      },
+      "errors": {
+        "offline": "You appear to be offline. Check your connection and try again.",
+        "signedOut": "Please sign in again.",
+        "rateLimited": "Too many tries. Please wait a minute and try again.",
+        "used": "All downloads of this file are used. Please contact the seller.",
+        "ended": "This item can no longer be used.",
+        "notReady": "This file is being checked. Please try again in a few minutes.",
+        "notFound": "This item was not found.",
+        "generic": "Something went wrong. Please try again.",
+        "refundNotAllowed": "This item can no longer be refunded here. Use “Report a problem” on the order page."
+      },
+      "refund": {
+        "button": "Refund",
+        "refunding": "Refunding…",
+        "until": "You can get a refund until {date}, as long as you have not used it.",
+        "title": "Refund this item?",
+        "body": "You will no longer be able to download it or see its key. The money goes back the way you paid: a card refund takes 5 to 10 business days.",
+        "cancel": "Keep it",
+        "confirm": "Refund",
+        "done": "Refunded. The money is on its way back to you.",
+        "pending": "Refund started. The money is on its way back to you."
       }
     }
   }

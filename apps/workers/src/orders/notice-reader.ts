@@ -113,6 +113,7 @@ export function createNoticeReader(
       orderNumber: r.order.orderNumber,
       isCard: r.order.paymentMethodType === 'card',
       isReplacement: r.replacementOfReturnId !== null,
+      digital: r.kind === 'digital',
       totalMinor: Number(r.totalMinor),
       walletPaidMinor: Number(r.walletPaidMinor),
       discountMinor: Number(

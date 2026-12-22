@@ -45,7 +45,10 @@
         "card": "Card",
         "cod": "Cash on delivery"
       },
-      "codHint": "{count, plural, one {Please have the exact amount ready when your parcel arrives.} other {Each parcel is paid separately when it arrives. Please have the exact amounts ready.}}"
+      "codHint": "{count, plural, one {Please have the exact amount ready when your parcel arrives.} other {Each parcel is paid separately when it arrives. Please have the exact amounts ready.}}",
+      "billingTo": "Billing Address",
+      "noShipping": "None, digital items only",
+      "digitalPart": "Digital items, ready in My downloads once paid"
     },
     "account": {
       "title": "Your Orders",
@@ -304,7 +307,10 @@
           "FAILURE": "Delivery problem",
           "UNKNOWN": "Status update"
         }
-      }
+      },
+      "billingTo": "Billing Address",
+      "noShipping": "None, digital items only",
+      "digitalPart": "Digital items, ready in My downloads once paid"
     },
     "messages": {
       "title": "Messages",

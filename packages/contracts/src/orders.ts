@@ -105,6 +105,8 @@ export const subOrderViewSchema = z.object({
   id: z.string().uuid(),
   /** plan/47 RT5 (RT-P9): a replacement parcel (priced 0) for this return; "Replacement" badge. */
   replacementOfReturnNumber: z.string().nullable().optional(),
+  /** plan/51: a digital part has no boxes or delivery; its items are in "My downloads". */
+  kind: z.enum(['physical', 'digital']).default('physical'),
   sellerId: z.string().uuid(),
   sellerName: z.string(),
   status: subOrderStatusSchema,

@@ -23,12 +23,14 @@ import { DeliverBy } from './deliver-by';
 import { CarrierLine, DeliveryCode, OrderBoxes } from './order-boxes';
 import { CashNotice, ParcelNotice } from './parcel-notice';
 import { ReviewFormModal } from '@/features/reviews/review-modal';
+import { DigitalPart, digitalPartState } from '@/features/digital/components/digital-part';
 import { OpenDisputeModal } from '@/features/reviews/dispute-modal';
 import { OrderWalletRows, PaymentMethodLabel } from './order-wallet-rows';
 import { OrderDiscountRows, OrderShippingDiscountRow } from './order-discount-rows';
 
 export function OrderDetailView({ locale, orderNumber }: { locale: string; orderNumber: string }) {
   const t = useTranslations('orders.detail');
+  const tDigital = useTranslations('common.digital');
   const [order, setOrder] = useState<OrderDetailView | null>(null);
   const [loading, setLoading] = useState(true);
   const [isNotFound, setIsNotFound] = useState(false);
@@ -42,6 +44,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
     subOrderId: string;
     sellerName: string;
     returnHref: string | null;
+    digitalHref: string | null;
   } | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -182,6 +185,9 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
     );
   }
 
+  // plan/51 DG3: nothing is shipped, so the address is the billing address.
+  const allDigital =
+    order.subOrders.length > 0 && order.subOrders.every((s) => s.kind === 'digital');
   const isCard = order.paymentMethodType === 'card';
 
   return (
@@ -228,7 +234,13 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                       <h3 className="text-caption font-semibold text-foreground">
                         {t('soldBy', { sellerName: sub.sellerName })}
                       </h3>
-                      <DeliverBy parcel={sub} locale={locale} />
+                      {sub.kind === 'digital' ? (
+                        <p className="text-caption text-muted-foreground">
+                          {tDigital('part.title')}
+                        </p>
+                      ) : (
+                        <DeliverBy parcel={sub} locale={locale} />
+                      )}
                       {order.subOrders.length > 1 && (
                         <p className="text-caption text-muted-foreground">
                           {t('shipmentCount', {
@@ -245,24 +257,37 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                         </StatusBadge>
                       ) : null}
                       {sub.late ? <StatusBadge tone="danger">{t('late')}</StatusBadge> : null}
-                      <StatusBadge tone={PARCEL_TONE[sub.status]}>
-                        {t(`parcelStatus.${sub.status}`)}
-                      </StatusBadge>
+                      {sub.kind === 'digital' ? (
+                        <StatusBadge tone={PARCEL_TONE[sub.status]}>
+                          {tDigital(`part.status.${digitalPartState(sub)}`)}
+                        </StatusBadge>
+                      ) : (
+                        <StatusBadge tone={PARCEL_TONE[sub.status]}>
+                          {t(`parcelStatus.${sub.status}`)}
+                        </StatusBadge>
+                      )}
                     </div>
                   </div>
 
+                  {/* plan/51 DG3: no steps, boxes or delivery notes for a digital part. */}
+                  {sub.kind === 'digital' ? (
+                    <DigitalPart sub={sub} orderNumber={order.orderNumber} locale={locale} />
+                  ) : null}
+
                   {/* One strip cannot tell the truth about several boxes; each has its own status. */}
-                  {sub.boxes.length > 1 ? null : (
+                  {sub.kind === 'digital' || sub.boxes.length > 1 ? null : (
                     <ParcelSteps parcel={sub} placedAt={order.placedAt} locale={locale} />
                   )}
-                  <ParcelNotice
-                    parcel={sub}
-                    isCard={isCard}
-                    currency={order.currency}
-                    locale={locale}
-                  />
+                  {sub.kind === 'digital' ? null : (
+                    <ParcelNotice
+                      parcel={sub}
+                      isCard={isCard}
+                      currency={order.currency}
+                      locale={locale}
+                    />
+                  )}
 
-                  {isCard && !sub.replacementOfReturnNumber ? null : (
+                  {sub.kind === 'digital' || (isCard && !sub.replacementOfReturnNumber) ? null : (
                     <CashNotice parcel={sub} currency={order.currency} locale={locale} />
                   )}
 
@@ -272,7 +297,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     </p>
                   ) : null}
 
-                  {sub.boxes.length > 1 ? (
+                  {sub.kind === 'digital' ? null : sub.boxes.length > 1 ? (
                     <OrderBoxes
                       parcel={sub}
                       currency={order.currency}
@@ -466,6 +491,8 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                             returnHref: sub.canReturn
                               ? `/${locale}/account/orders/${encodeURIComponent(order.orderNumber)}/parcels/${encodeURIComponent(sub.id)}/return`
                               : null,
+                            digitalHref:
+                              sub.kind === 'digital' ? `/${locale}/account/downloads` : null,
                           })
                         }
                       >
@@ -498,7 +525,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
               {/* Shipping Address */}
               <div className="rounded-card bg-surface p-5 shadow-1 space-y-2">
                 <h3 className="text-body-sm font-bold text-foreground border-b border-border pb-2">
-                  {t('shippingTo')}
+                  {allDigital ? t('billingTo') : t('shippingTo')}
                 </h3>
                 <div className="text-caption text-muted-foreground space-y-0.5 pt-1">
                   <p className="font-semibold text-foreground">{order.shippingAddress.fullName}</p>
@@ -538,9 +565,11 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('shipping')}</span>
                     <span className="font-medium text-foreground">
-                      {order.shippingTotalMinor === 0
-                        ? t('free')
-                        : formatMoney(order.shippingTotalMinor, order.currency, locale)}
+                      {allDigital
+                        ? t('noShipping')
+                        : order.shippingTotalMinor === 0
+                          ? t('free')
+                          : formatMoney(order.shippingTotalMinor, order.currency, locale)}
                     </span>
                   </div>
 
@@ -599,6 +628,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
           subOrderId={disputingParcel.subOrderId}
           sellerName={disputingParcel.sellerName}
           returnHref={disputingParcel.returnHref}
+          digitalHref={disputingParcel.digitalHref}
         />
       ) : null}
     </main>

@@ -1,6 +1,7 @@
 import { DomainEvent } from '@shopnetic/events';
 import { commissionJournal, saleJournal } from '../ledger/journals.js';
 import type { LedgerTx } from '../ledger/ledger.js';
+import { releaseDigitalPart } from '../digital/release.js';
 import { postAll, recordResult, type LockedParcel } from './common.js';
 import type { PaymentActor } from './types.js';
 
@@ -40,11 +41,12 @@ export async function isPartCaptured(tx: LedgerTx, subOrderId: string): Promise<
  * The paid moment of a part paid wholly with the wallet (plan/47 RT4), in the caller's
  * transaction under the lock. A capture of 0 on the card, so invoices, tax records and reports see
  * it like any card parcel. No authorization: nothing here ever calls Stripe. It does not move a box.
+ * `parcelId` is null for a digital part, which has no box and is released here (plan/51 DG-T11).
  */
 export async function payWalletOnly(
   tx: LedgerTx,
   locked: LockedParcel,
-  parcelId: string,
+  parcelId: string | null,
   actor: PaymentActor,
 ): Promise<void> {
   const { subOrderId } = locked.parcel;
@@ -68,4 +70,5 @@ export async function payWalletOnly(
     amountMinor: 0n,
     walletMinor: locked.walletPaidMinor,
   });
+  await releaseDigitalPart(tx, subOrderId);
 }

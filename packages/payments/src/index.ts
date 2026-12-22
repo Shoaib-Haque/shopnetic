@@ -20,6 +20,14 @@ export {
   type PartPayment,
 } from './operations/part-payment.js';
 export { beginPartCancel, type PartCancelCall } from './operations/part-cancel.js';
+export { releaseDigitalPart, returnSoldKeys } from './digital/release.js';
+export { chargeDigitalPart } from './digital/charge.js';
+export {
+  refundUnusedDigital,
+  endDigitalAccessForRefund,
+  type DigitalRefundResult,
+} from './digital/refund.js';
+export { syncDigitalAccessForChargeback } from './digital/chargeback.js';
 export {
   digitalOfferStock,
   refreshDigitalOfferStatus,

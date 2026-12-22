@@ -296,6 +296,9 @@ export class StripePaymentProvider implements PaymentProvider {
           payment_method: params.paymentMethodRef,
           confirm: true,
           allowed_payment_method_types: ['card'],
+          ...(params.bankCheck
+            ? { payment_method_options: { card: { request_three_d_secure: 'any' as const } } }
+            : {}),
           metadata: params.metadata ?? { subOrderId: params.subOrderId },
           expand: ['latest_charge'],
         },

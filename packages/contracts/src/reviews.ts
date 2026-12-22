@@ -283,7 +283,17 @@ export type DisputeClaimReason = z.infer<typeof disputeClaimReasonSchema>;
  * plan/47 RT-P3: what a buyer can open a new case for. Damaged or not as described items go
  * through "Return or replace items"; a rejected return is escalated from the return page.
  */
-export const newDisputeClaimReasonSchema = z.enum(['not_received']);
+export const newDisputeClaimReasonSchema = z.enum(['not_received', 'materially_different']);
+/**
+ * plan/51 DG-T16: which new reason fits a part. A parcel: not received; a digital part (it is
+ * released at once): faulty or not as described.
+ */
+export function disputeReasonFits(
+  kind: 'physical' | 'digital',
+  reason: z.infer<typeof newDisputeClaimReasonSchema>,
+): boolean {
+  return kind === 'digital' ? reason === 'materially_different' : reason === 'not_received';
+}
 export const disputeStatusSchema = z.enum([
   'opened',
   'seller_response_pending',

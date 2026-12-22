@@ -140,6 +140,12 @@ export const DomainEvent = {
   CAMPAIGN_SELLER_NOTICE: 'campaign.seller_notice',
   /** plan/51 DG-T21: the virus check refused a seller's file (seller outbox). */
   DIGITAL_FILE_REFUSED: 'digital.file_refused',
+  /** plan/51 DG-T11: a digital part was charged and released (orders outbox, aggregate sub_order). */
+  DIGITAL_RELEASED: 'digital.released',
+  /** plan/51 DG-T20: a bought file's year ends in 30 days (orders outbox, aggregate sub_order). */
+  DIGITAL_ACCESS_ENDING: 'digital.access_ending',
+  /** plan/51 DG-T20: an offer has 5 keys or fewer left (seller outbox, aggregate offer). */
+  DIGITAL_LOW_KEYS: 'digital.low_keys',
   /** An offer's campaign price went on or off: buy box, search and open pages follow. */
   CAMPAIGN_OFFER_PRICE_CHANGED: 'campaign.offer_price_changed',
   /** CM-T37: campaign started >= 60s ago; dispatch buyer.campaign_started notice. */

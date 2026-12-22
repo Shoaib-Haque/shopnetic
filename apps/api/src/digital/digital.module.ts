@@ -6,8 +6,11 @@ import { PrismaModule } from '../prisma/prisma.module.js';
 import { SellerModule } from '../seller/seller.module.js';
 import { StorageModule } from '../storage/storage.module.js';
 import { AdminDigitalController } from './admin-digital.controller.js';
+import { BuyerDigitalController } from './buyer-digital.controller.js';
+import { BuyerDigitalService } from './buyer-digital.service.js';
 import { DigitalService } from './digital.service.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
+import { PaymentModule } from '../payment/payment.module.js';
 import { SellerDigitalController } from './seller-digital.controller.js';
 
 /** Digital goods (plan/51): files, licence keys, review. */
@@ -20,9 +23,10 @@ import { SellerDigitalController } from './seller-digital.controller.js';
     StorageModule,
     forwardRef(() => SellerModule),
     forwardRef(() => InventoryModule),
+    forwardRef(() => PaymentModule),
   ],
-  controllers: [SellerDigitalController, AdminDigitalController],
-  providers: [DigitalService],
+  controllers: [SellerDigitalController, AdminDigitalController, BuyerDigitalController],
+  providers: [DigitalService, BuyerDigitalService],
   exports: [DigitalService],
 })
 export class DigitalModule {}

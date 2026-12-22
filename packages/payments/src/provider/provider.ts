@@ -8,6 +8,11 @@ export interface AuthorizeParams {
   customerRef?: string | null;
   idempotencyKey: string;
   metadata?: Record<string, string>;
+  /**
+   * plan/51 DG-P4, DG-T25: ask the bank check (3-D Secure) on this hold. The hold then comes back
+   * `requires_action`, and the buyer finishes it in the browser. The fake provider ignores it.
+   */
+  bankCheck?: boolean;
 }
 
 export type AuthorizeResult =

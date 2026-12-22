@@ -75,7 +75,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Platform-run logistics (FBA-style) | Deferred | `00` section 5 | Sellers self-fulfil at launch. See also Q37 (hold on `38`'s hub/pickup-point variants). |
 | Advanced ML recommendations / personalization | Deferred | `00` section 5 | v1 is heuristic ("popular in category", "bought together"). |
 | Subscriptions / recurring orders | Deferred (but fully specced) | `00` section 5 / `36` section 1 | Tension flagged in `22` section C: `36` specs Smart Re-Order Subscriptions in detail while `00` defers "subscriptions" — not yet reconciled. |
-| Digital goods / downloads | Building | `51` DG0–DG5 | Files and licence keys, planned 2026-12-21 with six owner decisions. DG0 built 2026-12-22 (probe, tables, rules; nothing visible), checked on review 2026-12-22. DG1 built 2026-12-22 (staff switch, product kind, files with virus check, keys, staff review; buyers cannot buy yet), checked on review 2026-12-22. DG2 built 2026-12-22 (seller + kind parts in checkout, keys held and sold, files always in stock), checked on review 2026-12-22 with its fixes (cart shipping preview, step numbers, search refresh, one hold at a time); DG2 done, next DG3. Was Deferred; owner moved it into launch scope 2026-12-10. **Before launch: `21` Phase 2b #5.** |
+| Digital goods / downloads | Building | `51` DG0–DG5 | Files and licence keys, planned 2026-12-21 with six owner decisions. DG0 built 2026-12-22 (probe, tables, rules; nothing visible), checked on review 2026-12-22. DG1 built 2026-12-22 (staff switch, product kind, files with virus check, keys, staff review; buyers cannot buy yet), checked on review 2026-12-22. DG2 built 2026-12-22 (seller + kind parts in checkout, keys held and sold, files always in stock), checked on review 2026-12-22 with its fixes (cart shipping preview, step numbers, search refresh, one hold at a time); DG2 done. DG3 built 2026-12-22 (charge right after placement and release, My downloads, download links and key view, order page, notices, invoice "Bill to"), not yet checked on review. DG4 built 2026-12-22 (refund of unused items, dispute and chargeback rules, 14-day hold, hourly digital job, notices), not yet checked on review. Was Deferred; owner moved it into launch scope 2026-12-10. **Before launch: `21` Phase 2b #5.** |
 | Seller ad platform (sponsored listings) | Deferred | `00` section 5 | Revenue feature, not core. |
 | Native mobile apps | Deferred | `00` section 5 | Responsive PWA-quality web first. |
 | Marketplace lending / seller financing | Deferred | `00` section 5 | Regulatory. |
@@ -528,6 +528,8 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-22 — `51` DG4 built: row note only, stays Building. Done unchanged 134/245 = 54.7 % (launch 58.3 %).
+- 2026-12-22 — `51` DG3 built: row note only, stays Building. Done unchanged 134/245 = 54.7 % (launch 58.3 %).
 - 2026-12-22 — `51` DG2 fixes checked on review, DG2 done: row note only, stays Building. Done unchanged 134/245 = 54.7 % (launch 58.3 %).
 - 2026-12-22 — `51` DG2 checked on review, fixes built: row note only, stays Building. Done unchanged 134/245 = 54.7 % (launch 58.3 %).
 - 2026-12-22 — `51` DG2 built: row note only, stays Building. Done unchanged 134/245 = 54.7 % (launch 58.3 %).

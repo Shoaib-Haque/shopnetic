@@ -358,7 +358,7 @@ export async function findTaxRecordCandidates(
       WHERE t."kind" = 'reversal' AND (
         EXISTS (SELECT 1 FROM "payment"."refund" r2
           WHERE r2."id"::text = t."reference" AND r2."reason" IS DISTINCT FROM 'buyer_refused'
-            AND r2."return_id" IS NULL AND r2."parcel_id" IS NULL)
+            AND r2."return_id" IS NULL AND r2."parcel_id" IS NULL AND NOT r2."digital")
         OR EXISTS (SELECT 1 FROM "payment"."chargeback" c2 WHERE c2."id"::text = t."reference"))
     ),
     due AS (

@@ -1,7 +1,8 @@
 import type { Prisma } from '@shopnetic/db';
 import {
-  ESCROW_RELEASE_DAYS,
+  escrowDaysFor,
   type DisputeRefusal,
+  type PartKind,
   type SubOrderStatus,
 } from '@shopnetic/contracts';
 
@@ -9,6 +10,8 @@ export interface DisputeCandidate {
   id: string;
   status: SubOrderStatus;
   deliveredAt: Date | null;
+  /** plan/51 DG-T19: 14 days for a digital part, 7 for a parcel. Absent: a parcel. */
+  kind?: PartKind;
 }
 
 const OPEN_DISPUTE = ['opened', 'seller_response_pending', 'under_review'] as const;
@@ -19,7 +22,7 @@ const CLOSED_RETURN_STATUSES = ['closed', 'cancelled', 'refunded', 'replacement_
 
 /**
  * A dispute is possible only for a delivered card parcel whose money is still held: within
- * `ESCROW_RELEASE_DAYS` of delivery, not yet released to the seller, and with no open case. Only
+ * the hold days of its kind (`escrowDaysFor`) after delivery, not yet released to the seller, and with no open case. Only
  * then can a refund still be paid from escrow. Returns the refusal per sub-order, `null` = allowed.
  */
 export async function disputeRefusals(
@@ -29,12 +32,13 @@ export async function disputeRefusals(
   now: Date = new Date(),
 ): Promise<Map<string, DisputeRefusal | null>> {
   const out = new Map<string, DisputeRefusal | null>();
-  const cutoff = now.getTime() - ESCROW_RELEASE_DAYS * 86_400_000;
+  const cutoffOf = (kind: PartKind | undefined): number =>
+    now.getTime() - escrowDaysFor(kind ?? 'physical') * 86_400_000;
   const left: string[] = [];
   for (const s of subs) {
     if (s.status !== 'delivered' || s.deliveredAt === null) out.set(s.id, 'not_delivered');
     else if (paymentMethodType !== 'card') out.set(s.id, 'not_card');
-    else if (s.deliveredAt.getTime() <= cutoff) out.set(s.id, 'window_closed');
+    else if (s.deliveredAt.getTime() <= cutoffOf(s.kind)) out.set(s.id, 'window_closed');
     else left.push(s.id);
   }
   if (left.length === 0) return out;

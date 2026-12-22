@@ -61,6 +61,11 @@ export const NOTIFICATION_TYPES = [
   'seller.campaign_update',
   // Digital goods (plan/51 DG-T21).
   'seller.digital_file_refused',
+  'buyer.digital_ready',
+  'seller.digital_sold',
+  // plan/51 DG4 (DG-T20): the year of a file ends in 30 days; an offer has 5 keys or fewer left.
+  'buyer.digital_access_ending',
+  'seller.digital_low_keys',
 ] as const;
 
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);
@@ -100,6 +105,8 @@ export const notificationPayloadSchema = z.object({
   /** Digital goods (plan/51 DG-T21): the offer and the refused file's name. */
   offerId: z.string().uuid().optional(),
   fileName: z.string().optional(),
+  /** DG4: free keys left on the offer (low keys notice). */
+  keysLeft: z.number().int().nonnegative().optional(),
 });
 export type NotificationPayload = z.infer<typeof notificationPayloadSchema>;
 
@@ -823,6 +830,48 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     lockedChannels: ['email'],
     digestEligible: false,
     labelKey: 'events.sellerDigitalFileRefused',
+  },
+  {
+    // plan/51 DG-T21: the email is locked, it is how a buyer learns their items can be downloaded.
+    eventKey: 'buyer.digital_ready',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.buyerDigitalReady',
+  },
+  {
+    eventKey: 'seller.digital_sold',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.sellerDigitalSold',
+  },
+  {
+    // DG-T20: one reminder 30 days before a bought file can no longer be downloaded.
+    eventKey: 'buyer.digital_access_ending',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.buyerDigitalAccessEnding',
+  },
+  {
+    eventKey: 'seller.digital_low_keys',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.sellerDigitalLowKeys',
   },
   {
     eventKey: 'campaign.promo',
@@ -2571,6 +2620,110 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: null,
     bodyTemplate: 'The file {{fileName}} was refused by the virus check.',
+  },
+  // plan/51 DG-T21: digital parts. No key and no download link in any of them (DG-T13).
+  {
+    eventKey: 'buyer.digital_ready',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}}: your digital items are ready',
+    bodyTemplate:
+      'Your digital items from {{sellerName}} are ready. Download your files or show your key on your order page, or in My downloads.\n\n{{itemsText}}\n\nOnce you download a file or show a key, it can no longer be returned.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.digital_ready',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Your digital items for order {{orderNumber}} are ready.',
+  },
+  {
+    eventKey: 'seller.digital_sold',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Sold: order {{orderNumber}}',
+    bodyTemplate:
+      'You sold digital items. The buyer was charged and can download them now. You have nothing to send.\n\n{{itemsText}}\n\n{{earnsText}}\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.digital_sold',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Order {{orderNumber}}: digital items sold.',
+  },
+  {
+    eventKey: 'buyer.digital_access_ending',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}}: download your files before {{endsOn}}',
+    bodyTemplate:
+      'You can download your files from {{sellerName}} until {{endsOn}}. After that the download links stop working, so keep a copy of what you need.\n\n{{itemsText}}\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.digital_access_ending',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Order {{orderNumber}}: download your files before {{endsOn}}.',
+  },
+  {
+    eventKey: 'seller.digital_low_keys',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Keys running out: {{title}}',
+    bodyTemplate:
+      'Only {{keysLeft}} keys are left for {{title}}. When none are left, the offer shows as out of stock.\n\nAdd keys to keep selling.\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.digital_low_keys',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Only {{keysLeft}} keys left for {{title}}.',
+  },
+  {
+    eventKey: 'buyer.order_cancelled.digital_payment',
+    caseLabel: 'Digital items, payment not completed',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}}: payment not completed',
+    bodyTemplate:
+      'We could not charge your card for your digital items from {{sellerName}}, so they were cancelled. You were not charged.\n\n{{itemsText}}\n\nYou can buy them again with another card.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.order_cancelled.digital',
+    caseLabel: 'Digital items cancelled',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}}: digital items from {{sellerName}} cancelled',
+    bodyTemplate:
+      'Your digital items from {{sellerName}} were cancelled. You were not charged.\n\n{{itemsText}}\n\n{{buyerLink}}\n',
+  },
+  // plan/51 DG4: a card refund of digital items (unused ones, or a case the buyer won).
+  {
+    eventKey: 'buyer.payment_refunded.digital',
+    caseLabel: 'Digital items',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Refund for order {{orderNumber}}',
+    bodyTemplate:
+      'We refunded {{amountFormatted}} to your card for digital items from {{sellerName}}. Those items can no longer be downloaded or shown. Your bank may need a few days to show the refund.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.payment_refunded.digital',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate:
+      'Refund of {{amountFormatted}} issued for digital items in order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'buyer.payment_refunded.digital',
+    channel: 'push',
+    locale: 'en',
+    subject: 'Refund for order {{orderNumber}}',
+    bodyTemplate: 'We refunded {{amountFormatted}} for digital items from {{sellerName}}.',
   },
 ];
 

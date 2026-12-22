@@ -37,6 +37,7 @@ import {
 } from '@shopnetic/contracts';
 import {
   allocateWallet,
+  chargeDigitalPart,
   digitalKinds,
   holdLicenseKeys,
   lockWallet,
@@ -647,6 +648,43 @@ export class CheckoutService {
   }
 
   private readonly taxInputs: TaxInputsService;
+
+  /**
+   * plan/51 DG-T10: charges each digital part of a placed order and releases it (DG-T11). Never
+   * throws: the order is placed. A capture without an answer is finished by the settle job; a
+   * declined one is cancelled by the digital charge job (DG-T12). `true` when any part was tried.
+   */
+  private async chargeDigitalParts(
+    parts: readonly { id: string; kind: PartKind }[],
+    accountId: string,
+  ): Promise<boolean> {
+    const digital = parts.filter((p) => p.kind === 'digital');
+    if (digital.length === 0) return false;
+    const line = (obj: Record<string, unknown>, msg: string) => `${msg} ${JSON.stringify(obj)}`;
+    const ctx = {
+      prisma: this.prisma,
+      provider: this.paymentProvider,
+      ...(this.paymentRegistry ? { providers: this.paymentRegistry } : {}),
+      logger: {
+        info: (obj: Record<string, unknown>, msg: string) => this.logger.log(line(obj, msg)),
+        warn: (obj: Record<string, unknown>, msg: string) => this.logger.warn(line(obj, msg)),
+        error: (obj: Record<string, unknown>, msg: string) => this.logger.error(line(obj, msg)),
+      },
+    };
+    for (const part of digital) {
+      try {
+        const outcome = await chargeDigitalPart(ctx, part.id, { type: 'buyer', accountId });
+        if (outcome.status === 'failed') {
+          this.logger.warn(`Digital part ${part.id} charge declined: ${outcome.code}`);
+        }
+      } catch (err: unknown) {
+        this.logger.warn(
+          `Digital part ${part.id} charge left to the settle job: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+    return true;
+  }
 
   /**
    * plan/33 TX-T7: one tax parcel per seller part (`parts`, plan/51 DG-T1), lines at their amount
@@ -2619,6 +2657,8 @@ export class CheckoutService {
                   customerRef,
                   paymentMethodRef: pmRef,
                   idempotencyKey: `${idempotencyKey}:${subOrder.key}:${subOrder.cardMinor}:${pmRef}`,
+                  // plan/51 DG-P4: every card hold of a digital part asks the bank check.
+                  ...(subOrder.kind === 'digital' ? { bankCheck: true } : {}),
                   metadata: {
                     checkoutSessionId: sessionId,
                     sellerId: subOrder.sellerId,
@@ -3373,6 +3413,17 @@ export class CheckoutService {
           });
         }
 
+        // plan/51 DG-T10: the digital parts are charged and released right away.
+        if (await this.chargeDigitalParts(order.subOrders, accountId)) {
+          const fresh = await this.prisma.order.findUniqueOrThrow({
+            where: { id: order.id },
+            include: {
+              subOrders: { include: { lines: { orderBy: { id: 'asc' } } } },
+              events: true,
+            },
+          });
+          return { order: toOrderDetailView(fresh), isReplay: false };
+        }
         return { order: toOrderDetailView(order), isReplay: false };
       } catch (err) {
         this.logger.error(`Failed to place order tx: ${err}`);

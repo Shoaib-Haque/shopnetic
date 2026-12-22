@@ -31,6 +31,10 @@ function messageFor(
   switch (item.type) {
     case 'buyer.order_confirmed':
       return t('items.buyer_order_confirmed', { number, seller });
+    case 'buyer.digital_ready':
+      return t('items.buyer_digital_ready', { number });
+    case 'buyer.digital_access_ending':
+      return t('items.buyer_digital_access_ending', { number });
     case 'buyer.parcel_picked_up':
       return t('items.buyer_parcel_picked_up', { number });
     case 'buyer.parcel_delivered':

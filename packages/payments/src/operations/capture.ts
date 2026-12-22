@@ -15,6 +15,7 @@ import {
   resolveProvider,
   saveResult,
 } from './common.js';
+import { releaseDigitalPart } from '../digital/release.js';
 import { markPickedUp, unassignParcel } from './parcel.js';
 import {
   CAPTURE_MAX_TRIES,
@@ -196,6 +197,8 @@ async function saveCapture(
     type: 'payment_captured',
     amountMinor: capture.amountMinor,
   });
+  // plan/51 DG-T11: a digital part is released in the transaction that books its charge.
+  if (await releaseDigitalPart(tx, call.subOrderId)) return { status: 'succeeded' };
   // Also when the settle job finishes it: the box is in the hands of the one it is assigned to. A
   // capture without a box was started before SH2, when a part had one. A carrier box leaves with
   // its carrier, never by a capture (plan/50 SH-T38): its label charged the card.

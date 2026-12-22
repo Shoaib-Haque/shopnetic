@@ -46,6 +46,8 @@ export interface OrderDetailSource {
     sellerNameSnapshot: string;
     /** plan/47 RT5: the return a replacement parcel was made for. */
     replacementOf?: { returnNumber: string } | null;
+    /** plan/51: optional for callers that build a part by hand. */
+    kind?: 'physical' | 'digital';
     status: SubOrderStatus;
     itemsSubtotalMinor: bigint;
     shippingMinor: bigint;
@@ -202,6 +204,7 @@ export function toOrderDetailView(
       return {
         id: s.id,
         replacementOfReturnNumber: s.replacementOf?.returnNumber ?? null,
+        kind: s.kind ?? 'physical',
         sellerId: s.sellerId,
         sellerName: s.sellerNameSnapshot,
         status: s.status,
@@ -239,6 +242,7 @@ export function toOrderDetailView(
           !s.replacementOf &&
           cancelPathOf(captured, 'buyer') === null &&
           BEFORE_PICKUP_STATUSES.has(cancelStatus),
+        // plan/51 DG-T16: a digital part can have a case ("faulty or not as described") too.
         canDispute: extras.disputable.has(s.id),
         refund: extras.refunds.get(s.id) ?? null,
         updatedAt: s.updatedAt.toISOString(),
@@ -246,7 +250,8 @@ export function toOrderDetailView(
         boxes,
         documents: extras.documents?.get(s.id)?.documents ?? [],
         documentStatus: extras.documents?.get(s.id)?.documentStatus ?? 'none',
-        canReturn: extras.returnEligibility?.get(s.id)?.canReturn ?? false,
+        canReturn:
+          s.kind !== 'digital' && (extras.returnEligibility?.get(s.id)?.canReturn ?? false),
         returnWindowEndsAt: extras.returnEligibility?.get(s.id)?.returnWindowEndsAt ?? null,
         returns: extras.returns?.get(s.id) ?? [],
         lines: s.lines.map((l) => {

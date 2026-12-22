@@ -1305,6 +1305,8 @@ model Offer {
   /// plan/51 DG-T28: staff approved the files or keys of a digital offer (both or neither).
   digitalApprovedAt     DateTime?      @map("digital_approved_at") @db.Timestamptz(3)
   digitalApprovedBy     String?        @map("digital_approved_by") @db.Uuid
+  /// plan/51 DG-T20: the seller was told the free keys run out; cleared when keys are added.
+  digitalLowKeysAt      DateTime?      @map("digital_low_keys_at") @db.Timestamptz(6)
   /// Why staff did not approve it yet (5..500 characters); cleared on approval.
   digitalReviewNote     String?        @map("digital_review_note")
   /// plan/47 RT-T4: seller switch for changed-mind returns.
@@ -2497,6 +2499,8 @@ model PaymentRefund {
   /// plan/50 SH3: a refund of this box only. Id-only. A refund without return and box is for the
   /// whole seller part.
   parcelId              String?                @unique(map: "payment_refund_parcel_id_key") @map("parcel_id") @db.Uuid
+  /// plan/51 DG-T46: a refund of some units of a digital part (refund lines, no return, no box).
+  digital               Boolean                @default(false)
   amountMinor           BigInt                 @map("amount_minor")
   itemsMinor            BigInt                 @default(0) @map("items_minor")
   itemTaxMinor          BigInt                 @default(0) @map("item_tax_minor")
@@ -4589,6 +4593,8 @@ model DigitalFile {
   scannedAt   DateTime?      @map("scanned_at") @db.Timestamptz(6)
   replacedAt  DateTime?      @map("replaced_at") @db.Timestamptz(6)
   deleteAfter DateTime?      @map("delete_after") @db.Timestamptz(6)
+  /// DG-T20: the stored copy was deleted; the row stays for the download log.
+  deletedAt   DateTime?      @map("deleted_at") @db.Timestamptz(6)
   createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -4643,6 +4649,10 @@ model DigitalAccess {
   endsAt         DateTime?    @map("ends_at") @db.Timestamptz(6)
   endedAt        DateTime?    @map("ended_at") @db.Timestamptz(6)
   statusNote     String?      @map("status_note") @db.VarChar(500)
+  /// DG-T15: the refund that paid this unit back. Id only.
+  refundId       String?      @map("refund_id") @db.Uuid
+  /// DG-T20: the "ends in 30 days" mail was sent.
+  remindedAt     DateTime?    @map("reminded_at") @db.Timestamptz(6)
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -4655,6 +4665,7 @@ model DigitalAccess {
   @@unique([orderLineId, unitNo], map: "access_line_unit_key")
   @@index([buyerAccountId, releasedAt(sort: Desc)], map: "access_buyer_idx")
   @@index([status, endsAt], map: "access_status_ends_idx")
+  @@index([refundId], map: "access_refund_idx")
   @@map("access")
   @@schema("digital")
 }

@@ -145,6 +145,9 @@ export function OrderConfirmationView({
     );
   }
 
+  // plan/51 DG3: nothing is shipped, so the address is the billing address.
+  const allDigital =
+    order.subOrders.length > 0 && order.subOrders.every((s) => s.kind === 'digital');
   // The order loads in the browser, so this is the reader's own time zone, as on the order page.
   const placedDate = new Intl.DateTimeFormat(locale, {
     year: 'numeric',
@@ -211,7 +214,11 @@ export function OrderConfirmationView({
                       <span className="text-caption font-semibold text-foreground">
                         {t('soldBy', { sellerName: sub.sellerName })}
                       </span>
-                      <DeliverBy parcel={sub} locale={locale} />
+                      {sub.kind === 'digital' ? (
+                        <p className="text-caption text-muted-foreground">{t('digitalPart')}</p>
+                      ) : (
+                        <DeliverBy parcel={sub} locale={locale} />
+                      )}
                       {sub.boxes.some((b) => b.way === 'carrier') ? (
                         <p className="text-caption font-medium text-foreground">
                           {tDetail('carrier.by')}
@@ -281,7 +288,7 @@ export function OrderConfirmationView({
               {/* Shipping Address */}
               <div className="rounded-card bg-surface p-5 shadow-1 space-y-2">
                 <h3 className="text-body-sm font-bold text-foreground border-b border-border pb-2">
-                  {t('shippingTo')}
+                  {allDigital ? t('billingTo') : t('shippingTo')}
                 </h3>
                 <div className="text-caption text-muted-foreground space-y-0.5 pt-1">
                   <p className="font-semibold text-foreground">{order.shippingAddress.fullName}</p>
@@ -326,9 +333,11 @@ export function OrderConfirmationView({
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('shipping')}</span>
                     <span className="font-medium text-foreground">
-                      {order.shippingTotalMinor === 0
-                        ? t('free')
-                        : formatMoney(order.shippingTotalMinor, order.currency, locale)}
+                      {allDigital
+                        ? t('noShipping')
+                        : order.shippingTotalMinor === 0
+                          ? t('free')
+                          : formatMoney(order.shippingTotalMinor, order.currency, locale)}
                     </span>
                   </div>
 

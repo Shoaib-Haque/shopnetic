@@ -1,6 +1,8 @@
 import { Prisma, type PrismaClient } from '@shopnetic/db';
 import {
   ESCROW_RELEASE_DAYS,
+  escrowDaysFor,
+  type PartKind,
   REALTIME_NOTIFICATION_CHANNEL,
   type NotificationPayload,
   type RealtimeNotificationPush,
@@ -47,7 +49,10 @@ export async function sweepEscrowRelease({
   startAt = null,
   now = new Date(),
 }: EscrowReleaseDeps): Promise<EscrowReleaseResult> {
+  // plan/51 DG-T19: a digital part is held 14 days after its release, a parcel 7 after delivery.
   const cutoff = new Date(now.getTime() - ESCROW_RELEASE_DAYS * 86_400_000);
+  const digitalCutoff = new Date(now.getTime() - escrowDaysFor('digital') * 86_400_000);
+  const cutoffOf = (kind: PartKind): Date => (kind === 'digital' ? digitalCutoff : cutoff);
   const startClause = startAt ? Prisma.sql`AND o."placed_at" >= ${startAt}` : Prisma.empty;
 
   const candidates = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
@@ -56,7 +61,7 @@ export async function sweepEscrowRelease({
     JOIN "orders"."order" o ON o."id" = s."order_id"
     WHERE s."status" = 'delivered'
       AND s."commission_minor" IS NOT NULL
-      AND s."delivered_at" <= ${cutoff}
+      AND s."delivered_at" <= CASE WHEN s."kind" = 'digital' THEN ${digitalCutoff} ELSE ${cutoff} END
       ${startClause}
       -- plan/47 RT5: a replacement parcel was never paid; nothing is held for it.
       AND s."replacement_of_return_id" IS NULL
@@ -103,6 +108,7 @@ export async function sweepEscrowRelease({
             sellerId: true,
             status: true,
             deliveredAt: true,
+            kind: true,
             itemsSubtotalMinor: true,
             platformDiscountMinor: true,
             sellerDiscountMinor: true,
@@ -122,7 +128,7 @@ export async function sweepEscrowRelease({
           sub.status !== 'delivered' ||
           sub.commissionMinor === null ||
           sub.deliveredAt === null ||
-          sub.deliveredAt > cutoff
+          sub.deliveredAt > cutoffOf(sub.kind)
         ) {
           return null;
         }

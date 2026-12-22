@@ -179,6 +179,7 @@ export async function cancelLocked(
       sub.lines.map((l) => l.offerId),
     );
   }
+  await deps.stock.returnSoldKeys(tx, sub.id);
   await reverseCouponRedemptionsIfFullCancel(tx, sub.orderId);
   await reverseCampaignUsesForSubOrder(tx, sub.id);
   // CP-D49: the parcel's points go back to the buyer.

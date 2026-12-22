@@ -1,7 +1,12 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@shopnetic/db';
 import { assertCan, Permission, type Actor } from '@shopnetic/auth';
-import { restockBox, returnCommittedStock } from '@shopnetic/payments';
+import {
+  refreshDigitalOfferStatus,
+  restockBox,
+  returnCommittedStock,
+  returnSoldKeys,
+} from '@shopnetic/payments';
 import {
   isDateInPastUtc,
   isValidDateYearRange,
@@ -330,6 +335,22 @@ export class StockService {
     offerIds: string[],
   ): Promise<void> {
     await this.recalculate(tx, await returnCommittedStock(tx, checkoutSessionId, offerIds));
+  }
+
+  /**
+   * plan/51 DG-T12: keys sold to a part that is cancelled before its release go back to free; the
+   * offer's status and buy box follow. Nothing for a physical part.
+   */
+  async returnSoldKeys(tx: Prisma.TransactionClient, subOrderId: string): Promise<void> {
+    if ((await returnSoldKeys(tx, subOrderId)) === 0) return;
+    const lines = await tx.orderLine.findMany({
+      where: { subOrderId },
+      select: { offerId: true, variantId: true },
+    });
+    for (const offerId of new Set(lines.map((l) => l.offerId))) {
+      await refreshDigitalOfferStatus(tx, offerId);
+    }
+    await this.recalculate(tx, [...new Set(lines.map((l) => l.variantId))]);
   }
 
   /** The units of one box (plan/50 SH3). */

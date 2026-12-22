@@ -46,7 +46,12 @@ export async function documentPdf(
   const sellerBottom = doc.y;
 
   const bx = left + width / 2 + 8;
-  doc.font('Helvetica-Bold').fontSize(10).text(m.buyer.title, bx, top, { width: half });
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(10)
+    .text(s.noShipping ? m.buyer.titleNoShipping : m.buyer.title, bx, top, {
+      width: half,
+    });
   doc.font('Helvetica').fontSize(9).text(s.buyer.name, bx, doc.y, { width: half });
   for (const l of addressLines(s.buyer)) doc.text(l, bx, doc.y, { width: half });
   doc.x = left;
@@ -104,6 +109,8 @@ export async function documentPdf(
     [m.totals.tax, money(s.totals.taxMinor), false],
     [isCredit ? m.totals.totalCredit : m.totals.total, money(s.totals.totalMinor), true],
   ];
+  // plan/51 DG3: nothing was shipped, so no shipping total.
+  if (s.noShipping) totals.splice(1, 1);
   for (const [k, v, bold] of totals) {
     const y = doc.y;
     doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(bold ? 11 : 9.5);

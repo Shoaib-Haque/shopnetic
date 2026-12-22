@@ -2,20 +2,29 @@ import type { Prisma } from '@shopnetic/db';
 import type { LedgerTx } from '../ledger/ledger.js';
 
 /**
- * Three kinds of refunds of a seller part: the whole part (neither a return nor a box), a return
- * (plan/47) and one box (plan/50 SH3). The last two give back a part of it, per order line.
+ * Four kinds of refunds of a seller part: the whole part (none of the others), a return (plan/47),
+ * one box (plan/50 SH3) and some units of a digital part (plan/51 DG-T46). The last three give back
+ * a part of it, per order line.
  */
 
 /** `payment.refund.reason` of a box refund. */
 export const BOX_REFUND_REASON = 'box';
+/** `payment.refund.reason` of a refund of unused digital units (DG-T15) or the rest after one. */
+export const DIGITAL_REFUND_REASON = 'digital';
 
 export const WHOLE_PART_REFUND = {
   returnId: null,
   parcelId: null,
+  digital: false,
 } satisfies Prisma.PaymentRefundWhereInput;
 
 export const PARTIAL_REFUND = {
-  OR: [{ returnId: { not: null } }, { parcelId: { not: null } }],
+  OR: [{ returnId: { not: null } }, { parcelId: { not: null } }, { digital: true }],
+} satisfies Prisma.PaymentRefundWhereInput;
+
+/** Refunds written per order line without a return: boxes and digital units. */
+export const LINE_REFUND = {
+  OR: [{ parcelId: { not: null } }, { digital: true }],
 } satisfies Prisma.PaymentRefundWhereInput;
 
 /**
@@ -95,10 +104,13 @@ export async function partialRefundLines(
   }));
 }
 
-/** The units that box refunds alone cover: they never reached the buyer. */
+/**
+ * The units that box refunds (they never reached the buyer) and digital refunds cover, without a
+ * return.
+ */
 async function boxRefundedUnits(tx: LedgerTx, subOrderId: string): Promise<Map<string, number>> {
   const lines = await tx.refundLine.findMany({
-    where: { refund: { subOrderId, parcelId: { not: null } } },
+    where: { refund: { subOrderId, ...LINE_REFUND } },
     select: { orderLineId: true, qty: true },
   });
   const units = new Map<string, number>();

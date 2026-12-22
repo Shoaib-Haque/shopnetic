@@ -127,6 +127,19 @@ describe('documentPdf (INV-D4, INV-D5)', () => {
     );
   });
 
+  it('a digital part is billed, not shipped: "Bill to" and no shipping total (plan/51 DG3)', async () => {
+    const shipped = textOf(await documentPdf(invoice(), m, { compress: false }));
+    expect(has(shipped, 'Bill and ship to')).toBe(true);
+    const digital = textOf(
+      await documentPdf(invoice({ noShipping: true, shipping: { netMinor: 0, taxMinor: 0 } }), m, {
+        compress: false,
+      }),
+    );
+    expect(has(digital, 'Bill to')).toBe(true);
+    expect(has(digital, 'Bill and ship to')).toBe(false);
+    expect(has(digital, m.totals.shipping)).toBe(false);
+  });
+
   it('gives the same bytes for the same snapshot (INV-D6)', async () => {
     const a = await documentPdf(invoice(), m, { compress: false });
     const b = await documentPdf(invoice(), m, { compress: false });

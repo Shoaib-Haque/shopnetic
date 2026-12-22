@@ -21,6 +21,8 @@ interface OpenDisputeModalProps {
   sellerName: string;
   /** plan/47 RT-P3: damaged or not-as-described items go through a return; null when none is possible. */
   returnHref?: string | null;
+  /** plan/51 DG-T16: a digital part: "faulty or not as described"; unused items are refunded in My downloads. */
+  digitalHref?: string | null;
 }
 
 export function OpenDisputeModal({
@@ -29,12 +31,13 @@ export function OpenDisputeModal({
   subOrderId,
   sellerName,
   returnHref = null,
+  digitalHref = null,
 }: OpenDisputeModalProps) {
   const t = useTranslations('reviews.dispute');
   const tErr = useTranslations('reviews.errors');
 
-  // plan/47 RT-P3: a new case is "Item not received" only.
-  const claimReason = 'not_received';
+  // plan/47 RT-P3: a parcel case is "Item not received" only; plan/51: a digital one is the item itself.
+  const claimReason = digitalHref ? 'materially_different' : 'not_received';
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -99,16 +102,25 @@ export function OpenDisputeModal({
           <div className="space-y-1.5">
             <p className="text-body-sm font-medium text-foreground">{t('reasonLabel')}</p>
             <p id="dispute-reason" className="text-body-sm text-foreground">
-              {t('reasons.not_received')}
+              {t(digitalHref ? 'reasons.digital' : 'reasons.not_received')}
             </p>
-            <p className="text-caption text-muted-foreground" data-testid="dispute-return-hint">
-              {t('returnHint')}{' '}
-              {returnHref ? (
-                <Link href={returnHref} className="font-medium text-primary hover:underline">
-                  {t('returnLink')}
+            {digitalHref ? (
+              <p className="text-caption text-muted-foreground" data-testid="dispute-digital-hint">
+                {t('digitalHint')}{' '}
+                <Link href={digitalHref} className="font-medium text-primary hover:underline">
+                  {t('digitalLink')}
                 </Link>
-              ) : null}
-            </p>
+              </p>
+            ) : (
+              <p className="text-caption text-muted-foreground" data-testid="dispute-return-hint">
+                {t('returnHint')}{' '}
+                {returnHref ? (
+                  <Link href={returnHref} className="font-medium text-primary hover:underline">
+                    {t('returnLink')}
+                  </Link>
+                ) : null}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">

@@ -231,6 +231,16 @@ export function proxyWalletRequest(
   return proxyBuyerApiRequest(url, req, opts);
 }
 
+/** plan/51 DG3: the buyer's digital items, download links and keys. */
+export function proxyDigitalRequest(
+  subpath: string,
+  req: Request,
+  opts: BuyerApiProxyOptions,
+): Promise<NextResponse> {
+  const url = `${serverEnv.API_BASE_URL}/digital/v1/me/items${subpath}`;
+  return proxyBuyerApiRequest(url, req, opts);
+}
+
 export function proxyNotificationsRequest(
   subpath: string,
   req: Request,

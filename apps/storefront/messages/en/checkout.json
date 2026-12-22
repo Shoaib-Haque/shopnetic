@@ -91,7 +91,9 @@
         "paymentElementLoadError": "The payment form could not load. Check your connection or try again.",
         "stripeRetryLoad": "Try again",
         "walletOnly": "Shopnetic wallet",
-        "walletCoversAll": "Your Shopnetic wallet pays the whole order. No card is needed."
+        "walletCoversAll": "Your Shopnetic wallet pays the whole order. No card is needed.",
+        "digitalChargeNote": "Digital items are charged right after you place the order, so you can download them at once.",
+        "mixedChargeNote": "Digital items are charged right after you place the order. Each parcel is charged when it leaves the seller."
       },
       "review": {
         "title": "{n}. Review & Place Order",

@@ -357,6 +357,16 @@ export const ErrorCode = {
   DIGITAL_NO_STOCK: 'DIGITAL_NO_STOCK',
   /** plan/51 DG-P10: the buyer already owns this file and its year still runs (`offerId`). */
   DIGITAL_ALREADY_OWNED: 'DIGITAL_ALREADY_OWNED',
+  /** plan/51 DG3: no such bought item for this buyer (also another buyer's item). */
+  DIGITAL_ACCESS_NOT_FOUND: 'DIGITAL_ACCESS_NOT_FOUND',
+  /** The item's year is over, or it was refunded or blocked (`status`). */
+  DIGITAL_ACCESS_ENDED: 'DIGITAL_ACCESS_ENDED',
+  /** DG-D6: the 10 downloads of this file are used; the seller can add more. */
+  DIGITAL_DOWNLOADS_USED: 'DIGITAL_DOWNLOADS_USED',
+  /** The file has no checked version to download right now. */
+  DIGITAL_FILE_NOT_READY: 'DIGITAL_FILE_NOT_READY',
+  /** DG-T15: used, refund time over, or a case is open (`reason`: used | window | case | status). */
+  DIGITAL_REFUND_NOT_ALLOWED: 'DIGITAL_REFUND_NOT_ALLOWED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

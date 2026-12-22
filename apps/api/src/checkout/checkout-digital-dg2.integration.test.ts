@@ -341,7 +341,8 @@ describe.skipIf(!hasDb)('Digital goods DG2: seller + kind parts (integration)', 
       commissionMinor: 90n,
       shippingMinor: 0n,
       taxMinor: 74n,
-      status: 'pending',
+      // DG3 (DG-T10, DG-T11): charged right after placement and released.
+      status: 'delivered',
       zoneId: null,
       shipBy: null,
     });
@@ -355,6 +356,19 @@ describe.skipIf(!hasDb)('Digital goods DG2: seller + kind parts (integration)', 
     expect(holds.map((h) => Number(h.amountMinor)).sort((x, y) => x - y)).toEqual([974, 2976]);
     const auths = await prisma.checkoutAuthorization.findMany({ where: { sessionId: opened.id } });
     expect(auths.map((a) => a.kind).sort()).toEqual(['digital', 'physical']);
+    // DG3: the digital hold is captured at once, the shirt's waits for its box.
+    const captures = await prisma.paymentCapture.findMany({
+      where: { subOrderId: { in: subs.map((x) => x.id) } },
+    });
+    expect(captures.map((c) => [c.subOrderId, c.status, Number(c.amountMinor)])).toEqual([
+      [dg?.id, 'succeeded', 974],
+    ]);
+    expect(holds.find((h) => h.subOrderId === ph?.id)?.status).toBe('authorized');
+    const access = await prisma.digitalAccess.findMany({
+      where: { orderLineId: dg?.lines[0]?.id ?? '' },
+    });
+    expect(access).toMatchObject([{ kind: 'file', status: 'active', unitNo: 1 }]);
+    expect(ph?.status).not.toBe('delivered');
 
     // B7: the same file again while the year runs.
     await cart(b.accountId, [{ ...ebook, price: 1000n }]);

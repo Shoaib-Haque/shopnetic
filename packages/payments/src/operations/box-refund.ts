@@ -8,7 +8,7 @@ import {
   lockParcel,
   type LockedParcel,
 } from './common.js';
-import { BOX_REFUND_REASON, wasBoxRefused } from './partial-refund.js';
+import { BOX_REFUND_REASON, DIGITAL_REFUND_REASON, wasBoxRefused } from './partial-refund.js';
 import type { RefundCall } from './refund.js';
 import {
   applyPartialRefund,
@@ -52,7 +52,15 @@ export async function beginBoxRefund(
   const withShipping = noneArrives && !(await wasBoxRefused(tx, subOrderId));
   const units = new Map<string, number>();
   for (const l of box.lines) units.set(l.orderLineId, (units.get(l.orderLineId) ?? 0) + l.qty);
-  return prepareBoxRefund(tx, locked, { parcelId, units, withShipping });
+  return (
+    await prepareLineRefund(tx, locked, {
+      parcelId,
+      digital: false,
+      units,
+      withShipping,
+      idempotencyKey: boxRefundKey(parcelId, 1),
+    })
+  ).call;
 }
 
 /**
@@ -85,21 +93,36 @@ export async function beginRestRefund(
     throw new PaymentError('INVALID_STATE', 'The whole part was refunded already');
   }
   const shippingBack = refunded.some((r) => r.shippingMinor > 0n || r.shippingTaxMinor > 0n);
-  return prepareBoxRefund(tx, locked, {
-    parcelId,
-    units,
-    withShipping: kind === 'full' && !shippingBack,
-  });
+  return (
+    await prepareLineRefund(tx, locked, {
+      parcelId,
+      digital: false,
+      units,
+      withShipping: kind === 'full' && !shippingBack,
+      idempotencyKey: boxRefundKey(parcelId, 1),
+    })
+  ).call;
 }
 
-async function prepareBoxRefund(
+/**
+ * A refund per order line without a return: one box (`parcelId`) or digital units (`digital`,
+ * plan/51 DG-T46). `call` is null when nothing goes to the card (paid with the wallet); the
+ * ledger and the wallet moved already then.
+ */
+export async function prepareLineRefund(
   tx: LedgerTx,
   locked: LockedParcel,
-  box: { parcelId: string; units: ReadonlyMap<string, number>; withShipping: boolean },
-): Promise<RefundCall | null> {
+  box: {
+    parcelId: string | null;
+    digital: boolean;
+    units: ReadonlyMap<string, number>;
+    withShipping: boolean;
+    idempotencyKey: string;
+  },
+): Promise<{ refundId: string; call: RefundCall | null }> {
   const { subOrderId } = locked.parcel;
   if (!locked.isCard || locked.isReplacement) {
-    throw new PaymentError('INVALID_STATE', 'Only a part paid by card or wallet has box refunds');
+    throw new PaymentError('INVALID_STATE', 'Only a part paid by card or wallet has line refunds');
   }
   const walletOnly =
     locked.walletPaidMinor > 0n && locked.walletPaidMinor === locked.amounts.totalMinor;
@@ -137,12 +160,13 @@ async function prepareBoxRefund(
     null,
   );
   const zero = amounts.totalMinor === walletPartMinor;
-  const idempotencyKey = boxRefundKey(box.parcelId, 1);
+  const { idempotencyKey } = box;
   const refund = await tx.paymentRefund.create({
     data: {
       subOrderId,
       authorizationId: walletOnly ? null : (locked.authorization?.id ?? null),
       parcelId: box.parcelId,
+      digital: box.digital,
       amountMinor: amounts.totalMinor,
       walletPartMinor,
       itemsMinor: amounts.itemsMinor,
@@ -153,7 +177,7 @@ async function prepareBoxRefund(
       pointsMinor: amounts.pointsMinor,
       commissionBackMinor: amounts.commissionBackMinor,
       currency: locked.currency,
-      reason: BOX_REFUND_REASON,
+      reason: box.digital ? DIGITAL_REFUND_REASON : BOX_REFUND_REASON,
       idempotencyKey,
       attempts: zero ? 0 : 1,
       status: zero ? 'succeeded' : 'pending',
@@ -175,9 +199,9 @@ async function prepareBoxRefund(
   if (zero) {
     // Nothing goes to the card; the ledger and the wallet still move.
     await applyPartialRefund(tx, locked, refund.id, SYSTEM_ACTOR);
-    return null;
+    return { refundId: refund.id, call: null };
   }
-  return { refundId: refund.id, subOrderId, idempotencyKey };
+  return { refundId: refund.id, call: { refundId: refund.id, subOrderId, idempotencyKey } };
 }
 
 function boxRefundKey(parcelId: string, tryNo: number): string {

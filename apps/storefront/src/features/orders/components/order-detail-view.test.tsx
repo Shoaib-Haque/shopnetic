@@ -11,8 +11,10 @@ import {
 import { notify } from '@shopnetic/ui';
 import orderMessages from '../../../../messages/en/orders.json';
 import cartMessages from '../../../../messages/en/cart.json';
+import reviewsMessages from '../../../../messages/en/reviews.json';
+import commonMessages from '../../../../messages/en/common.json';
 
-const messages = { ...orderMessages, ...cartMessages };
+const messages = { ...orderMessages, ...cartMessages, ...commonMessages, ...reviewsMessages };
 import { arrivedLines } from '../arrived-lines';
 import { OrderDetailView as View } from './order-detail-view';
 import { CarrierLine } from './order-boxes';
@@ -54,6 +56,7 @@ function parcel(n: number, over: Partial<SubOrderView> = {}): SubOrderView {
   return {
     boxes: [],
     id: uuid(n),
+    kind: 'physical',
     sellerId: uuid(n + 100),
     sellerName: `Shop ${n}`,
     status: 'pending',
@@ -1192,5 +1195,107 @@ describe('delivered by carrier (plan/50 SH4b)', () => {
       texts.every((t) => typeof t === 'string' && t.length > 0 && !/[A-Z]{2,}_?/.test(t)),
     ).toBe(true);
     expect(new Set(texts).size).toBe(trackingStatusSchema.options.length);
+  });
+});
+
+describe('digital part (plan/51 DG3)', () => {
+  const digital = (over: Partial<SubOrderView> = {}) =>
+    parcel(1, { kind: 'digital', shippingMinor: 0, shipBy: null, deliverBy: null, ...over });
+
+  it('a paid digital part is Ready with its items, billed not shipped, and has no parcel steps', async () => {
+    const data = order(
+      [digital({ status: 'delivered', deliveredAt: AT, confirmedAt: AT, canCancel: false })],
+      { shippingTotalMinor: 0 },
+    );
+    fetchMock.mockResolvedValueOnce(json({ data }));
+    fetchMock.mockResolvedValueOnce(
+      json({
+        data: [
+          {
+            id: uuid(70),
+            kind: 'key',
+            status: 'active',
+            orderNumber: 'SN-1',
+            orderLineId: uuid(71),
+            unitNo: 1,
+            title: 'Cotton Tee Key',
+            mediaKey: null,
+            sellerName: 'Shop 1',
+            releasedAt: AT,
+            endsAt: null,
+            firstUsedAt: null,
+            files: [],
+            keyShown: false,
+            canRefund: false,
+            refundEndsAt: AT,
+          },
+        ],
+      }),
+    );
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <View locale="en" orderNumber="SN-1" />
+      </NextIntlClientProvider>,
+    );
+    expect(await screen.findByRole('button', { name: 'Show key' })).toBeTruthy();
+    // The part's badge and the item's badge.
+    expect(screen.getAllByText('Ready')).toHaveLength(2);
+    expect(screen.getByText('Digital items')).toBeTruthy();
+    expect(screen.getByText('Billing Address')).toBeTruthy();
+    expect(screen.getByText('None, digital items only')).toBeTruthy();
+    expect(screen.queryByText('Shipping Address')).toBeNull();
+    expect(screen.queryByText(/delivery code/i)).toBeNull();
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe('/api/digital/items?orderNumber=SN-1');
+  });
+
+  it('a declined charge says the payment was not completed', async () => {
+    await show(
+      order([
+        digital({
+          status: 'cancelled',
+          cancelledAt: AT,
+          cancelledBy: 'system',
+          cancelReason: 'capture_failed',
+          canCancel: false,
+        }),
+      ]),
+    );
+    expect(screen.getByText('Payment not completed. You were not charged.')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('the confirmation page names the billing address and the digital part', async () => {
+    const data = order([digital({ status: 'delivered', deliveredAt: AT })], {
+      shippingTotalMinor: 0,
+    });
+    fetchMock.mockImplementation(async (input) =>
+      String(input).includes('/api/orders/') ? json({ data }) : json({}, 401),
+    );
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <OrderConfirmationView locale="en" orderNumber="SN-1" />
+      </NextIntlClientProvider>,
+    );
+    expect(await screen.findByText('Billing Address')).toBeTruthy();
+    expect(screen.getByText('Digital items, ready in My downloads once paid')).toBeTruthy();
+    expect(screen.getByText('None, digital items only')).toBeTruthy();
+  });
+
+  it('DG4: a case on a digital part is about the item, and points to the refund of unused ones', async () => {
+    const data = order([
+      digital({ status: 'delivered', deliveredAt: AT, canCancel: false, canDispute: true }),
+    ]);
+    fetchMock.mockImplementation(async (input) =>
+      String(input).includes('/api/digital/') ? json({ data: [] }) : json({ data }),
+    );
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <View locale="en" orderNumber="SN-1" />
+      </NextIntlClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Open A-to-Z Dispute' }));
+    expect(await screen.findByText('Faulty, not working or not as described')).toBeTruthy();
+    expect(screen.getByTestId('dispute-digital-hint').textContent).toMatch(/My downloads/);
+    expect(screen.queryByTestId('dispute-return-hint')).toBeNull();
   });
 });

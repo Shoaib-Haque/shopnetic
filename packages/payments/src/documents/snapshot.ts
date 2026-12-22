@@ -265,6 +265,7 @@ export async function buildInvoiceSnapshot(
       addressSource,
     },
     buyer: buildBuyer(sub.order.shippingAddress),
+    ...(sub.kind === 'digital' ? { noShipping: true } : {}),
     platform,
     lines,
     shipping: {
@@ -309,6 +310,7 @@ export async function buildCreditNoteSnapshot(
       createdAt: true,
       returnId: true,
       parcelId: true,
+      digital: true,
       shippingMinor: true,
       shippingTaxMinor: true,
       pickupFeeMinor: true,
@@ -317,7 +319,7 @@ export async function buildCreditNoteSnapshot(
   if (refund.status !== 'succeeded') {
     throw new DocumentNotDueError(`Refund ${refundId} has not succeeded`);
   }
-  if (refund.returnId !== null || refund.parcelId !== null) {
+  if (refund.returnId !== null || refund.parcelId !== null || refund.digital) {
     return buildPartialCreditNote(tx, refund, invoice, number, now);
   }
 
@@ -369,6 +371,7 @@ export async function buildCreditNoteSnapshot(
     orderNumber: invoice.snapshot.orderNumber,
     seller: invoice.snapshot.seller,
     buyer: invoice.snapshot.buyer,
+    ...(invoice.snapshot.noShipping ? { noShipping: true } : {}),
     platform: invoice.snapshot.platform,
     lines,
     shipping,
@@ -402,6 +405,7 @@ async function buildPartialCreditNote(
     subOrderId: string;
     amountMinor: bigint;
     returnId: string | null;
+    digital: boolean;
     shippingMinor: bigint;
     shippingTaxMinor: bigint;
     pickupFeeMinor: bigint;
@@ -478,6 +482,7 @@ async function buildPartialCreditNote(
     orderNumber: invoice.snapshot.orderNumber,
     seller: invoice.snapshot.seller,
     buyer: invoice.snapshot.buyer,
+    ...(invoice.snapshot.noShipping ? { noShipping: true } : {}),
     platform: invoice.snapshot.platform,
     lines,
     shipping,
@@ -485,6 +490,9 @@ async function buildPartialCreditNote(
     payment: invoice.snapshot.payment,
     ...(refund.walletPartMinor > 0n ? { walletMinor: Number(refund.walletPartMinor) } : {}),
     taxExempt: invoice.snapshot.taxExempt,
-    creditNote: { invoiceNumber: invoice.number, reason: ret ? 'return' : 'box_not_delivered' },
+    creditNote: {
+      invoiceNumber: invoice.number,
+      reason: ret ? 'return' : refund.digital ? 'digital_refund' : 'box_not_delivered',
+    },
   });
 }

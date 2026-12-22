@@ -19,7 +19,13 @@ import {
   saveResult,
 } from './common.js';
 import { beginRestRefund } from './box-refund.js';
-import { BOX_REFUND_REASON, PARTIAL_REFUND, WHOLE_PART_REFUND } from './partial-refund.js';
+import { beginDigitalRestRefund, endDigitalAccessForRefund } from '../digital/refund.js';
+import {
+  BOX_REFUND_REASON,
+  DIGITAL_REFUND_REASON,
+  PARTIAL_REFUND,
+  WHOLE_PART_REFUND,
+} from './partial-refund.js';
 import { RETURN_REFUND_REASON, runReturnRefund } from './return-refund.js';
 import { failReplacementParcel } from './return-replacement.js';
 import {
@@ -52,6 +58,11 @@ export async function requestRefund(
     if (locked.isReplacement) {
       const refund = await failReplacementParcel(tx, subOrderId, 'not_delivered');
       return { outcome: { status: 'succeeded' } as const, refund };
+    }
+    // plan/51 DG-T16: a digital part ends its access and may have had units refunded before.
+    if (locked.isDigital) {
+      const call = await beginRefund(tx, subOrderId, kind);
+      return call ? { call } : { outcome: { status: 'succeeded' } as const };
     }
     return prepare(tx, subOrderId, kind);
   });
@@ -89,6 +100,13 @@ export async function beginRefund(
     return null;
   }
   // plan/50 SH3: a box was refunded before, so only what is left can be.
+  // plan/51 DG-T16: a refund of a digital part ends its access; after a refund of some units
+  // only the rest is paid back.
+  if (locked.isDigital) {
+    await endDigitalAccessForRefund(tx, subOrderId, SYSTEM_ACTOR);
+    const unitRefunds = await tx.paymentRefund.count({ where: { subOrderId, digital: true } });
+    if (unitRefunds > 0) return beginDigitalRestRefund(tx, locked, kind);
+  }
   const boxRefunds = await tx.paymentRefund.count({
     where: { subOrderId, parcelId: { not: null } },
   });
@@ -193,7 +211,11 @@ export async function runRefund(
 ): Promise<PaymentOutcome> {
   const refund = await ctx.prisma.paymentRefund.findUnique({ where: { id: call.refundId } });
   // Return and box refunds have their own steps; the settle sweeper comes through here.
-  if (refund?.reason === RETURN_REFUND_REASON || refund?.reason === BOX_REFUND_REASON) {
+  if (
+    refund?.reason === RETURN_REFUND_REASON ||
+    refund?.reason === BOX_REFUND_REASON ||
+    refund?.reason === DIGITAL_REFUND_REASON
+  ) {
     return runReturnRefund(ctx, call, actor);
   }
   const capture = await ctx.prisma.paymentCapture.findUnique({

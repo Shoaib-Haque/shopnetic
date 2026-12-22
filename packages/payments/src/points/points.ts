@@ -135,6 +135,8 @@ async function keptPaidItems(
       OR: [
         // Counted from the moment it is written: the bank only decides when the money arrives.
         { parcelId: { not: null } },
+        // plan/51 DG-T46: like a box, a refund of digital units counts once written.
+        { digital: true },
         {
           returnId: { not: null },
           status: 'succeeded',

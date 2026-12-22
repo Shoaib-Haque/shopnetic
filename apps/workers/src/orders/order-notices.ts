@@ -35,6 +35,11 @@ export interface NoticeParcel {
   isCard: boolean;
   /** plan/47 RT5: a free replacement parcel; delivered with the buyer's code, never paid. */
   isReplacement?: boolean;
+  /**
+   * plan/51 DG-T21: a digital part. Nothing to confirm or pack, so the seller is told when it sells
+   * (`seller.digital_sold`), not on `order.placed`. Optional for older fixtures.
+   */
+  digital?: boolean;
   totalMinor: number;
   /** plan/47 RT4: part of `totalMinor` paid from the Shopnetic wallet. Optional for older fixtures. */
   walletPaidMinor?: number;
@@ -170,6 +175,7 @@ export async function orderNotices(
   if (job.eventType === DomainEvent.ORDER_PLACED) {
     const { orderId } = orderPayload.parse(job.payload);
     for (const p of await reader.parcelsOfOrder(orderId)) {
+      if (p.digital) continue;
       const due = p.shipBy ? ` Please pack it by ${dateText(p.shipBy)}.` : '';
       toSeller(
         p,

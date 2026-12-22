@@ -202,7 +202,17 @@ import {
 } from './promotions/campaign-dispatch.js';
 import { buildDigitalDispatchJobs, isDigitalDispatchEvent } from './digital/digital-dispatch.js';
 import { createClamdScanner } from './digital/clamd.js';
-import { createDigitalFileOpener } from './digital/digital-storage.js';
+import {
+  DIGITAL_CHARGE_QUEUE_NAME,
+  DIGITAL_CHARGE_SCHEDULER_ID,
+  sweepDigitalCharges,
+} from './digital/digital-charge-sweeper.js';
+import {
+  DIGITAL_ACCESS_QUEUE_NAME,
+  DIGITAL_ACCESS_SCHEDULER_ID,
+  sweepDigitalAccess,
+} from './digital/digital-access-sweeper.js';
+import { createDigitalFileOpener, createDigitalFileRemover } from './digital/digital-storage.js';
 import {
   DIGITAL_SCAN_QUEUE_NAME,
   DIGITAL_SCAN_SCHEDULER_ID,
@@ -403,7 +413,10 @@ function main(): void {
           isDigitalDispatchEvent(eventType),
         build: async (job) =>
           isDigitalDispatchEvent(job.eventType)
-            ? buildDigitalDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
+            ? buildDigitalDispatchJobs(job, {
+                sellerWebUrl: env.SELLER_WEB_URL,
+                appWebUrl: env.APP_WEB_URL,
+              })
             : isMessagingDispatchEvent(job.eventType)
               ? buildMessagingDispatchJobs(job, prisma)
               : isCampaignDispatchEvent(job.eventType)
@@ -590,6 +603,45 @@ function main(): void {
     DIGITAL_SCAN_SCHEDULER_ID,
     { every: 60_000 },
     { name: 'scan', opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } } },
+  );
+
+  // plan/51 DG-T10, DG-T12: digital parts left uncharged or declined, every minute.
+  const digitalChargeQueue = new Queue(DIGITAL_CHARGE_QUEUE_NAME, { connection });
+  const digitalChargeWorker = new Worker(
+    DIGITAL_CHARGE_QUEUE_NAME,
+    async () =>
+      sweepDigitalCharges({
+        prisma,
+        provider: paymentProvider,
+        providers: paymentRegistry,
+        logger: log,
+      }),
+    { connection, concurrency: 1 },
+  );
+  digitalChargeWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'digital charge sweep failed'),
+  );
+  void digitalChargeQueue.upsertJobScheduler(
+    DIGITAL_CHARGE_SCHEDULER_ID,
+    { every: 60_000 },
+    { name: 'sweep', opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } } },
+  );
+
+  // plan/51 DG-T20: end file access, reminders, low keys and file cleanup, every hour.
+  const digitalAccessQueue = new Queue(DIGITAL_ACCESS_QUEUE_NAME, { connection });
+  const removeDigitalFile = createDigitalFileRemover(env);
+  const digitalAccessWorker = new Worker(
+    DIGITAL_ACCESS_QUEUE_NAME,
+    async () => sweepDigitalAccess({ prisma, removeFile: removeDigitalFile, logger: log }),
+    { connection, concurrency: 1 },
+  );
+  digitalAccessWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'digital access sweep failed'),
+  );
+  void digitalAccessQueue.upsertJobScheduler(
+    DIGITAL_ACCESS_SCHEDULER_ID,
+    { every: 3_600_000 },
+    { name: 'sweep', opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } } },
   );
 
   const paymentSettleQueue = new Queue(PAYMENT_SETTLE_QUEUE_NAME, { connection });
@@ -1472,6 +1524,8 @@ function main(): void {
       cartPurgeWorker.close(),
       checkoutHoldSweepWorker.close(),
       digitalScanWorker.close(),
+      digitalChargeWorker.close(),
+      digitalAccessWorker.close(),
       paymentSettleWorker.close(),
       carrierLabelWorker.close(),
       carrierLabelDailyWorker.close(),
@@ -1526,6 +1580,8 @@ function main(): void {
       cartPurgeQueue.close(),
       checkoutHoldSweepQueue.close(),
       digitalScanQueue.close(),
+      digitalChargeQueue.close(),
+      digitalAccessQueue.close(),
       paymentSettleQueue.close(),
       carrierLabelQueue.close(),
       carrierLabelDailyQueue.close(),

@@ -1240,7 +1240,9 @@
       "campaign_sold_out": "{campaign}: {count, plural, one {# offer} other {# offers}} sold out at the deal price and went back to the normal price",
       "campaign_cancelled": "{campaign} was cancelled",
       "campaign_expired": "{campaign} started before {count, plural, one {# offer was} other {# offers were}} decided",
-      "seller_digital_file_refused": "The file {fileName} was refused by the virus check"
+      "seller_digital_file_refused": "The file {fileName} was refused by the virus check",
+      "seller_digital_sold": "Order {number}: digital items sold",
+      "seller_digital_low_keys": "{count, plural, =0 {No keys left} one {Only # key left} other {Only # keys left}} for a digital offer"
     }
   },
   "balance": {
@@ -1499,7 +1501,9 @@
       "sellerMessageNew": "New message from a buyer (in-app only)",
       "sellerMessageUnanswered": "24-hour unanswered message reminder (in-app only)",
       "sellerCampaignUpdate": "Campaign invitations, decisions and start (in-app only)",
-      "sellerDigitalFileRefused": "File refused by the virus check"
+      "sellerDigitalFileRefused": "File refused by the virus check",
+      "sellerDigitalSold": "Digital items sold",
+      "sellerDigitalLowKeys": "Keys running out"
     },
     "save": "Save preferences",
     "saved": "Notification preferences saved.",

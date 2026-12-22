@@ -34,6 +34,8 @@ import {
   type RefundCall,
   type RefundKind,
   type VoidCall,
+  refundUnusedDigital,
+  type DigitalRefundResult,
 } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -115,6 +117,15 @@ export class PaymentOperationsService {
 
   refund(subOrderId: string, kind: RefundKind, actor: PaymentActor): Promise<PaymentOutcome> {
     return this.mapped(() => requestRefund(this.ctx, subOrderId, kind, actor));
+  }
+
+  /** plan/51 DG-T15: the buyer's refund of unused digital items, at once. */
+  digitalRefund(
+    buyerAccountId: string,
+    accessIds: readonly string[],
+    actor: PaymentActor,
+  ): Promise<DigitalRefundResult> {
+    return this.mapped(() => refundUnusedDigital(this.ctx, { buyerAccountId, accessIds }, actor));
   }
 
   /** Writes the refund of a parcel that goes back, in the caller's transaction. */

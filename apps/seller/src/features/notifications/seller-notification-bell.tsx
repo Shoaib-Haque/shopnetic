@@ -107,6 +107,10 @@ function messageFor(
       return t('items.seller_return_escalation_decided', { returnNumber });
     case 'seller.digital_file_refused':
       return t('items.seller_digital_file_refused', { fileName: item.payload.fileName ?? '' });
+    case 'seller.digital_sold':
+      return t('items.seller_digital_sold', { number });
+    case 'seller.digital_low_keys':
+      return t('items.seller_digital_low_keys', { count: item.payload.keysLeft ?? 0 });
     default:
       return number;
   }
@@ -281,7 +285,7 @@ export function SellerNotificationBell({ locale }: { locale: string }) {
           : `/${locale}/messages`
         : PAYOUT_TYPES.has(item.type)
           ? `/${locale}/balance`
-          : item.type === 'seller.digital_file_refused'
+          : item.type === 'seller.digital_file_refused' || item.type === 'seller.digital_low_keys'
             ? item.payload.offerId
               ? `/${locale}/offers?digital=${encodeURIComponent(item.payload.offerId)}`
               : `/${locale}/offers`

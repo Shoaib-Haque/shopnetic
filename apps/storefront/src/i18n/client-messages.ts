@@ -14,6 +14,7 @@ export const CLIENT_MESSAGE_PATHS = [
   'common.notificationPreferences',
   'common.points',
   'common.wallet',
+  'common.digital',
   'common.paymentMethods',
   'common.carousel',
   'common.errorTitle',

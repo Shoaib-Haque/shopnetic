@@ -100,6 +100,8 @@ export const creditNoteReasonSchema = z.enum([
   'return',
   // plan/50 SH3: one box was cancelled or not delivered.
   'box_not_delivered',
+  // plan/51 DG-T46: unused digital items, or the rest of a digital part after them.
+  'digital_refund',
 ]);
 export type CreditNoteReason = z.infer<typeof creditNoteReasonSchema>;
 
@@ -125,6 +127,8 @@ export const documentSnapshotSchema = z.object({
    * Absent on documents issued before the wallet (read as 0).
    */
   walletMinor: z.number().int().nonnegative().optional(),
+  /** plan/51 DG3: a digital part, nothing shipped ("Bill to", no shipping total). Absent: shipped. */
+  noShipping: z.literal(true).optional(),
   taxExempt: z.boolean(),
   /** Credit notes only. */
   creditNote: z
