@@ -323,6 +323,7 @@ export async function computeDayRollup(tx: ReadTx, day: string | Date): Promise<
       reason: true,
       returnId: true,
       parcelId: true,
+      digital: true,
       itemTaxMinor: true,
       shippingTaxMinor: true,
       commissionBackMinor: true,
@@ -346,8 +347,8 @@ export async function computeDayRollup(tx: ReadTx, day: string | Date): Promise<
         })
       : [];
 
-  // plan/50 SH3: so do refunds of one box.
-  const boxRefundIds = rawRefunds.filter((r) => r.parcelId !== null).map((r) => r.id);
+  // plan/50 SH3: so do refunds of one box, and plan/51 DG-T46 of digital units (or the rest).
+  const boxRefundIds = rawRefunds.filter((r) => r.parcelId !== null || r.digital).map((r) => r.id);
   const boxLines =
     boxRefundIds.length > 0
       ? await tx.refundLine.findMany({
@@ -483,7 +484,7 @@ export async function computeDayRollup(tx: ReadTx, day: string | Date): Promise<
       totalMinor: sub.totalMinor,
     };
     const s = getSeller(sub.sellerId);
-    if (r.returnId !== null || r.parcelId !== null) {
+    if (r.returnId !== null || r.parcelId !== null || r.digital) {
       const taxPart = r.itemTaxMinor + r.shippingTaxMinor;
       s.refundsCount += 1;
       s.refundsMinor += r.amountMinor;

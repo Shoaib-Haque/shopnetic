@@ -262,7 +262,11 @@ describe.skipIf(!mayUseDatabase())('digital goods data (DG-T4 to DG-T7)', () => 
       status: 'authorized' as const,
     };
     await prisma.checkoutAuthorization.create({ data: { ...row, providerRef: randomUUID() } });
-    // Until DG2 the old (session, seller) key refuses a second part as well.
+    // DG2 (DG-T1): the key is (session, seller, kind), so a digital part gets its own hold...
+    await prisma.checkoutAuthorization.create({
+      data: { ...row, providerRef: randomUUID(), kind: 'digital' },
+    });
+    // ...but a second hold of the same kind is still refused.
     await expect(
       prisma.checkoutAuthorization.create({
         data: { ...row, providerRef: randomUUID(), kind: 'digital' },

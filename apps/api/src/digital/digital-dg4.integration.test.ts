@@ -5,6 +5,8 @@ import {
   FakePaymentProvider,
   accountBalance,
   chargeDigitalPart,
+  formatUtcDay,
+  rollupDay,
   syncDigitalAccessForChargeback,
   type PaymentContext,
 } from '@shopnetic/payments';
@@ -352,5 +354,81 @@ describe.skipIf(!runDb)('Digital refunds DG4 (integration)', () => {
     await prisma.$transaction((tx) => syncDigitalAccessForChargeback(tx, part.subId, ref, null));
     await prisma.$transaction((tx) => syncDigitalAccessForChargeback(tx, part.subId, ref, 'lost'));
     expect(await statuses()).toEqual(['blocked', 'blocked']);
+  });
+  it('plan/51 DG5c (DG-T23): the daily report counts a digital unit refund as that unit, then the rest', async () => {
+    // A seller of its own, so its daily rows hold only this part.
+    const stamp = randomUUID().slice(0, 8);
+    const acc = await prisma.account.create({
+      data: { email: `dg5c-seller-${stamp}@test.local`, plane: 'marketplace', status: 'active' },
+    });
+    const own = await prisma.seller.create({
+      data: {
+        accountId: acc.id,
+        legalName: 'DG5c LLC',
+        country: 'US',
+        status: 'approved',
+        shop: { create: { displayName: 'DG5c Shop', slug: `dg5c-shop-${stamp}` } },
+      },
+    });
+    const offer = await prisma.offer.findUniqueOrThrow({ where: { id: item.offerId } });
+    const ownOffer = await prisma.offer.create({
+      data: {
+        sellerId: own.id,
+        variantId: item.variantId,
+        priceMinor: 1000n,
+        currency: 'USD',
+        status: 'active',
+        digitalApprovedAt: new Date(),
+        digitalApprovedBy: offer.digitalApprovedBy,
+      },
+    });
+    const shared = { sellerId, item };
+    sellerId = own.id;
+    item = { ...item, offerId: ownOffer.id };
+    try {
+      const part = await released();
+      const [first] = part.access;
+      if (!first) throw new Error('fixture');
+      const day = formatUtcDay(new Date());
+      const rows = async () => {
+        await rollupDay(prisma, day, new Date());
+        const at = new Date(`${day}T00:00:00.000Z`);
+        const seller = await prisma.dailySellerReport.findUniqueOrThrow({
+          where: { day_sellerId_currency: { day: at, sellerId: own.id, currency: 'USD' } },
+        });
+        const product = await prisma.dailyProductReport.findUniqueOrThrow({
+          where: {
+            day_sellerId_productId_variantId_currency: {
+              day: at,
+              sellerId: own.id,
+              productId: item.productId,
+              variantId: item.variantId,
+              currency: 'USD',
+            },
+          },
+        });
+        return { seller, product };
+      };
+
+      await service.refund(part.buyerId, [first.id]);
+      const one = await rows();
+      expect(one.seller).toMatchObject({
+        units: 2,
+        refundsCount: 1,
+        refundsMinor: 1000n,
+        refundedUnits: 1,
+        refundedTaxMinor: 0n,
+      });
+      expect(one.product).toMatchObject({ refundedUnits: 1, refundedItemMinor: 1000n });
+
+      // A dispute won later: only the other unit is left to pay back.
+      expect((await payments.refund(part.subId, 'full', system)).status).toBe('succeeded');
+      const both = await rows();
+      expect(both.seller).toMatchObject({ refundsCount: 2, refundsMinor: 2000n, refundedUnits: 2 });
+      expect(both.product).toMatchObject({ refundedUnits: 2, refundedItemMinor: 2000n });
+    } finally {
+      sellerId = shared.sellerId;
+      item = shared.item;
+    }
   });
 });

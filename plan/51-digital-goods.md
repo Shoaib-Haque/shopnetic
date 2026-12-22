@@ -155,6 +155,7 @@ The buyer sees one order of $39.50 and two lines on the card statement. If the e
 - **DG-T56 Block and open again.** Staff block a ready unit or open a blocked one again, always with a note (`blocked` / `unblocked` events, audit `digital.access_blocked` / `digital.access_unblocked`, target type `digital_access`, linked from the audit log). The buyer sees "Not available" and never the note. While a chargeback is open the unit cannot be opened again (409 `DIGITAL_CHARGEBACK_OPEN`); any other wrong state is 409 `DIGITAL_ACCESS_STATE` with the status as `reason`.
 - **DG-T57 Search filter.** The search document has `productKind` and `isDigital` (true only for `digital_file` and `digital_key`); `isDigital` is filterable. `digitalOnly=true` on search, category, brand and shop pages keeps only digital products; it shows as "Digital only" under Availability, as a chip, and survives paging and the price form. Old documents have no `isDigital` until the reindex, so the filter finds nothing until then.
 - **DG-T58 Card badge.** A search card of a digital product shows "Instant download" or "Licence key" under the title. Shop fallback and campaign tiles are built from other data and show no badge.
+- **DG-T60 Reports count digital refunds per unit.** The daily rollup treats a digital refund (`digital = true`: unused units, or the rest after them) like a box refund: its own refund lines, tax and commission back, not the whole part. Paid digital parts were counted already (they are captured like any part); they have no ship-by, so overdue counts leave them out. Statements read every ledger line of the seller, so the digital sale, commission and release show once.
 - **DG-T59 Product page.** The product detail has `kind`. For a digital product the buy box shows the badge and "Instant, in My downloads once paid" instead of shipping time and date, and "Refund if not used, within 14 days" (`DIGITAL_REFUND_DAYS`) instead of the returns rule.
 
 ### DG3 as built (2026-12-22)
@@ -166,6 +167,15 @@ The buyer sees one order of $39.50 and two lines on the card statement. If the e
 - **Not done yet / next check:** browser check on review (B1, B2, B4 with a 3-D Secure test card, C1, C2, C3, C6 to C8, F1 to F3, F5); "Ask the seller" and adding downloads (C1 end) come with the staff and seller screens in DG5; the 30-day reminder and end of access (C4) are DG4 jobs; C5 not tested yet.
 
 ## 5. Batches
+
+### DG5c as built (2026-12-22): reports and re-test
+
+- **Found:** the daily rollup took a digital unit refund for a refund of the whole part (all units refunded, tax split and commission of the whole part). On review, 22 Dec shows refunded tax 247, 2 units and commission back 300 for the DG4 test refund of 1 unit, tax 165 and commission back 200; the ledger check would raise a mismatch once the day is 2 days old.
+- **Fix:** `packages/payments/src/reports/rollup.ts` (DG-T60). Review corrects itself: the rollup job recomputes today and yesterday every 15 minutes.
+- **Tests:** `digital-dg4.integration.test.ts` new case (own seller: unit refund then the rest, seller and product rows), fails without the fix (2 units instead of 1). `digital-data.integration.test.ts` still expected the DG0 hold key; it now checks the DG2 key (session, seller, kind).
+- **Re-test (E2, automated, scratch DBs):** payments unit 291 and integration 216/218, API integration digital 22/22, workers 346/352. Every failure was checked: the rollup worked-example, rollup backfill, return-sweeper and file-scan tests pass on a fresh scratch DB or alone; the API bootstrap test needs the seeded buyer; CM3b and INV2a fail on left-over scratch data (older, unchanged).
+- **Not done yet / next:** browser check on review: seller and admin reports for 22 Dec after the fix (E3), E2 by hand (a physical order placed, packed, delivered, cancelled, returned), and the open rows D2 end, D3 to D5, D9, Group F.
+- **Small findings, not changed:** an order page shows one digital refund per part (the newest) when there were two; a failed digital card refund has no staff retry yet ("Refund started", from DG4).
 
 ### DG5b as built (2026-12-22): storefront
 
@@ -337,6 +347,8 @@ DG2 has the highest risk: it changes the code that every order uses. It ships al
 Subscriptions, streaming in the browser, automatic updates, activation limits and checks of keys, keys from the seller's own server, watermarks with the buyer's name, gifts, sales outside the USA, refunds started by the seller.
 
 ## Changelog
+
+- 2026-12-22 — DG5c built (DG-T60): daily report counts digital refunds per unit; stale hold-key test updated; automated re-test of orders, refunds, payouts and reports. Browser check on review not done yet.
 
 - 2026-12-22 — DG5b A6 and A7 checked on review over HTTP after the reindex (no browser); stale search documents found on review.
 - 2026-12-22 — DG5b built (DG-T57 to DG-T59): "Digital only" search filter, card badges, product page delivery and refund rows for digital products. Needs a reindex on deploy. Not yet checked on review.
