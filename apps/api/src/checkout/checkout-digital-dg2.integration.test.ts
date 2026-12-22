@@ -555,6 +555,15 @@ describe.skipIf(!hasDb)('Digital goods DG2: seller + kind parts (integration)', 
     const g = mixed.groups[0]!;
     expect(g.items.find((i) => i.offerId === shirt.offerId)?.digital).toBeUndefined();
     expect(g.shipping).toMatchObject({ delivers: true, feeMinor: 499 });
+
+    // Free over $30: the shirt ($25) alone is under it; the e-book does not count towards it.
+    await setZone({ baseFeeMinor: 499n, freeOverMinor: 3000n, delivers: true });
+    try {
+      const under = await revalidation.revalidate(await load());
+      expect(under.groups[0]!.shipping).toMatchObject({ feeMinor: 499 });
+    } finally {
+      await setZone({ baseFeeMinor: 499n, freeOverMinor: null, delivers: true });
+    }
   });
 
   it('the physical part of a seller comes before its digital part', async () => {

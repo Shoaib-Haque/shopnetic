@@ -1,6 +1,6 @@
 # 51 — Digital goods: files and licence keys
 
-Status: DG0 built 2026-12-22 (probe run on the Stripe test sandbox, tables and rules; nothing visible), checked on review 2026-12-22. DG1 built 2026-12-22 (staff switch, product kind, files with virus check, keys, staff review), checked on review 2026-12-22 (A1–A5, F4; ClamAV `scan` profile). DG2 built 2026-12-22 (seller + kind parts in checkout; keys held and sold; files always in stock), checked on review 2026-12-22 (B1, B2, B3, B5, B6, B7 and F-checks pass; fixes from the check built, not yet on review). Owner decisions DG-D1 to DG-D6 taken; proposals DG-P1 to DG-P10 accepted when the owner started DG0 (2026-12-22).
+Status: DG0 built 2026-12-22 (probe run on the Stripe test sandbox, tables and rules; nothing visible), checked on review 2026-12-22. DG1 built 2026-12-22 (staff switch, product kind, files with virus check, keys, staff review), checked on review 2026-12-22 (A1–A5, F4; ClamAV `scan` profile). DG2 built 2026-12-22 (seller + kind parts in checkout; keys held and sold; files always in stock), checked on review 2026-12-22 (B1, B2, B3, B5, B6, B7 and F-checks pass; fixes from the check (commit 92fdf8a0) checked on review 2026-12-22: B8, B9, F6 and search pass). DG2 done. Owner decisions DG-D1 to DG-D6 taken; proposals DG-P1 to DG-P10 accepted when the owner started DG0 (2026-12-22).
 Phase: `21` Phase 2b #5 (after shipping `50`, before recommendations v1).
 Related: `42-order-lifecycle.md` (seller part, ledger), `44-stripe-payments.md` (card holds), `45-payouts.md` (escrow release), `33-tax-and-vat-engine.md`, `34-coupons-and-promotions.md`, `46-invoices.md`, `47-returns.md` (refund per item), `35-reviews-ratings-and-disputes.md` (disputes), `50-shipping.md` (boxes), `15-realtime-and-notifications.md`.
 
@@ -183,7 +183,7 @@ The buyer sees one order of $39.50 and two lines on the card statement. If the e
 ### DG2 review check and fixes (2026-12-22)
 
 - **Passed on review:** B1 (e-book only: "1. Billing Address", no delivery step, cash off with the digital reason, order with a digital part, pending, no zone, no ship-by, not returnable), B2 (two groups for one seller), B3 (two codes, 1000 points and wallet: parts add up to the cent; the key is sold to the line), B5 (another buyer holds every free key: the offer stays on sale for that buyer and the product page shows "Currently unavailable" to others; keys free again after the hold runs out), B6, B7. Resiliency: slow hold (Place order disabled until the hold is back), 500 on the hold (translated message with Try again), offline (own offline message).
-- **Fixed after the check (built in main, not yet on review):**
+- **Fixed after the check (commit 92fdf8a0, checked on review 2026-12-22):**
   - The cart page counted digital lines in its shipping preview: an e-book alone showed "Shipping $4.99 · Get it by …". The cart now marks digital lines (`digital` on the cart line), quotes shipping on physical lines only, and shows "Digital items: no shipping, ready right after payment" for a digital-only seller group and "None, digital items only" in the summary (DG-T35).
   - Checkout summary for a digital-only order said "Shipping & handling: FREE"; now "None, digital items only".
   - Step numbers: with no delivery step, payment and review are 2 and 3 (were 3 and 4).
@@ -191,6 +191,7 @@ The buyer sees one order of $39.50 and two lines on the card statement. If the e
   - Search showed approved digital offers as out of stock with no price: the buy box was worked out, but no `offer.updated` event went out, so the search document was never rebuilt. Every digital status refresh now writes `offer.updated`; the file scan sweeper writes it again after the buy box (DG-T38). One-time script for offers set up before this: `pnpm --filter @shopnetic/api digital-refresh` (lists) and `--apply` (refreshes status, buy box and search).
   - Two hold calls at once reserved the stock twice (DG-T41).
 - **Tests added:** DG2 integration 4 new (cart preview without shipping for digital lines, physical part first, `offer.updated` on a key change, double hold call holds once; the last one fails without the lock); storefront 3 new (step numbers, summary without shipping, cart group and summary for digital).
+- **Fix check on review (2026-12-22):** `digital-refresh --apply` refreshed the 2 digital offers; search now lists them in stock at $9.99 and $19.99. B8: a key-only cart reads "Digital items: no shipping…" and shipping "None, digital items only", total $19.99; with the shoes added, shipping is for the shoes only. B9: digital-only checkout reads 1. Billing Address, 2. Payment Method, 3. Review & Place Order, and the summary says "None, digital items only". Mixed checkout lists the physical part first. F6: four quick clicks on "Continue to review" with a 2 s delay sent one hold request; one stock reservation and one held key. One more test after the check: free shipping over $30 is not reached by an e-book ($25 shirt + $10 e-book still pays $4.99 in the cart).
 - **Left for DG3/DG5 (seen on the check):** payment note "charged when the parcel leaves" and the confirmation page "Shipping Address" for digital parts (DG3); product page shows delivery and returns for a digital product (DG5, A5 note).
 
 | Batch | Contents | Done when |
@@ -264,6 +265,7 @@ Subscriptions, streaming in the browser, automatic updates, activation limits an
 
 ## Changelog
 
+- 2026-12-22 — DG2 fixes checked on review (B8, B9, F6, search after `digital-refresh --apply`); free-over test case added. DG2 done.
 - 2026-12-22 — DG2 checked on review (B1, B2, B3, B5, B6, B7, resiliency). Fixes built: cart shipping preview and summaries for digital items, step numbers, physical part first, `offer.updated` for search on every digital refresh plus `digital-refresh` script, one hold at a time (DG-T41, older than DG2). UI spec B8, B9, F6 added.
 - 2026-12-22 — DG2 comparison test of old and new amounts built and run (identical over 300 + 500 random carts after DG-T40, fixed line order). DG-T40 added.
 - 2026-12-22 — DG2 built (Claude): DG-T33 to DG-T39 added, "DG2 as built" in section 5. Not yet checked on review.
