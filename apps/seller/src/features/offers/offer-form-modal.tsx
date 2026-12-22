@@ -191,6 +191,8 @@ export function OfferFormModal({
 }: OfferFormModalProps) {
   const t = useTranslations('offers');
   const isEdit = Boolean(offer);
+  // plan/51: a digital offer has no condition, shipping time, returns or stock.
+  const digital = (offer?.productKind ?? selectedProduct?.kind ?? 'physical') !== 'physical';
 
   const [conflictError, setConflictError] = useState<string | null>(null);
   // Set after a 409 on edit once the latest offer is loaded; kept while the form resets to it.
@@ -316,8 +318,8 @@ export function OfferFormModal({
           changedMindReturnable: data.changedMindReturnable,
           minQty: parseInt(data.minQty, 10),
           maxQty: data.maxQty ? parseInt(data.maxQty, 10) : undefined,
-          initialStock: isNaN(initialStockNum) ? 0 : initialStockNum,
-          warehouseId: data.warehouseId || undefined,
+          initialStock: digital || isNaN(initialStockNum) ? 0 : initialStockNum,
+          warehouseId: digital ? undefined : data.warehouseId || undefined,
         });
         notify.saved(t('messages.offerCreated'));
       }
@@ -533,91 +535,99 @@ export function OfferFormModal({
               />
             </Field>
 
-            {/* Condition */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label={t('form.condition')} htmlFor="off-condition">
-                <Controller
-                  control={control}
-                  name="condition"
-                  render={({ field }) => (
-                    <Select
-                      value={field.value}
-                      onValueChange={field.onChange}
+            {digital ? (
+              <p className="rounded-md border border-border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+                {t('digital.formNote')}
+              </p>
+            ) : (
+              <>
+                {/* Condition */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Field label={t('form.condition')} htmlFor="off-condition">
+                    <Controller
+                      control={control}
+                      name="condition"
+                      render={({ field }) => (
+                        <Select
+                          value={field.value}
+                          onValueChange={field.onChange}
+                          disabled={isSubmitting}
+                        >
+                          <SelectTrigger id="off-condition">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {CONDITIONS.map((cond) => (
+                              <SelectItem key={cond} value={cond}>
+                                {t(`conditions.${cond}` as Parameters<typeof t>[0])}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                  </Field>
+
+                  <Field
+                    label={t('form.handlingDays')}
+                    htmlFor="off-handling-days"
+                    error={fieldError('handlingDays')}
+                  >
+                    <Input
+                      id="off-handling-days"
+                      {...register('handlingDays')}
+                      onKeyDown={integerKeyDownHandler}
+                      onPaste={(e) => integerPasteHandler(e, undefined)}
                       disabled={isSubmitting}
+                      invalid={Boolean(errors.handlingDays)}
+                    />
+                  </Field>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5">
+                  <div className="space-y-0.5">
+                    <label
+                      id="off-changed-mind-returnable-label"
+                      htmlFor="off-changed-mind-returnable"
+                      className="text-sm font-medium text-foreground"
                     >
-                      <SelectTrigger id="off-condition">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {CONDITIONS.map((cond) => (
-                          <SelectItem key={cond} value={cond}>
-                            {t(`conditions.${cond}` as Parameters<typeof t>[0])}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </Field>
-
-              <Field
-                label={t('form.handlingDays')}
-                htmlFor="off-handling-days"
-                error={fieldError('handlingDays')}
-              >
-                <Input
-                  id="off-handling-days"
-                  {...register('handlingDays')}
-                  onKeyDown={integerKeyDownHandler}
-                  onPaste={(e) => integerPasteHandler(e, undefined)}
-                  disabled={isSubmitting}
-                  invalid={Boolean(errors.handlingDays)}
-                />
-              </Field>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5">
-              <div className="space-y-0.5">
-                <label
-                  id="off-changed-mind-returnable-label"
-                  htmlFor="off-changed-mind-returnable"
-                  className="text-sm font-medium text-foreground"
-                >
-                  {t('form.acceptChangedMindReturns')}
-                </label>
-                <p className="text-xs text-muted-foreground">
-                  {t('form.acceptChangedMindReturnsHint')}
-                </p>
-              </div>
-              <Controller
-                control={control}
-                name="changedMindReturnable"
-                render={({ field }) => (
-                  <Switch
-                    id="off-changed-mind-returnable"
-                    aria-labelledby="off-changed-mind-returnable-label"
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                    disabled={isSubmitting}
+                      {t('form.acceptChangedMindReturns')}
+                    </label>
+                    <p className="text-xs text-muted-foreground">
+                      {t('form.acceptChangedMindReturnsHint')}
+                    </p>
+                  </div>
+                  <Controller
+                    control={control}
+                    name="changedMindReturnable"
+                    render={({ field }) => (
+                      <Switch
+                        id="off-changed-mind-returnable"
+                        aria-labelledby="off-changed-mind-returnable-label"
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                        disabled={isSubmitting}
+                      />
+                    )}
                   />
-                )}
-              />
-            </div>
+                </div>
 
-            <Field
-              label={t('form.conditionNotes')}
-              htmlFor="off-condition-notes"
-              error={fieldError('conditionNotes')}
-            >
-              <textarea
-                id="off-condition-notes"
-                {...register('conditionNotes')}
-                disabled={isSubmitting}
-                placeholder={t('form.conditionNotesPlaceholder')}
-                rows={2}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              />
-            </Field>
+                <Field
+                  label={t('form.conditionNotes')}
+                  htmlFor="off-condition-notes"
+                  error={fieldError('conditionNotes')}
+                >
+                  <textarea
+                    id="off-condition-notes"
+                    {...register('conditionNotes')}
+                    disabled={isSubmitting}
+                    placeholder={t('form.conditionNotesPlaceholder')}
+                    rows={2}
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  />
+                </Field>
+              </>
+            )}
 
             {/* Min & Max Order Quantities */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -646,7 +656,7 @@ export function OfferFormModal({
             </div>
 
             {/* Initial Stock (Only on creation) */}
-            {!isEdit && (
+            {!isEdit && !digital && (
               <div className="rounded-xl border p-4 bg-muted/20 space-y-3 pt-3">
                 <div className="flex items-center gap-1.5 font-medium text-xs text-foreground">
                   <Boxes className="h-4 w-4 text-primary" />

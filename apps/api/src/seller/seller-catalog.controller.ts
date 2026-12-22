@@ -196,6 +196,7 @@ export class SellerCatalogController {
           status: p.status,
           basePriceMinor: p.basePriceMinor,
           currency: p.currency ? currencySchema.parse(p.currency) : null,
+          ...(p.kind ? { kind: p.kind } : {}),
           variants: activeVariants,
         };
       }),
@@ -472,6 +473,13 @@ export class SellerCatalogController {
   ): Promise<Envelope<Product>> {
     const seller = await this.getApprovedSeller(actor);
     assertCan(actor, Permission.PRODUCT_PROPOSE, { sellerId: seller.id });
+    const kind = body.kind ?? 'physical';
+    // plan/51 DG-D4: a digital product only from a seller staff allowed.
+    if (kind !== 'physical' && !seller.digitalAllowedAt) {
+      throw new AppError('DIGITAL_NOT_ALLOWED', 403, {
+        detail: 'this seller may not sell digital goods',
+      });
+    }
     const m = meta(req);
 
     const baseSlug =
@@ -490,6 +498,7 @@ export class SellerCatalogController {
         currency: body.currency ?? null,
         spec: body.spec,
         proposedBySellerId: seller.id,
+        kind,
       },
       actor,
       m,

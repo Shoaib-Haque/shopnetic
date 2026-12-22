@@ -200,6 +200,14 @@ import {
   buildCampaignDispatchJobs,
   isCampaignDispatchEvent,
 } from './promotions/campaign-dispatch.js';
+import { buildDigitalDispatchJobs, isDigitalDispatchEvent } from './digital/digital-dispatch.js';
+import { createClamdScanner } from './digital/clamd.js';
+import { createDigitalFileOpener } from './digital/digital-storage.js';
+import {
+  DIGITAL_SCAN_QUEUE_NAME,
+  DIGITAL_SCAN_SCHEDULER_ID,
+  sweepDigitalFileScans,
+} from './digital/file-scan-sweeper.js';
 import {
   REPORT_ROLLUP_INTERVAL_MS,
   REPORT_ROLLUP_QUEUE_NAME,
@@ -391,19 +399,22 @@ function main(): void {
           isSellerPayoutDispatchEvent(eventType) ||
           isWalletDispatchEvent(eventType) ||
           isMessagingDispatchEvent(eventType) ||
-          isCampaignDispatchEvent(eventType),
+          isCampaignDispatchEvent(eventType) ||
+          isDigitalDispatchEvent(eventType),
         build: async (job) =>
-          isMessagingDispatchEvent(job.eventType)
-            ? buildMessagingDispatchJobs(job, prisma)
-            : isCampaignDispatchEvent(job.eventType)
-              ? buildCampaignDispatchJobs(job)
-              : isWalletDispatchEvent(job.eventType)
-                ? buildWalletDispatchJobs(job, { wallet: `${env.APP_WEB_URL}/en/account/wallet` })
-                : isSellerPayoutDispatchEvent(job.eventType)
-                  ? buildSellerPayoutDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
-                  : isBuyerDispatchEvent(job.eventType)
-                    ? buildBuyerDispatchJobs(job, { signIn: `${env.APP_WEB_URL}/en/login` })
-                    : buildOrderDispatchJobs(job, noticeReader, links),
+          isDigitalDispatchEvent(job.eventType)
+            ? buildDigitalDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
+            : isMessagingDispatchEvent(job.eventType)
+              ? buildMessagingDispatchJobs(job, prisma)
+              : isCampaignDispatchEvent(job.eventType)
+                ? buildCampaignDispatchJobs(job)
+                : isWalletDispatchEvent(job.eventType)
+                  ? buildWalletDispatchJobs(job, { wallet: `${env.APP_WEB_URL}/en/account/wallet` })
+                  : isSellerPayoutDispatchEvent(job.eventType)
+                    ? buildSellerPayoutDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
+                    : isBuyerDispatchEvent(job.eventType)
+                      ? buildBuyerDispatchJobs(job, { signIn: `${env.APP_WEB_URL}/en/login` })
+                      : buildOrderDispatchJobs(job, noticeReader, links),
       },
       liveEventPublisher,
       notificationDispatchQueue,
@@ -548,6 +559,37 @@ function main(): void {
         removeOnFail: { count: 200 },
       },
     },
+  );
+
+  // plan/51 DG-P6: virus check of waiting digital files, every minute.
+  const digitalScanner = env.CLAMD_HOST
+    ? createClamdScanner({
+        host: env.CLAMD_HOST,
+        port: env.CLAMD_PORT,
+        timeoutMs: env.CLAMD_TIMEOUT_MS,
+      })
+    : null;
+  if (!digitalScanner) log.warn('CLAMD_HOST unset: digital files stay waiting for the virus check');
+  const openDigitalFile = createDigitalFileOpener(env);
+  const digitalScanQueue = new Queue(DIGITAL_SCAN_QUEUE_NAME, { connection });
+  const digitalScanWorker = new Worker(
+    DIGITAL_SCAN_QUEUE_NAME,
+    async () =>
+      sweepDigitalFileScans({
+        prisma,
+        scanner: digitalScanner,
+        openFile: openDigitalFile,
+        logger: log,
+      }),
+    { connection, concurrency: 1 },
+  );
+  digitalScanWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'digital file scan failed'),
+  );
+  void digitalScanQueue.upsertJobScheduler(
+    DIGITAL_SCAN_SCHEDULER_ID,
+    { every: 60_000 },
+    { name: 'scan', opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } } },
   );
 
   const paymentSettleQueue = new Queue(PAYMENT_SETTLE_QUEUE_NAME, { connection });
@@ -1429,6 +1471,7 @@ function main(): void {
       saleWindowSweepWorker.close(),
       cartPurgeWorker.close(),
       checkoutHoldSweepWorker.close(),
+      digitalScanWorker.close(),
       paymentSettleWorker.close(),
       carrierLabelWorker.close(),
       carrierLabelDailyWorker.close(),
@@ -1482,6 +1525,7 @@ function main(): void {
       saleWindowSweepQueue.close(),
       cartPurgeQueue.close(),
       checkoutHoldSweepQueue.close(),
+      digitalScanQueue.close(),
       paymentSettleQueue.close(),
       carrierLabelQueue.close(),
       carrierLabelDailyQueue.close(),

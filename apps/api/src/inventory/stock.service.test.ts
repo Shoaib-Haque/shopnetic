@@ -37,6 +37,7 @@ describe('StockService (Sensitivity & Shadow Draft)', () => {
     product: {
       id: 'prod-1',
       status: 'active',
+      kind: 'physical',
       deletedAt: null,
     },
   };
@@ -220,6 +221,30 @@ describe('StockService (Sensitivity & Shadow Draft)', () => {
     expect(result.shadowDraft).not.toBeNull();
     expect(result.shadowDraft?.id).toBe('draft-stock-1');
   });
+  it('refuses stock on a digital product (plan/51 DG-T8)', async () => {
+    const prismaMock = {
+      offer: { findUnique: vi.fn().mockResolvedValue(mockOffer) },
+      variant: {
+        findUnique: vi.fn().mockResolvedValue({
+          ...mockVariant,
+          product: { ...mockVariant.product, kind: 'digital_key' },
+        }),
+      },
+      warehouse: { findUnique: vi.fn().mockResolvedValue(mockWarehouse) },
+      stock: { findUnique: vi.fn().mockResolvedValue(mockExistingStock) },
+      $transaction: vi.fn(),
+    };
+    const service = new StockService(
+      prismaMock as object as PrismaService,
+      { record: vi.fn() } as object as AuditService,
+      { recalculate: vi.fn() } as object as BuyboxService,
+    );
+    await expect(
+      service.update('offer-1', 'wh-1', { onHand: 5 }, sellerActor, meta),
+    ).rejects.toMatchObject({ code: 'DIGITAL_NO_STOCK' });
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+  });
+
   describe('restock ETA in the past', () => {
     function serviceWith(restockEta: Date | null) {
       const stock = { ...mockExistingStock, restockEta };

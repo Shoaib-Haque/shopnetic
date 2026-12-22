@@ -29,6 +29,7 @@ import {
 } from '@shopnetic/ui';
 import { AdminApiError } from '@/features/admin-api/client';
 import { SellerPayoutsSection } from '@/features/payouts/seller-payouts-section';
+import { DigitalSellingCard } from '@/features/digital/digital-selling-card';
 import { getSeller, getSellerCatalogHealth, updateSellerStatus } from './api';
 
 export const SELLER_STATUS_TONE: Record<SellerStatus, StatusTone> = {
@@ -470,6 +471,16 @@ export function SellerInspectModal({
                   key={currentSeller.accountId}
                   accountId={currentSeller.accountId}
                   locale={locale}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <DigitalSellingCard
+                  sellerId={currentSeller.id}
+                  digitalAllowedAt={currentSeller.digitalAllowedAt}
+                  onUpdated={(updated) => {
+                    setCurrentSeller(updated);
+                    onUpdated(updated);
+                  }}
                 />
               </div>
               <div>

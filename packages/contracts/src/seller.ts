@@ -32,6 +32,7 @@ export const VALID_SELLER_STATUS_TRANSITIONS: Record<SellerStatus, readonly Sell
 } as const;
 
 import { kycStatusSchema } from './kyc.js';
+import { productKindSchema } from './digital.js';
 
 export const REASON_REQUIRED_SELLER_STATUSES: readonly SellerStatus[] = [
   'draft',
@@ -85,6 +86,8 @@ export const sellerSchema = z.object({
   ratingCount: z.number().int().nonnegative().optional(),
   replyBucket: sellerReplyBucketSchema.nullable().optional(),
   stripePayouts: z.lazy(() => sellerStripePayoutsSchema).optional(),
+  /** plan/51 DG-D4: when staff allowed digital selling; null = not allowed. */
+  digitalAllowedAt: z.string().datetime().nullable().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   deletedAt: z.string().datetime().nullable(),
@@ -209,6 +212,8 @@ export const catalogSearchResultItemSchema = z.object({
   status: z.string(),
   basePriceMinor: z.string().nullable(),
   currency: currencySchema.nullable(),
+  /** plan/51: digital products are offered without stock. */
+  kind: productKindSchema.optional(),
   variants: z.array(catalogSearchResultVariantSchema),
 });
 export type CatalogSearchResultItem = z.infer<typeof catalogSearchResultItemSchema>;

@@ -20,6 +20,8 @@ import {
   productDescriptionDocSchema,
   PRODUCT_BASE_PRICE_MAX_MINOR,
   PRODUCT_REJECTION_NOTE_MAX,
+  PRODUCT_KINDS,
+  productKindSchema,
 } from '@shopnetic/contracts';
 import {
   Button,
@@ -83,6 +85,8 @@ const formSchema = z
     currency: currencySchema.optional().or(z.literal('')),
     /** null = use the category's code (plan/33 TX-T3). */
     taxCode: z.string().nullable(),
+    /** plan/51: locked by the API once the product has an offer (DG-T4). */
+    kind: productKindSchema,
   })
   .superRefine((data, ctx) => {
     if (data.basePrice !== '') {
@@ -118,6 +122,7 @@ const EMPTY: FormValues = {
   basePrice: '',
   currency: 'USD',
   taxCode: null,
+  kind: 'physical',
 };
 
 const FIELD_FOR_CODE: Record<string, Path<FormValues>> = {
@@ -129,6 +134,7 @@ const FIELD_FOR_CODE: Record<string, Path<FormValues>> = {
   PRODUCT_BRAND_REQUIRED: 'brandId',
   PRODUCT_BRAND_NOT_ALLOWED: 'brandId',
   TAX_CODE_UNKNOWN: 'taxCode',
+  PRODUCT_KIND_LOCKED: 'kind',
 };
 
 const collapseWs = (s: string): string => s.replace(/\s+/g, ' ').trim();
@@ -216,6 +222,7 @@ export function ProductFormModal({
           : '',
         currency: normalizeCurrency(product.currency, 'USD'),
         taxCode: product.taxCode,
+        kind: product.kind ?? 'physical',
       });
     } else {
       reset({
@@ -278,6 +285,7 @@ export function ProductFormModal({
           basePriceMinor,
           currency: values.currency || (values.basePrice ? 'USD' : null),
           proposedBySellerId: null,
+          kind: values.kind,
           ...(values.taxCode ? { taxCode: values.taxCode } : {}),
         });
         try {
@@ -336,6 +344,7 @@ export function ProductFormModal({
           basePriceMinor,
           currency: values.currency || (values.basePrice ? 'USD' : null),
           ...(values.taxCode !== product.taxCode ? { taxCode: values.taxCode } : {}),
+          ...(values.kind !== (product.kind ?? 'physical') ? { kind: values.kind } : {}),
           expectedUpdatedAt: product.updatedAt,
           ...(spec ? { spec } : {}),
         });
@@ -754,6 +763,32 @@ export function ProductFormModal({
                 placeholder={t('products.form.descriptionPlaceholder')}
                 error={fieldError('descriptionEn')}
               />
+            )}
+          />
+        </Field>
+
+        {/* plan/51: kind of product */}
+        <Field label={t('products.form.kind')} htmlFor="product-kind" error={fieldError('kind')}>
+          <Controller
+            control={control}
+            name="kind"
+            render={({ field }) => (
+              <Select
+                value={field.value}
+                onValueChange={field.onChange}
+                disabled={isFieldsDisabled}
+              >
+                <SelectTrigger id="product-kind" invalid={Boolean(errors.kind)}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PRODUCT_KINDS.map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {t(`products.form.kinds.${k}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
           />
         </Field>

@@ -114,6 +114,10 @@ export type {
   WalletEntryKind,
   WalletCashoutRequest,
   WalletCashoutStatus,
+  DigitalFile,
+  LicenseKey,
+  FileScanStatus,
+  LicenseKeyStatus,
 } from '@prisma/client';
 
 export {

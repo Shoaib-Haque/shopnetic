@@ -582,6 +582,12 @@
         },
         "basePrice": "Base Price",
         "basePricePlaceholder": "e.g. 29.99",
+        "kind": "Kind of product",
+        "kinds": {
+          "physical": "Physical item",
+          "digital_file": "Digital download (files)",
+          "digital_key": "Licence key"
+        },
         "currency": "Currency",
         "status": "Status",
         "origin": "Origin",
@@ -1166,6 +1172,97 @@
         }
       }
     },
+    "digital": {
+      "title": "Digital review",
+      "subtitle": "Check digital offers before buyers can see them. Approve needs a checked file or a free key.",
+      "tabsLabel": "Review state",
+      "tabs": {
+        "waiting": "Waiting",
+        "not_approved": "Not approved",
+        "approved": "Approved",
+        "all": "All"
+      },
+      "empty": "Nothing here.",
+      "emptyHint": "New digital offers show up here when a seller saves them.",
+      "cols": {
+        "product": "Product",
+        "shop": "Shop",
+        "contents": "Contents",
+        "review": "Review",
+        "actions": "Actions"
+      },
+      "contents": {
+        "files": "{count, plural, one {# file} other {# files}}",
+        "keys": "{count, plural, one {# free key} other {# free keys}}"
+      },
+      "kind": {
+        "physical": "Physical item",
+        "digital_file": "Digital download",
+        "digital_key": "Licence key"
+      },
+      "reviewBtn": "Review",
+      "viewBtn": "View",
+      "review": {
+        "waiting": "Waiting for review",
+        "approved": "Approved",
+        "not_approved": "Not approved"
+      },
+      "scan": {
+        "waiting": "Being checked",
+        "clean": "Checked",
+        "refused": "Refused"
+      },
+      "detail": {
+        "sellable": "Ready to sell",
+        "notSellable": "Not ready to sell",
+        "status": "Offer status: {status}",
+        "note": "Note to seller: {note}",
+        "files": "Files",
+        "noFiles": "No files yet.",
+        "version": "version {n}",
+        "open": "Open",
+        "openOnlyClean": "Only checked files can be opened.",
+        "keys": "Licence keys",
+        "keysHidden": "Key values are never shown here.",
+        "keyCount": {
+          "free": "{count} free",
+          "held": "{count} held",
+          "sold": "{count} sold",
+          "withdrawn": "{count} withdrawn"
+        },
+        "noteLabel": "Note to the seller",
+        "notePlaceholder": "Say what to fix (5 to 500 characters).",
+        "noteTooShort": "Write at least {min} characters.",
+        "approve": "Approve",
+        "reject": "Reject",
+        "confirmReject": "Reject offer",
+        "cancel": "Cancel",
+        "close": "Close",
+        "reload": "Reload",
+        "approveNeedsSellable": "Needs a checked file (and none waiting or refused) or a free key.",
+        "approved": "Offer approved",
+        "rejected": "Offer not approved; the seller sees your note"
+      },
+      "selling": {
+        "label": "Digital selling",
+        "off": "Off. This shop cannot offer downloads or licence keys.",
+        "onSince": "On since {date}. This shop can offer downloads and licence keys.",
+        "turnedOn": "Digital selling turned on",
+        "turnedOff": "Digital selling turned off"
+      },
+      "errors": {
+        "offline": "You seem to be offline. Check your connection and try again.",
+        "general": "Something went wrong on our side. Please try again.",
+        "FORBIDDEN": "You do not have permission for digital review.",
+        "CONFLICT": "Someone changed this offer. Reload to see the latest.",
+        "DIGITAL_OFFER_NOT_FOUND": "This offer could not be found.",
+        "DIGITAL_FILE_NOT_FOUND": "This file is no longer there. Reload the offer.",
+        "DIGITAL_FILE_NOT_CLEAN": "Only checked files can be opened.",
+        "DIGITAL_REVIEW_NOT_READY": "Not ready: it needs a checked file (none waiting or refused) or a free key.",
+        "PRODUCT_KIND_LOCKED": "The kind cannot change once the product has an offer.",
+        "RATE_LIMITED": "Too many actions at once. Wait a minute and try again."
+      }
+    },
     "reviewQueue": {
       "title": "Review Queue",
       "subtitle": "Inspect, approve, or reject proposed changes to live catalog items with 3-tier sensitivity classification.",
@@ -1326,6 +1423,7 @@
       "valueSetArchived": "That value set is archived — restore it first.",
       "optionTypeArchived": "That value set’s option type is archived — restore the option type first.",
       "productSlugTaken": "That product slug is already in use.",
+      "productKindLocked": "The kind cannot change once the product has an offer.",
       "productCategoryInvalid": "The selected category does not exist or is unavailable.",
       "productBrandInvalid": "The selected brand does not exist or is unavailable.",
       "productBrandRequired": "This category requires a brand. Please select a brand.",

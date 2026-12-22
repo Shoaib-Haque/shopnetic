@@ -1,12 +1,15 @@
 import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
-import { createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, type Dirent } from 'node:fs';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { createReadStream, createWriteStream, existsSync, type Dirent } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import type { Readable } from 'node:stream';
 import { basename, dirname, extname, relative, resolve, sep } from 'node:path';
 import {
   mkdir,
   open,
   readdir,
   readFile,
+  rename,
   rm,
   stat,
   unlink,
@@ -351,6 +354,100 @@ export class StorageService {
       return existsSync(fullPath);
     } catch {
       return false;
+    }
+  }
+
+  /**
+   * Private upload link for a digital file (plan/51 DG-P5), under `digital/<offerId>/`. The size
+   * and type were checked by the caller; the local upload handler checks the size again.
+   */
+  async createDigitalUploadUrl(
+    offerId: string,
+    fileName: string,
+    contentType: string,
+  ): Promise<UploadUrlResponse> {
+    return this.createUploadUrl({
+      ownerType: 'digital',
+      ownerId: offerId,
+      fileName,
+      contentType,
+      isPrivate: true,
+      customPrefix: 'digital',
+    });
+  }
+
+  /** Size in bytes of a stored file, or null when it is missing. */
+  async fileSize(key: string): Promise<number | null> {
+    if (!this.isInternalStorageKey(key)) return null;
+    if (this.env.STORAGE_PROVIDER === 's3' && this.s3Client) {
+      try {
+        const head = await this.s3Client.send(
+          new HeadObjectCommand({ Bucket: this.env.STORAGE_BUCKET, Key: key }),
+        );
+        return head.ContentLength ?? null;
+      } catch {
+        return null;
+      }
+    }
+    try {
+      return (await stat(this.assertSafeStorageKey(key))).size;
+    } catch {
+      return null;
+    }
+  }
+
+  /** SHA-256 of a stored file, read as a stream (files may be 500 MB). */
+  async sha256OfFile(key: string): Promise<string> {
+    const hash = createHash('sha256');
+    let source: Readable | AsyncIterable<Uint8Array>;
+    if (this.env.STORAGE_PROVIDER === 's3' && this.s3Client) {
+      const res = await this.s3Client.send(
+        new GetObjectCommand({ Bucket: this.env.STORAGE_BUCKET, Key: key }),
+      );
+      if (!res.Body) throw new BadRequestException(`Empty body for key ${key}`);
+      source = res.Body as AsyncIterable<Uint8Array>;
+    } else {
+      source = createReadStream(this.assertSafeStorageKey(key));
+    }
+    for await (const chunk of source) hash.update(chunk);
+    return hash.digest('hex');
+  }
+
+  /**
+   * Local upload of a digital file: streamed to disk, stopped above `maxBytes`, so a 500 MB file
+   * never sits in memory. A partial file is removed.
+   */
+  async saveLocalStream(key: string, body: Readable, maxBytes: number): Promise<number> {
+    const fullPath = this.assertSafeStorageKey(key);
+    await mkdir(dirname(fullPath), { recursive: true });
+    const partPath = `${fullPath}.part`;
+    let total = 0;
+    try {
+      await pipeline(
+        body,
+        async function* (source: AsyncIterable<Buffer | string>) {
+          for await (const chunk of source) {
+            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            total += buf.length;
+            if (total > maxBytes) {
+              throw new AppError('MEDIA_FILE_TOO_LARGE', 413, {
+                detail: `File exceeds the ${maxBytes} byte limit`,
+              });
+            }
+            yield buf;
+          }
+        },
+        createWriteStream(partPath),
+      );
+      if (total === 0) {
+        throw new AppError('MEDIA_FILE_EMPTY', 422, { detail: 'The file is empty' });
+      }
+      await rm(fullPath, { force: true });
+      await rename(partPath, fullPath);
+      return total;
+    } catch (err) {
+      await rm(partPath, { force: true });
+      throw err;
     }
   }
 

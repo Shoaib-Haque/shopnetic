@@ -21,6 +21,8 @@ import type { Request, Response } from 'express';
 import { Permission } from '@shopnetic/auth';
 import {
   BULK_IMPORT_MAX_FILE_BYTES,
+  DIGITAL_MAX_FILE_BYTES,
+  DIGITAL_STORAGE_PREFIX,
   detectMediaFileType,
   generatePosterCandidatesRequestSchema,
   getMediaKindFromKey,
@@ -111,6 +113,12 @@ export class StorageController {
     const expires = Number(expiresStr);
     if (!Number.isFinite(expires) || !this.storage.verifyToken(key, token, expires)) {
       throw new ForbiddenException('Invalid or expired upload signature');
+    }
+
+    // plan/51 DG-P5: digital files (up to 500 MB) are streamed to disk, never buffered.
+    if (key.startsWith(DIGITAL_STORAGE_PREFIX)) {
+      await this.storage.saveLocalStream(key, req, DIGITAL_MAX_FILE_BYTES);
+      return { status: 'ok' };
     }
 
     let fileBuffer: Buffer;

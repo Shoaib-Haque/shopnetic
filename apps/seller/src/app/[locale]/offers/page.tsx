@@ -9,10 +9,14 @@ import { OfferList } from '@/features/offers/offer-list';
 
 interface OffersPageProps {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<{ digital?: string | string[] }>;
 }
 
-export default async function OffersPage({ params }: OffersPageProps) {
+export default async function OffersPage({ params, searchParams }: OffersPageProps) {
   const { locale } = await params;
+  const { digital } = await searchParams;
+  const openDigitalOfferId =
+    typeof digital === 'string' && /^[0-9a-f-]{36}$/i.test(digital) ? digital : undefined;
   setRequestLocale(locale);
 
   const { actor, seller } = await getSellerSession();
@@ -72,6 +76,8 @@ export default async function OffersPage({ params }: OffersPageProps) {
         initialNextCursor={initialNextCursor}
         warehouses={warehouses}
         locale={locale}
+        digitalAllowed={Boolean(seller.digitalAllowedAt)}
+        openDigitalOfferId={openDigitalOfferId}
       />
     </div>
   );

@@ -35,8 +35,10 @@ import {
   Package,
   Download,
   UploadCloud,
+  FileText,
+  KeyRound,
 } from 'lucide-react';
-import { minorToDecimal } from '@shopnetic/contracts';
+import { minorToDecimal, offerStatusSchema } from '@shopnetic/contracts';
 import { fetchMyOffers, removeOffer, updateOffer, exportOffersCsv, SellerApiError } from './api';
 import { CatalogSearchDialog } from './catalog-search-dialog';
 import { OfferFormModal } from './offer-form-modal';
@@ -44,6 +46,8 @@ import { StockAdjustModal } from './stock-adjust-modal';
 import { BuyboxStandingDialog } from './buybox-standing-dialog';
 import { ProposeProductModal } from './propose-product-modal';
 import { BulkImportModal } from './bulk-import-modal';
+import { DigitalFilesDialog } from '../digital/digital-files-dialog';
+import { LicenseKeysDialog } from '../digital/license-keys-dialog';
 
 export interface OfferListProps {
   initialOffers: Offer[];
@@ -52,6 +56,10 @@ export interface OfferListProps {
   warehouses: Warehouse[];
   locale: string;
   onProposeNewProduct?: (() => void) | undefined;
+  /** plan/51 DG-D4: staff allowed this shop to sell digital goods. */
+  digitalAllowed?: boolean;
+  /** `?digital=<offerId>` (from the refused-file notice) opens that offer's files or keys. */
+  openDigitalOfferId?: string | undefined;
 }
 
 function filterParams(status: string, q: string): { status?: string; q?: string } {
@@ -66,8 +74,12 @@ export function OfferList({
   initialNextCursor,
   warehouses,
   onProposeNewProduct,
+  digitalAllowed = false,
+  openDigitalOfferId,
 }: OfferListProps) {
   const t = useTranslations('offers');
+  const [digitalTarget, setDigitalTarget] = useState<Offer | null>(null);
+  const openedDigitalRef = useRef(false);
 
   const [offers, setOffers] = useState<Offer[]>(initialOffers);
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -101,6 +113,32 @@ export function OfferList({
   const [isExporting, setIsExporting] = useState(false);
 
   const isFiltered = Boolean(searchQuery.trim() || statusFilter !== 'all');
+
+  useEffect(() => {
+    if (!openDigitalOfferId || openedDigitalRef.current) return;
+    const target = initialOffers.find((o) => o.id === openDigitalOfferId);
+    if (target && target.productKind && target.productKind !== 'physical') {
+      openedDigitalRef.current = true;
+      setDigitalTarget(target);
+    }
+  }, [openDigitalOfferId, initialOffers]);
+
+  /** The files or keys window changed the offer's status: show it in the row. */
+  const applyDigitalStatus = (
+    offerId: string,
+    status: string,
+    review: Offer['digitalReview'],
+  ): void => {
+    const parsed = offerStatusSchema.safeParse(status);
+    if (!parsed.success) return;
+    setOffers((list) =>
+      list.map((o) =>
+        o.id === offerId
+          ? { ...o, status: parsed.data, ...(review ? { digitalReview: review } : {}) }
+          : o,
+      ),
+    );
+  };
 
   const handleOpenPropose = () => {
     setCatalogSearchOpen(false);
@@ -449,8 +487,27 @@ export function OfferList({
                         <div className="flex items-center gap-2 text-[11px] text-muted-foreground font-mono">
                           <span>SKU: {off.skuCode || 'None'}</span>
                           <span>•</span>
-                          <span className="capitalize">{off.condition.replace(/_/g, ' ')}</span>
+                          {off.productKind && off.productKind !== 'physical' ? (
+                            <span>{t(`digital.kind.${off.productKind}`)}</span>
+                          ) : (
+                            <span className="capitalize">{off.condition.replace(/_/g, ' ')}</span>
+                          )}
                         </div>
+                        {off.productKind && off.productKind !== 'physical' && off.digitalReview ? (
+                          <p
+                            className={
+                              off.digitalReview === 'not_approved'
+                                ? 'text-[11px] text-destructive'
+                                : 'text-[11px] text-muted-foreground'
+                            }
+                          >
+                            {off.digitalReview === 'not_approved' && off.digitalReviewNote
+                              ? t('digital.review.noteShort', { note: off.digitalReviewNote })
+                              : t(
+                                  `digital.review.${off.digitalReview === 'not_approved' ? 'notApproved' : off.digitalReview}`,
+                                )}
+                          </p>
+                        ) : null}
                       </td>
 
                       {/* Price */}
@@ -483,12 +540,20 @@ export function OfferList({
 
                       {/* Stock */}
                       <td className="px-4 py-3.5 space-y-0.5">
-                        <div className="font-medium text-foreground">
-                          {off.totalOnHand} {t('unitsOnHand')}
-                        </div>
-                        <p className="text-[11px] text-muted-foreground">
-                          {off.totalAvailable} {t('available')}
-                        </p>
+                        {off.productKind && off.productKind !== 'physical' ? (
+                          <p className="text-[11px] text-muted-foreground">
+                            {t('digital.noStock')}
+                          </p>
+                        ) : (
+                          <>
+                            <div className="font-medium text-foreground">
+                              {off.totalOnHand} {t('unitsOnHand')}
+                            </div>
+                            <p className="text-[11px] text-muted-foreground">
+                              {off.totalAvailable} {t('available')}
+                            </p>
+                          </>
+                        )}
                       </td>
 
                       {/* Buy Box */}
@@ -525,6 +590,8 @@ export function OfferList({
                           <StatusBadge tone="warning">{t('statusOutOfStock')}</StatusBadge>
                         ) : off.status === 'paused' ? (
                           <StatusBadge tone="neutral">{t('statusPaused')}</StatusBadge>
+                        ) : off.status === 'under_review' ? (
+                          <StatusBadge tone="warning">{t('statusUnderReview')}</StatusBadge>
                         ) : (
                           <StatusBadge tone="neutral">{off.status}</StatusBadge>
                         )}
@@ -550,16 +617,42 @@ export function OfferList({
                             )}
                           </Button>
 
-                          {/* Adjust Stock */}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleOpenStockAdjust(off)}
-                            title={t('actions.adjustStock')}
-                            className="h-7 w-7 p-0"
-                          >
-                            <Boxes className="h-3.5 w-3.5" />
-                          </Button>
+                          {/* Adjust Stock, or files / keys for a digital offer */}
+                          {off.productKind === 'digital_file' ||
+                          off.productKind === 'digital_key' ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setDigitalTarget(off)}
+                              title={
+                                off.productKind === 'digital_file'
+                                  ? t('digital.files.open')
+                                  : t('digital.keys.open')
+                              }
+                              aria-label={
+                                off.productKind === 'digital_file'
+                                  ? t('digital.files.open')
+                                  : t('digital.keys.open')
+                              }
+                              className="h-7 w-7 p-0"
+                            >
+                              {off.productKind === 'digital_file' ? (
+                                <FileText className="h-3.5 w-3.5" />
+                              ) : (
+                                <KeyRound className="h-3.5 w-3.5" />
+                              )}
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleOpenStockAdjust(off)}
+                              title={t('actions.adjustStock')}
+                              className="h-7 w-7 p-0"
+                            >
+                              <Boxes className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
 
                           {/* Edit Offer */}
                           <Button
@@ -619,7 +712,32 @@ export function OfferList({
       />
 
       {/* Propose Brand-New Product Modal */}
-      <ProposeProductModal open={proposeProductOpen} onOpenChange={setProposeProductOpen} />
+      <ProposeProductModal
+        open={proposeProductOpen}
+        onOpenChange={setProposeProductOpen}
+        digitalAllowed={digitalAllowed}
+      />
+
+      {/* plan/51: files or keys of a digital offer */}
+      {digitalTarget?.productKind === 'digital_file' ? (
+        <DigitalFilesDialog
+          open
+          onOpenChange={(o) => !o && setDigitalTarget(null)}
+          offerId={digitalTarget.id}
+          title={digitalTarget.productTitle?.en || digitalTarget.skuCode || digitalTarget.id}
+          allowed={digitalAllowed}
+          onChanged={(d) => applyDigitalStatus(d.offerId, d.status, d.review)}
+        />
+      ) : digitalTarget?.productKind === 'digital_key' ? (
+        <LicenseKeysDialog
+          open
+          onOpenChange={(o) => !o && setDigitalTarget(null)}
+          offerId={digitalTarget.id}
+          title={digitalTarget.productTitle?.en || digitalTarget.skuCode || digitalTarget.id}
+          allowed={digitalAllowed}
+          onChanged={(d) => applyDigitalStatus(d.offerId, d.status, d.review)}
+        />
+      ) : null}
 
       {/* Offer Form Modal (Create or Edit) */}
       <OfferFormModal

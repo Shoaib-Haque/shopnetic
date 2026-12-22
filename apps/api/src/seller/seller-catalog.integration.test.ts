@@ -565,6 +565,7 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
 
     const proposed = await controller.proposeProduct(mockReq, approvedSellerActor, {
       categoryId: cat!.id,
+      kind: 'physical',
       brandId: brand?.id,
       title: { en: s('Super Ergonomic Keyboard') },
       description: {
@@ -617,6 +618,7 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
 
     const proposed = await controller.proposeProduct(mockReq, approvedSellerActor, {
       categoryId: cat!.id,
+      kind: 'physical',
       title: { en: s('Resubmit Lamp') },
     });
 

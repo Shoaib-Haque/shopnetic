@@ -69,6 +69,9 @@ export class StockService {
         detail: 'cannot adjust stock on a pending product',
       });
     }
+    if (variant.product.kind !== 'physical') {
+      throw new AppError('DIGITAL_NO_STOCK', 422, { detail: 'a digital offer has no stock' });
+    }
 
     assertCan(actor, Permission.INVENTORY_MANAGE, { sellerId: offer.sellerId });
 

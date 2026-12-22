@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { effectiveTaxCodeSchema, taxCodeSchema } from './tax.js';
 import { ALLOWED_MEDIA_MIME_TYPES } from './media-type.js';
+import { productKindSchema } from './digital.js';
 
 /**
  * Catalog contracts. User-facing names are **localized fields** (`24` section 5):
@@ -561,6 +562,8 @@ export const productSchema = z.object({
   lastReviewNote: z.string().nullable().optional(),
   /** plan/33 TX-T3: own Stripe tax code (overrides the category); null = from the category. */
   taxCode: z.string().nullable(),
+  /** plan/51 DG-T4: physical, digital file or licence key. */
+  kind: productKindSchema.optional(),
   /** The code used for tax and where it comes from; set on single-product reads. */
   effectiveTaxCode: effectiveTaxCodeSchema.optional(),
   shadowDraft: productShadowDraftDtoSchema.nullable().optional(),
@@ -583,6 +586,8 @@ export const createProductRequestSchema = z.object({
   proposedBySellerId: z.string().uuid().nullish(),
   lastReviewNote: z.string().nullish(),
   taxCode: taxCodeSchema.nullish(),
+  /** plan/51 DG-T4; physical when left out. */
+  kind: productKindSchema.optional(),
 });
 export type CreateProductRequest = z.infer<typeof createProductRequestSchema>;
 
@@ -599,6 +604,8 @@ export const updateProductRequestSchema = z
     spec: productSpecSchema,
     lastReviewNote: z.string().nullable().optional(),
     taxCode: taxCodeSchema.nullable(),
+    /** plan/51 DG-T4: refused once the product has an offer. */
+    kind: productKindSchema,
     expectedUpdatedAt: z.string().optional(),
   })
   .partial();
@@ -614,6 +621,8 @@ export const sellerProposeProductRequestSchema = z.object({
   currency: currencySchema.nullish(),
   spec: productSpecSchema.optional(),
   initialVariantSku: z.string().trim().min(1).max(64).optional(),
+  /** plan/51 DG-D4: a digital kind only for a seller staff allowed. */
+  kind: productKindSchema.default('physical'),
 });
 export type SellerProposeProductRequest = z.infer<typeof sellerProposeProductRequestSchema>;
 

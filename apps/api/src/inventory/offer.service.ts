@@ -3,7 +3,9 @@ import { assertCan, Permission, type Actor } from '@shopnetic/auth';
 import {
   createOfferRequestSchema,
   currencySchema,
+  digitalReviewState,
   isValidDateYearRange,
+  type ProductKind,
   updateOfferRequestSchema,
   type CreateOfferRequest,
   type ListedCampaignPrice,
@@ -19,6 +21,7 @@ import type {
   Stock as StockRow,
   Warehouse as WarehouseRow,
 } from '@shopnetic/db';
+import { refreshDigitalOfferStatus } from '@shopnetic/payments';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AppError } from '../common/app-error.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -147,6 +150,15 @@ export class OfferService {
       isBuyboxWinner,
       isProductLive,
       productTitle,
+      productKind: variant?.product.kind ?? 'physical',
+      digitalReview:
+        !variant || variant.product.kind === 'physical'
+          ? null
+          : digitalReviewState({
+              approvedAt: offer.digitalApprovedAt,
+              reviewNote: offer.digitalReviewNote,
+            }),
+      digitalReviewNote: offer.digitalReviewNote,
       createdAt: offer.createdAt.toISOString(),
       updatedAt: offer.updatedAt.toISOString(),
       deletedAt: offer.deletedAt ? offer.deletedAt.toISOString() : null,
@@ -450,7 +462,19 @@ export class OfferService {
       });
     }
 
-    await this.assertVariantAndProductLive(data.variantId);
+    const kind = await this.assertVariantAndProductLive(data.variantId);
+    const digital = kind !== 'physical';
+    if (digital) {
+      // plan/51 DG-D4, DG-T28: only an allowed seller; no stock; staff review first.
+      if (seller.digitalAllowedAt === null) {
+        throw new AppError('DIGITAL_NOT_ALLOWED', 403, {
+          detail: 'this seller may not sell digital goods',
+        });
+      }
+      if (data.initialStock > 0 || data.warehouseId) {
+        throw new AppError('DIGITAL_NO_STOCK', 422, { detail: 'a digital offer has no stock' });
+      }
+    }
 
     const existing = await this.prisma.offer.findFirst({
       where: { sellerId, variantId: data.variantId, deletedAt: null },
@@ -523,8 +547,9 @@ export class OfferService {
     const compareAtMinor = data.compareAtMinor ? BigInt(data.compareAtMinor) : null;
 
     const created = await this.prisma.$transaction(async (tx) => {
-      const initialStatus =
-        data.status ?? (data.initialStock > 0 && data.warehouseId ? 'active' : 'out_of_stock');
+      const initialStatus = digital
+        ? 'under_review'
+        : (data.status ?? (data.initialStock > 0 && data.warehouseId ? 'active' : 'out_of_stock'));
 
       const offer = await tx.offer.create({
         data: {
@@ -538,8 +563,8 @@ export class OfferService {
           compareAtMinor,
           condition: data.condition,
           conditionNotes: data.conditionNotes ?? null,
-          handlingDays: data.handlingDays,
-          changedMindReturnable: data.changedMindReturnable,
+          handlingDays: digital ? 0 : data.handlingDays,
+          changedMindReturnable: digital ? false : data.changedMindReturnable,
           status: initialStatus,
           minQty: data.minQty,
           maxQty: data.maxQty ?? null,
@@ -584,7 +609,38 @@ export class OfferService {
     return this.serialize(created);
   }
 
+  /**
+   * plan/51 DG-T28: a digital offer's status follows its review and what it can sell. The seller
+   * may only pause it; any other status asks for the status to be worked out again.
+   */
   async update(
+    id: string,
+    raw: UpdateOfferRequest,
+    actor: Actor,
+    meta: RequestMeta,
+  ): Promise<Offer> {
+    if (raw.status === undefined) return this.updateOffer(id, raw, actor, meta);
+    const row = await this.prisma.offer.findUnique({
+      where: { id },
+      select: { variantId: true },
+    });
+    const kind = row ? await this.productKindOf(row.variantId) : 'physical';
+    if (kind === 'physical') return this.updateOffer(id, raw, actor, meta);
+    const status = raw.status === 'paused' ? 'paused' : 'out_of_stock';
+    await this.updateOffer(id, { ...raw, status }, actor, meta);
+    await this.prisma.$transaction((tx) => refreshDigitalOfferStatus(tx, id));
+    return this.get(id);
+  }
+
+  private async productKindOf(variantId: string): Promise<ProductKind> {
+    const variant = await this.prisma.variant.findUnique({
+      where: { id: variantId },
+      select: { product: { select: { kind: true } } },
+    });
+    return variant?.product.kind ?? 'physical';
+  }
+
+  private async updateOffer(
     id: string,
     raw: UpdateOfferRequest,
     actor: Actor,
@@ -974,7 +1030,7 @@ export class OfferService {
     return this.serialize(updated);
   }
 
-  private async assertVariantAndProductLive(variantId: string): Promise<void> {
+  private async assertVariantAndProductLive(variantId: string): Promise<ProductKind> {
     const variant = await this.prisma.variant.findUnique({
       where: { id: variantId },
       include: { product: true },
@@ -994,5 +1050,6 @@ export class OfferService {
         detail: 'cannot modify offer on a pending product',
       });
     }
+    return variant.product.kind;
   }
 }

@@ -59,6 +59,8 @@ export const NOTIFICATION_TYPES = [
   'seller.message_unanswered',
   // Platform campaigns (plan/49 CM-T12; in-app only).
   'seller.campaign_update',
+  // Digital goods (plan/51 DG-T21).
+  'seller.digital_file_refused',
 ] as const;
 
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);
@@ -95,6 +97,9 @@ export const notificationPayloadSchema = z.object({
   campaignSlug: z.string().optional(),
   campaignChange: campaignNoticeChangeSchema.optional(),
   count: z.number().int().positive().optional(),
+  /** Digital goods (plan/51 DG-T21): the offer and the refused file's name. */
+  offerId: z.string().uuid().optional(),
+  fileName: z.string().optional(),
 });
 export type NotificationPayload = z.infer<typeof notificationPayloadSchema>;
 
@@ -808,6 +813,16 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     lockedChannels: [],
     digestEligible: false,
     labelKey: 'events.sellerCampaignUpdate',
+  },
+  {
+    eventKey: 'seller.digital_file_refused',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.sellerDigitalFileRefused',
   },
   {
     eventKey: 'campaign.promo',
@@ -2541,6 +2556,21 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: null,
     bodyTemplate: 'News about your offers in {{campaignName}}.',
+  },
+  {
+    eventKey: 'seller.digital_file_refused',
+    channel: 'email',
+    locale: 'en',
+    subject: 'A file was refused: {{fileName}}',
+    bodyTemplate:
+      'Our virus check refused the file {{fileName}}. It cannot be sold.\n\nRemove it and upload a clean copy.\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.digital_file_refused',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'The file {{fileName}} was refused by the virus check.',
   },
 ];
 

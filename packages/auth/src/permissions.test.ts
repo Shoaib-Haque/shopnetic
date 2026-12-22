@@ -131,4 +131,15 @@ describe('permission catalog', () => {
       expect(ROLE_PERMISSIONS[role].includes(Permission.SHIPPING_LABELS_READ)).toBe(admin);
     }
   });
+
+  it('digital goods permissions match DG1 bundles (plan/51 DG-T22)', () => {
+    for (const role of SYSTEM_ROLES) {
+      expect(ROLE_PERMISSIONS[role].includes(Permission.SELLER_DIGITAL_MANAGE)).toBe(
+        role === Role.SELLER,
+      );
+      expect(ROLE_PERMISSIONS[role].includes(Permission.DIGITAL_MANAGE)).toBe(
+        role === Role.ADMIN || role === Role.SUPER_ADMIN,
+      );
+    }
+  });
 });

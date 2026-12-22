@@ -138,6 +138,8 @@ export const DomainEvent = {
   MESSAGING_THREAD_READ: 'messaging.thread_read',
   // campaigns (plan/49 CM-T12)
   CAMPAIGN_SELLER_NOTICE: 'campaign.seller_notice',
+  /** plan/51 DG-T21: the virus check refused a seller's file (seller outbox). */
+  DIGITAL_FILE_REFUSED: 'digital.file_refused',
   /** An offer's campaign price went on or off: buy box, search and open pages follow. */
   CAMPAIGN_OFFER_PRICE_CHANGED: 'campaign.offer_price_changed',
   /** CM-T37: campaign started >= 60s ago; dispatch buyer.campaign_started notice. */

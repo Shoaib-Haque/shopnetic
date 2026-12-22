@@ -680,7 +680,14 @@
       "resubmitSubtitle": "Fix what the reviewer asked for and send it back for review. The category and SKU stay as proposed.",
       "reviewNoteLabel": "Reviewer note",
       "resubmit": "Resubmit for review",
-      "resubmitting": "Resubmitting…"
+      "resubmitting": "Resubmitting…",
+      "kindLabel": "Kind of product",
+      "kinds": {
+        "physical": "Physical item",
+        "digital_file": "Digital download (files)",
+        "digital_key": "Licence key"
+      },
+      "digitalAsk": "To sell downloads or licence keys, ask Shopnetic support to turn on digital selling for your shop."
     },
     "buybox": {
       "title": "Buy Box Standing",
@@ -755,7 +762,102 @@
     "loadMore": "Load more",
     "loadingMore": "Loading more…",
     "loadMoreFailed": "Could not load more offers.",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "statusUnderReview": "Under review",
+    "digital": {
+      "formNote": "Digital product: no condition, shipping time, returns or stock here. After you save, add the files or keys from the offer list. Shopnetic checks the offer before buyers can see it.",
+      "kind": {
+        "digital_file": "Digital download",
+        "digital_key": "Licence key"
+      },
+      "noStock": "No warehouse stock",
+      "notAllowedLine": "Digital selling is off for your shop, so you can look but not change anything. Ask Shopnetic support to turn it on.",
+      "loading": "Loading…",
+      "tryAgain": "Try again",
+      "close": "Close",
+      "review": {
+        "waiting": "Waiting for Shopnetic review",
+        "approved": "Approved by Shopnetic",
+        "notApproved": "Not approved",
+        "waitingHint": "Shopnetic checks every digital offer before buyers can see it.",
+        "sellable": "Ready to sell",
+        "notSellable": {
+          "digital_file": "Needs at least one checked file, and no file still being checked or refused.",
+          "digital_key": "Needs at least one unused key.",
+          "physical": ""
+        },
+        "note": "Note from Shopnetic: {note}",
+        "noteShort": "Not approved: {note}"
+      },
+      "files": {
+        "title": "Files",
+        "open": "Files",
+        "rules": "PDF, EPUB, MP3, WAV, MP4, JPG, PNG or ZIP, up to 500 MB each, at most {max} files. Every file gets a virus check.",
+        "empty": "No files yet. Add the files buyers will download.",
+        "version": "version {n}",
+        "ready": "Ready",
+        "refused": "Refused",
+        "checking": "Being checked",
+        "replace": "Replace",
+        "remove": "Remove",
+        "cancel": "Cancel",
+        "dismiss": "Dismiss",
+        "add": "Add files",
+        "uploading": "Uploading {name}",
+        "uploaded": "{name} uploaded. It is being checked.",
+        "removed": "{name} removed",
+        "cancelled": "Upload cancelled.",
+        "badType": "{name}: this kind of file cannot be sold. Use PDF, EPUB, MP3, WAV, MP4, JPG, PNG or ZIP.",
+        "badSize": "{name}: files must be between 1 byte and 500 MB."
+      },
+      "keys": {
+        "title": "Licence keys",
+        "open": "Licence keys",
+        "count": {
+          "free": "{count} free",
+          "held": "{count} held",
+          "sold": "{count} sold",
+          "withdrawn": "{count} withdrawn"
+        },
+        "pasteLabel": "Paste keys, one per line",
+        "pastePlaceholder": "ABCD-1234-EFGH\nIJKL-5678-MNOP",
+        "rules": "Up to {max} keys at a time, 200 characters each. Repeats are skipped.",
+        "preview": "{count, plural, one {# key} other {# keys}} to add{tooLong, plural, =0 {} other {; # lines too long will be skipped}}.",
+        "tooMany": "Too many lines. Add at most {max} keys at a time.",
+        "none": "No keys found in the text.",
+        "import": "Import .txt or .csv",
+        "add": "Add keys",
+        "added": "{count, plural, =0 {No new keys added} one {# key added} other {# keys added}}",
+        "duplicates": "Skipped as already added: {list}",
+        "lineKey": "line {line} (…{last4})",
+        "tooLongLines": "Skipped as too long: lines {lines}",
+        "empty": "No keys yet.",
+        "status": {
+          "free": "Free",
+          "held": "Held",
+          "sold": "Sold",
+          "withdrawn": "Withdrawn"
+        },
+        "withdraw": "Withdraw",
+        "withdrawn": "Key …{last4} withdrawn",
+        "more": "Show more",
+        "importBad": "Use a .txt or .csv file under 512 KB."
+      },
+      "errors": {
+        "offline": "You seem to be offline. Check your connection and try again.",
+        "general": "Something went wrong on our side. Please try again.",
+        "DIGITAL_NOT_ALLOWED": "Digital selling is off for your shop. Ask Shopnetic support to turn it on.",
+        "DIGITAL_OFFER_NOT_FOUND": "This offer could not be found.",
+        "DIGITAL_WRONG_KIND": "This offer does not take this kind of item.",
+        "DIGITAL_FILE_LIMIT": "An offer can have at most {max} files.",
+        "DIGITAL_FILE_INVALID": "This file could not be accepted. Check its type and size and try again.",
+        "DIGITAL_FILE_NOT_FOUND": "This file is no longer there. The list was refreshed.",
+        "DIGITAL_KEY_NOT_FOUND": "This key is no longer there.",
+        "DIGITAL_KEY_NOT_FREE": "Only free keys can be withdrawn.",
+        "DIGITAL_KEYS_INVALID": "No keys found, or too many lines.",
+        "RATE_LIMITED": "Too many changes at once. Wait a minute and try again."
+      }
+    }
   },
   "orders": {
     "returnsTitle": "Returns",
@@ -1137,7 +1239,8 @@
       "campaign_started": "{campaign} has started with {count, plural, one {# of your offers} other {# of your offers}}",
       "campaign_sold_out": "{campaign}: {count, plural, one {# offer} other {# offers}} sold out at the deal price and went back to the normal price",
       "campaign_cancelled": "{campaign} was cancelled",
-      "campaign_expired": "{campaign} started before {count, plural, one {# offer was} other {# offers were}} decided"
+      "campaign_expired": "{campaign} started before {count, plural, one {# offer was} other {# offers were}} decided",
+      "seller_digital_file_refused": "The file {fileName} was refused by the virus check"
     }
   },
   "balance": {
@@ -1395,7 +1498,8 @@
       "sellerPayoutOutsideRecorded": "Payment recorded outside Stripe",
       "sellerMessageNew": "New message from a buyer (in-app only)",
       "sellerMessageUnanswered": "24-hour unanswered message reminder (in-app only)",
-      "sellerCampaignUpdate": "Campaign invitations, decisions and start (in-app only)"
+      "sellerCampaignUpdate": "Campaign invitations, decisions and start (in-app only)",
+      "sellerDigitalFileRefused": "File refused by the virus check"
     },
     "save": "Save preferences",
     "saved": "Notification preferences saved.",

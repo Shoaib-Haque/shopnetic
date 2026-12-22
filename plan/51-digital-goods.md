@@ -1,6 +1,6 @@
 # 51 — Digital goods: files and licence keys
 
-Status: DG0 built 2026-12-22 (probe run on the Stripe test sandbox, tables and rules; nothing visible), checked on review 2026-12-22. Owner decisions DG-D1 to DG-D6 taken; proposals DG-P1 to DG-P10 accepted when the owner started DG0 (2026-12-22).
+Status: DG0 built 2026-12-22 (probe run on the Stripe test sandbox, tables and rules; nothing visible), checked on review 2026-12-22. DG1 built 2026-12-22 (staff switch, product kind, files with virus check, keys, staff review); not yet checked on review. Owner decisions DG-D1 to DG-D6 taken; proposals DG-P1 to DG-P10 accepted when the owner started DG0 (2026-12-22).
 Phase: `21` Phase 2b #5 (after shipping `50`, before recommendations v1).
 Related: `42-order-lifecycle.md` (seller part, ledger), `44-stripe-payments.md` (card holds), `45-payouts.md` (escrow release), `33-tax-and-vat-engine.md`, `34-coupons-and-promotions.md`, `46-invoices.md`, `47-returns.md` (refund per item), `35-reviews-ratings-and-disputes.md` (disputes), `50-shipping.md` (boxes), `15-realtime-and-notifications.md`.
 
@@ -112,6 +112,15 @@ The buyer sees one order of $39.50 and two lines on the card statement. If the e
 - **DG-T26 Charging at once works:** a hold charged right after it was made gives the charge and the card fee straight away.
 - **DG-T27 One chat per part** (`48`): a mixed order has two chats with the same seller, one per part. Merging them is left out (section 7).
 
+### 4.7 Added in DG1 (2026-12-22)
+
+- **DG-T28 Staff review of every digital offer.** A digital offer starts "Under review". Staff approve it, or reject it with a note (5 to 500 characters) that the seller sees. New columns on `inventory.offer`: `digital_approved_at`, `digital_approved_by`, `digital_review_note` (migration `20270122100000_digital_dg1_offer_review`). The offer status is worked out by one rule (`digitalOfferStatus` in contracts, `refreshDigitalOfferStatus` in payments) after every file, key and review change: paused or suppressed stays; not approved → "Under review"; approved → "Active" when it can be sold, else "Out of stock". It can be sold when a file offer has at least one checked file and none waiting or refused, or a key offer has at least one free key. Approve is refused until then. A seller can pause and resume, but cannot set "Active" by hand.
+- **DG-T29 File versions.** Replacing a file makes version + 1 with the same root; the old version gets `replaced_at` at once (one live version per root), and the new one waits for the check. In DG3 a download takes the newest checked version of the root, so buyers keep the old copy until the new one passes. Removing a file sets `replaced_at` and `delete_after` to now. Storage keys are `digital/<offerId>/…`, private, never under the public media prefixes.
+- **DG-T30 File checks before the virus check.** Name ending, type and size (DG-P5), then the first bytes must match the ending (a program renamed to `.pdf` is refused), and a SHA-256 is kept. Uploads stream to disk with a 500 MB cap.
+- **DG-T31 Virus check.** The workers job `digital-file-scan` runs every minute and sends up to 3 waiting files to clamd over TCP (`INSTREAM`, `CLAMD_HOST` / `CLAMD_PORT`). No scanner or scanner down → files stay "Being checked" (F4). A refused file writes the `digital.file_refused` event; the seller gets a bell and a locked email ("seller.digital_file_refused"). Local clamd: `docker compose -f infra/docker/docker-compose.yml --profile scan up -d clamav` (not started by default).
+- **DG-T32 Keys.** Stored encrypted with the secret box; a keyed hash (purpose `license-key`) finds repeats in the batch and in the offer. Up to 1000 lines at a time, 200 characters each, a first line "key" is skipped. Screens and API show only the last 4 characters and the counts. A seller can withdraw a free key.
+- **DG-T8 as built in DG1:** a digital offer has no stock rows and no warehouse (initial stock or stock edits are refused with `DIGITAL_NO_STOCK`), so the buy box, cart and product page see 0 available and buyers cannot buy it. The stock readers learn about keys and files in DG2 and DG3, not DG1.
+
 ## 5. Batches
 
 ### DG0 as built (2026-12-22)
@@ -140,6 +149,14 @@ The buyer sees one order of $39.50 and two lines on the card statement. If the e
   - *Cash on delivery:* `cod.ts` and checkout.
 - **Also found:** the SH4a test `label-data.integration.test.ts` made a return label without a return, which SH6's `label_return_check` refuses; the test now gives it a return (separate commit).
 
+### DG1 as built (2026-12-22)
+
+- **Permissions:** `seller:digital:manage` (seller bundle), `digital:manage` (Admin and Super Admin). They reach the database with `pnpm --filter @shopnetic/db db:seed`; sellers and staff sign in again.
+- **API:** seller `GET /seller/v1/digital/offers/:offerId`, `POST …/files/upload-url`, `POST …/files`, `DELETE …/files/:fileId`, `GET|POST …/keys`, `POST …/keys/:keyId/withdraw`. Staff `PUT /admin/v1/digital/sellers/:sellerId` (`{ allowed }`), `GET /admin/v1/digital/offers?review=waiting|approved|not_approved|all`, `GET /admin/v1/digital/offers/:offerId`, `POST …/review` (with `expectedUpdatedAt`), `POST /admin/v1/digital/files/:fileId/link` (checked files only, 5-minute link, audited). Audit actions: `seller.digital_allowed`, `seller.digital_disallowed`, `catalog.product_kind_changed`, `digital.file_opened`, `digital.offer_approved`, `digital.offer_rejected`.
+- **Seller portal:** kind choice in "Propose a product" only for an allowed shop (else a line on how to ask); offer form hides condition, shipping time, returns and stock for a digital product; offer list shows the kind, the review state with the note, and a Files or Keys button; Files window (upload with progress and cancel, "Being checked" / "Ready" / "Refused", replace, remove, checks every 10 s while a file waits); Keys window (paste, .txt/.csv import, result with repeats by line, last 4 only, counts, withdraw, show more). `?digital=<offerId>` opens the window (link in the refused-file notice).
+- **Admin:** "Digital selling" switch in the seller window; page Catalog → Digital review (tabs waiting / not approved / approved / all, `?target=<offerId>`), detail with files (open checked ones), key counts, approve, reject with note; product form has the kind (refused with a clear message once the product has an offer).
+- **Tests:** API `digital-dg1.integration.test.ts` (8), file signature unit test (3), workers clamd / dispatch / scan sweeper (8), contracts and auth tests, seller dialogs (8), admin review (8).
+- **A5 note:** the storefront label "Instant download" / "Licence key" comes with the storefront work in DG5; in DG1 A5 checks the staff review.
 
 | Batch | Contents | Done when |
 | --- | --- | --- |
@@ -208,6 +225,8 @@ DG2 has the highest risk: it changes the code that every order uses. It ships al
 Subscriptions, streaming in the browser, automatic updates, activation limits and checks of keys, keys from the seller's own server, watermarks with the buyer's name, gifts, sales outside the USA, refunds started by the seller.
 
 ## Changelog
+
+- 2026-12-22 — DG1 built (Claude): DG-T28 to DG-T32 added, DG-T8 as built noted, "DG1 as built" in section 5. Not yet checked on review.
 
 - 2026-12-22 — DG0 checked on review: migration applied, 5 `digital` tables, all 108 products and 168 seller parts physical; buyer's 50 old orders and the seller's orders open through the API, product page opens, no API errors. Review build needs the review API running (no code change).
 - 2026-12-22 — DG0 built (Claude): probe run on the Stripe test sandbox (section 5), migration `20270121100000_digital_dg0_schema`, contracts `digital.ts`, DG-T24 to DG-T27 added. Proposals DG-P1 to DG-P10 accepted. Not yet checked on review.

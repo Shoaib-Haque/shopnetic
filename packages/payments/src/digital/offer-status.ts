@@ -1,0 +1,63 @@
+import { digitalOfferSellable, digitalOfferStatus, type ProductKind } from '@shopnetic/contracts';
+import type { Prisma } from '@shopnetic/db';
+
+/** What a digital offer has to sell: live files by scan result and free keys (plan/51 DG-T28). */
+export async function digitalOfferStock(
+  tx: Prisma.TransactionClient,
+  offerId: string,
+): Promise<{ cleanFiles: number; otherFiles: number; freeKeys: number }> {
+  const [files, freeKeys] = await Promise.all([
+    tx.digitalFile.groupBy({
+      by: ['scanStatus'],
+      where: { offerId, replacedAt: null },
+      _count: { _all: true },
+    }),
+    tx.licenseKey.count({ where: { offerId, status: 'free' } }),
+  ]);
+  let cleanFiles = 0;
+  let otherFiles = 0;
+  for (const f of files) {
+    if (f.scanStatus === 'clean') cleanFiles += f._count._all;
+    else otherFiles += f._count._all;
+  }
+  return { cleanFiles, otherFiles, freeKeys };
+}
+
+/**
+ * Sets a digital offer's status from its review and what it can sell, after any change to its
+ * files, keys or review. Locks the offer row so two changes do not race. Returns the new status,
+ * or null when the offer is not a digital one.
+ */
+export async function refreshDigitalOfferStatus(
+  tx: Prisma.TransactionClient,
+  offerId: string,
+): Promise<string | null> {
+  await tx.$queryRaw`SELECT id FROM inventory.offer WHERE id = ${offerId}::uuid FOR UPDATE`;
+  const offer = await tx.offer.findUnique({
+    where: { id: offerId },
+    select: {
+      status: true,
+      digitalApprovedAt: true,
+      deletedAt: true,
+      variantId: true,
+    },
+  });
+  if (!offer || offer.deletedAt) return null;
+  const variant = await tx.variant.findUnique({
+    where: { id: offer.variantId },
+    select: { product: { select: { kind: true } } },
+  });
+  if (!variant) return null;
+  const kind: ProductKind = variant.product.kind;
+  if (kind === 'physical') return null;
+  const stock = await digitalOfferStock(tx, offerId);
+  const next = digitalOfferStatus({
+    current: offer.status,
+    approved: offer.digitalApprovedAt !== null,
+    sellable: digitalOfferSellable(kind, stock),
+  });
+  if (next !== offer.status) {
+    await tx.offer.update({ where: { id: offerId }, data: { status: next } });
+  }
+  return next;
+}

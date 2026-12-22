@@ -7,6 +7,7 @@ import {
   type CreateProductRequest,
   type EffectiveTaxCode,
   type Product,
+  type ProductKind,
   type ProductDescription,
   type ProductDescriptionDoc,
   type ProductListStatus,
@@ -208,6 +209,7 @@ export class ProductService {
           ...(input.proposedBySellerId ? { proposedBySellerId: input.proposedBySellerId } : {}),
           ...(input.lastReviewNote ? { lastReviewNote: input.lastReviewNote } : {}),
           ...(input.taxCode ? { taxCode: input.taxCode } : {}),
+          ...(input.kind ? { kind: input.kind } : {}),
         },
       });
       await writeCatalogOutbox(tx, 'product', 'product.created', row.id, {
@@ -236,6 +238,35 @@ export class ProductService {
     return view;
   }
 
+  /** plan/51 DG-T4: the kind changes only while the product has no offer at all. */
+  private async changeKind(
+    current: { id: string; kind: ProductKind },
+    kind: ProductKind,
+    actor: Actor,
+    meta: RequestMeta,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM catalog.product WHERE id = ${current.id}::uuid FOR UPDATE`;
+      const variants = await tx.variant.findMany({
+        where: { productId: current.id },
+        select: { id: true },
+      });
+      const offers = await tx.offer.count({
+        where: { variantId: { in: variants.map((v) => v.id) } },
+      });
+      if (offers > 0) {
+        throw new AppError('PRODUCT_KIND_LOCKED', 409, {
+          detail: 'the kind cannot change once the product has an offer',
+        });
+      }
+      await tx.product.update({ where: { id: current.id }, data: { kind } });
+    });
+    await this.record(actor, 'catalog.product_kind_changed', current.id, meta, {
+      before: { kind: current.kind },
+      after: { kind },
+    });
+  }
+
   async update(
     id: string,
     input: UpdateProductRequest,
@@ -247,6 +278,12 @@ export class ProductService {
       throw new AppError('CONFLICT', 409, {
         detail: 'product was modified concurrently; reload and try again',
       });
+    }
+    if (input.kind !== undefined && input.kind !== current.kind) {
+      await this.changeKind(current, input.kind, actor, meta);
+      const { kind: _kind, expectedUpdatedAt: _seen, ...rest } = input;
+      if (Object.keys(rest).length === 0) return this.get(id);
+      return this.update(id, rest, actor, meta);
     }
 
     if (current.status === 'pending') {
@@ -896,6 +933,7 @@ function toView(row: ProductRow): Product {
     proposedBySellerId: row.proposedBySellerId,
     lastReviewNote: row.lastReviewNote,
     taxCode: row.taxCode,
+    kind: row.kind,
     archivedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

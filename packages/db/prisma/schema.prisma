@@ -1302,6 +1302,11 @@ model Offer {
   status                OfferStatus    @default(active)
   minQty                Int            @default(1) @map("min_qty")
   maxQty                Int?           @map("max_qty")
+  /// plan/51 DG-T28: staff approved the files or keys of a digital offer (both or neither).
+  digitalApprovedAt     DateTime?      @map("digital_approved_at") @db.Timestamptz(3)
+  digitalApprovedBy     String?        @map("digital_approved_by") @db.Uuid
+  /// Why staff did not approve it yet (5..500 characters); cleared on approval.
+  digitalReviewNote     String?        @map("digital_review_note")
   /// plan/47 RT-T4: seller switch for changed-mind returns.
   changedMindReturnable Boolean        @default(true) @map("changed_mind_returnable")
   createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)

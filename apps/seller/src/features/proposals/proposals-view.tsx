@@ -11,6 +11,8 @@ import { LocalTime } from '@/features/orders/local-time';
 
 export interface ProposalsViewProps {
   initialProposals: Product[];
+  /** plan/51 DG-D4: staff allowed this shop to sell digital goods. */
+  digitalAllowed?: boolean;
 }
 
 type ProposalState = 'pending' | 'approved' | 'rejected' | 'draft' | 'archived';
@@ -31,7 +33,7 @@ const TONE: Record<ProposalState, StatusTone> = {
   archived: 'neutral',
 };
 
-export function ProposalsView({ initialProposals }: ProposalsViewProps) {
+export function ProposalsView({ initialProposals, digitalAllowed = false }: ProposalsViewProps) {
   const t = useTranslations('proposals');
   const locale = useLocale();
   const [proposals, setProposals] = useState<Product[]>(initialProposals);
@@ -150,7 +152,12 @@ export function ProposalsView({ initialProposals }: ProposalsViewProps) {
         </div>
       )}
 
-      <ProposeProductModal open={proposeOpen} onOpenChange={setProposeOpen} onProposed={upsert} />
+      <ProposeProductModal
+        open={proposeOpen}
+        onOpenChange={setProposeOpen}
+        onProposed={upsert}
+        digitalAllowed={digitalAllowed}
+      />
       <ProposeProductModal
         open={editing !== null}
         onOpenChange={(open) => {

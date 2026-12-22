@@ -14,6 +14,8 @@ import {
   isSupportedCurrency,
   minorToDecimal,
   plainTextToDoc,
+  PRODUCT_KINDS,
+  productKindSchema,
 } from '@shopnetic/contracts';
 import {
   Button,
@@ -57,6 +59,8 @@ export interface ProposeProductModalProps {
   onProposed?: (product: Product) => void;
   /** A rejected (draft) proposal to edit and resubmit. Category and SKU stay fixed. */
   product?: Product | null;
+  /** plan/51 DG-D4: staff allowed this shop to sell digital goods. */
+  digitalAllowed?: boolean;
 }
 
 const proposeFormSchema = z
@@ -68,6 +72,7 @@ const proposeFormSchema = z
     price: z.string().trim().optional().or(z.literal('')),
     currency: currencySchema,
     description: z.string().trim().max(2000).optional().or(z.literal('')),
+    kind: productKindSchema,
   })
   .superRefine((data, ctx) => {
     if (data.price && data.price.trim() !== '') {
@@ -95,6 +100,7 @@ function formValuesFor(product: Product | null | undefined): ProposeFormValues {
       price: '',
       currency: 'USD',
       description: '',
+      kind: 'physical',
     };
   }
   const currency = isSupportedCurrency(product.currency) ? product.currency : 'USD';
@@ -106,6 +112,7 @@ function formValuesFor(product: Product | null | undefined): ProposeFormValues {
     price: product.basePriceMinor ? minorToDecimal(product.basePriceMinor, currency) : '',
     currency,
     description: docToPlainText(product.description?.['en']),
+    kind: product.kind ?? 'physical',
   };
 }
 
@@ -114,6 +121,7 @@ export function ProposeProductModal({
   onOpenChange,
   onProposed,
   product,
+  digitalAllowed = false,
 }: ProposeProductModalProps) {
   const isResubmit = Boolean(product);
   const t = useTranslations('offers');
@@ -230,6 +238,7 @@ export function ProposeProductModal({
             basePriceMinor: pMinor ? Number(pMinor) : null,
             currency: data.price?.trim() ? data.currency : null,
             initialVariantSku: data.sku?.trim() || undefined,
+            kind: digitalAllowed ? data.kind : 'physical',
           });
 
       notify.saved(
@@ -369,6 +378,36 @@ export function ProposeProductModal({
                 />
               </Field>
             )}
+
+            {/* plan/51: kind of product; digital only for an allowed shop */}
+            {!isResubmit && digitalAllowed ? (
+              <Field label={t('propose.kindLabel')} htmlFor="prop-kind">
+                <Controller
+                  control={control}
+                  name="kind"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      disabled={isSubmitting}
+                    >
+                      <SelectTrigger id="prop-kind">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {PRODUCT_KINDS.map((k) => (
+                          <SelectItem key={k} value={k}>
+                            {t(`propose.kinds.${k}`)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </Field>
+            ) : !isResubmit ? (
+              <p className="text-xs text-muted-foreground">{t('propose.digitalAsk')}</p>
+            ) : null}
 
             {/* Product Title */}
             <Field label={t('propose.titleLabel')} htmlFor="prop-title" error={fieldError('title')}>

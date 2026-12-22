@@ -329,6 +329,32 @@ export const ErrorCode = {
   SLOT_FULL: 'SLOT_FULL',
   /** CM-T43: category banner or featured row overlaps an existing item. */
   SLOT_OVERLAP: 'SLOT_OVERLAP',
+  /** An uploaded file has no bytes. */
+  MEDIA_FILE_EMPTY: 'MEDIA_FILE_EMPTY',
+  /** plan/51 DG-D4: staff have not allowed this seller to sell digital goods. */
+  DIGITAL_NOT_ALLOWED: 'DIGITAL_NOT_ALLOWED',
+  /** plan/51: no digital offer with this id for this seller. */
+  DIGITAL_OFFER_NOT_FOUND: 'DIGITAL_OFFER_NOT_FOUND',
+  /** plan/51: files on a key product, keys on a file product, or either on a physical one. */
+  DIGITAL_WRONG_KIND: 'DIGITAL_WRONG_KIND',
+  /** plan/51 DG-P5: an offer has at most 10 files. */
+  DIGITAL_FILE_LIMIT: 'DIGITAL_FILE_LIMIT',
+  /** plan/51 DG-P5: file type not allowed, its bytes do not match its name, or over 500 MB. */
+  DIGITAL_FILE_INVALID: 'DIGITAL_FILE_INVALID',
+  DIGITAL_FILE_NOT_FOUND: 'DIGITAL_FILE_NOT_FOUND',
+  /** plan/51 DG-P6: a file is opened only after the virus check passed. */
+  DIGITAL_FILE_NOT_CLEAN: 'DIGITAL_FILE_NOT_CLEAN',
+  DIGITAL_KEY_NOT_FOUND: 'DIGITAL_KEY_NOT_FOUND',
+  /** plan/51: only a free key can be withdrawn. */
+  DIGITAL_KEY_NOT_FREE: 'DIGITAL_KEY_NOT_FREE',
+  /** plan/51: no key in the text, or more than 1,000 lines. */
+  DIGITAL_KEYS_INVALID: 'DIGITAL_KEYS_INVALID',
+  /** plan/51 DG-T28: approve needs a clean file (and none waiting or refused) or a free key. */
+  DIGITAL_REVIEW_NOT_READY: 'DIGITAL_REVIEW_NOT_READY',
+  /** plan/51 DG-T4: the kind of a product cannot change once it has an offer. */
+  PRODUCT_KIND_LOCKED: 'PRODUCT_KIND_LOCKED',
+  /** plan/51: a digital offer has no warehouse stock. */
+  DIGITAL_NO_STOCK: 'DIGITAL_NO_STOCK',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

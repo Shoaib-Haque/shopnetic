@@ -58,6 +58,16 @@ const envSchema = z.object({
   OUTBOX_START_AT: z.string().optional(),
   ORDER_DEADLINE_START_AT: z.string().optional(),
 
+  // Virus scanner for digital files (plan/51 DG-P6): a ClamAV daemon on our own server. Unset =
+  // files stay "Being checked". clamd's StreamMaxLength must be at least 500M.
+  CLAMD_HOST: z.string().min(1).optional(),
+  CLAMD_PORT: z
+    .preprocess((v) => (v ? Number(v) : 3310), z.number().int().positive())
+    .default(3310),
+  CLAMD_TIMEOUT_MS: z
+    .preprocess((v) => (v ? Number(v) : 300_000), z.number().int().positive())
+    .default(300_000),
+
   // Payment provider of the settle sweeper; same value as apps/api (plan/42 section 5).
   PAYMENT_PROVIDER: z.enum(['fake', 'stripe']).default('fake'),
   STRIPE_SECRET_KEY: z.string().optional(),

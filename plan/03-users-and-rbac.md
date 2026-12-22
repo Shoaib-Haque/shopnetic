@@ -202,6 +202,7 @@ this doc uses ✅ / — / ⚠️, see the legend at the top.)
 | `campaign:manage`                                   | —     | —      | —             | yes     | yes         |
 | `shipping:manage`                                   | —     | —      | —             | yes     | yes         |
 | `shipping:labels:read`                              | —     | —      | —             | yes     | yes         |
+| `digital:manage`                                    | —     | —      | —             | yes     | yes         |
 | `cash:receive`                                      | —     | —      | —             | yes     | yes         |
 | `payment:reconcile`                                 | —     | —      | —             | yes     | yes         |
 | `report:read`                                       | —     | —      | —             | yes     | yes         |
@@ -215,6 +216,7 @@ this doc uses ✅ / — / ⚠️, see the legend at the top.)
 | `seller:messages:reply` (own)                       | —     | yes    | —             | —       | —           |
 | `seller:campaigns:join` (own)                       | —     | yes    | —             | —       | —           |
 | `seller:shipments:manage` (own)                     | —     | yes    | —             | —       | —           |
+| `seller:digital:manage` (own)                       | —     | yes    | —             | —       | —           |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `commission:configure`                              | —     | —      | —             | —       | yes         |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
@@ -373,6 +375,7 @@ Group 5: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-12-22 — `51` DG1: added `seller:digital:manage` (Seller; files and keys of the shop's digital offers, only while staff allow the shop) and `digital:manage` (Admin, Super Admin; allow a shop, review digital offers, open checked files). Existing databases get them from `db:seed`; staff and sellers sign in again.
 - 2026-12-16 — `50` SH0: added `seller:shipments:manage` (Seller) and `shipping:labels:read` (Admin, Super Admin). Existing databases get them from `db:seed`. Nothing uses them until SH3 and SH4.
 - 2026-12-15 — `49` CM0: added `campaign:manage` (Admin, Super Admin) and `seller:campaigns:join` (Seller); seeded by `packages/db/prisma/seed.ts`. Nothing uses them until CM1.
 - 2026-12-15 — `48` MS0: added `message:send` (Buyer), `seller:messages:reply` (Seller), `message:moderate` (Service Admin, Admin, Super Admin), and `message:investigate` (Admin, Super Admin); seeded by `packages/db/prisma/seed.ts`.

@@ -105,6 +105,8 @@ function messageFor(
       return t('items.seller_return_escalated', { returnNumber });
     case 'seller.return_escalation_decided':
       return t('items.seller_return_escalation_decided', { returnNumber });
+    case 'seller.digital_file_refused':
+      return t('items.seller_digital_file_refused', { fileName: item.payload.fileName ?? '' });
     default:
       return number;
   }
@@ -279,15 +281,19 @@ export function SellerNotificationBell({ locale }: { locale: string }) {
           : `/${locale}/messages`
         : PAYOUT_TYPES.has(item.type)
           ? `/${locale}/balance`
-          : item.type === 'seller.campaign_update'
-            ? item.payload.campaignId
-              ? `/${locale}/campaigns/${item.payload.campaignId}`
-              : `/${locale}/campaigns`
-            : item.payload.returnNumber
-              ? `/${locale}/returns?return=${encodeURIComponent(item.payload.returnNumber)}`
-              : item.payload.subOrderId
-                ? `/${locale}/orders/${item.payload.subOrderId}`
-                : `/${locale}/orders`;
+          : item.type === 'seller.digital_file_refused'
+            ? item.payload.offerId
+              ? `/${locale}/offers?digital=${encodeURIComponent(item.payload.offerId)}`
+              : `/${locale}/offers`
+            : item.type === 'seller.campaign_update'
+              ? item.payload.campaignId
+                ? `/${locale}/campaigns/${item.payload.campaignId}`
+                : `/${locale}/campaigns`
+              : item.payload.returnNumber
+                ? `/${locale}/returns?return=${encodeURIComponent(item.payload.returnNumber)}`
+                : item.payload.subOrderId
+                  ? `/${locale}/orders/${item.payload.subOrderId}`
+                  : `/${locale}/orders`;
     router.push(target);
   };
 

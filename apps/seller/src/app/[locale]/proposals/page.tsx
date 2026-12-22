@@ -33,7 +33,10 @@ export default async function ProposalsPage({ params }: ProposalsPageProps) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <ProposalsView initialProposals={initialProposals} />
+      <ProposalsView
+        initialProposals={initialProposals}
+        digitalAllowed={Boolean(seller.digitalAllowedAt)}
+      />
     </div>
   );
 }

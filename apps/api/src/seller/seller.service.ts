@@ -106,6 +106,7 @@ function serializeSeller(
     ratingCount: seller.ratingCount,
     replyBucket: seller.replyBucket ?? null,
     ...(includeStripePayouts ? { stripePayouts: serializeStripePayouts(seller) } : {}),
+    digitalAllowedAt: seller.digitalAllowedAt ? seller.digitalAllowedAt.toISOString() : null,
     createdAt: seller.createdAt.toISOString(),
     updatedAt: seller.updatedAt.toISOString(),
     deletedAt: seller.deletedAt ? seller.deletedAt.toISOString() : null,

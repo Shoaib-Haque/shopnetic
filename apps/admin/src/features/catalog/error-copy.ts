@@ -26,6 +26,7 @@ const CODE_TO_KEY: Record<string, string> = {
   VALUE_SET_TYPE_MISMATCH: 'errors.valueSetTypeMismatch',
   VALUE_SET_ARCHIVED: 'errors.valueSetArchived',
   PRODUCT_SLUG_TAKEN: 'errors.productSlugTaken',
+  PRODUCT_KIND_LOCKED: 'errors.productKindLocked',
   PRODUCT_CATEGORY_INVALID: 'errors.productCategoryInvalid',
   PRODUCT_BRAND_INVALID: 'errors.productBrandInvalid',
   PRODUCT_BRAND_REQUIRED: 'errors.productBrandRequired',

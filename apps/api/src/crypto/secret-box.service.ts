@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 
@@ -46,6 +46,15 @@ export class SecretBoxService {
     const decipher = createDecipheriv(ALGO, this.key, ub64(ivB64));
     decipher.setAuthTag(ub64(tagB64));
     return Buffer.concat([decipher.update(ub64(dataB64)), decipher.final()]).toString('utf8');
+  }
+
+  /**
+   * Keyed hash of a secret, to find duplicates without decrypting (plan/51 DG-T6). The key is
+   * derived from the secret-box key and `purpose`, so hashes of one purpose mean nothing elsewhere.
+   */
+  keyedHash(purpose: string, value: string): string {
+    const subKey = createHmac('sha256', this.key).update(`keyed-hash:${purpose}`).digest();
+    return createHmac('sha256', subKey).update(value, 'utf8').digest('hex');
   }
 }
 

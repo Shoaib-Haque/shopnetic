@@ -4,6 +4,7 @@ import {
   BellRing,
   BookOpen,
   Boxes,
+  FileDown,
   Calculator,
   ClipboardCheck,
   ClipboardList,
@@ -207,6 +208,12 @@ export const NAV_SECTIONS: NavSection[] = [
       { key: 'valueSets', path: '/catalog/value-sets', icon: ListChecks },
       { key: 'products', path: '/catalog/products', icon: Boxes },
       { key: 'reviewQueue', path: '/catalog/review-queue', icon: ClipboardCheck },
+      {
+        key: 'digitalReview',
+        path: '/catalog/digital-review',
+        icon: FileDown,
+        requiredPermission: 'digital:manage',
+      },
       {
         key: 'customerReviews',
         path: '/reviews',

@@ -38,6 +38,8 @@ export const Permission = {
   SELLER_CAMPAIGNS_JOIN: 'seller:campaigns:join',
   /** Split a box, get and void carrier labels for the seller's shop (plan/50 SH-T30). */
   SELLER_SHIPMENTS_MANAGE: 'seller:shipments:manage',
+  /** plan/51 DG-T22: files and licence keys of the shop's digital offers. */
+  SELLER_DIGITAL_MANAGE: 'seller:digital:manage',
 
   // Trust & safety (staff, scope: global)
   REVIEW_MODERATE: 'review:moderate',
@@ -82,6 +84,8 @@ export const Permission = {
   SHIPPING_MANAGE: 'shipping:manage',
   /** See carrier labels and what they cost (plan/50 SH-T30). Admin, Super Admin. */
   SHIPPING_LABELS_READ: 'shipping:labels:read',
+  /** plan/51 DG-T22: allow a seller to sell digital goods, review digital offers. Never reads a key. */
+  DIGITAL_MANAGE: 'digital:manage',
   REPORT_READ: 'report:read',
   /** Read platform finance reports (commission, platform discounts, card fees, chargebacks, tax, payouts; plan/30 RP-D4). Admin and Super Admin only. */
   REPORT_FINANCE_READ: 'report:finance:read',
@@ -188,6 +192,7 @@ const SELLER_PERMS: Permission[] = [
   P.SELLER_MESSAGES_REPLY,
   P.SELLER_CAMPAIGNS_JOIN,
   P.SELLER_SHIPMENTS_MANAGE,
+  P.SELLER_DIGITAL_MANAGE,
 ];
 
 /** Nothing else: no catalog, no audit log (plan/42 section 5). */
@@ -233,6 +238,7 @@ const ADMIN_PERMS: Permission[] = [
   P.CMS_MANAGE,
   P.SHIPPING_MANAGE,
   P.SHIPPING_LABELS_READ,
+  P.DIGITAL_MANAGE,
   P.REPORT_READ,
   P.REPORT_FINANCE_READ,
   P.RETURN_MANAGE,

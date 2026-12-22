@@ -349,6 +349,7 @@ The table below is the older design and is not built.
 
 ## Changelog
 
+- 2026-12-22 — `51` DG1: `inventory.offer.digital_approved_at`, `digital_approved_by` (both set or both empty) and `digital_review_note` (5 to 500 characters) for the staff review of digital offers (migration `20270122100000_digital_dg1_offer_review`; DG-T28 in `51`).
 - 2026-12-22 — `51` DG0: `catalog.product.kind`, `orders.sub_order.kind`, `payment.checkout_authorization.kind`, `seller.seller.digital_allowed_at/_by`, and schema `digital` with `file`, `license_key`, `access`, `download_allowance`, `access_event` (migration `20270121100000_digital_dg0_schema`; rules in `51` section 5).
 - 2026-12-18 — `50` SH5a: `orders.CancelReason` (`carrier_lost`), `ledger.LedgerJournalType` (`carrier_loss`), `shipping.label` tracking columns (`tracking_status`, `tracking_substatus`, `first_scan_at`, `last_event_at`, `checked_at`, `no_scan_reminded_at`), and `shipping.tracking_event` (migrations `20270119100000`, `20270119100100`).
 - 2026-12-17 — `50` SH4a steps 4 to 6: `shipping.label.fallback_rates` (JSON, default `[]`, backup rates of other carriers for SH-T42a; migration `20270118100200`).
