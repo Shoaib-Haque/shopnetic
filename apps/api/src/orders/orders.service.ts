@@ -98,6 +98,7 @@ export class OrdersService {
         placedAt: o.placedAt.toISOString(),
         sellerNames: Array.from(sellerNames),
         itemThumbnails,
+        allDigital: o.subOrders.length > 0 && o.subOrders.every((so) => so.kind === 'digital'),
       };
     });
 

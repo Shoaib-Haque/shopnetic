@@ -237,6 +237,8 @@ export const orderSummaryViewSchema = z.object({
   placedAt: z.string().datetime(),
   sellerNames: z.array(z.string()),
   itemThumbnails: z.array(z.string()),
+  /** plan/51 DG-T3: every part is digital, so the order reads "Ready", never "Delivered". */
+  allDigital: z.boolean().default(false),
 });
 export type OrderSummaryView = z.infer<typeof orderSummaryViewSchema>;
 

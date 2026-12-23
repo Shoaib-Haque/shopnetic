@@ -21,6 +21,7 @@ const order: OrderSummaryView = {
   placedAt: '2026-12-01T10:00:00.000Z',
   sellerNames: ['Apex Sellers'],
   itemThumbnails: [],
+  allDigital: false,
 };
 
 const listBody = (data: OrderSummaryView[]) =>
@@ -54,6 +55,19 @@ describe('LatestOrderCard', () => {
     );
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/orders?limit=1');
     expect(screen.queryByText(/once checkout opens/)).toBeNull();
+  });
+
+  it('an all-digital order reads "Ready", never "Delivered" (DG-T3)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(
+        async () => new Response(listBody([{ ...order, status: 'delivered', allDigital: true }])),
+      ),
+    );
+    renderCard();
+
+    expect(await screen.findByText('Ready')).toBeTruthy();
+    expect(screen.queryByText('Delivered')).toBeNull();
   });
 
   it('says "No orders yet" with a shop link when there are none', async () => {

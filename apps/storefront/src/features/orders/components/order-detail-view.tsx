@@ -14,10 +14,11 @@ import { FadeIn } from '@shopnetic/ui/motion';
 import { Container } from '@/components/layout/container';
 import { arrivedLines } from '../arrived-lines';
 import { cancelParcel, fetchOrder } from '../order-api';
-import { ORDER_TONE, PARCEL_TONE, dateTime } from '../order-status';
+import { PARCEL_TONE, dateTime } from '../order-status';
 import { useOnline } from '../use-online';
 import { CancelParcelDialog, type CancelTarget } from './cancel-parcel-dialog';
 import { ParcelHistory, ParcelSteps } from './parcel-progress';
+import { OrderStatusBadge } from './order-status-badge';
 import { ParcelDocuments } from './parcel-documents';
 import { DeliverBy } from './deliver-by';
 import { CarrierLine, DeliveryCode, OrderBoxes } from './order-boxes';
@@ -53,7 +54,6 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
   // State is too late for a second click in the same moment.
   const sending = useRef(false);
   const online = useOnline();
-  const tStatus = useTranslations('orders.status');
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -216,14 +216,11 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
               </p>
             </div>
 
-            <StatusBadge tone={ORDER_TONE[order.status]} className="self-start sm:self-auto">
-              {/* DG-T3: an all-digital order is "Ready", never "Delivered". */}
-              {allDigital
-                ? tDigital(
-                    `part.status.${order.status === 'delivered' ? 'ready' : order.status === 'cancelled' ? 'cancelled' : 'waiting'}`,
-                  )
-                : tStatus(order.status)}
-            </StatusBadge>
+            <OrderStatusBadge
+              status={order.status}
+              allDigital={allDigital}
+              className="self-start sm:self-auto"
+            />
           </div>
 
           {/* Details Grid */}

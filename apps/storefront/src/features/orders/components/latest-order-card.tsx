@@ -5,8 +5,9 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Package } from 'lucide-react';
 import { formatMoney, ordersListResponseSchema, type OrderSummaryView } from '@shopnetic/contracts';
-import { Button, Skeleton, StatusBadge } from '@shopnetic/ui';
-import { ORDER_TONE, dateTime } from '../order-status';
+import { Button, Skeleton } from '@shopnetic/ui';
+import { dateTime } from '../order-status';
+import { OrderStatusBadge } from './order-status-badge';
 
 type State =
   | { kind: 'loading' }
@@ -18,7 +19,6 @@ const offlineNow = () => typeof navigator !== 'undefined' && !navigator.onLine;
 /** Account page card: the buyer's latest order with a link to all orders, or "No orders yet". */
 export function LatestOrderCard({ locale }: { locale: string }) {
   const t = useTranslations('common.accountPage');
-  const tStatus = useTranslations('orders.status');
   const [state, setState] = useState<State>({ kind: 'loading' });
 
   const load = useCallback(async () => {
@@ -84,9 +84,7 @@ export function LatestOrderCard({ locale }: { locale: string }) {
             >
               {t('latestOrder', { number: state.order.orderNumber })}
             </Link>
-            <StatusBadge tone={ORDER_TONE[state.order.status]}>
-              {tStatus(state.order.status)}
-            </StatusBadge>
+            <OrderStatusBadge status={state.order.status} allDigital={state.order.allDigital} />
           </div>
           <p className="text-sm text-muted-foreground">
             {t('latestOrderMeta', {
