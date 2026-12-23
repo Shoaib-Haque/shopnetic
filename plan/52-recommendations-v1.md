@@ -1,6 +1,6 @@
 # 52 — Recommendations v1: suggestion rails from views, orders and searches
 
-Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products, category flag). RC2 built and checked on review 2026-12-23 (rails and compare API, trending fix); fix RC-T66 (more from this seller) built, not yet on review. No rails on screen yet.
+Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products, category flag). RC2 built and checked on review 2026-12-23 (rails and compare API, trending fix); fix RC-T66 (more from this seller) checked on review. No rails on screen yet.
 Phase: `21` Phase 2b #6 (after digital goods `51`, before seller depth).
 Related: `27-merchandising-and-ranking.md` (signals, generators, guardrails; this file is its first real build), `11-search-and-catalog.md`, `28-page-loading-and-rendering.md` (streamed sections, "no data no section"), `29-cart-wishlist-alerts.md`, `30-reporting-and-analytics.md`, `49-platform-campaigns.md` (curated slots stay above automatic rails), `51-digital-goods.md`, `14-caching-strategy.md`, `25-database-conventions.md`, `CODING-RULES.md`.
 
@@ -246,8 +246,9 @@ To check on review (after the owner's refresh: restart API and workers): home "T
 - Product page, category, search, cart, confirmation: no rails, which is right for review's data (no product has 4 similar products or pairs, no category has 4 best sellers, no search term rows).
 - Signed-in home: "New in your categories" (8). "Buy again" not shown: only 3 physical products qualify (the rest are downloads and keys). "Popular near you" (CA, 5 products) not shown: 2 are already in "New in" above it, leaving 3.
 - Compare: 3 speakers; delivery `null` for a guest, 2–5 days for the buyer (default address CA); no attributes because that category has no category options on review.
-- **Finding, fixed in main (not yet on review): RC-T66.** "More from Shopnetic Retail" showed cards sold by other sellers: the query took every product where the seller wins the buy box on any variant. It now takes only products whose buy box seller (the winner of the cheapest variant, as on the card) is that seller. Test added; it fails on the old code.
+- **Finding, fixed: RC-T66.** "More from Shopnetic Retail" showed cards sold by other sellers: the query took every product where the seller wins the buy box on any variant. It now takes only products whose buy box seller (the winner of the cheapest variant, as on the card) is that seller. Test added; it fails on the old code.
 - Review data changed: one new session row for buyer@shopnetic.test (API sign-in); reco lists rewritten by `reco:run`.
+- RC-T66 checked on review 2026-12-23 (commit `e6d1e6bb`): "More from Shopnetic Retail" on galaxy-s-flagship shows 12 cards, all sold by Shopnetic Retail, not the page product. Note: a restart does not clear the 10-minute Redis cache, so the old list showed until its key expired; a code change to a rail's query shows up to 10 minutes later (or at once after `reco:run`).
 
 ## 6. UI Tests Specification
 
