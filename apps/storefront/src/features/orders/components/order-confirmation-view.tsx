@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientRecoRails } from '@/features/reco/components/client-reco-rails';
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -363,6 +364,8 @@ export function OrderConfirmationView({
             </div>
           </div>
         </FadeIn>
+        {/* plan/52 RC-T34: "Buyers of these items also got" at the bottom; absent without pairs. */}
+        <ClientRecoRails query={{ surface: 'confirmation', orderNumber }} locale={locale} />
       </Container>
     </main>
   );

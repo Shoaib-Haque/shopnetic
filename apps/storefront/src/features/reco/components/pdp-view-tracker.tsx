@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { RECO_VIEW_DWELL_MS, type RecoViewSource } from '@shopnetic/contracts';
 import { previousPath } from '../nav-history';
+import { takeRailClick } from '../rail-click';
 import { track } from '../track';
 
 /** Where the buyer came from, read from the referrer of this page (RC-T2). */
@@ -42,12 +43,18 @@ export function PdpViewTracker({ productId }: { productId: string }) {
     const send = () => {
       if (sent) return;
       sent = true;
-      track({
-        type: 'pdp_view',
-        productId,
-        // Read when sent: by then the layout has noted this page, so `previousPath` is the one before.
-        source: viewSourceOf(referrerOf(), window.location.origin),
-      });
+      // RC-T35: opened from a rail card → counted as from that rail.
+      const rail = takeRailClick(productId);
+      track(
+        rail
+          ? { type: 'pdp_view', productId, source: 'rail', rail }
+          : {
+              type: 'pdp_view',
+              productId,
+              // Read when sent: by then the layout has noted this page, so `previousPath` is the one before.
+              source: viewSourceOf(referrerOf(), window.location.origin),
+            },
+      );
     };
     const arm = () => {
       if (sent || since === null) return;

@@ -523,7 +523,7 @@ Seller and admin rows: `plan/Manual_UI_tests.txt` section 30 (T580–T595).
 
 ### R17. Recommendations v1 (plan/52 RC0–RC5)
 
-RC0 rows (capture and privacy). Rails rows come with RC3–RC5.
+RC0 rows (capture and privacy), then RC2 (home Trending) and RC3 (rails on the product page, cart, confirmation, empty states, category and search). Home and Orders rows come with RC4, admin with RC5.
 
 - [x] **T625** (Passed by Claude on review 2026-12-23; leaving before 2 seconds by unit test.) Open a product page and stay 2 seconds -> one view is stored (Claude checks the database); reload within 30 minutes -> no second view; leave before 2 seconds -> none. [52 C1]
 - [x] **T626** (Passed by Claude on review 2026-12-23.) As a guest open 3 products, then sign in -> the 3 views belong to the account. Sign out -> the browser gets a new, empty history. [52 C2, RC-T42]
@@ -533,6 +533,19 @@ RC0 rows (capture and privacy). Rails rows come with RC3–RC5.
 - [x] **T630** (Passed by Claude on review 2026-12-23.) Search "running shoes" -> one search row; an email address or a card number typed in the search is never stored. [52 RC-P13]
 - [ ] **T631** (Offline part passed by Claude on review 2026-12-23, simulated in the page; real DevTools offline and a failing `/api/events` on a product page still to do.) Offline on "Privacy and suggestions" -> the offline line, the switch and "Clear my history" are off. Product pages still work when `/api/events` fails. [52 F3]
 - [x] **T632** (Passed by Claude on review 2026-12-23, API: Trending equals the 7-day sales list.) Home as a guest -> "Trending Now" shows the best sellers of the last 7 days (units sold, refunds taken off), not the products with the most sellers; with fewer than 4 sold it shows the newest. [52 D2, RC-T60]
+- [ ] **T633** Product page of a product whose co-purchases have 2+ buyers -> "Frequently bought together" under the details, with "This item and <title>" and the price for both; "Add both to cart" adds both (header count +2, one request each, double click = one add each). Offline -> the offline line, nothing sent. [52 A1, F5, RC-T70]
+- [ ] **T634** Product page with no co-purchases -> no "Frequently bought together" box; "Customers also bought" uses its fallback; with nothing at all there is no empty box or heading. [52 A2]
+- [ ] **T635** "More from <seller>" shows only that seller's cards (the seller on each card), never the page's product; an out-of-stock or staff-hidden product never shows. [52 A4, RC-T66]
+- [ ] **T636** "Compare with similar items": this product first ("This item"), up to 4 columns, price, rating, delivery (guest "Varies by address", signed in the zone days, downloads "Instant download") and attributes; at 390 px only the table scrolls sideways. [52 A5, RC-T27]
+- [ ] **T637** "Best sellers in <category>" replaces "More in <category>"; a category with fewer than 4 best sellers uses its parent's, else no rail. No product twice on the page; at most 3 cards of one seller in a rail (not "More from <seller>"). [52 A6, A7, RC-T73]
+- [ ] **T638** View 3 products, then open a fourth -> "Recently viewed" at the bottom lists the 3, newest first, not the current one and not a card already shown above; signed in, another browser of the account shows the same. [52 A8, C2]
+- [ ] **T639** Cart with items -> "You may also like" under the lines never shows a cart item; "Add to cart" on a card adds it, the cart shows the line and the card leaves the rail; double click = one add. [52 B1, RC-T71]
+- [ ] **T640** Order confirmation of an order with known pairs -> "Buyers of these items also got" at the bottom; without pairs, or another buyer's order number, nothing. [52 B2]
+- [ ] **T641** Empty cart, a search with no results and an unknown URL (404) -> "Popular right now" under the message. [52 B3]
+- [ ] **T642** Category page 1 with no filters -> "Best sellers in <category>" above the grid, below the curated banner; with a filter or on page 2 it is not there. [52 B4, RC-T69]
+- [ ] **T643** Search with words, page 1 -> "People who searched this also bought" after the first 12 results (once 3 buyers searched and bought); page 2 or no words -> not there. [52 B5, RC-T74]
+- [ ] **T644** A rail half on screen for 1 second -> one rail impression (Claude checks the database); scrolling it away and back -> still one. Opening a card -> one click, and that product page's view counts as "from a rail" with the rail's name. [52 C1, RC-T35, RC-T72]
+- [ ] **T645** Slow `/reco/v1/rails` (`DEV_RESPONSE_DELAY_MS`) -> the product page is usable at once, rail skeletons below; a 500, malformed or empty answer -> no rails, no error box, the page works. [52 F1, F2]
 
 ## Coverage
 
@@ -554,6 +567,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-12-23 — R17: T633–T645 RC3 rails rows (`52` groups A–C, F1, F2).
 - 2026-12-23 — R17: T632 home Trending from units sold (`52` RC2).
 - 2026-12-23 — R17: T625–T630 checked on review; T631 offline part passed.
 - 2026-12-23 — Section R17 (T625–T631): recommendations v1 RC0 rows (`52` group C, F3).

@@ -1,10 +1,17 @@
 import { z } from 'zod';
 import {
   recoClearHistoryResultSchema,
+  recoCompareResponseSchema,
+  recoRailsResponseSchema,
   recoSettingsSchema,
   type RecoClearHistoryResult,
+  type RecoCompareResponse,
+  type RecoRailItem,
+  type RecoRailsQuery,
   type RecoSettings,
 } from '@shopnetic/contracts';
+
+import { railsSearchParams } from './rails-query';
 
 const settingsEnvelope = z.object({ data: recoSettingsSchema });
 const clearEnvelope = z.object({ data: recoClearHistoryResultSchema });
@@ -65,5 +72,40 @@ export async function clearRecoHistory(): Promise<RecoClearHistoryResult | { err
     return parsed.success ? parsed.data.data : { error: 'generic' };
   } catch {
     return { error: offlineNow() ? 'offline' : 'generic' };
+  }
+}
+
+const railsEnvelope = z.object({ data: recoRailsResponseSchema });
+const compareEnvelope = z.object({ data: recoCompareResponseSchema });
+
+/** plan/52 RC3: rails for the browser (personal ones need the cookies the BFF reads); null on failure. */
+export async function fetchRails(query: RecoRailsQuery): Promise<RecoRailItem[] | null> {
+  if (offlineNow()) return null;
+  try {
+    const res = await fetch(`/api/reco/rails?${railsSearchParams(query).toString()}`, {
+      headers: { accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const parsed = railsEnvelope.safeParse(await res.json().catch(() => null));
+    return parsed.success ? parsed.data.data.rails : null;
+  } catch {
+    return null;
+  }
+}
+
+/** plan/52 RC-T27: the compare table; null on failure. */
+export async function fetchCompare(productId: string): Promise<RecoCompareResponse | null> {
+  if (offlineNow()) return null;
+  try {
+    const res = await fetch(`/api/reco/compare?productId=${encodeURIComponent(productId)}`, {
+      headers: { accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const parsed = compareEnvelope.safeParse(await res.json().catch(() => null));
+    return parsed.success ? parsed.data.data : null;
+  } catch {
+    return null;
   }
 }

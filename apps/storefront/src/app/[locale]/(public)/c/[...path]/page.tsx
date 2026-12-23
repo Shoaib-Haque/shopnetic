@@ -7,6 +7,8 @@ import { fetchCategories, fetchCategoryBanner, type CategoryItem } from '@/featu
 import { CategoryBanner } from '@/features/slots/category-banner';
 import { Breadcrumbs } from '@/features/catalog/components/breadcrumbs';
 import { ListingResults } from '@/features/catalog/listing/listing-results';
+import { RailSkeleton } from '@/features/reco/components/rail-skeleton';
+import { SurfaceRails } from '@/features/reco/components/surface-rails';
 import { ListingChips } from '@/features/catalog/listing/listing-chips';
 import { ListingSkeleton } from '@/features/catalog/listing/listing-skeleton';
 import {
@@ -64,7 +66,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function CategoryPage({ params, searchParams }: Props) {
   const { locale, path } = await params;
   setRequestLocale(locale);
-  const t = await getTranslations('common');
+  const [t, tReco] = await Promise.all([
+    getTranslations('common'),
+    getTranslations('common.reco.rails'),
+  ]);
   const raw = await searchParams;
   const listing = parseListingParams(raw);
   // The category comes from the path; a stray `categoryPath` param must not re-scope it.
@@ -104,6 +109,12 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         <Breadcrumbs items={crumbs} />
         <h1 className="text-h1 text-foreground">{name}</h1>
         {banner && <CategoryBanner banner={banner} locale={locale} />}
+        {showBanner && leaf && (
+          // plan/52 RC-T34: best sellers above the grid, below the curated banner; page 1 only.
+          <Suspense fallback={<RailSkeleton label={tReco('loading')} />}>
+            <SurfaceRails query={{ surface: 'category', categoryId: leaf.id }} locale={locale} />
+          </Suspense>
+        )}
         <ListingChips
           locale={locale}
           basePath={basePath}

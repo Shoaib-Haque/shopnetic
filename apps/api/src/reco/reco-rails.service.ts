@@ -86,17 +86,30 @@ export class RecoRailsService {
     private readonly shipping: ShippingPriceService,
   ) {}
 
-  async rails(query: RecoRailsQuery, ctx: RailsContext): Promise<RecoRailsResponse> {
+  async rails(input: RecoRailsQuery, ctx: RailsContext): Promise<RecoRailsResponse> {
     const now = ctx.now ?? new Date();
+    const query = await this.withCartProducts(input);
     const [person, disabled] = await Promise.all([this.person(ctx), this.disabledRails()]);
     const exclude = new Set([
       ...(query.exclude ?? []),
       ...(query.productIds ?? []),
       ...(query.productId ? [query.productId] : []),
     ]);
-    const plans = (await this.plans(query, person, now)).filter((p) => !disabled.has(p.rail));
+    const only = query.rails ? new Set(query.rails) : null;
+    const plans = (await this.plans(query, person, now)).filter(
+      (p) => !disabled.has(p.rail) && (!only || only.has(p.rail)),
+    );
     const shown = await this.shown(candidateIds(plans));
     return { rails: assembleRails(plans, shown, exclude) };
+  }
+
+  /** RC3: the cart sends its lines as variants; they become `productIds`. */
+  private async withCartProducts(query: RecoRailsQuery): Promise<RecoRailsQuery> {
+    if (!query.variantIds || query.variantIds.length === 0) return query;
+    const fromVariants = await this.ids(Prisma.sql`
+      SELECT DISTINCT "product_id"::text AS "id" FROM "catalog"."variant"
+      WHERE "id" = ANY(${query.variantIds}::uuid[])`);
+    return { ...query, productIds: [...new Set([...(query.productIds ?? []), ...fromVariants])] };
   }
 
   /**

@@ -1,6 +1,6 @@
 # 52 — Recommendations v1: suggestion rails from views, orders and searches
 
-Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products, category flag). RC2 built and checked on review 2026-12-23 (rails and compare API, trending fix); fix RC-T66 (more from this seller) checked on review. No rails on screen yet.
+Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products, category flag). RC2 built and checked on review 2026-12-23 (rails and compare API, trending fix); fix RC-T66 (more from this seller) checked on review. RC3 built 2026-12-23 (storefront rails, compare table, cart, confirmation, empty states, category and search pages; not yet checked on review). No rails on screen yet.
 Phase: `21` Phase 2b #6 (after digital goods `51`, before seller depth).
 Related: `27-merchandising-and-ranking.md` (signals, generators, guardrails; this file is its first real build), `11-search-and-catalog.md`, `28-page-loading-and-rendering.md` (streamed sections, "no data no section"), `29-cart-wishlist-alerts.md`, `30-reporting-and-analytics.md`, `49-platform-campaigns.md` (curated slots stay above automatic rails), `51-digital-goods.md`, `14-caching-strategy.md`, `25-database-conventions.md`, `CODING-RULES.md`.
 
@@ -213,6 +213,28 @@ To check on review (after the owner's refresh: `prisma migrate deploy`, restart 
 - `reco:run -- --job=hourly` logged its correlation id and counts: trending 4, popular now 2, category 11, state 9 (CA, PA, TX, WA). Trending equals units minus refunded units in `report.daily_product` for the last 7 days, product by product (classic-cotton-tee 13 first). No inactive or deleted product in any list.
 - `reco:run -- --job=nightly`: 0 failures; similar products 39, none across categories. Bought together, also bought, also viewed and search terms wrote 0, which is right: on review no pair has more than 1 buyer and only 1 person has views (RC-P5 minimum). The integration test covers pairs above the minimum.
 
+### RC3 as built (2026-12-23)
+
+Changes from the design above:
+
+- **RC-T67 Personal rails load in the browser.** The buyer's access cookie (`sn_at`) is sent only to `/api` routes, and the API rightly ignores a visitor cookie that belongs to an account unless the request carries that account's token (shared computers, RC-T14). So a server page cannot show a signed-in buyer's history. The rails that are the same for everyone stream from the server as RC-T31 says (product page pairs, more from this seller, best sellers, category, searched-this-also-bought, popular right now) and send no cookie at all. "Recently viewed" on the product page, the compare table (its delivery row needs the buyer's address), the cart and the order confirmation load in the browser through two new BFF routes, `GET /api/reco/rails` and `GET /api/reco/compare`, which add the visitor cookie and the access token. Both always answer 200 with no rails or an empty table on any failure.
+- **RC-T68 Query additions:** `rails=` keeps only the named rails of a surface (the product page asks the server for its five shared rails, the browser for `recently_viewed`, with `exclude` = everything shown above, so there are no repeats); `variantIds=` lets the cart send its lines as variants (the API maps them to products, which are then left out like `productIds`).
+- **RC-T69 Category page:** "Best sellers in <category>" shows on the same condition as the curated banner: page 1, no search words, no filters, so a filtered list is not pushed down.
+- **RC-T70 "Add both to cart"** adds this page's buy box offer (in stock) and the first card of "Frequently bought together", one request each, and says which item ("This item and <title>", price for both). A second click while adding does nothing; offline shows the offline line and sends nothing; one failure says which part was added.
+- **RC-T71 Cart "You may also like"** has "Add to cart" under each card; adding reloads the cart, so the new line shows and the rail leaves that product out (B1). An empty cart shows "Popular right now".
+- **RC-T72 Clicks and views:** a click on a rail card is noted for one minute in session storage, and that product page's view is then sent with `source: 'rail'` and the rail's name (RC-T2).
+- **RC-T73 "More in <category>" is gone** from the product page (RC-T32). Where a category has fewer than 4 best sellers and its parent too (review today), the product page shows no rail at the bottom until there are sales.
+- **RC-T74 Search:** "People who searched this also bought" sits after the first 12 results (the grid is split in two lists); "Popular right now" shows under the "no results" box.
+
+What was built:
+
+- **Contracts:** `rails` and `variantIds` on the rails query.
+- **API:** the two query additions in `reco-rails.service.ts`; integration test extended (cart by variants, `rails` filter).
+- **Storefront** `features/reco/`: `server/fetch-rails.ts` (server-only fetch, no cookie, 2.5 s timeout, empty on any failure), BFF routes `app/api/reco/rails` and `app/api/reco/compare`, `ServerRecoRails` / `SurfaceRails` (streamed), `ClientRecoRails` (browser), `RecoRailView` (one rail, shared by both), `RailTracker` (impression after 1 s at 50 %, once; click), `RailSkeleton`, `CompareTable`, `AddBothButton`, `CartSuggestions`, `rail-click.ts`, `rail-title.ts`, `cart-add.ts`. `ProductRailFrame` is the card-style rail box, now shared by `ProductRail` and the suggestion rails. Wired into the product page, category page, search results and no results, 404, cart (lines and empty) and order confirmation. Copy in `common.reco.rails`, `common.reco.together`, `common.reco.compare` (also sent to the browser).
+- **Tests:** `rails-route.test.ts` (8: query string, server fetch failures, BFF cookie and token forwarding, bad query, compare) and `rails-client.test.tsx` (12: rails order and titles, failure renders nothing, skeleton and offline, impression timing and once, click to rail view, click note expiry, "Add both" double click and partial failure and offline, cart add once and reload, compare table and its absence). The old `related-rail` and its test were removed.
+
+To check on review (after the owner's refresh: restart API and storefront): groups A–C with the review data, plus F1/F2 on the rails route.
+
 ### RC2 as built (2026-12-23)
 
 Changes from the design above:
@@ -309,6 +331,7 @@ Learned ranking, A/B experiments, sponsored placements, weekly "Picked for you" 
 
 ## Changelog
 
+- 2026-12-23 — RC3 built (storefront rails, compare table, cart, confirmation, empty states, category, search; RC-T67 to T74).
 - 2026-12-23 — RC2 checked on review; finding RC-T66 (more from this seller showed other sellers' cards) fixed.
 - 2026-12-23 — RC2 built: `GET /reco/v1/rails` for every surface with fallbacks and filters, `GET /reco/v1/compare`, Redis cache with job version, home Trending from units sold; RC-T55 to RC-T65 (cards in the response replace the search `ids` filter).
 - 2026-12-23 — RC1 checked on review (schedulers, both jobs, trending equals the report table, similar in category).

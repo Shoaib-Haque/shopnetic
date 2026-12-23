@@ -670,6 +670,20 @@ describe.skipIf(!runDb)('Recommendations RC2: rails (integration)', () => {
     await pairs('also_bought', b ?? '', take(4));
     const [fromPairs] = await rails({ surface: 'cart', productIds: cart });
     expect(fromPairs?.reason).toEqual({ source: 'also_bought', fallback: true });
+
+    // RC3: the cart sends variants; the same products are used and left out.
+    const variants = await prisma.variant.findMany({
+      where: { productId: { in: cart }, deletedAt: null },
+      select: { id: true },
+    });
+    const [fromVariants] = await rails({ surface: 'cart', variantIds: variants.map((v) => v.id) });
+    expect(fromVariants?.reason).toEqual({ source: 'also_bought', fallback: true });
+    for (const id of cart) expect(idsOf(fromVariants)).not.toContain(id);
+
+    // RC3: `rails` keeps only the rails asked for.
+    expect(await rails({ surface: 'cart', productIds: cart, rails: ['popular_now'] })).toEqual([]);
+    const only = await rails({ surface: 'cart', productIds: cart, rails: ['cart_also_like'] });
+    expect(only.map((r) => r.rail)).toEqual(['cart_also_like']);
   });
 
   it("confirmation: pairs of the order's items; another buyer's order number gives nothing", async () => {

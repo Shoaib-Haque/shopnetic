@@ -18,6 +18,10 @@ export const CLIENT_MESSAGE_PATHS = [
   // plan/52: the suggestions switch and its errors.
   'common.reco.settings',
   'common.reco.errors',
+  // RC3: rails, compare table and "Add both" rendered in the browser.
+  'common.reco.rails',
+  'common.reco.together',
+  'common.reco.compare',
   'common.paymentMethods',
   'common.carousel',
   'common.errorTitle',

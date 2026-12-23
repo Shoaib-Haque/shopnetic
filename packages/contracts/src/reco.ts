@@ -160,8 +160,8 @@ export const RECO_EXCLUDE_MAX = 60;
 export const RECO_CACHE_VERSION_KEY = 'reco:cache:v';
 
 /**
- * `GET /reco/v1/rails` (RC-T22). `productIds` are the cart's products (cart surface, also left
- * out of every rail); `exclude` are products already on the page.
+ * `GET /reco/v1/rails` (RC-T22). `productIds` (or `variantIds`) are the cart's products (cart
+ * surface, also left out of every rail); `exclude` are products already on the page.
  */
 export const recoRailsQuerySchema = z
   .object({
@@ -171,7 +171,19 @@ export const recoRailsQuerySchema = z
     q: z.string().trim().min(1).max(200).optional(),
     orderNumber: z.string().trim().min(1).max(32).optional(),
     productIds: uuidList(RECO_EXCLUDE_MAX).optional(),
+    /** The cart's lines as variants (the cart knows variants); the API maps them to products. */
+    variantIds: uuidList(RECO_EXCLUDE_MAX).optional(),
     exclude: uuidList(RECO_EXCLUDE_MAX).optional(),
+    /**
+     * RC3: only these rails of the surface. A server page streams the rails that are the same for
+     * everyone; the personal ones (Recently viewed) come from the browser with the buyer's token.
+     */
+    rails: z
+      .preprocess(
+        (v) => (v === undefined || Array.isArray(v) ? v : [v]),
+        z.array(recoRailSchema).max(recoRailSchema.options.length),
+      )
+      .optional(),
   })
   .superRefine((v, ctx) => {
     const need: Partial<Record<RecoSurface, keyof typeof v>> = {

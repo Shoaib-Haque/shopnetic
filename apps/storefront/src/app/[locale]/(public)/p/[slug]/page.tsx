@@ -20,7 +20,11 @@ import {
   fetchPublicVolumePrice,
 } from '@/features/catalog/api';
 import { PublicCouponBadges } from '@/features/catalog/components/public-coupon-badges';
-import { activeCampaign, buyBoxOffer } from '@/features/catalog/pdp/variant-model';
+import {
+  activeCampaign,
+  buyBoxOffer,
+  effectivePriceMinor,
+} from '@/features/catalog/pdp/variant-model';
 import { VolumePriceTable } from '@/features/catalog/pdp/volume-price-table';
 import { serverEnv } from '@/config/server-env';
 import type { ProductLdReview } from '@/features/catalog/pdp/product-ld';
@@ -29,8 +33,9 @@ import { PdpBuyBox } from '@/features/catalog/pdp/pdp-buy-box';
 import { PdpGallery } from '@/features/catalog/pdp/pdp-gallery';
 import { PdpSelectionProvider } from '@/features/catalog/pdp/pdp-selection';
 import { PdpVariantPicker } from '@/features/catalog/pdp/pdp-variant-picker';
-import { RelatedRail } from '@/features/catalog/pdp/related-rail';
 import { PdpViewTracker } from '@/features/reco/components/pdp-view-tracker';
+import { PdpSuggestions } from '@/features/reco/components/pdp-suggestions';
+import { RailSkeleton } from '@/features/reco/components/rail-skeleton';
 import { RichText, docToSummary } from '@/features/catalog/pdp/rich-text';
 import { PdpReviewsSection } from '@/features/reviews/pdp-reviews-section';
 import { PdpQaSection } from '@/features/reviews/pdp-qa-section';
@@ -102,7 +107,11 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function ProductDetailPage({ params, searchParams }: Props) {
   const { locale, slug } = await params;
   setRequestLocale(locale);
-  const [t, tc] = await Promise.all([getTranslations('catalog.pdp'), getTranslations('common')]);
+  const [t, tc, tReco] = await Promise.all([
+    getTranslations('catalog.pdp'),
+    getTranslations('common'),
+    getTranslations('common.reco.rails'),
+  ]);
 
   const [product, categories] = await Promise.all([fetchProductBySlug(slug), fetchCategories()]);
   if (!product) notFound();
@@ -137,7 +146,6 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
     { label: title, href: `/${locale}/p/${slug}` },
   ];
   const leaf = chain[chain.length - 1];
-  const leafSlug = product.categoryPath[product.categoryPath.length - 1];
 
   let ldReviews: ProductLdReview[] = [];
   if (product.ratingCount > 0) {
@@ -278,19 +286,23 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
 
         <PdpQaSection productId={product.id} locale={locale} />
 
-        {leaf && leafSlug && (
-          // Low-priority section: streams after the product, fails to nothing (plan/28 section 2, group 4).
-          <Suspense fallback={null}>
-            <RelatedRail
-              locale={locale}
-              productId={product.id}
-              productSlug={product.slug}
-              categorySlug={leafSlug}
-              title={t('moreInCategory', { category: leaf.label })}
-              viewAllHref={leaf.href}
-            />
-          </Suspense>
-        )}
+        {/* plan/52 RC-T31, RC-T32: suggestions stream after the product and fail to nothing.
+            "Best sellers in <category>" replaces the old "More in <category>" rail. */}
+        <Suspense fallback={<RailSkeleton label={tReco('loading')} />}>
+          <PdpSuggestions
+            productId={product.id}
+            locale={locale}
+            buyBox={
+              buyBox && buyBox.inStock
+                ? {
+                    offerId: buyBox.id,
+                    priceMinor: effectivePriceMinor(buyBox),
+                    currency: buyBox.currency,
+                  }
+                : undefined
+            }
+          />
+        </Suspense>
       </Container>
     </main>
   );

@@ -296,7 +296,7 @@ Phase 11 (2026-11-18). `GET /catalog/v1/search/suggest` via BFF `/api/search/sug
 
 #### Group 7: Product Detail Page (PDP), Buy-Box Card & Variant Picker
 
-Layout (desktop): gallery (left) · brand link, title, variant picker and "About this item" (centre) · sticky buy box (right); "Product details" and a "More in <category>" rail below. Phones stack the three columns. Demo data: `classic-cotton-tee` (Color × Size, sparse: Black/S, Black/M, White/M, Blue/L; colour-tagged images + one pending image), `galaxy-s-flagship` (Storage before Color), `quiet-comfort-headphones` (image + video) — seeded by `packages/db/prisma/seed/demo/media.ts`.
+Layout (desktop): gallery (left) · brand link, title, variant picker and "About this item" (centre) · sticky buy box (right); "Product details", then the suggestions of `52` RC-T32 below (Frequently bought together, Compare with similar items, Customers also bought, Customers who viewed this also viewed, More from this seller, Best sellers in <category>, Recently viewed; the old "More in <category>" rail was replaced in RC3). Phones stack the three columns. Demo data: `classic-cotton-tee` (Color × Size, sparse: Black/S, Black/M, White/M, Blue/L; colour-tagged images + one pending image), `galaxy-s-flagship` (Storage before Color), `quiet-comfort-headphones` (image + video) — seeded by `packages/db/prisma/seed/demo/media.ts`.
 
 | # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
 |---|---|---|---|---|---|

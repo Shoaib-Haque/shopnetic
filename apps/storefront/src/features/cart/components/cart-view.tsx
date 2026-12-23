@@ -19,6 +19,8 @@ import { cartStore } from '../cart-store';
 import { useCartUndoDelete } from '../hooks/use-cart-undo-delete';
 import { CartAlertBanner } from './cart-alert-banner';
 import { CartEmptyState } from './cart-empty-state';
+import { CartSuggestions } from '@/features/reco/components/cart-suggestions';
+import { ClientRecoRails } from '@/features/reco/components/client-reco-rails';
 import { CartSkeleton } from './cart-skeleton';
 import { CartSummarySidebar } from './cart-summary-sidebar';
 import { SpendTierBannerList } from './spend-tier-nudge';
@@ -553,6 +555,8 @@ export function CartView({ locale }: CartViewProps) {
       {isCartEmpty ? (
         <div className="space-y-8">
           <CartEmptyState locale={locale} />
+          {/* plan/52 RC-T34: an empty cart shows "Popular right now". */}
+          <ClientRecoRails query={{ surface: 'empty' }} locale={locale} skeleton />
           {/* Saved items remain visible even if cart is empty (P1) */}
           <SavedForLaterSection
             savedItems={savedItems}
@@ -618,6 +622,14 @@ export function CartView({ locale }: CartViewProps) {
               onMoveToCart={handleMoveToCart}
               onRemoveSaved={handleRemoveSaved}
               isBusy={isOffline}
+            />
+
+            {/* plan/52 RC-T34: "You may also like" under the lines; adding reloads the cart. */}
+            <CartSuggestions
+              variantIds={activeGroups.flatMap((g) => g.items.map((i) => i.variantId))}
+              locale={locale}
+              onAdded={loadCartData}
+              disabled={isOffline}
             />
           </div>
 

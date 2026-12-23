@@ -1,5 +1,7 @@
 import { SearchTracker } from '@/features/reco/components/search-tracker';
-import type { ReactNode } from 'react';
+import { RailSkeleton } from '@/features/reco/components/rail-skeleton';
+import { SurfaceRails } from '@/features/reco/components/surface-rails';
+import { Suspense, type ReactNode } from 'react';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { getCurrencyFactor, type SearchQueryResponse } from '@shopnetic/contracts';
@@ -83,7 +85,10 @@ export async function ListingResults({
   categories,
   fallback,
 }: ListingResultsProps) {
-  const t = await getTranslations('catalog');
+  const [t, tReco] = await Promise.all([
+    getTranslations('catalog'),
+    getTranslations('common.reco.rails'),
+  ]);
   const factor = getCurrencyFactor(MARKETPLACE_CURRENCY);
   const leaf = scope.kind === 'category' ? scope.chain[scope.chain.length - 1] : undefined;
 
@@ -238,6 +243,16 @@ export async function ListingResults({
             params={params}
             {...(scope.kind === 'shop' ? { shopSlug: scope.sellerSlug } : {})}
             {...(scope.kind === 'brand' ? { brandSlug: scope.brandSlug } : {})}
+            {...(scope.kind === 'search' && params.q && params.page === 1
+              ? {
+                  // plan/52 RC-T34: under the first 12 results, page 1 of a search with words.
+                  inset: (
+                    <Suspense fallback={null}>
+                      <SurfaceRails query={{ surface: 'search', q: params.q }} locale={locale} />
+                    </Suspense>
+                  ),
+                }
+              : {})}
           >
             <Pagination
               page={params.page}
@@ -288,6 +303,12 @@ export async function ListingResults({
               }}
             />
           </Surface>
+        )}
+        {scope.kind === 'search' && result.totalHits === 0 && (
+          // plan/52 RC-T34: a search with no results shows "Popular right now".
+          <Suspense fallback={<RailSkeleton label={tReco('loading')} />}>
+            <SurfaceRails query={{ surface: 'empty' }} locale={locale} />
+          </Suspense>
         )}
       </section>
     </div>

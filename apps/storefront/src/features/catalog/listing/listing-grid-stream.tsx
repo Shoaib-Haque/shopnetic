@@ -27,7 +27,12 @@ interface ListingGridStreamProps {
   brandSlug?: string;
   /** No-JS SSR fallback (the numbered <Pagination>). */
   children?: ReactNode;
+  /** Shown after the first `INSET_AFTER` cards, e.g. a suggestion rail (plan/52 RC-T34). */
+  inset?: ReactNode;
 }
+
+/** plan/52 RC-T34: "under the first 12 results". */
+const INSET_AFTER = 12;
 
 interface StreamError {
   kind: 'offline' | 'server';
@@ -66,6 +71,7 @@ export function ListingGridStream({
   shopSlug,
   brandSlug,
   children,
+  inset,
 }: ListingGridStreamProps) {
   const t = useTranslations('catalog.listing');
   const [mounted, setMounted] = useState(false);
@@ -207,6 +213,18 @@ export function ListingGridStream({
 
   const isHardCapped = page - initialPage + 1 >= HARD_CAP_PAGE;
 
+  const card = (product: SearchDocument, i: number) => (
+    <li key={product.id}>
+      <ProductCard
+        product={product}
+        locale={locale}
+        priority={i < 4}
+        morph
+        {...(shopSlug ? { shopSlug } : {})}
+      />
+    </li>
+  );
+
   return (
     <div className="flex flex-col gap-6">
       {/* Deep-link banner: when arriving on page 2+, provide navigation back to page 1 */}
@@ -223,19 +241,19 @@ export function ListingGridStream({
       )}
 
       <h2 className="sr-only">{t('resultsLabel')}</h2>
-      <ul className={LISTING_GRID_CLASS}>
-        {hits.map((product, i) => (
-          <li key={product.id}>
-            <ProductCard
-              product={product}
-              locale={locale}
-              priority={i < 4}
-              morph
-              {...(shopSlug ? { shopSlug } : {})}
-            />
-          </li>
-        ))}
-      </ul>
+      {inset ? (
+        <>
+          <ul className={LISTING_GRID_CLASS}>{hits.slice(0, INSET_AFTER).map(card)}</ul>
+          {inset}
+          {hits.length > INSET_AFTER && (
+            <ul className={LISTING_GRID_CLASS}>
+              {hits.slice(INSET_AFTER).map((p, i) => card(p, i + INSET_AFTER))}
+            </ul>
+          )}
+        </>
+      ) : (
+        <ul className={LISTING_GRID_CLASS}>{hits.map(card)}</ul>
+      )}
 
       {/* After hydration: progressive stream controls */}
       {mounted && (
