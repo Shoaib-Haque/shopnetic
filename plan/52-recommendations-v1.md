@@ -1,6 +1,6 @@
 # 52 — Recommendations v1: suggestion rails from views, orders and searches
 
-Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products, category flag). RC2 built and checked on review 2026-12-23 (rails and compare API, trending fix); fix RC-T66 (more from this seller) checked on review. RC3 built and checked on review 2026-12-23 (storefront rails, compare table, cart, confirmation, empty states, category and search pages); fix RC-T75 (token refresh in the reco routes) checked on review. No rails on screen yet.
+Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products, category flag). RC2 built and checked on review 2026-12-23 (rails and compare API, trending fix); fix RC-T66 (more from this seller) checked on review. RC3 built and checked on review 2026-12-23 (storefront rails, compare table, cart, confirmation, empty states, category and search pages); fix RC-T75 (token refresh in the reco routes) checked on review. RC4 built 2026-12-23 (home personal rails, Orders "Buy again"; not yet checked on review). No rails on screen yet.
 Phase: `21` Phase 2b #6 (after digital goods `51`, before seller depth).
 Related: `27-merchandising-and-ranking.md` (signals, generators, guardrails; this file is its first real build), `11-search-and-catalog.md`, `28-page-loading-and-rendering.md` (streamed sections, "no data no section"), `29-cart-wishlist-alerts.md`, `30-reporting-and-analytics.md`, `49-platform-campaigns.md` (curated slots stay above automatic rails), `51-digital-goods.md`, `14-caching-strategy.md`, `25-database-conventions.md`, `CODING-RULES.md`.
 
@@ -213,6 +213,24 @@ To check on review (after the owner's refresh: `prisma migrate deploy`, restart 
 - `reco:run -- --job=hourly` logged its correlation id and counts: trending 4, popular now 2, category 11, state 9 (CA, PA, TX, WA). Trending equals units minus refunded units in `report.daily_product` for the last 7 days, product by product (classic-cotton-tee 13 first). No inactive or deleted product in any list.
 - `reco:run -- --job=nightly`: 0 failures; similar products 39, none across categories. Bought together, also bought, also viewed and search terms wrote 0, which is right: on review no pair has more than 1 buyer and only 1 person has views (RC-P5 minimum). The integration test covers pairs above the minimum.
 
+### RC4 as built (2026-12-23)
+
+Changes from the design above:
+
+- **RC-T76 Home personal rails load in the browser** (same reason as RC-T67) as one band between the curated rails and New arrivals / Deals / Trending, through `GET /api/reco/rails?surface=home`. No history, the switch off or a failure → no band at all. Only a signed-in buyer gets a skeleton (a guest usually has nothing to show).
+- **RC-T77 No repeats (D5):** the personal rails get the curated rails' products as `exclude`; New arrivals, Deals and Trending drop curated products on the server. A product may still appear both in a personal rail and in a general rail below (they load separately; the personal ones are the buyer's own).
+- **RC-T78 Band colours:** the bands alternate as before; the personal band takes the colour opposite to the first general band, so with curated rails above it can match the last curated band.
+- **RC-T79 Orders:** "Buy again" (the API's `orders` surface, RC-T30 rules) sits above the orders on Account → Orders, each card with "Add to cart". The order page has a "Buy again" button on each line of a physical parcel: it adds one of the same offer, as the buyer chose it (no one-time filter); downloads and keys have none (they stay in My downloads).
+- **RC-T80 Add to cart outcomes:** an offer no longer sold, out of stock or from a seller who is no longer active says "This item is no longer available."; anything else "Could not add this to your cart. Please try again." (used by "Buy again", the cart's "You may also like" and "Add both").
+
+What was built:
+
+- **Storefront:** `HomePersonalRails`, `OrdersBuyAgain`, `LineBuyAgainButton`, `RailAddButton` (shared by the cart and Orders rails); `ProductRailFrame` now also draws the home `band` style (the server `ProductRail` uses it too); `ClientRecoRails` and `RecoRailView` take `variant` and a `wrap` frame; `addOfferToCart` returns `added | gone | failed`. Copy `common.reco.rails.gone`, `buyAgainLine`, `common.reco.together.gone`.
+- **API:** no change (the home and orders surfaces came with RC2).
+- **Tests:** `rc4-client.test.tsx` (6: home band order and exclude, no band and skeleton rules, Orders rail, line button double click, gone / failed / offline, add outcomes).
+
+To check on review (after the owner's refresh: restart the storefront): group D with the seeded buyer.
+
 ### RC3 as built (2026-12-23)
 
 Changes from the design above:
@@ -347,6 +365,7 @@ Learned ranking, A/B experiments, sponsored placements, weekly "Picked for you" 
 
 ## Changelog
 
+- 2026-12-23 — RC4 built (home personal rails, Orders "Buy again"; RC-T76 to T80).
 - 2026-12-23 — RC3 checked on review; finding RC-T75 (personal rails lost after the access cookie ran out) and compare image size fixed.
 - 2026-12-23 — RC3 built (storefront rails, compare table, cart, confirmation, empty states, category, search; RC-T67 to T74).
 - 2026-12-23 — RC2 checked on review; finding RC-T66 (more from this seller showed other sellers' cards) fixed.

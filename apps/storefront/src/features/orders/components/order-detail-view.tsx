@@ -28,6 +28,7 @@ import { DigitalPart, digitalPartState } from '@/features/digital/components/dig
 import { OpenDisputeModal } from '@/features/reviews/dispute-modal';
 import { OrderWalletRows, PaymentMethodLabel } from './order-wallet-rows';
 import { OrderDiscountRows, OrderShippingDiscountRow } from './order-discount-rows';
+import { LineBuyAgainButton } from '@/features/reco/components/line-buy-again-button';
 
 export function OrderDetailView({ locale, orderNumber }: { locale: string; orderNumber: string }) {
   const t = useTranslations('orders.detail');
@@ -362,6 +363,10 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                               })}
                             </span>
                           ) : null}
+                          {sub.kind === 'digital' ? null : (
+                            // plan/52 RC-T30: one more of the same offer.
+                            <LineBuyAgainButton offerId={line.offerId} title={line.title} />
+                          )}
                           {arrivedLines(sub).some((l) => l.id === line.id) ? (
                             <Button
                               type="button"

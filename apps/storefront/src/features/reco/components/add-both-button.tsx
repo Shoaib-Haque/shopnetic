@@ -40,11 +40,12 @@ export function AddBothButton({
     running.current = true;
     setBusy(true);
     try {
-      let added = 0;
-      for (const offerId of offerIds) if (await addOfferToCart(offerId)) added += 1;
+      const outcomes = [];
+      for (const offerId of offerIds) outcomes.push(await addOfferToCart(offerId));
+      const added = outcomes.filter((o) => o === 'added').length;
       if (added === offerIds.length) notify.saved(t('added'));
       else if (added > 0) notify.error(t('addedOne'));
-      else notify.error(t('failed'));
+      else notify.error(outcomes.includes('gone') ? t('gone') : t('failed'));
     } finally {
       running.current = false;
       setBusy(false);

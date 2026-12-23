@@ -519,7 +519,9 @@
         "adding": "Adding…",
         "added": "Added to your cart",
         "addFailed": "Could not add this to your cart. Please try again.",
-        "offline": "You are offline. Connect to add items."
+        "offline": "You are offline. Connect to add items.",
+        "gone": "This item is no longer available.",
+        "buyAgainLine": "Buy again"
       },
       "together": {
         "addBoth": "Add both to cart",
@@ -529,7 +531,8 @@
         "failed": "Could not add these items. Please try again.",
         "offline": "You are offline. Connect to add items.",
         "total": "Price for both: {total}",
-        "with": "This item and {title}"
+        "with": "This item and {title}",
+        "gone": "One of these items is no longer available."
       },
       "compare": {
         "caption": "This product and similar items side by side",

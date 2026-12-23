@@ -1,8 +1,13 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { Carousel } from '@shopnetic/ui';
+import { Carousel, SectionHeader } from '@shopnetic/ui';
 
 interface ProductRailFrameProps {
+  /**
+   * `card` (default): its own white card (PDP and other pages).
+   * `band`: no card, a SectionHeader; the home page puts it in a full-width tonal band (plan/40 section 5.2).
+   */
+  variant?: 'card' | 'band';
   title: string;
   subtitle?: string;
   viewAll?: { href: string; label: string };
@@ -17,6 +22,7 @@ interface ProductRailFrameProps {
  * props, so the server `ProductRail` and the browser-rendered suggestion rails (plan/52 RC3) share it.
  */
 export function ProductRailFrame({
+  variant = 'card',
   title,
   subtitle,
   viewAll,
@@ -24,6 +30,26 @@ export function ProductRailFrame({
   nextLabel,
   children,
 }: ProductRailFrameProps) {
+  if (variant === 'band') {
+    return (
+      <div>
+        <SectionHeader
+          title={title}
+          {...(subtitle ? { subtitle } : {})}
+          {...(viewAll ? { action: viewAll } : {})}
+        />
+        <Carousel
+          ariaLabel={title}
+          prevLabel={prevLabel}
+          nextLabel={nextLabel}
+          slideClassName="basis-[46%] sm:basis-1/3 lg:basis-1/4"
+        >
+          {children}
+        </Carousel>
+      </div>
+    );
+  }
+
   return (
     <section className="rounded-md bg-background p-4 shadow-sm sm:p-5">
       <div className="mb-3 flex items-baseline justify-between gap-4">

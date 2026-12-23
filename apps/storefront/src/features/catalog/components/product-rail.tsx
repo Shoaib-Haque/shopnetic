@@ -1,6 +1,5 @@
 import { getTranslations } from 'next-intl/server';
 import type { SearchDocument } from '@shopnetic/contracts';
-import { Carousel, SectionHeader } from '@shopnetic/ui';
 import { ProductCard } from './product-card';
 import { ProductRailFrame } from './product-rail-frame';
 
@@ -41,36 +40,9 @@ export async function ProductRail({
   const t = await getTranslations('common.carousel');
   const tRails = await getTranslations('catalog.rails');
 
-  if (variant === 'band') {
-    return (
-      <div>
-        <SectionHeader
-          title={title}
-          subtitle={subtitle}
-          {...(viewAllHref ? { action: { href: viewAllHref, label: tRails('viewAll') } } : {})}
-        />
-        <Carousel
-          ariaLabel={title}
-          prevLabel={t('prev')}
-          nextLabel={t('next')}
-          slideClassName="basis-[46%] sm:basis-1/3 lg:basis-1/4"
-        >
-          {products.map((product, i) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              locale={locale}
-              priority={priority && i < 4}
-              morph={morph}
-            />
-          ))}
-        </Carousel>
-      </div>
-    );
-  }
-
   return (
     <ProductRailFrame
+      variant={variant}
       title={title}
       {...(subtitle ? { subtitle } : {})}
       {...(viewAllHref ? { viewAll: { href: viewAllHref, label: tRails('viewAll') } } : {})}

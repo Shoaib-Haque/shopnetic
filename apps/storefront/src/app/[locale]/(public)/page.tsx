@@ -19,6 +19,7 @@ import { HomeHeroCarousel } from '@/features/slots/home-hero-carousel';
 import { slotHref } from '@/features/slots/slot-picture';
 import { localized } from '@/lib/localized';
 import { ProductRail } from '@/features/catalog/components/product-rail';
+import { HomePersonalRails } from '@/features/reco/components/home-personal-rails';
 import { DepartmentTiles, fallbackTiles } from '@/features/home/components/department-tiles';
 import { Container } from '@/components/layout/container';
 
@@ -103,8 +104,14 @@ export default async function HomePage({ params }: Props) {
       href: `/${locale}/search?sortBy=newest`,
     },
   ];
-  // The admin's rails stand above the automatic ones (plan/49 CM-T46).
-  const allRailBands = [...curatedRails, ...railBands].filter((r) => r.products.length > 0);
+  // The admin's rails stand above the automatic ones (plan/49 CM-T46); a curated product is not
+  // repeated in the automatic rails below (plan/52 D5).
+  const curated = curatedRails.filter((r) => r.products.length > 0);
+  const curatedIds = new Set(curated.flatMap((r) => r.products.map((p) => p.productId)));
+  const generalBands = railBands
+    .map((r) => ({ ...r, products: r.products.filter((p) => !curatedIds.has(p.productId)) }))
+    .filter((r) => r.products.length > 0);
+  const allRailBands = [...curated, ...generalBands];
 
   const sellerPoints = [
     { icon: Store, label: t('home.sellPointShop') },
@@ -163,36 +170,38 @@ export default async function HomePage({ params }: Props) {
         <DepartmentTiles tiles={tiles ?? fallbackTiles(categories)} locale={locale} />
       </Container>
 
-      {/* 3. Rails, each in its own band (canvas / band alternating), revealed on scroll. */}
-      {allRailBands.length > 0
-        ? allRailBands.map((rail, i) => (
-            <section key={rail.key} className={cn('py-6 sm:py-8', i % 2 === 0 && 'bg-band')}>
-              <Container>
-                <Reveal>
-                  <ProductRail
-                    variant="band"
-                    title={rail.title}
-                    products={rail.products}
-                    locale={locale}
-                    {...(rail.subtitle ? { subtitle: rail.subtitle } : {})}
-                    {...(rail.href ? { viewAllHref: rail.href } : {})}
-                  />
-                </Reveal>
-              </Container>
-            </section>
-          ))
-        : !railsFailed && (
-            <Container className="py-6">
-              <Surface variant="raised">
-                <EmptyState
-                  illustration="search"
-                  title={t('home.emptyTitle')}
-                  description={t('home.emptyBody')}
-                  action={{ label: t('home.heroCta'), href: `/${locale}/search` }}
-                />
-              </Surface>
-            </Container>
-          )}
+      {/* 3. Rails, each in its own band (canvas / band alternating), revealed on scroll:
+          curated, then the buyer's own rails in one band (plan/52 RC-T33), then the general ones.
+          The personal band takes the tone opposite to the first general band (it may match the
+          last curated one; most visitors have no personal band). */}
+      {curated.map((rail, i) => (
+        <RailBandSection key={rail.key} rail={rail} tonal={i % 2 === 0} locale={locale} />
+      ))}
+      <HomePersonalRails
+        locale={locale}
+        exclude={[...curatedIds]}
+        tonal={curated.length % 2 === 1}
+      />
+      {generalBands.map((rail, i) => (
+        <RailBandSection
+          key={rail.key}
+          rail={rail}
+          tonal={(curated.length + i) % 2 === 0}
+          locale={locale}
+        />
+      ))}
+      {allRailBands.length === 0 && !railsFailed && (
+        <Container className="py-6">
+          <Surface variant="raised">
+            <EmptyState
+              illustration="search"
+              title={t('home.emptyTitle')}
+              description={t('home.emptyBody')}
+              action={{ label: t('home.heroCta'), href: `/${locale}/search` }}
+            />
+          </Surface>
+        </Container>
+      )}
 
       {/* 4. Seller band */}
       <Container className="py-6 sm:py-8">
@@ -235,5 +244,33 @@ export default async function HomePage({ params }: Props) {
         </Reveal>
       </Container>
     </main>
+  );
+}
+
+/** One home rail in its full-width band (plan/40 section 5.2). */
+function RailBandSection({
+  rail,
+  tonal,
+  locale,
+}: {
+  rail: RailBand;
+  tonal: boolean;
+  locale: string;
+}) {
+  return (
+    <section className={cn('py-6 sm:py-8', tonal && 'bg-band')}>
+      <Container>
+        <Reveal>
+          <ProductRail
+            variant="band"
+            title={rail.title}
+            products={rail.products}
+            locale={locale}
+            {...(rail.subtitle ? { subtitle: rail.subtitle } : {})}
+            {...(rail.href ? { viewAllHref: rail.href } : {})}
+          />
+        </Reveal>
+      </Container>
+    </section>
   );
 }

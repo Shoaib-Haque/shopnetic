@@ -16,6 +16,9 @@ interface ClientRecoRailsProps {
   action?: (product: SearchDocument) => ReactNode;
   /** Wraps the rails (spacing), only when there are rails. */
   className?: string;
+  variant?: 'card' | 'band';
+  /** Puts the rails (or the skeleton) in a frame that must not show when there are none (home band). */
+  wrap?: (content: ReactNode) => ReactNode;
 }
 
 /**
@@ -29,6 +32,8 @@ export function ClientRecoRails({
   skeleton = false,
   action,
   className,
+  variant = 'card',
+  wrap = (content) => content,
 }: ClientRecoRailsProps) {
   const t = useTranslations('common.reco.rails');
   const tc = useTranslations('common.carousel');
@@ -48,9 +53,9 @@ export function ClientRecoRails({
   }, [key]);
 
   // A changed query keeps the old rails on screen until the new answer (no flash of a skeleton).
-  if (!state) return skeleton ? <RailSkeleton label={t('loading')} /> : null;
+  if (!state) return skeleton ? wrap(<RailSkeleton label={t('loading')} />) : null;
   if (state.rails.length === 0) return null;
-  return (
+  return wrap(
     <div className={className}>
       {state.rails.map((item) => (
         <RecoRailView
@@ -63,9 +68,10 @@ export function ClientRecoRails({
             prev: tc('prev'),
             next: tc('next'),
           }}
+          variant={variant}
           {...(action ? { action } : {})}
         />
       ))}
-    </div>
+    </div>,
   );
 }

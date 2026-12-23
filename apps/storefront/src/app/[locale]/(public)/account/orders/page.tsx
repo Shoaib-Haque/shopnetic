@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Container } from '@/components/layout/container';
 import { OrdersListView } from '@/features/orders/components/orders-list-view';
+import { OrdersBuyAgain } from '@/features/reco/components/orders-buy-again';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -31,6 +32,9 @@ export default async function AccountOrdersPage({ params }: Props) {
           </h1>
           <p className="text-sm text-muted-foreground">{t('subtitle')}</p>
         </div>
+
+        {/* plan/52 RC-T30: "Buy again" above the orders; absent with fewer than 4 products. */}
+        <OrdersBuyAgain locale={locale} />
 
         <OrdersListView locale={locale} />
       </Container>
