@@ -507,6 +507,22 @@ describe.skipIf(!runDb)('Recommendations RC2: rails (integration)', () => {
     ).toBeUndefined();
   });
 
+  it('recently viewed has no seller cap (own history, owner 2026-12-23)', async () => {
+    const [page] = take(1);
+    const [seller] = [...pools.entries()].sort((a, b) => b[1].length - a[1].length)[0] ?? [];
+    const pool = pools.get(seller ?? '') ?? [];
+    if (pool.length < 5) throw new Error('scratch DB needs 5 shown products of one seller');
+    const mine = pool.splice(0, 5).map((p) => p.id);
+    const acc = await account();
+    const v = await visitor(acc);
+    await views(v.id, mine, new Date());
+    const out = await rails(
+      { surface: 'pdp', productId: page ?? '' },
+      ctx({ visitorToken: v.token, accountId: acc }),
+    );
+    expect(new Set(idsOf(railOf(out, 'recently_viewed')))).toEqual(new Set(mine));
+  });
+
   it('home: inspired, buy again, deals and new in categories; none with the switch off', async () => {
     // A category with enough shown physical products for the personal rails.
     const counts = new Map<string, number>();

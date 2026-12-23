@@ -265,15 +265,14 @@ export class RecoRailsService {
     ];
     if (info.sellerId) {
       const sellerId = info.sellerId;
-      plans.push({
-        ...plan('more_from_seller', info.sellerName ? { seller: info.sellerName } : {}, [
+      plans.push(
+        plan('more_from_seller', info.sellerName ? { seller: info.sellerName } : {}, [
           step(
             'more_from_seller',
             await this.cached(`seller:${sellerId}`, () => this.moreFromSeller(sellerId)),
           ),
         ]),
-        sellerCap: Number.POSITIVE_INFINITY,
-      });
+      );
     }
     if (category) plans.push(await this.bestInCategoryPlan(category));
     if (person.personalised && person.visitorIds.length > 0) {
@@ -703,8 +702,20 @@ export class RecoRailsService {
   }
 }
 
+/**
+ * Rails without the 3-per-seller cap (RC-P6): one seller by design, or the buyer's own history,
+ * where the cap would hide products the buyer viewed or bought (owner, 2026-12-23).
+ */
+const UNCAPPED_RAILS: ReadonlySet<RecoRail> = new Set([
+  'more_from_seller',
+  'recently_viewed',
+  'buy_again',
+]);
+
 function plan(rail: RecoRail, titleParams: RailPlan['titleParams'], steps: RailStep[]): RailPlan {
-  return { rail, titleParams, steps };
+  return UNCAPPED_RAILS.has(rail)
+    ? { rail, titleParams, steps, sellerCap: Number.POSITIVE_INFINITY }
+    : { rail, titleParams, steps };
 }
 
 function step(

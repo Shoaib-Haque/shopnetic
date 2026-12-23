@@ -28,7 +28,7 @@ Shorthand in this file: **RC-D** = owner decision, **RC-P** = Claude's proposal,
 | RC-P3 | **A view counts when the product page is open for 2 seconds** and the tab is visible; the same product by the same visitor counts once per 30 minutes. Bots (known user agents, no JavaScript, more than 120 views an hour) are not counted. | Stops reloads, prefetch and crawlers from making fake "also viewed". |
 | RC-P4 | **"Personalised suggestions" off** means: views and searches of this visitor are not stored, recently viewed is hidden, personal home rails are replaced by the same rails everyone gets. The setting follows the account; for guests it is a cookie set from the privacy notice link. | One clear switch; honours `27` section 8 "personalization off-switch". |
 | RC-P5 | **Minimum evidence before a pair is shown:** "bought together" and "also bought" need at least 2 different buyers; "also viewed" at least 3 different visitors; "searched this also bought" at least 3 buyers. Below that the rail uses its fallback (RC-T22) or is not shown. | A pair seen once is noise and can leak what one person bought. |
-| RC-P6 | **Each rail shows 4 to 12 products,** at most 3 from one seller, never the product of the page, never the same product twice on one page (the higher rail keeps it), never an item already in the cart (cart and PDP rails). Fewer than 4 → the rail is not shown. | `27` section 8 guardrails; a rail of 1–2 cards looks broken. |
+| RC-P6 | **Each rail shows 4 to 12 products,** at most 3 from one seller (not for More from this seller, Recently viewed and Buy again: one seller by design or the buyer's own history; owner 2026-12-23), never the product of the page, never the same product twice on one page (the higher rail keeps it), never an item already in the cart (cart and PDP rails). Fewer than 4 → the rail is not shown. | `27` section 8 guardrails; a rail of 1–2 cards looks broken. |
 | RC-P7 | **Digital items take part like any product,** except: "Buy again" leaves out a file or key the buyer still owns (`51` B7), and "Popular near you" counts them by the billing state. | Same buying flow; owning a file twice makes no sense. |
 | RC-P8 | **Products that are adult or restricted (category flag) never appear in automatic rails.** Restricted brands follow the existing brand rule. | Safety floor before any learning. |
 | RC-P9 | **Refresh:** best sellers, trending and "popular near you" every hour; "bought together", "also bought", "also viewed", "searched also bought", "compare" every night at 03:30 UTC; recently viewed is live. A product that becomes not shown drops out at once (filter at read time). | Matches `27` section 7 cadence; stock and suppression must never wait for the night. |
@@ -231,6 +231,8 @@ What was built:
 
 To check on review (after the owner's refresh: restart the storefront): group D with the seeded buyer.
 
+- **RC-T81 No seller cap on own-history rails** (owner 2026-12-23): `UNCAPPED_RAILS` in `reco-rails.service.ts` = More from this seller, Recently viewed, Buy again. Integration test: 5 viewed products of one seller all show.
+
 **RC4 checked on review 2026-12-23** (commit `91a9afb0`, storefront restarted; seeded buyer signed in in the test browser):
 
 - **Home (signed in):** one personal band right after the department tiles (review has no curated rails), on the plain background, then Trending (tonal), Top Deals, New Arrivals: colours alternate. It holds "Recently viewed" (5) and "New in your categories" (7). "Buy again", "Inspired by your browsing", "Deals for you" and "Popular near you" have fewer than 4 usable products on review and are left out, as designed.
@@ -240,7 +242,7 @@ To check on review (after the owner's refresh: restart the storefront): group D 
 - **Account → Orders:** no "Buy again" rail (only 3 physical products qualify). **Order SN-261222-KH4GHT** (one key part, one physical part): only the physical item (Air Zoom shoes) has "Buy again"; a double click → one add, cart 0 → 1, "Added to your cart"; the line was removed again.
 - Not seen live: curated rails (none on review, D5 by unit test), "Popular near you" (D4, API by RC2 integration tests).
 - Review data changed: the buyer's suggestions switch turned off and on again (now on); one cart line added and removed (cart empty).
-- **Open question (owner):** should "Recently viewed" and "Buy again" skip the 3-per-seller cap, as "More from this seller" does? They show the buyer's own history, so the cap hides things the buyer viewed or bought.
+- **Owner decision 2026-12-23:** "Recently viewed" and "Buy again" skip the 3-per-seller cap, like "More from this seller" (RC-T81).
 
 ### RC3 as built (2026-12-23)
 
@@ -376,6 +378,7 @@ Learned ranking, A/B experiments, sponsored placements, weekly "Picked for you" 
 
 ## Changelog
 
+- 2026-12-23 — RC-T81: no seller cap on Recently viewed and Buy again (owner).
 - 2026-12-23 — RC4 checked on review; open question on the seller cap for own-history rails.
 - 2026-12-23 — RC4 built (home personal rails, Orders "Buy again"; RC-T76 to T80).
 - 2026-12-23 — RC3 checked on review; finding RC-T75 (personal rails lost after the access cookie ran out) and compare image size fixed.
