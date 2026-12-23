@@ -354,6 +354,53 @@ describe.skipIf(!runDb)('Recommendations RC2: rails (integration)', () => {
     expect(new Set(shownIds).size).toBe(shownIds.length);
   });
 
+  it('more from this seller leaves out a product where the seller wins only a dearer variant', async () => {
+    const [page] = take(1);
+    const P = byId(page ?? '');
+    // A product with 2+ variants: the cheapest goes to another seller, the dearest to the page's.
+    const rows = await prisma.$queryRaw<
+      Array<{ product_id: string; variant_id: string; seller_id: string | null }>
+    >`
+      SELECT v."product_id"::text AS "product_id", b."variant_id"::text AS "variant_id",
+             b."winning_seller_id"::text AS "seller_id"
+      FROM "inventory"."buybox" b JOIN "catalog"."variant" v ON v."id" = b."variant_id" AND v."deleted_at" IS NULL
+      WHERE b."winning_offer_id" IS NOT NULL AND v."product_id" <> ${P.id}::uuid AND v."product_id" IN (
+        SELECT v2."product_id" FROM "inventory"."buybox" b2
+        JOIN "catalog"."variant" v2 ON v2."id" = b2."variant_id" AND v2."deleted_at" IS NULL
+        WHERE b2."winning_offer_id" IS NOT NULL GROUP BY v2."product_id" HAVING COUNT(*) >= 2)
+      ORDER BY v."product_id", b."winning_price_minor" ASC NULLS LAST, b."variant_id"`;
+    const productId = rows[0]?.product_id;
+    const variants = rows.filter((r) => r.product_id === productId);
+    const cheapest = variants[0];
+    const dearest = variants[variants.length - 1];
+    const other = all.find((x) => x.sellerId !== P.sellerId)?.sellerId;
+    if (!productId || !cheapest || !dearest || !other || cheapest === dearest) {
+      throw new Error('scratch DB needs a product with 2 or more variants and 2 sellers');
+    }
+    // Ranked first by sales, so the old rule would have put it at the top of the rail.
+    await list('trending_7d', 'global', [productId]);
+    await prisma.buybox.update({
+      where: { variantId: cheapest.variant_id },
+      data: { winningSellerId: other },
+    });
+    await prisma.buybox.update({
+      where: { variantId: dearest.variant_id },
+      data: { winningSellerId: P.sellerId },
+    });
+    try {
+      const out = await rails({ surface: 'pdp', productId: P.id });
+      expect(railOf(out, 'more_from_seller')).toBeDefined();
+      expect(idsOf(railOf(out, 'more_from_seller'))).not.toContain(productId);
+    } finally {
+      for (const v of [cheapest, dearest]) {
+        await prisma.buybox.update({
+          where: { variantId: v.variant_id },
+          data: { winningSellerId: v.seller_id },
+        });
+      }
+    }
+  });
+
   it('bought together falls back to also bought; then also bought falls back without repeating', async () => {
     const [page] = take(1);
     const P = byId(page ?? '');

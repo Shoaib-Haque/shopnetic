@@ -532,7 +532,7 @@ RC0 rows (capture and privacy). Rails rows come with RC3–RC5.
 - [x] **T629** (Passed by Claude on review 2026-12-23.) Footer "Suggestions and your history" -> the page explains what is kept, for how long and who sees it; a guest can switch it off for this browser. [52 C5]
 - [x] **T630** (Passed by Claude on review 2026-12-23.) Search "running shoes" -> one search row; an email address or a card number typed in the search is never stored. [52 RC-P13]
 - [ ] **T631** (Offline part passed by Claude on review 2026-12-23, simulated in the page; real DevTools offline and a failing `/api/events` on a product page still to do.) Offline on "Privacy and suggestions" -> the offline line, the switch and "Clear my history" are off. Product pages still work when `/api/events` fails. [52 F3]
-- [ ] **T632** Home as a guest -> "Trending Now" shows the best sellers of the last 7 days (units sold, refunds taken off), not the products with the most sellers; with fewer than 4 sold it shows the newest. [52 D2, RC-T60]
+- [x] **T632** (Passed by Claude on review 2026-12-23, API: Trending equals the 7-day sales list.) Home as a guest -> "Trending Now" shows the best sellers of the last 7 days (units sold, refunds taken off), not the products with the most sellers; with fewer than 4 sold it shows the newest. [52 D2, RC-T60]
 
 ## Coverage
 

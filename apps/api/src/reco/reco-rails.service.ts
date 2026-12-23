@@ -452,17 +452,22 @@ export class RecoRailsService {
       ORDER BY "score" DESC, "product_id" LIMIT ${CANDIDATES}`);
   }
 
-  /** The seller's products where it wins the buy box, best sellers of 30 days first, then newest. */
+  /**
+   * Products whose buy box seller (the winner of the cheapest variant, as on the card and in the
+   * 3-per-seller rule) is this seller; best sellers of 7 days first, then newest. A product where
+   * the seller wins only a dearer variant is someone else's card, so it is left out.
+   */
   private moreFromSeller(sellerId: string): Promise<string[]> {
     return this.ids(Prisma.sql`
       SELECT p."id"::text AS "id"
       FROM "catalog"."product" p
       JOIN "catalog"."variant" v ON v."product_id" = p."id" AND v."deleted_at" IS NULL
-      JOIN "inventory"."buybox" b ON b."variant_id" = v."id" AND b."winning_seller_id" = ${sellerId}::uuid
+      JOIN "inventory"."buybox" b ON b."variant_id" = v."id" AND b."winning_offer_id" IS NOT NULL
       LEFT JOIN "reco"."product_list" pl
         ON pl."list" = 'trending_7d' AND pl."scope" = 'global' AND pl."product_id" = p."id"
       WHERE p."status"::text = 'active' AND p."deleted_at" IS NULL
       GROUP BY p."id"
+      HAVING (ARRAY_AGG(b."winning_seller_id" ORDER BY b."winning_price_minor" ASC NULLS LAST))[1] = ${sellerId}::uuid
       ORDER BY MAX(COALESCE(pl."score", 0)) DESC, MAX(p."created_at") DESC, p."id"
       LIMIT ${CANDIDATES}`);
   }
