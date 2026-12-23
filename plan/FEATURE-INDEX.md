@@ -2,17 +2,17 @@
 
 Status: hand-maintained; full check 2026-12-02 against the code and the review stack; stale open rows updated 2026-12-16 from the plan docs and review results
 
-## Progress (counted 2026-12-21, after catching up rows that later phases had overtaken)
+## Progress (counted 2026-12-23, digital goods Shipped)
 
 Only **Shipped** counts as done (built, and passed on the review stack). Decision rows (Open decision, HOLD, Decided) are
 not features and are left out of the totals.
 
 | | Rows |
 |---|---|
-| Shipped | 134 |
+| Shipped | 135 |
 | Shipped (partial) | 18 |
 | Built, review pending | 6 |
-| Building | 1 |
+| Building | 0 |
 | Planned, scheduled | 0 |
 | Planned, unscheduled | 41 |
 | Flagged gap | 30 |
@@ -20,8 +20,8 @@ not features and are left out of the totals.
 | **Features (total)** | **245** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 134 of 245 features = 54.7 %.**
-- **Done of the launch scope (Deferred left out): 134 of 230 = 58.3 %.**
+- **Done: 135 of 245 features = 55.1 %.**
+- **Done of the launch scope (Deferred left out): 135 of 230 = 58.7 %.**
 - **Before launch (Phase 2b, owner 2026-12-10):** rows marked "Before launch: `21` Phase 2b #N" — in the owner's order (2026-12-11): returns, messaging, platform campaigns, shipping, digital goods, recommendations v1, seller depth, fraud. Search for "Phase 2b #".
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
@@ -75,7 +75,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Platform-run logistics (FBA-style) | Deferred | `00` section 5 | Sellers self-fulfil at launch. See also Q37 (hold on `38`'s hub/pickup-point variants). |
 | Advanced ML recommendations / personalization | Deferred | `00` section 5 | v1 is heuristic ("popular in category", "bought together"). |
 | Subscriptions / recurring orders | Deferred (but fully specced) | `00` section 5 / `36` section 1 | Tension flagged in `22` section C: `36` specs Smart Re-Order Subscriptions in detail while `00` defers "subscriptions" — not yet reconciled. |
-| Digital goods / downloads | Building | `51` DG0–DG5 | Files and licence keys, planned 2026-12-21 with six owner decisions. DG0 built 2026-12-22 (probe, tables, rules; nothing visible), checked on review 2026-12-22. DG1 built 2026-12-22 (staff switch, product kind, files with virus check, keys, staff review; buyers cannot buy yet), checked on review 2026-12-22. DG2 built 2026-12-22 (seller + kind parts in checkout, keys held and sold, files always in stock), checked on review 2026-12-22 with its fixes (cart shipping preview, step numbers, search refresh, one hold at a time); DG2 done. DG3 built 2026-12-22 (charge right after placement and release, My downloads, download links and key view, order page, notices, invoice "Bill to"), not yet checked on review. DG4 built 2026-12-22 (refund of unused items, dispute and chargeback rules, 14-day hold, hourly digital job, notices); DG3 and DG4 checked on review 2026-12-22 for the buyer path (3-D Secure, refund, dispute, low keys), staff and time-based rows still open. DG5a built and checked on review 2026-12-22 (staff digital sales, add downloads, block). DG5b built 2026-12-22 (Digital only filter, badges, product page), checked on review over HTTP (browser look open). DG5c built 2026-12-22 (reports count digital refunds per unit, automated re-test), checked on review (reports, filter, staff grant); fixes after the check (ledger check counts wallet money, DG-T61; product page hides free shipping and condition) checked on review 2026-12-22. Open rows D3, D4, D9 and F5 (buyer) passed on review 2026-12-22 (jobs run with a later clock on the owner's OK). Still open: D5 (needs `stripe listen` for review), F1–F3 (need the fault flags in review's `.env`), the C rows not yet looked at in a browser, E2 by hand (skipped, automated re-test). Manual tests: `Manual_UI_tests.txt` section 30, `41` R16. Was Deferred; owner moved it into launch scope 2026-12-10. **Before launch: `21` Phase 2b #5.** |
+| Digital goods / downloads | Shipped | `51` DG0–DG5 | Files and licence keys (six owner decisions DG-D1..6): staff switch per seller, file upload with virus check, keys, staff review; seller + kind parts in checkout, charge right after placement and release; My downloads with 10 downloads a year, 5-minute links and Show key; refund of unused items, A-to-Z, chargeback block, 14-day hold, hourly digital job; admin Digital sales; Digital only filter and badges; reports count digital refunds per unit (DG-T60), ledger check counts wallet money (DG-T61). All batches checked on review 2026-12-22/23, incl. D5 chargeback with Stripe CLI, F1–F3, C rows and the fixes (offline message, Refund gone after first use, all-digital orders read "Ready"). Shipped 2026-12-23 (test mode). Open: E2 by hand in `Manual_UI_tests.txt` T593 (automated re-test passed). |
 | Seller ad platform (sponsored listings) | Deferred | `00` section 5 | Revenue feature, not core. |
 | Native mobile apps | Deferred | `00` section 5 | Responsive PWA-quality web first. |
 | Marketplace lending / seller financing | Deferred | `00` section 5 | Regulatory. |
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-23 — `51` Digital goods Shipped (test mode): Building → Shipped (Building 1 → 0, Shipped 134 → 135). Done 135/245 = 55.1 % (launch 58.7 %). Last checks on review: D5 chargeback, F1–F3, C rows, offline message, all-digital orders read "Ready" on the order page, orders list and account card. E2 by hand stays in `Manual_UI_tests.txt` T593.
 - 2026-12-22 — `51` DG5c checked on review; DG-T61 (ledger check counts wallet money, also fixes the open 14 Dec mismatch of `30`/`47`) and the product page fix checked on review; D3, D4, D9, F5 passed; manual tests added (`Manual_UI_tests.txt` section 30, `41` R16). Row note only, stays Building, 134/245 unchanged.
 - 2026-12-22 — `51` DG5c built (reports fix and re-test): row note only, stays Building, 134/245 unchanged.
 - 2026-12-22 — `51` DG5b built (storefront filter, badges, product page): row note only, stays Building, 134/245 unchanged.

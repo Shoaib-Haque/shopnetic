@@ -20,6 +20,8 @@ Manual UI test status:
 - 2026-12-21: section 28 (Bell texts, T570) and section 29 (missing shipping tests, T571–T579) added. Not run by the owner yet.
 - 2026-12-22: section 30 added (Digital goods, seller and admin, T580–T595; buyer rows T596–T624 in plan/41 R16). Not run by the owner yet;
   what Claude checked on review is marked.
+- 2026-12-23: digital goods Shipped (test mode). Section 30 open rows: T592 (statement and invoices of a mixed order), T593 E2 by hand
+  (full steps written), T594 seller upload offline, T595 seller and admin screens at 390 px.
 
 ========== 2. Storefront: moved to plan/41-storefront-manual-tests.md (2026-11-24, in git). Mark results there. ==========
 Only the admin / cross-app tests of the old list stay here.
@@ -1388,8 +1390,49 @@ in the review database only (or ask Claude to run the hourly jobs with a later c
 [x] T591. (Passed by Claude on review 2026-12-22.) Admin Reports for a day with a digital unit refund: Products shows 1 of 2 units refunded, the report equals the ledger;
         a day with wallet-paid orders now passes the ledger check and becomes final. [51 E3, DG-T60, DG-T61]
 [ ] T592. Seller statement and invoices of a mixed order show the digital and the physical part once each. [51 E3]
-[ ] T593. Orders without digital items: place, pack, deliver, cancel, return, pay out -> as before (automated re-test passed; not
-        by hand). [51 E2]
+[ ] T593. Orders without digital items still work as before: place, pack, deliver, return, cancel, money held (automated re-test
+        passed; this is the run by hand). [51 E2]
+        Where: review only. Storefront localhost:3010, seller portal localhost:3011, admin localhost:3012/en/x7f2k9t3m1qp.
+        Logins (seeded test accounts, passwords in the seed files): buyer buyer@shopnetic.test; seller = the Apex Sellers account;
+        delivery staff delivery@shopnetic.test (admin); admin admin@shopnetic.test. Use separate browser profiles or a private
+        window so the sessions do not mix. Write down each order number.
+        A. Place a physical order
+          1. Buyer: Cart -> "Saved for Later" -> "Move to Cart" on "Air Zoom Lightweight Road Running Shoes" (Apex Sellers, $124.99).
+             Or any physical Apex Sellers product.
+          2. "Proceed to checkout". Expect 4 steps: 1. Shipping Address, 2. Delivery Review (a "Get it by" date and shipping),
+             3. Payment Method, 4. Review. No "Digital items" text and no "charged right after you place the order" note.
+          3. Pick the saved "VISA •••• 4242", "Continue to review", "Place your order".
+             Expect: "Order placed, thank you!", a "Shipping Address" (not "Billing Address"), shipping on its own line.
+          4. Buyer: Account -> Orders -> the new order. Expect: header "Placed" (not "Ready"), the parcel "Pending" with parcel steps,
+             a delivery date, "Parcel history", "Cancel parcel" there. The card is only held, not charged yet.
+        B. Seller packs
+          5. Seller portal -> Orders -> the new order -> "Confirm", then "Mark as packed" (print the packing slip if you like).
+             Expect: the seller got the usual "new order" bell; the buyer's order page moves on to Confirmed, then Packed.
+        C. Delivery
+          6. Admin as delivery staff -> Deliveries -> the parcel -> "Take", then "Pick up" ("Pick up {number}" dialog).
+             Expect: badge "Picked up"; the buyer's card is charged now (order page Payment shows Card).
+          7. Buyer: order page -> note the "Delivery code".
+          8. Delivery staff: the parcel -> "Delivered" -> enter the buyer's code.
+             Expect: parcel and order header "Delivered" (not "Ready"); under Documents an invoice ("Download PDF" works);
+             the buyer got the "delivered" email in review's Mailpit (localhost:8026).
+        D. Return
+          9. Buyer: order page -> "Return or replace items" -> pick the shoes, reason "Arrived damaged" or "Not as described"
+             (a changed-mind return only works if the offer allows it), add a photo if asked, send.
+             Expect: "Return {number}" with status "Requested" and a "Return pickup code".
+         10. Delivery staff: Deliveries -> "Return pickups" -> "Take return" -> "Collect with code" (the buyer's return code)
+             -> deliver it to the seller.
+         11. Seller portal -> Returns -> the return -> "Inspect items" -> accepted.
+             Expect: the buyer is refunded to the card ("Return refunded" line), a credit note under Documents, the order reads
+             "Returned".
+        E. Cancel
+         12. Buyer: place a second physical order from Apex Sellers (steps 1-3). Before the seller packs it, order page ->
+             "Cancel parcel from Apex Sellers" -> confirm. Double click sends one request.
+             Expect: parcel "Cancelled", the card hold is let go (nothing charged), the item's stock comes back.
+        F. Money
+         13. Seller portal -> Balance: the delivered order's money is held (released 7 days after delivery, so not payable today);
+             the refunded return is taken off.
+         14. Admin -> Ledger: the new orders' journals are there and balance. Claude can also check the ledger in the database.
+        If any "Expect" is different: stop and note the step number and what you saw.
 --- Resiliency ---
 [ ] T594. Seller file upload: go offline during the upload -> offline message; start it again and it finishes. [51 F3]
 [ ] T595. 390 px and dark mode: seller file and key screens, admin Digital sales and Digital review without sideways scroll. [51 F5]

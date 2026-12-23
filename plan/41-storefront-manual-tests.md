@@ -541,6 +541,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-12-23 — R16: C1–C3, C5, C6, C8, F1–F3 checked on review (T607–T612, T614, T621–T623 ticked; T613 rests on automated tests); digital goods Shipped (test mode).
 - 2026-12-22 — Section R16 (T596–T624): digital goods (`51` DG1–DG5), with what Claude checked on review marked; seller and admin rows T580–T595 in `Manual_UI_tests.txt` section 30.
 - 2026-12-14 — R13: T414–T421 added (wallet at checkout, cash-out, points, out of stock replacement, own error texts); staff money rows T422–T428 in `Manual_UI_tests.txt` section 19.
 - 2026-12-14 — R13: T408–T411 added (replacement cancelled -> refund, photo names, cash plus wallet).
