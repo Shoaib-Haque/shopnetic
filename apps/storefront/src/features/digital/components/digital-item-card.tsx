@@ -87,6 +87,8 @@ export function DigitalItemCard({ item, locale, showOrder, onChange }: Props) {
       onChange({
         ...item,
         firstUsedAt: item.firstUsedAt ?? new Date().toISOString(),
+        // First use ends the refund right (DG-T15); the server already says so.
+        canRefund: false,
         files: item.files.map((f) =>
           f.rootId === rootId ? { ...f, downloadsLeft: result.downloadsLeft } : f,
         ),
@@ -108,7 +110,12 @@ export function DigitalItemCard({ item, locale, showOrder, onChange }: Props) {
       setKeyValue(result.value);
       setConfirming(false);
       if (!item.keyShown) {
-        onChange({ ...item, keyShown: true, firstUsedAt: new Date().toISOString() });
+        onChange({
+          ...item,
+          keyShown: true,
+          firstUsedAt: new Date().toISOString(),
+          canRefund: false,
+        });
       }
     } else {
       setError(result.error);

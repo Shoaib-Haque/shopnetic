@@ -217,7 +217,12 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
             </div>
 
             <StatusBadge tone={ORDER_TONE[order.status]} className="self-start sm:self-auto">
-              {tStatus(order.status)}
+              {/* DG-T3: an all-digital order is "Ready", never "Delivered". */}
+              {allDigital
+                ? tDigital(
+                    `part.status.${order.status === 'delivered' ? 'ready' : order.status === 'cancelled' ? 'cancelled' : 'waiting'}`,
+                  )
+                : tStatus(order.status)}
             </StatusBadge>
           </div>
 
@@ -413,7 +418,9 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     </div>
                   ) : null}
 
-                  <ParcelHistory events={order.events} parcelId={sub.id} locale={locale} />
+                  {sub.kind === 'digital' ? null : (
+                    <ParcelHistory events={order.events} parcelId={sub.id} locale={locale} />
+                  )}
 
                   <ParcelDocuments
                     orderNumber={order.orderNumber}

@@ -128,6 +128,34 @@ describe('My downloads (plan/51 DG3)', () => {
     expect(String(fetchMock.mock.calls[1]?.[0])).toBe(`/api/digital/items/${uuid(5)}/key`);
   });
 
+  it('showing the key or the first download takes Refund away at once', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({ data: [keyItem({ canRefund: true }), fileItem({ id: uuid(8), canRefund: true })] }),
+    );
+    show();
+    expect(await screen.findAllByRole('button', { name: 'Refund' })).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show key' }));
+    fetchMock.mockResolvedValueOnce(json({ data: { value: 'AAAA-BBBB-CCCC' } }));
+    const dialogButtons = await screen.findAllByRole('button', { name: 'Show key' });
+    fireEvent.click(dialogButtons[dialogButtons.length - 1]!);
+    expect(await screen.findByTestId('license-key')).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Refund' })).toHaveLength(1));
+
+    fetchMock.mockResolvedValueOnce(
+      json({
+        data: {
+          url: 'https://files.test/y',
+          expiresAt: '2026-12-22T10:05:00.000Z',
+          downloadsLeft: 9,
+        },
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    expect(await screen.findByText('9 downloads left')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Refund' })).toBeNull();
+  });
+
   it('a key already seen opens without the confirm', async () => {
     fetchMock.mockResolvedValueOnce(
       json({ data: [keyItem({ keyShown: true, firstUsedAt: '2026-12-22T10:01:00.000Z' })] }),
