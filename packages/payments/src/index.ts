@@ -277,6 +277,7 @@ export {
   type LedgerCheckResult,
   type LedgerCompareMeasure,
 } from './reports/ledger-check.js';
+export { PAID_PARTS_CTE } from './reports/paid-parts.js';
 export {
   WALLET_CASHOUT_REFERENCE_MAX,
   WALLET_MIN_CASHOUT_MINOR,

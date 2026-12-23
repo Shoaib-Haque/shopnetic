@@ -1,6 +1,6 @@
 # 52 — Recommendations v1: suggestion rails from views, orders and searches
 
-Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products, category flag). No rails yet.
+Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products, category flag). RC2 built 2026-12-23 (rails and compare API, trending fix; not yet checked on review). No rails on screen yet.
 Phase: `21` Phase 2b #6 (after digital goods `51`, before seller depth).
 Related: `27-merchandising-and-ranking.md` (signals, generators, guardrails; this file is its first real build), `11-search-and-catalog.md`, `28-page-loading-and-rendering.md` (streamed sections, "no data no section"), `29-cart-wishlist-alerts.md`, `30-reporting-and-analytics.md`, `49-platform-campaigns.md` (curated slots stay above automatic rails), `51-digital-goods.md`, `14-caching-strategy.md`, `25-database-conventions.md`, `CODING-RULES.md`.
 
@@ -213,6 +213,32 @@ To check on review (after the owner's refresh: `prisma migrate deploy`, restart 
 - `reco:run -- --job=hourly` logged its correlation id and counts: trending 4, popular now 2, category 11, state 9 (CA, PA, TX, WA). Trending equals units minus refunded units in `report.daily_product` for the last 7 days, product by product (classic-cotton-tee 13 first). No inactive or deleted product in any list.
 - `reco:run -- --job=nightly`: 0 failures; similar products 39, none across categories. Bought together, also bought, also viewed and search terms wrote 0, which is right: on review no pair has more than 1 buyer and only 1 person has views (RC-P5 minimum). The integration test covers pairs above the minimum.
 
+### RC2 as built (2026-12-23)
+
+Changes from the design above:
+
+- **RC-T55 Stock comes from the search index.** One database query keeps products that are active, not deleted, not hidden by staff and whose buy box offer is active (it also gives each product's buy box seller for the 3-per-seller rule). The cards then come from the index with `inStock = true`, which already uses the right stock rule for files, keys and backorder. Copying that rule into SQL would drift.
+- **RC-T56 The rails response carries the cards** (search documents, in order), fetched in one index call per request with the existing `findInStockByProductIds` (as curated slots do). This replaces RC-T28: no public `ids` filter on search, no second call from the storefront.
+- **RC-T57 Query:** `productIds` = the cart's products (cart surface; also left out everywhere), `exclude` = products already on the page (cart lines, curated slot products, RC-P11), max 60 each. `pdp` needs `productId`, `category` `categoryId`, `search` `q`, `confirmation` `orderNumber` (422 otherwise). Confirmation and Orders need the signed-in buyer; another buyer's order number gives no rails. No cookie = no history, never an error.
+- **RC-T58 Fallback:** the first step with at least 4 usable products wins; steps are never mixed. A product shown in a higher rail is not usable lower down, so a lower rail can move to its fallback or drop out. "More from this seller" has no 3-per-seller cap (it is one seller by design).
+- **RC-T59 Home surface** returns only the personal rails (Recently viewed, Inspired by your browsing, Buy again, Deals for you, New in your categories, Popular near you). New arrivals, Deals and Trending stay in the existing home endpoint. Switch off or no history → none of them.
+- **RC-T60 Trending (RC-T29):** home "Trending" reads `trending_7d` (hidden products left out, in-stock cards, 8 shown); fewer than 4 → newest, as before. The staff switch "Trending" off → no Trending rail.
+- **RC-T61 "Deals for you"** = products of the top categories (and their sub-categories) whose buy box offer has a sale price now, biggest cut first. Campaign prices are not included (campaigns have their own pages and slots, `49`).
+- **RC-T62 "Buy again"** leaves out every download and key (the buyer still owns them, RC-P7), parts that were cancelled or returned, and lines whose refunded or refunded-return quantity covers the line.
+- **RC-T63 RC-P8 has nothing to filter yet:** there is no adult or restricted category flag in the catalog. Restricted brands are about who may sell, and listings already follow that rule.
+- **RC-T64 Cache (RC-T26):** candidate lists without personal data (pairs of one product, lists, similar, search terms, more from this seller) and each person's top categories live 10 minutes in Redis under `reco:c:<version>:…`. Both jobs (and `reco:run`) bump `reco:cache:v` after writing, so new rows show at once; hide and unhide will do the same in RC5. Redis failing never fails a rail. Every rails response is `Cache-Control: private, no-store`.
+- **RC-T65 Shared paid rule:** the paid-parts SQL moved to `@shopnetic/payments` (`PAID_PARTS_CTE`), used by the workers' jobs and "Buy again".
+
+What was built:
+
+- **Contracts** (`reco.ts`): rails query and response (`titleKey`, `titleParams` with localised category names, `reason { source, fallback }`, cards), compare query and response, `RECO_RAIL_MIN`, `RECO_RAIL_PER_SELLER_MAX`, `RECO_CACHE_VERSION_KEY`.
+- **API** `apps/api/src/reco/`: `rail-assembly.ts` (fallbacks and filters, no database), `reco-rails.service.ts` (candidate lists per surface, shown check, cache, compare), `GET /reco/v1/rails` (300 a minute) and `GET /reco/v1/compare` (120 a minute) on the reco controller; `StorefrontService.getMerchandisingRails` trending from `trending_7d`.
+- **Compare (RC-T27):** this product and up to 3 shown similar ones; delivery = the zone days of the signed-in buyer's default address (`ShippingPriceService.estimateForBuyer`), `instant` for downloads and keys, `null` (varies) for guests; the category's options that apply (axes first, first 6) with each product's values. Empty when the product is not shown or has nothing to compare.
+- **Workers:** bump the cache version after each hourly and nightly run.
+- **Tests:** `rail-assembly.test.ts` (7); `reco.http.test.ts` +2 (query checks, headers, guest and buyer); `reco-rc2.integration.test.ts` (14, scratch DB, own Redis database 15): every PDP rail and the similar fallback, also-bought fallback without repeats, hidden / not shown / out of stock / left out / switched off, category → parent, recently viewed across the account's browsers and the switch, home personal rails, popular near you (address, else last order), buy again (cancelled, unpaid, downloads, one-time categories), cart, confirmation (other buyer's order), search term, empty states, cache and version bump, compare.
+
+To check on review (after the owner's refresh: restart API and workers): home "Trending" lists real sales of the last 7 days in the order of `trending_7d`; `GET /reco/v1/rails` answers for each surface with the seeded data; `reco:run` then shows the new rows at once.
+
 ## 6. UI Tests Specification
 
 ### Group A — Product page (RC3)
@@ -272,6 +298,7 @@ Learned ranking, A/B experiments, sponsored placements, weekly "Picked for you" 
 
 ## Changelog
 
+- 2026-12-23 — RC2 built: `GET /reco/v1/rails` for every surface with fallbacks and filters, `GET /reco/v1/compare`, Redis cache with job version, home Trending from units sold; RC-T55 to RC-T65 (cards in the response replace the search `ids` filter).
 - 2026-12-23 — RC1 checked on review (schedulers, both jobs, trending equals the report table, similar in category).
 - 2026-12-23 — RC1 built: `reco-hourly` lists from the report table, `reco-nightly` pairs, term products and similar products, `reco:run`, category `repeat_purchase`; RC-T49 to RC-T54.
 - 2026-12-23 — RC-T48 checked on review (search and category sources); RC0 done.

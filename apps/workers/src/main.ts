@@ -14,6 +14,7 @@ import {
   type VideoTranscodeJob,
 } from '@shopnetic/events';
 import { getPrismaClient } from '@shopnetic/db';
+import { RECO_CACHE_VERSION_KEY } from '@shopnetic/contracts';
 import { documentPdf } from '@shopnetic/documents';
 import { documentMessages } from '@shopnetic/i18n';
 import {
@@ -812,6 +813,7 @@ function main(): void {
     RECO_HOURLY_QUEUE_NAME,
     async (job: Job) => {
       const result = await runRecoHourly(prisma, new Date());
+      await connection.incr(RECO_CACHE_VERSION_KEY);
       log.info({ correlationId: `reco-hourly:${job.id}`, ...result }, 'reco hourly lists done');
     },
     { connection, concurrency: 1 },
@@ -834,6 +836,7 @@ function main(): void {
     RECO_NIGHTLY_QUEUE_NAME,
     async (job: Job) => {
       const result = await runRecoNightly(prisma, new Date());
+      await connection.incr(RECO_CACHE_VERSION_KEY);
       const correlationId = `reco-nightly:${job.id}`;
       for (const f of result.failed) {
         log.warn(

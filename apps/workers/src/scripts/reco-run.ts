@@ -5,8 +5,11 @@
  *   pnpm --filter @shopnetic/workers reco:run -- --job=hourly|nightly
  */
 import { pathToFileURL } from 'node:url';
+import { Redis } from 'ioredis';
+import { RECO_CACHE_VERSION_KEY } from '@shopnetic/contracts';
 import { PrismaClient } from '@shopnetic/db';
 import { createLogger } from '@shopnetic/observability';
+import { loadWorkersEnv } from '../config/env.js';
 import { runRecoHourly } from '../reco/reco-lists.js';
 import { runRecoNightly } from '../reco/reco-pairs.js';
 
@@ -24,6 +27,7 @@ async function main(): Promise<void> {
   const job = parseRecoRunArgs(process.argv.slice(2));
   const log = createLogger({ service: 'workers:reco-run' });
   const prisma = new PrismaClient();
+  const redis = new Redis(loadWorkersEnv().REDIS_URL, { maxRetriesPerRequest: 2 });
   const correlationId = `reco-run:${job}:${Date.now()}`;
   try {
     if (job === 'hourly') {
@@ -43,8 +47,11 @@ async function main(): Promise<void> {
       );
       if (result.failed.length > 0) process.exitCode = 1;
     }
+    // The API's rail cache keys carry this number: bumping it shows the new rows at once.
+    await redis.incr(RECO_CACHE_VERSION_KEY);
   } finally {
     await prisma.$disconnect();
+    redis.disconnect();
   }
 }
 

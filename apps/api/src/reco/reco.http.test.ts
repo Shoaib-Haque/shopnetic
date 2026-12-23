@@ -6,6 +6,7 @@ import { STOREFRONT_AUDIENCE } from '../identity/access-token.service.js';
 import { startHttpApp, type HttpApp } from '../test/http-app.js';
 import { RecoController } from './reco.controller.js';
 import { RecoService, isBotUserAgent } from './reco.service.js';
+import { RecoRailsService } from './reco-rails.service.js';
 
 const buyer: Actor = {
   accountId: randomUUID(),
@@ -32,6 +33,15 @@ const service = {
   clearAccountHistory: vi.fn(async () => ({ views: 2, searches: 1 })),
 };
 
+const railsService = {
+  rails: vi.fn(
+    async (_q: unknown, _ctx: { visitorToken: string | null; accountId: string | null }) => ({
+      rails: [],
+    }),
+  ),
+  compare: vi.fn(async (_p: string, _a: string | null) => ({ products: [], attributes: [] })),
+};
+
 /** plan/52 RC0: `reco/v1` routes — header check, guest vs buyer, status codes, rate limits. */
 describe('Recommendations RC0 HTTP', () => {
   let app: HttpApp;
@@ -40,7 +50,11 @@ describe('Recommendations RC0 HTTP', () => {
     app = await startHttpApp([
       {
         controller: RecoController,
-        deps: [{ token: RecoService, value: service }, { token: JwksService }],
+        deps: [
+          { token: RecoService, value: service },
+          { token: RecoRailsService, value: railsService },
+          { token: JwksService },
+        ],
       },
     ]);
   });
@@ -145,6 +159,45 @@ describe('Recommendations RC0 HTTP', () => {
   it('routes are never cached', async () => {
     const res = await app.request('GET', '/reco/v1/visitor/settings', { headers: vid() });
     expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('rails (RC2): checks the query, works without a cookie, never cached, reads the buyer', async () => {
+    const res = await app.request('GET', `/reco/v1/rails?surface=pdp&productId=${P}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+    expect(railsService.rails.mock.calls[0]?.[1]).toEqual({ visitorToken: null, accountId: null });
+
+    // A page needs its own field: pdp → productId, search → q.
+    expect((await app.request('GET', '/reco/v1/rails?surface=pdp')).status).toBe(422);
+    expect((await app.request('GET', '/reco/v1/rails?surface=search')).status).toBe(422);
+    expect((await app.request('GET', '/reco/v1/rails?surface=nowhere')).status).toBe(422);
+    expect((await app.request('GET', '/reco/v1/rails?surface=pdp&productId=nope')).status).toBe(
+      422,
+    );
+
+    // A good cookie and a signed-in buyer reach the service; one cart product as a string works.
+    const headers = vid();
+    await app.request('GET', `/reco/v1/rails?surface=cart&productIds=${P}`, {
+      actor: buyer,
+      audience: STOREFRONT_AUDIENCE,
+      headers,
+    });
+    expect(railsService.rails.mock.calls[1]?.[0]).toMatchObject({
+      surface: 'cart',
+      productIds: [P],
+    });
+    expect(railsService.rails.mock.calls[1]?.[1]).toEqual({
+      visitorToken: headers['x-visitor-token'],
+      accountId: buyer.accountId,
+    });
+  });
+
+  it('compare (RC2): needs a product id; guest gets no delivery address', async () => {
+    expect((await app.request('GET', '/reco/v1/compare')).status).toBe(422);
+    const res = await app.request('GET', `/reco/v1/compare?productId=${P}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+    expect(railsService.compare).toHaveBeenCalledWith(P, null);
   });
 });
 

@@ -16,6 +16,7 @@ import {
   type StorefrontMediaAsset,
   type StorefrontBrandItem,
   type StorefrontBrandDetail,
+  RECO_RAIL_MIN,
   type SearchDocument,
   type LocalizedText,
   type DepartmentTile,
@@ -54,6 +55,9 @@ interface ShopProductDbRow {
   in_stock: boolean;
 }
 
+/** Cards in each home merchandising rail. */
+const MERCH_RAIL_SIZE = 8;
+
 @Injectable()
 export class StorefrontService {
   constructor(
@@ -71,17 +75,44 @@ export class StorefrontService {
     deals: SearchDocument[];
     trending: SearchDocument[];
   }> {
-    const [newArrivalsRes, dealsRes, trendingRes] = await Promise.all([
-      this.searchService.search({ page: 1, sortBy: 'newest', limit: 8 }),
-      this.searchService.search({ page: 1, sortBy: 'price_asc', inStockOnly: true, limit: 8 }),
-      this.searchService.search({ page: 1, sortBy: 'best_selling', limit: 8 }),
+    const [newArrivalsRes, dealsRes, trending] = await Promise.all([
+      this.searchService.search({ page: 1, sortBy: 'newest', limit: MERCH_RAIL_SIZE }),
+      this.searchService.search({
+        page: 1,
+        sortBy: 'price_asc',
+        inStockOnly: true,
+        limit: MERCH_RAIL_SIZE,
+      }),
+      this.trendingRail(),
     ]);
 
     return {
       newArrivals: newArrivalsRes.hits,
       deals: dealsRes.hits,
-      trending: trendingRes.hits,
+      trending: trending ?? newArrivalsRes.hits,
     };
+  }
+
+  /**
+   * plan/52 RC-T29, RC-D4: units sold in the last 7 days (`reco.product_list` `trending_7d`,
+   * written hourly), in stock, not hidden by staff. `null` (show newest) with fewer than 4; an
+   * empty rail when staff switched "Trending" off.
+   */
+  private async trendingRail(): Promise<SearchDocument[] | null> {
+    const [setting, rows] = await Promise.all([
+      this.prisma.recoRailSetting.findUnique({ where: { rail: 'trending' } }),
+      this.prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT pl."product_id"::text AS "id" FROM "reco"."product_list" pl
+        WHERE pl."list" = 'trending_7d' AND pl."scope" = 'global'
+          AND NOT EXISTS (SELECT 1 FROM "reco"."hidden_product" h WHERE h."product_id" = pl."product_id")
+        ORDER BY pl."rank" LIMIT 40`,
+    ]);
+    if (setting && !setting.enabled) return [];
+    const ids = rows.map((r) => r.id);
+    const hits = ids.length > 0 ? await this.searchService.findInStockByProductIds(ids) : [];
+    const byId = new Map(hits.map((h) => [h.productId, h]));
+    const cards = ids.flatMap((id) => byId.get(id) ?? []).slice(0, MERCH_RAIL_SIZE);
+    return cards.length >= RECO_RAIL_MIN ? cards : null;
   }
 
   async getCategories(): Promise<
