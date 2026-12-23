@@ -1,6 +1,6 @@
 # 52 — Recommendations v1: suggestion rails from views, orders and searches
 
-Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built 2026-12-23 (capture, switch, clear history, retention; not yet checked on review). No rails yet.
+Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) built, not yet on review. No rails yet.
 Phase: `21` Phase 2b #6 (after digital goods `51`, before seller depth).
 Related: `27-merchandising-and-ranking.md` (signals, generators, guardrails; this file is its first real build), `11-search-and-catalog.md`, `28-page-loading-and-rendering.md` (streamed sections, "no data no section"), `29-cart-wishlist-alerts.md`, `30-reporting-and-analytics.md`, `49-platform-campaigns.md` (curated slots stay above automatic rails), `51-digital-goods.md`, `14-caching-strategy.md`, `25-database-conventions.md`, `CODING-RULES.md`.
 
@@ -175,6 +175,18 @@ What was built:
 
 To check on review (after the owner's refresh: `prisma migrate deploy`, restart API, workers and storefront): group C below.
 
+**RC0 checked on review 2026-12-23** (commit `62c68a3c`, migration applied, seeded buyer in Browser 2; screenshots `tmp/reco/rc0/review/`):
+
+- C1 passed: a view is stored after 2 seconds, linked to the signed-in buyer; a reload within 30 minutes stores nothing; only the 64-character token hash is kept.
+- C2 passed: sign-out dropped the cookie (the next view made a new guest visitor); signing in again linked that guest visitor to the account.
+- C3 passed: switch off (double click = one save, "off" toast) → a product view stored nothing; on again → stored.
+- C4 passed: "Clear my history" asked once, one request on a double click, "Your history is cleared."; visitors, views and searches 0; the switch stayed on.
+- C5 passed: footer link → "Suggestions and your history" with the guest wording.
+- RC-P13 passed: a search with an email and a card number was stored as "headphones"; same term in the same visit kept once; views and the search share one visit id.
+- F3 passed (offline simulated in the page): offline at load → offline message with Try again; offline after load → offline line, switch and "Clear my history" off.
+- **Finding, fixed in main (not yet on review):** a product opened from search results was stored with source `direct`. Next.js moves between pages without a reload, so `document.referrer` still pointed at the tab's first page. **RC-T48:** the public layout notes every path change (`NavHistory`, `nav-history.ts`); the view source reads the previous in-site path, else the referrer. Test added.
+- Not run live: server faults on `/reco/v1/events` and the settings routes (covered by unit tests: always 202, error with Try again).
+
 ## 6. UI Tests Specification
 
 ### Group A — Product page (RC3)
@@ -234,5 +246,6 @@ Learned ranking, A/B experiments, sponsored placements, weekly "Picked for you" 
 
 ## Changelog
 
+- 2026-12-23 — RC0 checked on review (C1–C5, RC-P13, F3 passed); finding: view source `direct` after moving inside the site → fix RC-T48 built.
 - 2026-12-23 — RC0 built (capture, switch, clear history, retention); RC-T41 to RC-T47 added; proposals accepted (owner: "yes start").
 - 2026-12-23 — Plan written (Claude). Owner decisions RC-D1 to RC-D8 taken; proposals RC-P1 to RC-P16 waiting for the owner's yes.

@@ -19,6 +19,7 @@ vi.mock('@shopnetic/ui', async (importOriginal) => {
 import { PdpViewTracker, viewSourceOf } from '../components/pdp-view-tracker';
 import { SuggestionsSettings } from '../components/suggestions-settings';
 import { flush, pendingEventsForTest } from '../track';
+import { notePath, resetNavHistoryForTest } from '../nav-history';
 
 const P = '0191c2b4-5a6e-7c3d-8e9f-0a1b2c3d4e5f';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -101,6 +102,16 @@ describe('PdpViewTracker (RC-P3)', () => {
     unmount();
     vi.advanceTimersByTime(5000);
     expect(pendingEventsForTest()).toHaveLength(0);
+  });
+
+  it('after moving inside the site, the source is the previous page, not the first referrer', () => {
+    resetNavHistoryForTest();
+    notePath('/en/search');
+    notePath('/en/p/airpods');
+    render(<PdpViewTracker productId={P} />);
+    vi.advanceTimersByTime(2000);
+    expect(pendingEventsForTest()).toEqual([expect.objectContaining({ source: 'search' })]);
+    resetNavHistoryForTest();
   });
 
   it('sends the batch with sendBeacon to /api/events', () => {

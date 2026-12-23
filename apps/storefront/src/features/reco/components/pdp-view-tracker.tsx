@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { RECO_VIEW_DWELL_MS, type RecoViewSource } from '@shopnetic/contracts';
+import { previousPath } from '../nav-history';
 import { track } from '../track';
 
 /** Where the buyer came from, read from the referrer of this page (RC-T2). */
@@ -21,6 +22,12 @@ export function viewSourceOf(referrer: string, origin: string): RecoViewSource {
   return 'other';
 }
 
+/** The page before this one: the in-site path when the buyer moved inside the site, else the referrer. */
+function referrerOf(): string {
+  const prev = previousPath();
+  return prev ? `${window.location.origin}${prev}` : document.referrer;
+}
+
 /**
  * plan/52 RC-P3: a product page counts as viewed once it has been open and visible for 2 seconds.
  * Time with the tab hidden does not count. Renders nothing.
@@ -38,7 +45,8 @@ export function PdpViewTracker({ productId }: { productId: string }) {
       track({
         type: 'pdp_view',
         productId,
-        source: viewSourceOf(document.referrer, window.location.origin),
+        // Read when sent: by then the layout has noted this page, so `previousPath` is the one before.
+        source: viewSourceOf(referrerOf(), window.location.origin),
       });
     };
     const arm = () => {
