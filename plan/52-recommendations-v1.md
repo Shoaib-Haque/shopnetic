@@ -1,6 +1,6 @@
 # 52 — Recommendations v1: suggestion rails from views, orders and searches
 
-Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products, category flag). RC2 built and checked on review 2026-12-23 (rails and compare API, trending fix); fix RC-T66 (more from this seller) checked on review. RC3 built 2026-12-23 (storefront rails, compare table, cart, confirmation, empty states, category and search pages; not yet checked on review). No rails on screen yet.
+Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products, category flag). RC2 built and checked on review 2026-12-23 (rails and compare API, trending fix); fix RC-T66 (more from this seller) checked on review. RC3 built and checked on review 2026-12-23 (storefront rails, compare table, cart, confirmation, empty states, category and search pages); fix RC-T75 (token refresh in the reco routes) built, not yet on review. No rails on screen yet.
 Phase: `21` Phase 2b #6 (after digital goods `51`, before seller depth).
 Related: `27-merchandising-and-ranking.md` (signals, generators, guardrails; this file is its first real build), `11-search-and-catalog.md`, `28-page-loading-and-rendering.md` (streamed sections, "no data no section"), `29-cart-wishlist-alerts.md`, `30-reporting-and-analytics.md`, `49-platform-campaigns.md` (curated slots stay above automatic rails), `51-digital-goods.md`, `14-caching-strategy.md`, `25-database-conventions.md`, `CODING-RULES.md`.
 
@@ -235,6 +235,21 @@ What was built:
 
 To check on review (after the owner's refresh: restart API and storefront): groups A–C with the review data, plus F1/F2 on the rails route.
 
+**RC3 checked on review 2026-12-23** (commit `6f48a460`, storefront and API restarted; seeded buyer already signed in in the test browser). Review has no pairs, so for A1, B1 and B2 Claude added 10 temporary "bought together" rows (galaxy-s-flagship and dg1-test-sample-pack), checked, then deleted them (pair table back to 0 rows; cache version bumped each time).
+
+- **Product page (galaxy-s-flagship):** order is Frequently bought together (4), "This item and Classic Cotton Tee, price for both $764.02", Compare with similar items (3 phones; price, rating, delivery 2–5 days for the buyer, seller, Storage, Color, RAM), More from Shopnetic Retail (12, all Shopnetic Retail). "Add both" with a double click → exactly 2 adds, cart 0 → 2.
+- **Recently viewed (pixel-8-pro):** newest first (sonos, iphone, galaxy, thinkpad, tee); not the page itself, and fx-max-sku (shown above in More from Shopnetic Retail) left out.
+- **Cart:** "You may also like" leaves out the 2 lines; 4 cards (iphone-15-pro held back by the 3-per-seller cap: three Apex Sellers cards already). "Add to cart" double click → 1 add; the cart reloads (3 items) and the rail asks again: fx-vol-12 gone, iphone-15-pro in.
+- **Confirmation:** SN-261223-4KSWSG → "Buyers of these items also got" (4); SN-261223-2HY0DP (no pairs) → nothing.
+- **Empty states:** search "zzqxnomatch" and an unknown product URL (real 404) → "Popular right now" (4). Category "electronics" (2 best sellers) and search "phone" (no term rows) → no rail, pages normal.
+- **Tracking:** stored impressions compare, popular_now ×2 (two pages), more_from_seller (12), then one click; the opened product's view is `source rail, more_from_seller`; reloading galaxy within 30 minutes stored no new view.
+- **390 px, dark:** page 380 px wide (no sideways scroll); the compare table scrolls inside its box (324 of 576 px).
+- **Findings, fixed in main (not yet on review):**
+  - **RC-T75** The reco BFF routes used the access cookie only. It lives 15 minutes and nothing refreshes it on page loads, so after that a signed-in buyer silently counted as a guest (no Recently viewed, "varies" delivery). Both routes now refresh it once from the refresh cookie, like the cart routes, and set the new cookies; the API's 15-second rotation grace makes parallel refreshes safe. 2 route tests added.
+  - Compare images filled the whole column (very tall table on a wide screen); now at most 9 rem wide, centred.
+- Not live on review: F1/F2 (slow or failing `/reco/v1/rails`) need the review `.env` delay/fault flags, which Claude does not edit; covered by unit tests (failure renders nothing, offline sends nothing). Open as T645 for the owner.
+- Review data changed: 3 cart lines added to buyer@shopnetic.test and removed (cart empty again); 4 product views, rail events (5 impressions, 1 click) stored for that buyer; temporary pairs added and removed; cache version now 7.
+
 ### RC2 as built (2026-12-23)
 
 Changes from the design above:
@@ -331,6 +346,7 @@ Learned ranking, A/B experiments, sponsored placements, weekly "Picked for you" 
 
 ## Changelog
 
+- 2026-12-23 — RC3 checked on review; finding RC-T75 (personal rails lost after the access cookie ran out) and compare image size fixed.
 - 2026-12-23 — RC3 built (storefront rails, compare table, cart, confirmation, empty states, category, search; RC-T67 to T74).
 - 2026-12-23 — RC2 checked on review; finding RC-T66 (more from this seller showed other sellers' cards) fixed.
 - 2026-12-23 — RC2 built: `GET /reco/v1/rails` for every surface with fallbacks and filters, `GET /reco/v1/compare`, Redis cache with job version, home Trending from units sold; RC-T55 to RC-T65 (cards in the response replace the search `ids` filter).

@@ -73,7 +73,7 @@ export function CompareTable({ productId, locale }: { productId: string; locale:
                       href={`/${locale}/p/${product.slug}`}
                       className="group flex flex-col gap-2 rounded-card focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     >
-                      <span className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-card bg-surface-sunken">
+                      <span className="mx-auto flex aspect-square w-full max-w-36 items-center justify-center overflow-hidden rounded-card bg-surface-sunken">
                         {product.primaryImageUrl ? (
                           <ResponsiveImage
                             src={product.primaryImageUrl}

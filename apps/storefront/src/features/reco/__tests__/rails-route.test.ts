@@ -12,12 +12,15 @@ vi.mock('next/headers', () => ({
   })),
 }));
 
+const { refreshMock } = vi.hoisted(() => ({ refreshMock: vi.fn() }));
+vi.mock('@/features/auth/api-bridge', () => ({ refreshBuyerTokens: refreshMock }));
+
 const mockFetch = vi.fn<typeof fetch>();
 global.fetch = mockFetch;
 
 import { GET as railsGET } from '@/app/api/reco/rails/route';
 import { GET as compareGET } from '@/app/api/reco/compare/route';
-import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
+import { ACCESS_COOKIE, SESSION_COOKIE } from '@/features/auth/session-cookie';
 import { fetchRecoRails } from '../server/fetch-rails';
 import { railsSearchParams } from '../rails-query';
 import { VISITOR_COOKIE } from '../visitor-cookie';
@@ -101,6 +104,37 @@ describe('GET /api/reco/rails (BFF)', () => {
     mockFetch.mockResolvedValueOnce(new Response('{}', { status: 503 }));
     const down = await railsGET(new Request('http://localhost:3000/api/reco/rails?surface=empty'));
     expect(await down.json()).toEqual({ data: { rails: [] } });
+  });
+
+  it('RC-T75: a run-out access cookie is refreshed once and the new cookies are set', async () => {
+    jar.set(SESSION_COOKIE, 'refresh-token');
+    refreshMock.mockResolvedValueOnce({
+      accessToken: 'new-access',
+      refreshToken: 'new-refresh',
+      expiresIn: 900,
+    });
+    mockFetch.mockResolvedValueOnce(ok(railsBody));
+    const res = await railsGET(new Request('http://localhost:3000/api/reco/rails?surface=empty'));
+    expect(refreshMock).toHaveBeenCalledWith('refresh-token');
+    expect(calledHeaders().get('authorization')).toBe('Bearer new-access');
+    expect(res.cookies.get(ACCESS_COOKIE)?.value).toBe('new-access');
+    expect(res.cookies.get(SESSION_COOKIE)?.value).toBe('new-refresh');
+  });
+
+  it('a failed refresh counts as a guest; a live access cookie is not refreshed', async () => {
+    jar.set(SESSION_COOKIE, 'refresh-token');
+    refreshMock.mockResolvedValueOnce(null);
+    mockFetch.mockResolvedValueOnce(ok(railsBody));
+    const res = await railsGET(new Request('http://localhost:3000/api/reco/rails?surface=empty'));
+    expect(calledHeaders().get('authorization')).toBeNull();
+    expect(res.cookies.get(ACCESS_COOKIE)).toBeUndefined();
+
+    vi.clearAllMocks();
+    jar.set(ACCESS_COOKIE, 'live');
+    mockFetch.mockResolvedValueOnce(ok(railsBody));
+    await railsGET(new Request('http://localhost:3000/api/reco/rails?surface=empty'));
+    expect(refreshMock).not.toHaveBeenCalled();
+    expect(calledHeaders().get('authorization')).toBe('Bearer live');
   });
 
   it('a cookie that is not ours is not forwarded', async () => {

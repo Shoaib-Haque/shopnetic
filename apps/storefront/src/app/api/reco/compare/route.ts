@@ -1,7 +1,6 @@
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { recoCompareQuerySchema } from '@shopnetic/contracts';
-import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
+import { buyerAccess } from '@/features/reco/server/buyer-access';
 import { fetchRecoCompare } from '@/features/reco/server/fetch-rails';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
@@ -16,9 +15,11 @@ export async function GET(req: Request): Promise<NextResponse> {
     productId: new URL(req.url).searchParams.get('productId') ?? undefined,
   });
   if (!parsed.success) return NextResponse.json(EMPTY, { headers: NO_STORE });
-  const jar = await cookies();
+  const access = await buyerAccess();
   const table = await fetchRecoCompare(parsed.data.productId, {
-    accessToken: jar.get(ACCESS_COOKIE)?.value ?? null,
+    accessToken: access.accessToken,
   });
-  return NextResponse.json(table ? { data: table } : EMPTY, { headers: NO_STORE });
+  const res = NextResponse.json(table ? { data: table } : EMPTY, { headers: NO_STORE });
+  access.apply(res);
+  return res;
 }
