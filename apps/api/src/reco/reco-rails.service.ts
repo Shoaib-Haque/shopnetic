@@ -5,8 +5,11 @@ import {
   RECO_CACHE_VERSION_KEY,
   localizedTextSchema,
   normaliseSearchTerm,
+  type AdminRecoLookupResponse,
+  type AdminRecoLookupRail,
   type LocalizedText,
   type RecoRail,
+  type RecoRailSource,
   type RecoRailsQuery,
   type RecoRailsResponse,
   type RecoCompareResponse,
@@ -21,6 +24,8 @@ import { hashOpaqueToken } from '../identity/opaque-token.js';
 import {
   assembleRails,
   candidateIds,
+  explainRails,
+  type ExplainedRail,
   interleave,
   type RailPlan,
   type RailStep,
@@ -101,6 +106,101 @@ export class RecoRailsService {
     );
     const shown = await this.shown(candidateIds(plans));
     return { rails: assembleRails(plans, shown, exclude) };
+  }
+
+  /**
+   * plan/52 RC-P16, RC-T38: "Why is this suggested?" for staff. The product page's rails with no
+   * buyer (no history), from the same lists and filters buyers get; each rail shows every step's
+   * counts, the step used and its products with the number behind the reason. A switched-off rail
+   * is worked out on its own (it takes no products from the rails below). `null` = no product.
+   */
+  async lookup(productId: string): Promise<AdminRecoLookupResponse | null> {
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, deletedAt: null },
+      select: { id: true, titleI18n: true, slug: true },
+    });
+    if (!product) return null;
+    const nobody: Person = { visitorIds: [], accountId: null, personalised: false, key: null };
+    const [plans, disabled, hidden, info] = await Promise.all([
+      this.pdpPlans(productId, nobody),
+      this.disabledRails(),
+      this.prisma.recoHiddenProduct.findUnique({
+        where: { productId },
+        select: { productId: true },
+      }),
+      this.productInfo(productId),
+    ]);
+    const shown = await this.shown(candidateIds(plans));
+    const exclude = new Set([productId]);
+    const on = explainRails(
+      plans.filter((p) => !disabled.has(p.rail)),
+      shown,
+      exclude,
+      { stopAtWinner: false },
+    );
+    const off = explainRails(
+      plans.filter((p) => disabled.has(p.rail)),
+      shown,
+      exclude,
+      { stopAtWinner: false },
+    );
+    const byRail = new Map([...on, ...off].map((r) => [r.plan.rail, r]));
+    const ordered = plans.flatMap((p) => byRail.get(p.rail) ?? []);
+    const evidence = await this.evidence(productId, info?.categoryId ?? null, ordered);
+    return {
+      product: {
+        productId: product.id,
+        title: localized(product.titleI18n) ?? { en: product.slug },
+        slug: product.slug,
+      },
+      hidden: hidden !== null,
+      rails: ordered.map((r): AdminRecoLookupRail => {
+        const step = r.chosen === null ? undefined : r.plan.steps[r.chosen];
+        const source = step?.source ?? null;
+        return {
+          rail: r.plan.rail,
+          enabled: !disabled.has(r.plan.rail),
+          used: source,
+          fallback: (r.chosen ?? 0) > 0,
+          titleParams: { ...r.plan.titleParams, ...step?.titleParams },
+          steps: r.steps,
+          products: r.products.map((card) => ({
+            productId: card.productId,
+            title: card.title,
+            slug: card.slug,
+            evidence: source ? (evidence.get(`${source}:${card.productId}`) ?? null) : null,
+          })),
+        };
+      }),
+    };
+  }
+
+  /** Buyers or visitors behind each pair, units behind each best seller: `source:productId` → n. */
+  private async evidence(
+    productId: string,
+    categoryId: string | null,
+    rails: readonly ExplainedRail[],
+  ): Promise<Map<string, number>> {
+    const ids = [...new Set(rails.flatMap((r) => r.products.map((p) => p.productId)))];
+    const out = new Map<string, number>();
+    if (ids.length === 0) return out;
+    const pairs = await this.prisma.recoProductPair.findMany({
+      where: { productId, relatedProductId: { in: ids } },
+      select: { kind: true, relatedProductId: true, evidence: true },
+    });
+    for (const p of pairs) out.set(`${p.kind}:${p.relatedProductId}`, p.evidence);
+    const category = categoryId ? await this.category(categoryId) : null;
+    const scopes: Array<[RecoRailSource, string]> = [];
+    if (category) scopes.push(['best_in_category', category.id]);
+    if (category?.parentId) scopes.push(['best_in_parent_category', category.parentId]);
+    for (const [source, scope] of scopes) {
+      const rows = await this.prisma.recoProductList.findMany({
+        where: { list: 'best_category_30d', scope, productId: { in: ids } },
+        select: { productId: true, score: true },
+      });
+      for (const r of rows) out.set(`${source}:${r.productId}`, Math.round(r.score));
+    }
+    return out;
   }
 
   /** RC3: the cart sends its lines as variants; they become `productIds`. */

@@ -14,6 +14,8 @@ import { RedisService } from '../redis/redis.service.js';
 import type { SearchService } from '../search/search.service.js';
 import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import { hashOpaqueToken } from '../identity/opaque-token.js';
+import { AuditService } from '../audit/audit.service.js';
+import { RecoAdminService } from './reco-admin.service.js';
 import { RecoRailsService } from './reco-rails.service.js';
 
 const dbUrl = process.env['DATABASE_URL'];
@@ -814,5 +816,207 @@ describe.skipIf(!runDb)('Recommendations RC2: rails (integration)', () => {
     await redis.client.flushdb();
     expect(await service.compare(P.id, null)).toEqual({ products: [], attributes: [] });
     expect(await service.compare(randomUUID(), null)).toEqual({ products: [], attributes: [] });
+  });
+
+  // -----------------------------------------------------------------------------------------------
+  // RC5: the admin Suggestions page (RC-T38, RC-P16, RC-T20)
+
+  const staffActor = async () => {
+    // Audit rows keep their actor (FK restrict), so this account stays in the scratch DB.
+    const a = await prisma.account.create({
+      data: { email: `rc5-${randomUUID()}@test.local`, plane: 'staff', status: 'active' },
+    });
+    return {
+      actor: {
+        accountId: a.id,
+        plane: 'staff' as const,
+        grants: [],
+      },
+      email: a.email,
+    };
+  };
+  const adminService = () =>
+    new RecoAdminService(prisma as PrismaService, redis, new AuditService(prisma as PrismaService));
+
+  it('RC5: a rail switch needs the current version, is audited and takes the rail off at once', async () => {
+    const [page] = take(1);
+    const P = byId(page ?? '');
+    await pairs('bought_together', P.id, take(4));
+    const admin = adminService();
+    const { actor, email } = await staffActor();
+    const before = (await admin.settings()).rails.find((r) => r.rail === 'bought_together');
+    expect(before).toMatchObject({ enabled: true });
+
+    await expect(
+      admin.setRail(
+        'bought_together',
+        { enabled: false, expectedUpdatedAt: '2020-01-01T00:00:00.000Z' },
+        actor,
+        {},
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    const off = await admin.setRail(
+      'bought_together',
+      { enabled: false, expectedUpdatedAt: before?.updatedAt ?? '' },
+      actor,
+      { correlationId: 'rc5-test' },
+    );
+    expect(off).toMatchObject({ enabled: false, updatedByName: email });
+    // The old version is stale now (E4).
+    await expect(
+      admin.setRail(
+        'bought_together',
+        { enabled: true, expectedUpdatedAt: before?.updatedAt ?? '' },
+        actor,
+        {},
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(railOf(await rails({ surface: 'pdp', productId: P.id }), 'bought_together')).toBe(
+      undefined,
+    );
+    const audit = await prisma.auditEvent.findFirst({
+      where: { actorAccountId: actor.accountId, action: 'reco.rail_switched' },
+    });
+    expect(audit).toMatchObject({ targetType: 'reco_rail', targetId: 'bought_together' });
+    expect(audit?.after).toEqual({ enabled: false });
+  });
+
+  it('RC5: hide and unhide a product — gone from every rail at the next load, back after; audited', async () => {
+    const [page] = take(1);
+    const P = byId(page ?? '');
+    const together = take(5);
+    const target = together[0] ?? '';
+    await pairs('bought_together', P.id, together);
+    const admin = adminService();
+    const { actor, email } = await staffActor();
+
+    const hidden = await admin.hide({ productId: target, note: 'Recalled batch' }, actor, {});
+    expect(hidden).toMatchObject({
+      productId: target,
+      note: 'Recalled batch',
+      hiddenByName: email,
+    });
+    await expect(admin.hide({ productId: target, note: 'Again' }, actor, {})).rejects.toMatchObject(
+      { status: 409, code: 'RECO_ALREADY_HIDDEN' },
+    );
+    await expect(
+      admin.hide({ productId: randomUUID(), note: 'Nope' }, actor, {}),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(
+      idsOf(railOf(await rails({ surface: 'pdp', productId: P.id }), 'bought_together')),
+    ).not.toContain(target);
+    expect((await admin.hiddenList(undefined)).items.map((i) => i.productId)).toContain(target);
+    expect(await admin.hiddenOne(target)).toMatchObject({ productId: target });
+
+    await admin.unhide(target, actor, {});
+    await expect(admin.unhide(target, actor, {})).rejects.toMatchObject({ status: 404 });
+    await expect(admin.hiddenOne(target)).rejects.toMatchObject({ status: 404 });
+    expect(
+      idsOf(railOf(await rails({ surface: 'pdp', productId: P.id }), 'bought_together')),
+    ).toContain(target);
+    const audit = await prisma.auditEvent.findMany({
+      where: { actorAccountId: actor.accountId },
+      orderBy: { createdAt: 'asc' },
+      select: { action: true, targetType: true, targetId: true },
+    });
+    expect(audit).toEqual([
+      { action: 'reco.product_hidden', targetType: 'product', targetId: target },
+      { action: 'reco.product_unhidden', targetType: 'product', targetId: target },
+    ]);
+  });
+
+  it('RC5: hidden list pages newest first', async () => {
+    const admin = adminService();
+    const ids = take(3);
+    const now = Date.now();
+    await prisma.recoHiddenProduct.createMany({
+      data: ids.map((productId, i) => ({
+        productId,
+        note: `note ${i}`,
+        hiddenBy: randomUUID(),
+        hiddenAt: new Date(now - i * 1000),
+      })),
+    });
+    const first = await admin.hiddenList(undefined);
+    expect(first.items.map((i) => i.productId)).toEqual(ids);
+    expect(first.items[0]?.hiddenByName).toBeNull();
+    expect(first.nextCursor).toBeNull();
+  });
+
+  it('RC5: "Why is this suggested?" — each step counted, the one used, evidence, switched-off rails apart', async () => {
+    const [page] = take(1);
+    const P = byId(page ?? '');
+    const together = take(2); // too few: bought together falls back to also bought
+    const alsoBought = take(4);
+    const bestCat = take(4);
+    await pairs('bought_together', P.id, together);
+    await prisma.recoProductPair.createMany({
+      data: alsoBought.map((id, i) => ({
+        productId: P.id,
+        relatedProductId: id,
+        kind: 'also_bought' as const,
+        score: 50 - i,
+        evidence: 7 + i,
+      })),
+    });
+    await list('best_category_30d', P.categoryId, bestCat);
+    await prisma.recoRailSetting.update({
+      where: { rail: 'also_viewed' },
+      data: { enabled: false },
+    });
+    await prisma.recoHiddenProduct.create({
+      data: { productId: P.id, note: 'Looked up while hidden', hiddenBy: randomUUID() },
+    });
+
+    const out = await service.lookup(P.id);
+    expect(out?.hidden).toBe(true);
+    const rail = (name: string) => out?.rails.find((r) => r.rail === name);
+    expect(rail('bought_together')).toMatchObject({
+      enabled: true,
+      used: 'also_bought',
+      fallback: true,
+      steps: [
+        { source: 'bought_together', candidates: 2, usable: 2 },
+        { source: 'also_bought', candidates: 4, usable: 4 },
+      ],
+    });
+    expect(rail('bought_together')?.products.map((p) => [p.productId, p.evidence])).toEqual(
+      alsoBought.map((id, i) => [id, 7 + i]),
+    );
+    // Taken by the rail above: also bought has nothing left of its own list → best in category.
+    expect(rail('also_bought')).toMatchObject({ used: 'best_in_category', fallback: true });
+    expect(rail('also_bought')?.products.map((p) => p.evidence)).toEqual([100, 99, 98, 97]);
+    // Off: worked out on its own, it does not take products from the rails below.
+    expect(rail('also_viewed')).toMatchObject({ enabled: false });
+    expect(rail('best_in_category')).toMatchObject({ used: null });
+    expect(out?.rails.some((r) => r.rail === 'recently_viewed')).toBe(false);
+    expect(await service.lookup(randomUUID())).toBeNull();
+  });
+
+  it('RC5: job runs newest first with open empty-job issues', async () => {
+    const admin = adminService();
+    const tag = randomUUID();
+    const finished = new Date('2031-01-01T10:00:00Z');
+    try {
+      await prisma.recoJobRun.create({
+        data: {
+          job: 'hourly',
+          startedAt: new Date(finished.getTime() - 1000),
+          finishedAt: finished,
+          counts: { trending_7d: 12, bad: 'x' },
+          failed: [],
+          correlationId: `test:${tag}`,
+        },
+      });
+      await prisma.reconciliationIssue.create({
+        data: { kind: 'reco_job_empty', ourRef: `hourly:x:${tag}`, day: finished },
+      });
+      const out = await admin.jobRuns();
+      expect(out.runs[0]).toMatchObject({ job: 'hourly', counts: { trending_7d: 12 } });
+      expect(out.openIssues).toBeGreaterThanOrEqual(1);
+    } finally {
+      await prisma.recoJobRun.deleteMany({ where: { correlationId: `test:${tag}` } });
+      await prisma.reconciliationIssue.deleteMany({ where: { ourRef: `hourly:x:${tag}` } });
+    }
   });
 });

@@ -34,6 +34,15 @@ export interface ShownProducts {
   cards: ReadonlyMap<string, SearchDocument>;
 }
 
+/** One plan as assembled: every step's counts and the step that won (staff lookup, RC-P16). */
+export interface ExplainedRail {
+  plan: RailPlan;
+  steps: Array<{ source: RecoRailSource; candidates: number; usable: number }>;
+  /** Index of the winning step; `null` = no step had 4 usable products, the rail is not shown. */
+  chosen: number | null;
+  products: SearchDocument[];
+}
+
 /**
  * plan/52 RC-T22, RC-T23: turns plans into rails, in the given order. For each rail the first step
  * with at least 4 usable products wins (a step is never mixed with the next). Usable: shown, has a
@@ -46,9 +55,35 @@ export function assembleRails(
   shown: ShownProducts,
   exclude: ReadonlySet<string>,
 ): RecoRailItem[] {
+  return explainRails(plans, shown, exclude, { stopAtWinner: true }).flatMap((r) => {
+    const step = r.chosen === null ? undefined : r.plan.steps[r.chosen];
+    if (!step || r.chosen === null) return [];
+    return [
+      {
+        rail: r.plan.rail,
+        titleKey: r.plan.rail,
+        titleParams: { ...r.plan.titleParams, ...step.titleParams },
+        reason: { source: step.source, fallback: r.chosen > 0 },
+        products: r.products,
+      },
+    ];
+  });
+}
+
+/**
+ * The same choice as {@link assembleRails}, with each step's counts. Staff see every step
+ * (`stopAtWinner: false`); a usable count stops at 12 (a rail never shows more).
+ */
+export function explainRails(
+  plans: readonly RailPlan[],
+  shown: ShownProducts,
+  exclude: ReadonlySet<string>,
+  { stopAtWinner }: { stopAtWinner: boolean },
+): ExplainedRail[] {
   const used = new Set<string>();
-  const rails: RecoRailItem[] = [];
+  const out: ExplainedRail[] = [];
   for (const plan of plans) {
+    const rail: ExplainedRail = { plan, steps: [], chosen: null, products: [] };
     for (const [index, step] of plan.steps.entries()) {
       const products = pick(
         step.ids,
@@ -57,19 +92,21 @@ export function assembleRails(
         used,
         plan.sellerCap ?? RECO_RAIL_PER_SELLER_MAX,
       );
-      if (products.length < RECO_RAIL_MIN) continue;
-      for (const p of products) used.add(p.productId);
-      rails.push({
-        rail: plan.rail,
-        titleKey: plan.rail,
-        titleParams: { ...plan.titleParams, ...step.titleParams },
-        reason: { source: step.source, fallback: index > 0 },
-        products,
+      rail.steps.push({
+        source: step.source,
+        candidates: step.ids.length,
+        usable: products.length,
       });
-      break;
+      if (rail.chosen === null && products.length >= RECO_RAIL_MIN) {
+        rail.chosen = index;
+        rail.products = products;
+        if (stopAtWinner) break;
+      }
     }
+    for (const p of rail.products) used.add(p.productId);
+    out.push(rail);
   }
-  return rails;
+  return out;
 }
 
 function pick(
