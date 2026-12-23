@@ -31,6 +31,9 @@ describe.skipIf(!hasDb)('Digital goods DG3: release, downloads and keys (integra
   let fileLineId = '';
   let keyLineId = '';
   let keyId = '';
+  let sellerId = '';
+  let removedProductIds: string[] = [];
+  let removedOfferIds: string[] = [];
   const roots = { replaced: randomUUID(), plain: randomUUID(), removed: randomUUID() };
   const storageKeys = {
     oldCopy: `digital/dg3-${stamp}/a-v1.pdf`,
@@ -100,6 +103,9 @@ describe.skipIf(!hasDb)('Digital goods DG3: release, downloads and keys (integra
     };
     const book = await product('digital_file', 'DG3 Field Guide');
     const game = await product('digital_key', 'DG3 Game');
+    sellerId = seller.id;
+    removedProductIds = [book.productId, game.productId];
+    removedOfferIds = [book.offerId, game.offerId];
 
     const file = (data: {
       rootId: string;
@@ -333,6 +339,26 @@ describe.skipIf(!hasDb)('Digital goods DG3: release, downloads and keys (integra
     await expect(service.fileLink(buyerId, accessId, roots.plain)).rejects.toMatchObject({
       code: 'DIGITAL_ACCESS_NOT_FOUND',
     });
+  });
+
+  it("C5: a suspended seller or a removed product does not take the buyer's items away", async () => {
+    await prisma.seller.update({ where: { id: sellerId }, data: { status: 'suspended' } });
+    await prisma.product.updateMany({
+      where: { id: { in: removedProductIds } },
+      data: { status: 'archived' },
+    });
+    await prisma.offer.updateMany({
+      where: { id: { in: removedOfferIds } },
+      data: { status: 'suppressed' },
+    });
+    const fileId = await fileAccessId();
+    const keyAccess = await keyAccessId();
+    const list = await service.list(buyerId);
+    expect(list.find((i) => i.id === fileId)?.status).toBe('active');
+    expect(list.find((i) => i.id === keyAccess)?.status).toBe('active');
+    const link = await service.fileLink(buyerId, fileId, roots.plain);
+    expect(link.url).toBeTruthy();
+    expect(await service.showKey(buyerId, keyAccess)).toEqual({ value: KEY_VALUE });
   });
 
   it('a file whose year is over can no longer be downloaded', async () => {

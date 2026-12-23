@@ -1205,7 +1205,7 @@ describe('digital part (plan/51 DG3)', () => {
   it('a paid digital part is Ready with its items, billed not shipped, and has no parcel steps', async () => {
     const data = order(
       [digital({ status: 'delivered', deliveredAt: AT, confirmedAt: AT, canCancel: false })],
-      { shippingTotalMinor: 0 },
+      { shippingTotalMinor: 0, status: 'delivered' },
     );
     fetchMock.mockResolvedValueOnce(json({ data }));
     fetchMock.mockResolvedValueOnce(
@@ -1238,8 +1238,10 @@ describe('digital part (plan/51 DG3)', () => {
       </NextIntlClientProvider>,
     );
     expect(await screen.findByRole('button', { name: 'Show key' })).toBeTruthy();
-    // The part's badge and the item's badge.
-    expect(screen.getAllByText('Ready')).toHaveLength(2);
+    // The order's badge (DG-T3: never "Delivered"), the part's badge and the item's badge.
+    expect(screen.getAllByText('Ready')).toHaveLength(3);
+    expect(screen.queryByText('Delivered')).toBeNull();
+    expect(screen.queryByText('Parcel history')).toBeNull();
     expect(screen.getByText('Digital items')).toBeTruthy();
     expect(screen.getByText('Billing Address')).toBeTruthy();
     expect(screen.getByText('None, digital items only')).toBeTruthy();
