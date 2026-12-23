@@ -1,6 +1,6 @@
 # 52 — Recommendations v1: suggestion rails from views, orders and searches
 
-Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built 2026-12-23 (hourly lists, nightly pairs, similar products, category flag; not yet checked on review). No rails yet.
+Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products, category flag). No rails yet.
 Phase: `21` Phase 2b #6 (after digital goods `51`, before seller depth).
 Related: `27-merchandising-and-ranking.md` (signals, generators, guardrails; this file is its first real build), `11-search-and-catalog.md`, `28-page-loading-and-rendering.md` (streamed sections, "no data no section"), `29-cart-wishlist-alerts.md`, `30-reporting-and-analytics.md`, `49-platform-campaigns.md` (curated slots stay above automatic rails), `51-digital-goods.md`, `14-caching-strategy.md`, `25-database-conventions.md`, `CODING-RULES.md`.
 
@@ -207,6 +207,12 @@ What was built:
 
 To check on review (after the owner's refresh: `prisma migrate deploy`, restart workers): run `reco:run -- --job=hourly` and `--job=nightly`; the log shows counts; `reco.product_list` holds trending, category and state lists from the existing paid orders; pairs appear only where 2 or more buyers (3 viewers) agree; `similar_product` rows stay in one category and price band.
 
+**RC1 checked on review 2026-12-23** (commit `122a7f62`, migration applied, workers restarted):
+
+- Schedulers registered: `reco-hourly` `10 * * * *` UTC, `reco-nightly` `30 3 * * *` UTC (next to `reco-retention` `50 3 * * *`).
+- `reco:run -- --job=hourly` logged its correlation id and counts: trending 4, popular now 2, category 11, state 9 (CA, PA, TX, WA). Trending equals units minus refunded units in `report.daily_product` for the last 7 days, product by product (classic-cotton-tee 13 first). No inactive or deleted product in any list.
+- `reco:run -- --job=nightly`: 0 failures; similar products 39, none across categories. Bought together, also bought, also viewed and search terms wrote 0, which is right: on review no pair has more than 1 buyer and only 1 person has views (RC-P5 minimum). The integration test covers pairs above the minimum.
+
 ## 6. UI Tests Specification
 
 ### Group A — Product page (RC3)
@@ -266,6 +272,7 @@ Learned ranking, A/B experiments, sponsored placements, weekly "Picked for you" 
 
 ## Changelog
 
+- 2026-12-23 — RC1 checked on review (schedulers, both jobs, trending equals the report table, similar in category).
 - 2026-12-23 — RC1 built: `reco-hourly` lists from the report table, `reco-nightly` pairs, term products and similar products, `reco:run`, category `repeat_purchase`; RC-T49 to RC-T54.
 - 2026-12-23 — RC-T48 checked on review (search and category sources); RC0 done.
 - 2026-12-23 — RC0 checked on review (C1–C5, RC-P13, F3 passed); finding: view source `direct` after moving inside the site → fix RC-T48 built.
