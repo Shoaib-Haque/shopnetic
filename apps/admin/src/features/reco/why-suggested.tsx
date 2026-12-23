@@ -96,9 +96,7 @@ export function WhySuggested() {
 
 function RailExplained({ rail }: { rail: AdminRecoLookupRail }) {
   const t = useTranslations('suggestions');
-  const params = Object.fromEntries(
-    Object.entries(rail.titleParams).map(([k, v]) => [k, textOf(v)]),
-  );
+  const params = paramsOf(rail.titleParams);
   return (
     <li className="space-y-2 rounded-xl border bg-card p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -120,7 +118,7 @@ function RailExplained({ rail }: { rail: AdminRecoLookupRail }) {
           <li key={`${step.source}-${i}`}>
             {t('why.step', {
               n: i + 1,
-              source: t(`source.${step.source}`, params),
+              source: t(`source.${step.source}`, paramsOf(step.titleParams)),
               candidates: step.candidates,
               usable: step.usable,
             })}
@@ -147,4 +145,8 @@ function RailExplained({ rail }: { rail: AdminRecoLookupRail }) {
 
 function textOf(value: string | LocalizedText): string {
   return typeof value === 'string' ? value : (value.en ?? '');
+}
+
+function paramsOf(titleParams: Record<string, string | LocalizedText>): Record<string, string> {
+  return Object.fromEntries(Object.entries(titleParams).map(([k, v]) => [k, textOf(v)]));
 }

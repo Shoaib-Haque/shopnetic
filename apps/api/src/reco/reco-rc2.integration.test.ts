@@ -985,6 +985,8 @@ describe.skipIf(!runDb)('Recommendations RC2: rails (integration)', () => {
     );
     // Taken by the rail above: also bought has nothing left of its own list → best in category.
     expect(rail('also_bought')).toMatchObject({ used: 'best_in_category', fallback: true });
+    // A fallback step carries its own words (the category), not only the rail's.
+    expect(rail('also_bought')?.steps[2]?.titleParams).toHaveProperty('category');
     expect(rail('also_bought')?.products.map((p) => p.evidence)).toEqual([100, 99, 98, 97]);
     // Off: worked out on its own, it does not take products from the rails below.
     expect(rail('also_viewed')).toMatchObject({ enabled: false });

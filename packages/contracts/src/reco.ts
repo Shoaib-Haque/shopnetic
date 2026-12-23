@@ -333,6 +333,8 @@ export const adminRecoLookupStepSchema = z.object({
   candidates: z.number().int().nonnegative(),
   /** Of those, what buyers could see (shown, not hidden, not in a higher rail, seller cap). */
   usable: z.number().int().nonnegative(),
+  /** Words for this step's label, e.g. the parent category's name (the rail's own, plus the step's). */
+  titleParams: z.record(z.union([z.string(), localizedTextSchema])),
 });
 
 export const adminRecoLookupRailSchema = z.object({

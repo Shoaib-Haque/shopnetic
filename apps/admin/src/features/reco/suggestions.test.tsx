@@ -286,8 +286,8 @@ describe('Why is this suggested? (E3)', () => {
         fallback: true,
         titleParams: {},
         steps: [
-          { source: 'bought_together', candidates: 2, usable: 2 },
-          { source: 'also_bought', candidates: 4, usable: 4 },
+          { source: 'bought_together', candidates: 2, usable: 2, titleParams: {} },
+          { source: 'also_bought', candidates: 4, usable: 4, titleParams: {} },
         ],
         products: [{ productId: id(5), title: 'Saucer', slug: 'saucer', evidence: 7 }],
       },
@@ -297,7 +297,20 @@ describe('Why is this suggested? (E3)', () => {
         used: null,
         fallback: false,
         titleParams: { category: { en: 'Kitchen' } },
-        steps: [{ source: 'best_in_category', candidates: 1, usable: 1 }],
+        steps: [
+          {
+            source: 'best_in_category',
+            candidates: 1,
+            usable: 1,
+            titleParams: { category: { en: 'Kitchen' } },
+          },
+          {
+            source: 'best_in_parent_category',
+            candidates: 2,
+            usable: 2,
+            titleParams: { category: { en: 'Home' } },
+          },
+        ],
         products: [],
       },
       {
@@ -325,6 +338,10 @@ describe('Why is this suggested? (E3)', () => {
     expect(within(section).getByText('Also bought by 7 buyers')).toBeInTheDocument();
     expect(
       within(section).getByText('1. best sellers in Kitchen: 1 in the list, 1 usable'),
+    ).toBeInTheDocument();
+    // Each step is named with its own words: the parent step names the parent category.
+    expect(
+      within(section).getByText('2. best sellers in Home: 2 in the list, 2 usable'),
     ).toBeInTheDocument();
     expect(within(section).getByText('Not shown (fewer than 4 products)')).toBeInTheDocument();
     expect(within(section).getByText('Switched off')).toBeInTheDocument();

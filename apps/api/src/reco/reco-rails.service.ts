@@ -163,7 +163,10 @@ export class RecoRailsService {
           used: source,
           fallback: (r.chosen ?? 0) > 0,
           titleParams: { ...r.plan.titleParams, ...step?.titleParams },
-          steps: r.steps,
+          steps: r.steps.map((s, i) => ({
+            ...s,
+            titleParams: { ...r.plan.titleParams, ...r.plan.steps[i]?.titleParams },
+          })),
           products: r.products.map((card) => ({
             productId: card.productId,
             title: card.title,
