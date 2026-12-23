@@ -371,6 +371,8 @@ export const ErrorCode = {
   DIGITAL_CHARGEBACK_OPEN: 'DIGITAL_CHARGEBACK_OPEN',
   /** DG-T55, DG-T56: the action does not fit the item's status (`reason`: the status). */
   DIGITAL_ACCESS_STATE: 'DIGITAL_ACCESS_STATE',
+  /** plan/52 RC-T38: the product is already hidden from suggestions. */
+  RECO_ALREADY_HIDDEN: 'RECO_ALREADY_HIDDEN',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

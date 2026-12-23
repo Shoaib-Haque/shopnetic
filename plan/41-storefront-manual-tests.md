@@ -523,7 +523,7 @@ Seller and admin rows: `plan/Manual_UI_tests.txt` section 30 (T580–T595).
 
 ### R17. Recommendations v1 (plan/52 RC0–RC5)
 
-RC0 rows (capture and privacy), then RC2 (home Trending) and RC3 (rails on the product page, cart, confirmation, empty states, category and search) and RC4 (home and Orders). Admin rows come with RC5.
+RC0 rows (capture and privacy), then RC2 (home Trending) and RC3 (rails on the product page, cart, confirmation, empty states, category and search) and RC4 (home and Orders), then RC5 (admin Suggestions page, T652–T658).
 
 - [x] **T625** (Passed by Claude on review 2026-12-23; leaving before 2 seconds by unit test.) Open a product page and stay 2 seconds -> one view is stored (Claude checks the database); reload within 30 minutes -> no second view; leave before 2 seconds -> none. [52 C1]
 - [x] **T626** (Passed by Claude on review 2026-12-23.) As a guest open 3 products, then sign in -> the 3 views belong to the account. Sign out -> the browser gets a new, empty history. [52 C2, RC-T42]
@@ -552,6 +552,13 @@ RC0 rows (capture and privacy), then RC2 (home Trending) and RC3 (rails on the p
 - [ ] **T649** (Not shown on review: fewer than 4 qualifying products; rules by RC2 integration tests.) "Buy again" (home and the top of Account -> Orders) never shows a download or key still owned, nor a product of a "one-time" category; "Add to cart" on a card adds it once. [52 D3, RC-T30]
 - [x] **T650** (Passed by Claude on review 2026-12-23; "no longer available" and offline by unit test.) Order page: each item of a physical parcel has "Buy again" -> adds one of the same offer (double click = one add); an item no longer sold says "This item is no longer available."; offline -> the offline line, nothing sent; download/key items have no button. [52 D3, RC-T79, RC-T80]
 - [ ] **T651** "Popular near you" follows the default address's state (else the last order's); no address and no order -> not shown. [52 D4]
+- [ ] **T652** Admin (seeded admin) > Suggestions: switch "Customers who bought this also bought" off -> on a product page with that rail it is gone at the next load; on again -> back; Audit log shows "reco.rail_switched" linking to Suggestions. [52 E1]
+- [ ] **T653** Suggestions > Hidden products: hide a product shown in a rail with the note "ab" -> "Write 3 to 500 characters."; with "Recalled batch" -> it leaves every rail at the next load but stays in search; hide it again -> "This product is already hidden."; "Show again" -> back in the rail. The audit rows link to the product. [52 E2]
+- [ ] **T654** Suggestions > Why is this suggested?: pick a product with rails -> each rail lists its steps ("in the list", "usable"), "Shown" or "Shown from …", and a reason per product; a switched-off rail says "Switched off"; a hidden product shows the banner. [52 E3]
+- [ ] **T655** Two tabs on Suggestions: switch a rail in tab 1, then the same rail in tab 2 -> "Someone else changed this switch. …" and the list reloads. [52 E4]
+- [ ] **T656** Service Admin: Suggestions opens, the lookup works, switches greyed out, no hide form, no "Show again". Delivery staff: no menu item, `/suggestions` is 404. [52 E5]
+- [ ] **T657** Run `reco:run -- --job=hourly` and `--job=nightly` -> both show under Last job runs with rows per kind. [52 E6]
+- [ ] **T658** Admin Suggestions at 390 px and in dark mode: no sideways page scroll (the job table scrolls inside); `x-debug-fault: 500` on `/admin/v1/reco/*` -> each section shows its error with Try again; offline -> switches and Hide are off with the offline line. [52 F2, F4]
 
 ## Coverage
 
@@ -573,6 +580,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-12-23 — R17: T652–T658 RC5 admin Suggestions rows (`52` groups E, F).
 - 2026-12-23 — R17: T646–T650 checked on review (T647, T650 passed; T646 partly; T648, T649 need data).
 - 2026-12-23 — R17: T646–T651 RC4 home and Orders rows (`52` group D).
 - 2026-12-23 — R17: T633–T644 checked on review (T633–T636, T639, T640, T644 passed; T637, T638, T641–T643 partly; T645 open).

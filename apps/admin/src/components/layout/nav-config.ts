@@ -25,6 +25,7 @@ import {
   Scale,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Sticker,
   Store,
   Tags,
@@ -174,6 +175,12 @@ export const NAV_SECTIONS: NavSection[] = [
         path: '/slots',
         icon: LayoutTemplate,
         requiredPermission: 'campaign:manage',
+      },
+      {
+        key: 'suggestions',
+        path: '/suggestions',
+        icon: Sparkles,
+        requiredPermission: 'reco:read',
       },
       {
         key: 'buyerPoints',

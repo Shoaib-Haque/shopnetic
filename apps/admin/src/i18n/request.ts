@@ -35,6 +35,7 @@ export default getRequestConfig(async ({ requestLocale }) => {
     campaigns,
     slots,
     shipping,
+    suggestions,
   ] = (await Promise.all([
     import(`../../messages/${locale}/common.json`),
     import(`../../messages/${locale}/staff.json`),
@@ -56,7 +57,9 @@ export default getRequestConfig(async ({ requestLocale }) => {
     import(`../../messages/${locale}/campaigns.json`),
     import(`../../messages/${locale}/slots.json`),
     import(`../../messages/${locale}/shipping.json`),
+    import(`../../messages/${locale}/suggestions.json`),
   ])) as [
+    MessageModule,
     MessageModule,
     MessageModule,
     MessageModule,
@@ -102,6 +105,7 @@ export default getRequestConfig(async ({ requestLocale }) => {
       ...campaigns.default,
       ...slots.default,
       ...shipping.default,
+      ...suggestions.default,
     },
   };
 });

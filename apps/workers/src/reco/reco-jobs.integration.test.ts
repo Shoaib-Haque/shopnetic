@@ -4,6 +4,7 @@ import { getPrismaClient } from '@shopnetic/db';
 import { runRecoHourly } from './reco-lists.js';
 import { runRecoNightly } from './reco-pairs.js';
 import { parseRecoRunArgs } from '../scripts/reco-run.js';
+import { recordRecoJobRun } from './reco-job-run.js';
 
 /** The jobs rewrite whole tables: only on a database whose name contains "scratch". */
 const scratch = (process.env['DATABASE_URL'] ?? '').includes('scratch');
@@ -322,5 +323,60 @@ describe.skipIf(!scratch)('Recommendations jobs (integration, plan/52 RC1)', () 
   it('a new category is a repeat purchase unless staff say otherwise (RC-T30)', async () => {
     const c = await prisma.category.findFirstOrThrow({ select: { repeatPurchase: true } });
     expect(c.repeatPurchase).toBe(true);
+  });
+
+  it('records each run; a kind that drops from 100+ rows a day before to 0 raises one issue a day (RC-T20)', async () => {
+    const tag = randomUUID();
+    const base = {
+      job: 'nightly' as const,
+      failed: [],
+      correlationId: `test:${tag}`,
+    };
+    try {
+      await recordRecoJobRun(prisma, {
+        ...base,
+        startedAt: at(DAY + 5 * MIN),
+        finishedAt: at(DAY),
+        written: { bought_together: 150, also_viewed: 40 },
+      });
+      // Too recent to compare with (10 hours ago): never the "day before".
+      await recordRecoJobRun(prisma, {
+        ...base,
+        startedAt: at(10 * 60 * MIN),
+        finishedAt: at(10 * 60 * MIN - MIN),
+        written: { bought_together: 0, also_viewed: 0 },
+      });
+      const now = { ...base, startedAt: at(MIN), finishedAt: NOW };
+      expect(
+        await recordRecoJobRun(prisma, {
+          ...now,
+          written: { bought_together: 0, also_viewed: 0, similar_product: 0 },
+        }),
+      ).toEqual(['bought_together']);
+      // Same day again: still one open issue.
+      await recordRecoJobRun(prisma, { ...now, written: { bought_together: 0 } });
+
+      const issues = await prisma.reconciliationIssue.findMany({
+        where: {
+          kind: 'reco_job_empty',
+          ourRef: { startsWith: 'nightly:' },
+          day: new Date('2031-03-10'),
+        },
+      });
+      expect(issues.map((i) => i.ourRef)).toEqual(['nightly:bought_together:2031-03-10']);
+      expect(issues[0]?.expectedMinor).toBeNull();
+      expect(issues[0]?.note).toContain('150');
+      const runs = await prisma.recoJobRun.findMany({
+        where: { correlationId: `test:${tag}` },
+        orderBy: { finishedAt: 'asc' },
+      });
+      expect(runs).toHaveLength(4);
+      expect(runs[0]?.counts).toEqual({ bought_together: 150, also_viewed: 40 });
+    } finally {
+      await prisma.recoJobRun.deleteMany({ where: { correlationId: `test:${tag}` } });
+      await prisma.reconciliationIssue.deleteMany({
+        where: { kind: 'reco_job_empty', day: new Date('2031-03-10') },
+      });
+    }
   });
 });

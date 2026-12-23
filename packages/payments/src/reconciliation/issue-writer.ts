@@ -12,7 +12,8 @@ export interface ReconIssueDraft {
     | 'tax_not_recorded'
     | 'tax_calculation_expired'
     | 'document_not_issued'
-    | 'report_ledger_mismatch';
+    | 'report_ledger_mismatch'
+    | 'reco_job_empty';
   providerRef: string | null;
   ourRef: string | null;
   expectedMinor: bigint | null;

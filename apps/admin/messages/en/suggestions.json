@@ -1,0 +1,202 @@
+{
+  "suggestions": {
+    "title": "Suggestions",
+    "intro": "The product rails buyers see: why a product shows, products kept out, rail switches and the jobs that build the lists.",
+    "picker": {
+      "choose": "Choose a product",
+      "search": "Search products by name or slug",
+      "empty": "No products found",
+      "loading": "Searching…",
+      "error": "Could not search products. Please try again.",
+      "remove": "Remove {name}"
+    },
+    "why": {
+      "title": "Why is this suggested?",
+      "intro": "Pick a product to see its product page rails as a buyer with no history sees them: each list tried, how many products were usable, and the reason for each product.",
+      "product": "Product",
+      "loading": "Working out the rails…",
+      "productHidden": "This product is hidden from suggestions. Its own page still shows rails.",
+      "noRails": "No rails for this product.",
+      "off": "Switched off",
+      "notShown": "Not shown (fewer than 4 products)",
+      "shown": "Shown",
+      "shownFallback": "Shown from {source}",
+      "step": "{n}. {source}: {candidates} in the list, {usable} usable"
+    },
+    "hidden": {
+      "title": "Hidden products",
+      "intro": "Hidden products never show in any rail. They stay on sale and in search.",
+      "product": "Product",
+      "note": "Why (staff only)",
+      "noteHint": "For example a recall, a complaint or a listing under review.",
+      "productRequired": "Choose a product.",
+      "noteLength": "Write {min} to {max} characters.",
+      "hide": "Hide from suggestions",
+      "hiding": "Hiding…",
+      "hiddenToast": "{name} is hidden from suggestions.",
+      "unhide": "Show again",
+      "unhiding": "Showing…",
+      "unhideLabel": "Show {name} in suggestions again",
+      "unhiddenToast": "{name} shows in suggestions again.",
+      "by": "Hidden by {name}, {when}",
+      "unknownStaff": "a former staff member",
+      "empty": "No hidden products."
+    },
+    "rails": {
+      "title": "Rail switches",
+      "intro": "A rail switched off disappears for every buyer at the next page load.",
+      "readOnly": "You can see the switches; an admin can change them.",
+      "changedBy": "Changed by {name}, {when}",
+      "turnedOn": "{name} is on.",
+      "turnedOff": "{name} is off."
+    },
+    "jobs": {
+      "title": "Last job runs",
+      "intro": "Hourly best-seller lists and nightly pairs. A kind that writes nothing after 100 or more rows a day before becomes an issue on the reconciliation list.",
+      "empty": "No runs yet.",
+      "job": "Job",
+      "finished": "Finished",
+      "took": "Took",
+      "rows": "Rows written",
+      "seconds": "{n} s",
+      "kindCount": "{kind}: {n}",
+      "failed": "{kind} failed (old rows kept)",
+      "name": {
+        "hourly": "Hourly lists",
+        "nightly": "Nightly pairs"
+      },
+      "openIssues": "{n, plural, one {# open issue: a list wrote nothing.} other {# open issues: lists wrote nothing.}}",
+      "openIssuesLink": "Open the reconciliation list"
+    },
+    "errors": {
+      "offline": "You are offline. Connect to the internet and try again.",
+      "stale": "Someone else changed this switch. The list was reloaded; please try again.",
+      "alreadyHidden": "This product is already hidden.",
+      "gone": "This product no longer exists.",
+      "productGone": "This product no longer exists.",
+      "notHidden": "This product was already shown again.",
+      "forbidden": "You do not have permission to do this.",
+      "failed": "Something went wrong. Please try again."
+    },
+    "rail": {
+      "bought_together": {
+        "name": "Frequently bought together",
+        "where": "Product page: bought in the same order by at least 2 buyers."
+      },
+      "also_bought": {
+        "name": "Customers who bought this also bought",
+        "where": "Product page: later orders of the same buyers."
+      },
+      "also_viewed": {
+        "name": "Customers who viewed this also viewed",
+        "where": "Product page: viewed in the same visit by at least 3 visitors."
+      },
+      "more_from_seller": {
+        "name": "More from this seller",
+        "where": "Product page: the same seller’s best sellers."
+      },
+      "best_in_category": {
+        "name": "Best sellers in the category",
+        "where": "Product and category pages: 30-day best sellers."
+      },
+      "compare": {
+        "name": "Compare with similar items",
+        "where": "Product page: a table with up to 3 similar products."
+      },
+      "recently_viewed": {
+        "name": "Recently viewed",
+        "where": "Product page and home: the buyer’s own history."
+      },
+      "inspired_by_browsing": {
+        "name": "Inspired by your browsing",
+        "where": "Home: best sellers in the buyer’s top categories."
+      },
+      "buy_again": {
+        "name": "Buy again",
+        "where": "Home and Orders: products the buyer bought before."
+      },
+      "deals_for_you": {
+        "name": "Deals for you",
+        "where": "Home: discounted products in the buyer’s top categories."
+      },
+      "new_in_categories": {
+        "name": "New in your categories",
+        "where": "Home: new products in the buyer’s top categories."
+      },
+      "popular_near_you": {
+        "name": "Popular near you",
+        "where": "Home: best sellers in the buyer’s state."
+      },
+      "cart_also_like": {
+        "name": "You may also like",
+        "where": "Cart: bought with the items in the cart."
+      },
+      "confirmation_also_got": {
+        "name": "Customers also got",
+        "where": "Order confirmation: bought with the items just ordered."
+      },
+      "popular_now": {
+        "name": "Popular right now",
+        "where": "Empty search and page not found: best sellers of the last day."
+      },
+      "searched_also_bought": {
+        "name": "Customers who searched this bought",
+        "where": "Search results: what buyers bought after the same search."
+      },
+      "trending": {
+        "name": "Trending",
+        "where": "Home: best sellers of the last 7 days."
+      }
+    },
+    "source": {
+      "bought_together": "bought together",
+      "also_bought": "also bought",
+      "also_viewed": "also viewed",
+      "similar": "similar products",
+      "best_in_category": "best sellers in {category}",
+      "best_in_parent_category": "best sellers in {category}",
+      "more_from_seller": "more from {seller}",
+      "recently_viewed": "recently viewed",
+      "top_categories": "top categories",
+      "bought_before": "bought before",
+      "state": "best sellers in {state}",
+      "search_term": "searches for “{term}”",
+      "popular_now": "popular right now",
+      "trending": "trending"
+    },
+    "reason": {
+      "bought_together": "Bought together by {n, plural, one {# buyer} other {# buyers}}",
+      "also_bought": "Also bought by {n, plural, one {# buyer} other {# buyers}}",
+      "also_viewed": "Viewed together by {n, plural, one {# visitor} other {# visitors}}",
+      "best_in_category": "{n, plural, one {# unit} other {# units}} sold in 30 days",
+      "best_in_parent_category": "{n, plural, one {# unit} other {# units}} sold in 30 days"
+    },
+    "reasonPlain": {
+      "bought_together": "Bought together",
+      "also_bought": "Also bought",
+      "also_viewed": "Viewed together",
+      "similar": "Same category and price band",
+      "best_in_category": "Best seller in the category",
+      "best_in_parent_category": "Best seller in the parent category",
+      "more_from_seller": "Same seller",
+      "recently_viewed": "Viewed by the buyer",
+      "top_categories": "In the buyer’s top categories",
+      "bought_before": "Bought before",
+      "state": "Best seller in the state",
+      "search_term": "Bought after this search",
+      "popular_now": "Popular right now",
+      "trending": "Trending"
+    },
+    "kind": {
+      "trending_7d": "Trending (7 days)",
+      "popular_now": "Popular now",
+      "best_category_30d": "Best per category",
+      "top_state_30d": "Best per state",
+      "bought_together": "Bought together",
+      "also_bought": "Also bought",
+      "also_viewed": "Also viewed",
+      "term_product": "Search terms",
+      "similar_product": "Similar products"
+    }
+  }
+}

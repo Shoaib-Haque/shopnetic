@@ -93,6 +93,7 @@ const TARGET_TYPES = [
   'platform_shipping',
   'shipping_zone',
   'platform_campaign',
+  'reco_rail',
 ];
 
 // Only these target types have any admin page to land on today (per
@@ -145,6 +146,9 @@ function targetHref(event: AuditEvent, locale: string, basePath: string): string
   }
   if (event.targetType === 'digital_access') {
     return `/${locale}/${basePath}/digital-sales?target=${encodeURIComponent(event.targetId)}`;
+  }
+  if (event.targetType === 'reco_rail') {
+    return `/${locale}/${basePath}/suggestions`;
   }
   if (event.targetType === 'platform_shipping' || event.targetType === 'shipping_zone') {
     return `/${locale}/${basePath}/settings/shipping`;

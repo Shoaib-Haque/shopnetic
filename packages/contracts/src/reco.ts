@@ -255,3 +255,123 @@ export const recoCompareResponseSchema = z.object({
   attributes: z.array(recoCompareAttributeSchema).max(6),
 });
 export type RecoCompareResponse = z.infer<typeof recoCompareResponseSchema>;
+
+// -------------------------------------------------------------------------------------------------
+// RC5: the admin "Suggestions" page (RC-T38, RC-T39)
+
+/** Staff note on a hidden product (RC-T10). */
+export const RECO_HIDDEN_NOTE_MIN = 3;
+export const RECO_HIDDEN_NOTE_MAX = 500;
+export const RECO_HIDDEN_PAGE_SIZE = 50;
+
+export const adminRecoRailSettingSchema = z.object({
+  rail: recoRailSchema,
+  enabled: z.boolean(),
+  updatedAt: z.string().datetime(),
+  /** Staff email of the last change; `null` = never changed since the seed. */
+  updatedByName: z.string().nullable(),
+});
+export type AdminRecoRailSetting = z.infer<typeof adminRecoRailSettingSchema>;
+
+export const adminRecoSettingsResponseSchema = z.object({
+  rails: z.array(adminRecoRailSettingSchema),
+});
+export type AdminRecoSettingsResponse = z.infer<typeof adminRecoSettingsResponseSchema>;
+
+export const adminRecoRailUpdateBodySchema = z.object({
+  enabled: z.boolean(),
+  /** H7: the `updatedAt` the switch was read with; another change since → 409. */
+  expectedUpdatedAt: z.string().datetime(),
+});
+export type AdminRecoRailUpdateBody = z.infer<typeof adminRecoRailUpdateBodySchema>;
+
+export const adminRecoHiddenProductSchema = z.object({
+  productId: z.string().uuid(),
+  title: localizedTextSchema,
+  slug: z.string(),
+  note: z.string(),
+  hiddenAt: z.string().datetime(),
+  hiddenByName: z.string().nullable(),
+});
+export type AdminRecoHiddenProduct = z.infer<typeof adminRecoHiddenProductSchema>;
+
+export const adminRecoHiddenListQuerySchema = z.object({
+  cursor: z.string().max(200).optional(),
+});
+export type AdminRecoHiddenListQuery = z.infer<typeof adminRecoHiddenListQuerySchema>;
+
+export const adminRecoHiddenListResponseSchema = z.object({
+  items: z.array(adminRecoHiddenProductSchema),
+  nextCursor: z.string().nullable(),
+});
+export type AdminRecoHiddenListResponse = z.infer<typeof adminRecoHiddenListResponseSchema>;
+
+export const adminRecoHideBodySchema = z.object({
+  productId: z.string().uuid(),
+  note: z.string().trim().min(RECO_HIDDEN_NOTE_MIN).max(RECO_HIDDEN_NOTE_MAX),
+});
+export type AdminRecoHideBody = z.infer<typeof adminRecoHideBodySchema>;
+
+export const adminRecoLookupQuerySchema = z.object({ productId: z.string().uuid() });
+export type AdminRecoLookupQuery = z.infer<typeof adminRecoLookupQuerySchema>;
+
+export const adminRecoLookupProductSchema = z.object({
+  productId: z.string().uuid(),
+  title: z.string(),
+  slug: z.string(),
+  /**
+   * RC-P16: the number behind the reason — buyers (bought together, also bought), visitors (also
+   * viewed) or units in 30 days (best in category); `null` where the list has none.
+   */
+  evidence: z.number().nullable(),
+});
+export type AdminRecoLookupProduct = z.infer<typeof adminRecoLookupProductSchema>;
+
+export const adminRecoLookupStepSchema = z.object({
+  source: recoRailSourceSchema,
+  /** Products in the list before filtering. */
+  candidates: z.number().int().nonnegative(),
+  /** Of those, what buyers could see (shown, not hidden, not in a higher rail, seller cap). */
+  usable: z.number().int().nonnegative(),
+});
+
+export const adminRecoLookupRailSchema = z.object({
+  rail: recoRailSchema,
+  enabled: z.boolean(),
+  /** The first step with at least 4 usable products; `null` = the rail is not shown. */
+  used: recoRailSourceSchema.nullable(),
+  fallback: z.boolean(),
+  titleParams: z.record(z.union([z.string(), localizedTextSchema])),
+  steps: z.array(adminRecoLookupStepSchema),
+  products: z.array(adminRecoLookupProductSchema),
+});
+export type AdminRecoLookupRail = z.infer<typeof adminRecoLookupRailSchema>;
+
+export const adminRecoLookupResponseSchema = z.object({
+  product: z.object({ productId: z.string().uuid(), title: localizedTextSchema, slug: z.string() }),
+  hidden: z.boolean(),
+  rails: z.array(adminRecoLookupRailSchema),
+});
+export type AdminRecoLookupResponse = z.infer<typeof adminRecoLookupResponseSchema>;
+
+export const recoJobSchema = z.enum(['hourly', 'nightly']);
+export type RecoJob = z.infer<typeof recoJobSchema>;
+
+export const adminRecoJobRunSchema = z.object({
+  id: z.string().uuid(),
+  job: recoJobSchema,
+  startedAt: z.string().datetime(),
+  finishedAt: z.string().datetime(),
+  /** Rows written per kind (list or pair kind). */
+  counts: z.record(z.number().int().nonnegative()),
+  /** Kinds that failed (old rows kept). */
+  failed: z.array(z.string()),
+});
+export type AdminRecoJobRun = z.infer<typeof adminRecoJobRunSchema>;
+
+export const adminRecoJobRunsResponseSchema = z.object({
+  runs: z.array(adminRecoJobRunSchema),
+  /** Open "job wrote nothing" issues on the reconciliation list (RC-T20). */
+  openIssues: z.number().int().nonnegative(),
+});
+export type AdminRecoJobRunsResponse = z.infer<typeof adminRecoJobRunsResponseSchema>;

@@ -1,6 +1,6 @@
 # 52 — Recommendations v1: suggestion rails from views, orders and searches
 
-Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products, category flag). RC2 built and checked on review 2026-12-23 (rails and compare API, trending fix); fix RC-T66 (more from this seller) checked on review. RC3 built and checked on review 2026-12-23 (storefront rails, compare table, cart, confirmation, empty states, category and search pages); fix RC-T75 (token refresh in the reco routes) checked on review. RC4 built and checked on review 2026-12-23 (home personal rails, Orders "Buy again"). No rails on screen yet.
+Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products, category flag). RC2 built and checked on review 2026-12-23 (rails and compare API, trending fix); fix RC-T66 (more from this seller) checked on review. RC3 built and checked on review 2026-12-23 (storefront rails, compare table, cart, confirmation, empty states, category and search pages); fix RC-T75 (token refresh in the reco routes) checked on review. RC4 built and checked on review 2026-12-23 (home personal rails, Orders "Buy again"). RC5 built 2026-12-23 (admin Suggestions page, job runs and empty-job issue; not yet checked on review). No rails on screen yet.
 Phase: `21` Phase 2b #6 (after digital goods `51`, before seller depth).
 Related: `27-merchandising-and-ranking.md` (signals, generators, guardrails; this file is its first real build), `11-search-and-catalog.md`, `28-page-loading-and-rendering.md` (streamed sections, "no data no section"), `29-cart-wishlist-alerts.md`, `30-reporting-and-analytics.md`, `49-platform-campaigns.md` (curated slots stay above automatic rails), `51-digital-goods.md`, `14-caching-strategy.md`, `25-database-conventions.md`, `CODING-RULES.md`.
 
@@ -213,6 +213,29 @@ To check on review (after the owner's refresh: `prisma migrate deploy`, restart 
 - `reco:run -- --job=hourly` logged its correlation id and counts: trending 4, popular now 2, category 11, state 9 (CA, PA, TX, WA). Trending equals units minus refunded units in `report.daily_product` for the last 7 days, product by product (classic-cotton-tee 13 first). No inactive or deleted product in any list.
 - `reco:run -- --job=nightly`: 0 failures; similar products 39, none across categories. Bought together, also bought, also viewed and search terms wrote 0, which is right: on review no pair has more than 1 buyer and only 1 person has views (RC-P5 minimum). The integration test covers pairs above the minimum.
 
+### RC5 as built (2026-12-23)
+
+Changes from the design above:
+
+- **RC-T82 Job runs are stored** in a new table `reco.job_run` (job, start, end, rows written per kind as JSON, failed kinds, correlation id), written by the scheduled jobs and by `reco:run`. It feeds "Last job runs" and the empty-kind check.
+- **RC-T85 Empty-kind issue (RC-T20):** after a run, a kind that wrote 0 rows while the same job's run 20 to 48 hours earlier wrote **100 or more** (not "more than 100": a global list holds at most 100) raises one `reco_job_empty` issue on the reconciliation list per job, kind and UTC day (`our_ref` = `job:kind:day`). The counts go in the note, not in the amount columns (they are not money). Staff resolve it there.
+- **RC-T83 No outbox events** (changes RC-T40): hiding, unhiding and switching bump `reco:cache:v` directly in the API, which owns the cache. Events would have had no reader. The rails read switches and hidden products on every request anyway, so a change shows at the **next page load** (E1, E2 no longer wait up to 10 minutes).
+- **RC-T84 "Why is this suggested?"** works out the product page rails as a buyer with no history (no Recently viewed), from the same lists, filters and assembly code buyers get (`explainRails` now backs `assembleRails`). Per rail: every step with "in the list" and "usable" (up to 12), the step used (own list or fallback), and per product the number behind the reason: buyers (bought together, also bought), visitors (also viewed) or units in 30 days (best in category). A switched-off rail is worked out on its own so it takes no products from the rails below. A hidden product can be looked up (a banner says it is hidden).
+- **RC-T86 Permissions:** `reco:read` (Service Admin, Admin, Super Admin) opens the page and every read; `reco:manage` (Admin, Super Admin) switches rails, hides and unhides. A Service Admin sees the switches greyed out and no hide form. The review DB gets both with `db:seed`.
+- **RC-T87 Audit:** `reco.rail_switched` (target `reco_rail`, links to the Suggestions page), `reco.product_hidden` / `reco.product_unhidden` (target `product`, links to the product). A stale switch (H7) → 409 "Someone else changed this switch", and the list reloads.
+
+What was built:
+
+- **DB:** migrations `20270125120000_reco_rc5_issue_kind` (`reco_job_empty`) and `20270125120100_reco_rc5_job_run`.
+- **Auth:** `RECO_MANAGE`, `RECO_READ`; `plan/03` matrix rows.
+- **Contracts:** admin settings, hidden products (note 3–500, pages of 50), lookup and job runs DTOs; error `RECO_ALREADY_HIDDEN`; issue kind `reco_job_empty`.
+- **API:** `AdminRecoController` (`/admin/v1/reco/settings`, `settings/:rail`, `hidden`, `hidden/:productId`, `lookup`, `job-runs`), `RecoAdminService`, `RecoRailsService.lookup`.
+- **Workers:** `reco-job-run.ts` (`recordRecoJobRun`), used by `reco-hourly`, `reco-nightly` and `reco:run`.
+- **Admin:** nav "Suggestions" (Marketing, after Slots), page `/suggestions` with four sections: "Why is this suggested?", Hidden products (product search, note, hide, list with who and when, Show again, `?target=<productId>` pins and tints the row), Rail switches, Last job runs (rows per kind, failed kinds, open issues with a link to the reconciliation list for `payment:reconcile`). Reconciliation copy for the new kind; audit log target type `reco_rail`.
+- **Tests:** API `reco-admin.http.test.ts` (11: who may read and change, bad input), `reco-rc2.integration.test.ts` +5 (switch with 409 and audit, hide/unhide/409/404 with rails and audit, paging, lookup steps/evidence/switched-off, job runs); workers `reco-jobs.integration.test.ts` +1 (runs stored, issue once a day, too-recent run ignored); admin `suggestions.test.tsx` (17).
+
+To check on review (after the owner's refresh: `prisma migrate deploy`, `db:seed`, restart API, workers and admin; staff sign in again to get the new permissions): group E with the seeded admin and service admin, then the group F rows for RC3–RC5 (F4: 390 px and dark mode on the admin page).
+
 ### RC4 as built (2026-12-23)
 
 Changes from the design above:
@@ -359,10 +382,12 @@ To check on review (after the owner's refresh: restart API and workers): home "T
 
 ### Group E — Staff (RC5)
 
-- E1 Admin "Suggestions": switch "Customers also bought" off → it disappears on the PDP within 10 minutes (cache) and at once after the next load if cache was cleared; audit row.
-- E2 Hide a product with a note → gone from every rail at the next load; unhide brings it back after the next job or cache expiry; audit rows link to the product.
-- E3 "Why is this suggested?" shows each rail's list with the reason and the fallback used; a service admin can read but not change.
-- E4 Stale switch window → "changed by someone else" (409).
+- E1 Admin "Suggestions": switch "Customers who bought this also bought" off → it is gone on the product page at the next load; switch on → back; audit row "reco.rail_switched" links to the Suggestions page. [RC-T83, RC-T87]
+- E2 Hide a product with a note → gone from every rail at the next load (still on sale and in search); a note under 3 characters is refused before sending; hiding it twice says "already hidden"; "Show again" brings it back at the next load; audit rows link to the product; an audit link with `?target=` pins and tints the row. [RC-T38]
+- E3 "Why is this suggested?": each product page rail with its steps ("in the list", "usable"), the list used (own or fallback), the reason per product (buyers, visitors, units); a switched-off rail says "Switched off"; a hidden product shows the banner. [RC-T84]
+- E4 Two tabs: switch a rail in one, then in the other → "Someone else changed this switch", the list reloads (409). [H7]
+- E5 Service Admin: the page opens, the lookup works, the switches are greyed out, no hide form, no "Show again". Delivery staff: no "Suggestions" in the menu, the URL is 404. [RC-T86]
+- E6 Last job runs: after `reco:run -- --job=hourly` and `--job=nightly` the two runs show with rows per kind; a kind that drops from 100+ to 0 a day later appears once on the reconciliation list ("Suggestions job wrote nothing"). [RC-T82, RC-T85]
 
 ### Group F — Loading, Error & Network Resiliency (RC3–RC5)
 
@@ -378,6 +403,7 @@ Learned ranking, A/B experiments, sponsored placements, weekly "Picked for you" 
 
 ## Changelog
 
+- 2026-12-23 — RC5 built (admin Suggestions page, permissions, job runs, empty-job issue; RC-T82 to T87; group E rewritten).
 - 2026-12-23 — RC-T81: no seller cap on Recently viewed and Buy again (owner).
 - 2026-12-23 — RC4 checked on review; open question on the seller cap for own-history rails.
 - 2026-12-23 — RC4 built (home personal rails, Orders "Buy again"; RC-T76 to T80).

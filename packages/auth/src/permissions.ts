@@ -86,6 +86,10 @@ export const Permission = {
   SHIPPING_LABELS_READ: 'shipping:labels:read',
   /** plan/51 DG-T22: allow a seller to sell digital goods, review digital offers. Never reads a key. */
   DIGITAL_MANAGE: 'digital:manage',
+  /** plan/52 RC-T38: rail switches and hidden products on the admin "Suggestions" page. Admin, Super Admin. */
+  RECO_MANAGE: 'reco:manage',
+  /** plan/52 RC-T39: read the "Suggestions" page ("Why is this suggested?", job runs). Service Admin up. */
+  RECO_READ: 'reco:read',
   REPORT_READ: 'report:read',
   /** Read platform finance reports (commission, platform discounts, card fees, chargebacks, tax, payouts; plan/30 RP-D4). Admin and Super Admin only. */
   REPORT_FINANCE_READ: 'report:finance:read',
@@ -210,6 +214,7 @@ const SERVICE_ADMIN_PERMS: Permission[] = [
   P.BUYER_READ,
   P.BUYER_SUSPEND,
   P.RETURN_READ,
+  P.RECO_READ,
 ];
 
 const ADMIN_PERMS: Permission[] = [
@@ -241,6 +246,7 @@ const ADMIN_PERMS: Permission[] = [
   P.DIGITAL_MANAGE,
   P.REPORT_READ,
   P.REPORT_FINANCE_READ,
+  P.RECO_MANAGE,
   P.RETURN_MANAGE,
   P.WALLET_MANAGE,
   P.MESSAGE_INVESTIGATE,

@@ -2751,6 +2751,8 @@ enum ReconciliationIssueKind {
   document_not_issued
   /// plan/30 RP-T4: daily report rollup totals disagree with the ledger for that UTC day.
   report_ledger_mismatch
+  /// plan/52 RC-T20: a recommendations job wrote 0 rows for a kind that had more than 100 a day before.
+  reco_job_empty
 
   @@schema("payment")
 }
@@ -4918,6 +4920,29 @@ model RecoRailSetting {
   updatedBy String?  @map("updated_by") @db.Uuid
 
   @@map("rail_setting")
+  @@schema("reco")
+}
+
+enum RecoJob {
+  hourly
+  nightly
+
+  @@schema("reco")
+}
+
+/// plan/52 RC-T82: one row per run of `reco-hourly` / `reco-nightly`; `counts` = rows written per kind.
+model RecoJobRun {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  job           RecoJob
+  startedAt     DateTime @map("started_at") @db.Timestamptz(6)
+  finishedAt    DateTime @map("finished_at") @db.Timestamptz(6)
+  counts        Json
+  /// Kinds that failed this run (their old rows were kept, RC-T54).
+  failed        String[] @default([])
+  correlationId String?  @map("correlation_id") @db.VarChar(64)
+
+  @@index([job, finishedAt(sort: Desc)], map: "job_run_job_finished_idx")
+  @@map("job_run")
   @@schema("reco")
 }
 

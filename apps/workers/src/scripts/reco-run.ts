@@ -12,6 +12,7 @@ import { createLogger } from '@shopnetic/observability';
 import { loadWorkersEnv } from '../config/env.js';
 import { runRecoHourly } from '../reco/reco-lists.js';
 import { runRecoNightly } from '../reco/reco-pairs.js';
+import { recordRecoJobRun } from '../reco/reco-job-run.js';
 
 export type RecoJob = 'hourly' | 'nightly';
 
@@ -30,11 +31,29 @@ async function main(): Promise<void> {
   const redis = new Redis(loadWorkersEnv().REDIS_URL, { maxRetriesPerRequest: 2 });
   const correlationId = `reco-run:${job}:${Date.now()}`;
   try {
+    const startedAt = new Date();
     if (job === 'hourly') {
-      const result = await runRecoHourly(prisma, new Date());
-      log.info({ correlationId, ...result }, 'reco hourly lists done');
+      const result = await runRecoHourly(prisma, startedAt);
+      const empty = await recordRecoJobRun(prisma, {
+        job,
+        startedAt,
+        finishedAt: new Date(),
+        written: result.written,
+        failed: [],
+        correlationId,
+      });
+      log.info({ correlationId, ...result, empty }, 'reco hourly lists done');
     } else {
-      const result = await runRecoNightly(prisma, new Date());
+      const result = await runRecoNightly(prisma, startedAt);
+      const empty = await recordRecoJobRun(prisma, {
+        job,
+        startedAt,
+        finishedAt: new Date(),
+        written: result.written,
+        failed: result.failed.map((f) => f.kind),
+        correlationId,
+      });
+      if (empty.length > 0) log.warn({ correlationId, empty }, 'reco nightly kinds wrote nothing');
       for (const f of result.failed) {
         log.warn(
           { correlationId, kind: f.kind, err: f.error },

@@ -248,6 +248,7 @@ import {
   RECO_NIGHTLY_SCHEDULER_ID,
   runRecoNightly,
 } from './reco/reco-pairs.js';
+import { recordRecoJobRun } from './reco/reco-job-run.js';
 import {
   CARRIER_LABEL_DAILY_QUEUE_NAME,
   CARRIER_LABEL_DAILY_SCHEDULER_ID,
@@ -812,9 +813,19 @@ function main(): void {
   const recoHourlyWorker = new Worker(
     RECO_HOURLY_QUEUE_NAME,
     async (job: Job) => {
-      const result = await runRecoHourly(prisma, new Date());
+      const startedAt = new Date();
+      const result = await runRecoHourly(prisma, startedAt);
       await connection.incr(RECO_CACHE_VERSION_KEY);
-      log.info({ correlationId: `reco-hourly:${job.id}`, ...result }, 'reco hourly lists done');
+      const correlationId = `reco-hourly:${job.id}`;
+      const empty = await recordRecoJobRun(prisma, {
+        job: 'hourly',
+        startedAt,
+        finishedAt: new Date(),
+        written: result.written,
+        failed: [],
+        correlationId,
+      });
+      log.info({ correlationId, ...result, empty }, 'reco hourly lists done');
     },
     { connection, concurrency: 1 },
   );
@@ -835,9 +846,19 @@ function main(): void {
   const recoNightlyWorker = new Worker(
     RECO_NIGHTLY_QUEUE_NAME,
     async (job: Job) => {
-      const result = await runRecoNightly(prisma, new Date());
+      const startedAt = new Date();
+      const result = await runRecoNightly(prisma, startedAt);
       await connection.incr(RECO_CACHE_VERSION_KEY);
       const correlationId = `reco-nightly:${job.id}`;
+      const empty = await recordRecoJobRun(prisma, {
+        job: 'nightly',
+        startedAt,
+        finishedAt: new Date(),
+        written: result.written,
+        failed: result.failed.map((f) => f.kind),
+        correlationId,
+      });
+      if (empty.length > 0) log.warn({ correlationId, empty }, 'reco nightly kinds wrote nothing');
       for (const f of result.failed) {
         log.warn(
           { correlationId, kind: f.kind, err: f.error },

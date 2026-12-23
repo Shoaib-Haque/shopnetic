@@ -19,6 +19,7 @@ export const reconciliationIssueKindEnumSchema = z.enum([
   'document_not_issued',
   // plan/30 RP-T4: our_ref is the UTC day (YYYY-MM-DD).
   'report_ledger_mismatch',
+  'reco_job_empty',
 ]);
 export type ReconciliationIssueKind = z.infer<typeof reconciliationIssueKindEnumSchema>;
 
