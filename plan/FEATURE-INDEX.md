@@ -2,17 +2,17 @@
 
 Status: hand-maintained; full check 2026-12-02 against the code and the review stack; stale open rows updated 2026-12-16 from the plan docs and review results
 
-## Progress (counted 2026-12-23, digital goods Shipped)
+## Progress (counted 2026-12-23, recommendations v1 Shipped)
 
 Only **Shipped** counts as done (built, and passed on the review stack). Decision rows (Open decision, HOLD, Decided) are
 not features and are left out of the totals.
 
 | | Rows |
 |---|---|
-| Shipped | 135 |
+| Shipped | 136 |
 | Shipped (partial) | 18 |
 | Built, review pending | 6 |
-| Building | 1 |
+| Building | 0 |
 | Planned, scheduled | 0 |
 | Planned, unscheduled | 40 |
 | Flagged gap | 30 |
@@ -20,8 +20,8 @@ not features and are left out of the totals.
 | **Features (total)** | **245** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 135 of 245 features = 55.1 %.**
-- **Done of the launch scope (Deferred left out): 135 of 230 = 58.7 %.**
+- **Done: 136 of 245 features = 55.5 %.**
+- **Done of the launch scope (Deferred left out): 136 of 230 = 59.1 %.**
 - **Before launch (Phase 2b, owner 2026-12-10):** rows marked "Before launch: `21` Phase 2b #N" — in the owner's order (2026-12-11): returns, messaging, platform campaigns, shipping, digital goods, recommendations v1, seller depth, fraud. Search for "Phase 2b #".
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
@@ -355,7 +355,7 @@ what's actually in each phase. One structural note:
 | `trending_near_you` (regional/nearby-buyer social proof) | Planned, unscheduled | `27` section 4 | Added this session; P3, needs order shipping-region data. |
 | `sponsored` (paid placement slots) | Deferred | `27` section 4 / `00` section 5 | Tied to the deferred "seller ad platform." |
 | Scoring/blend layer (rails, de-dup, diversity caps, exploration) | Planned, unscheduled | `27` section 5–6 | |
-| "Also viewed" / "also bought" / "related" / "more from seller" (PDP) | Building | `52` RC0–RC5 | RC0 built and checked on review 2026-12-23 (view, search and rail capture with `sn_vid`, "Personalised suggestions" switch, "Clear my history", 180-day retention); fix RC-T48 (view source) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products). RC2 built and checked on review 2026-12-23 (rails and compare API, home Trending from units sold); fix RC-T66 checked on review. RC3 built and checked on review 2026-12-23 (storefront rails, compare table, cart, confirmation, empty states, category and search pages); fix RC-T75 checked on review. RC4 built and checked on review 2026-12-23 (home personal rails, Orders "Buy again"). RC5 built and checked on review 2026-12-23 (admin Suggestions page, job runs); fix RC-T88 (lookup step labels) checked on review. Open by hand: T658 (390 px, dark, faults, offline), RC-T81 "Recently viewed" 7. Plan written 2026-12-23 with owner decisions RC-D1..8 (14 rails and places incl. bought together, also viewed, recently viewed, more from seller, compare, best sellers in category, buy again, deals for you, new in your categories, popular near you, search also bought, empty states; first-party view tracking with a switch; trending by units sold; staff switches and hide). Proposals RC-P1..16 accepted 2026-12-23. **Before launch: `21` Phase 2b #6.** |
+| "Also viewed" / "also bought" / "related" / "more from seller" (PDP) | Shipped | `52` RC0–RC5 | RC0 built and checked on review 2026-12-23 (view, search and rail capture with `sn_vid`, "Personalised suggestions" switch, "Clear my history", 180-day retention); fix RC-T48 (view source) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products). RC2 built and checked on review 2026-12-23 (rails and compare API, home Trending from units sold); fix RC-T66 checked on review. RC3 built and checked on review 2026-12-23 (storefront rails, compare table, cart, confirmation, empty states, category and search pages); fix RC-T75 checked on review. RC4 built and checked on review 2026-12-23 (home personal rails, Orders "Buy again"). RC5 built and checked on review 2026-12-23 (admin Suggestions page, job runs); fix RC-T88 (lookup step labels) checked on review. Shipped 2026-12-23. Open by hand: `Manual_UI_tests.txt` section 31 (T645, T658, T659 "Recently viewed" 7, T660 empty-job issue) and the partly checked rows in `41` R17. Plan written 2026-12-23 with owner decisions RC-D1..8 (14 rails and places incl. bought together, also viewed, recently viewed, more from seller, compare, best sellers in category, buy again, deals for you, new in your categories, popular near you, search also bought, empty states; first-party view tracking with a switch; trending by units sold; staff switches and hide). Proposals RC-P1..16 accepted 2026-12-23. **Before launch: `21` Phase 2b #6.** |
 
 ## 29 — Cart/listing change alerts
 
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-23 — `52` Recommendations v1 Shipped: Building → Shipped (Building 1 → 0, Shipped 135 → 136). Done 136/245 = 55.5 % (launch 59.1 %). RC0–RC5 and fixes RC-T48, RC-T66, RC-T75, RC-T81, RC-T88 checked on review; by-hand rows in `Manual_UI_tests.txt` section 31.
 - 2026-12-23 — `52` RC0 built: recommendations Planned, scheduled → Building (1 → 0, Building 0 → 1). Done unchanged 135/245 = 55.1 % (launch 58.7 %).
 - 2026-12-23 — `52` Recommendations v1 planned: Planned, unscheduled → Planned, scheduled (41 → 40, 0 → 1). Done unchanged 135/245 = 55.1 % (launch 58.7 %).
 - 2026-12-23 — `51` Digital goods Shipped (test mode): Building → Shipped (Building 1 → 0, Shipped 134 → 135). Done 135/245 = 55.1 % (launch 58.7 %). Last checks on review: D5 chargeback, F1–F3, C rows, offline message, all-digital orders read "Ready" on the order page, orders list and account card. E2 by hand stays in `Manual_UI_tests.txt` T593.

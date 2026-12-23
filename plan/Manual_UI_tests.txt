@@ -22,6 +22,9 @@ Manual UI test status:
   what Claude checked on review is marked.
 - 2026-12-23: digital goods Shipped (test mode). Section 30 open rows: T592 (statement and invoices of a mixed order), T593 E2 by hand
   (full steps written), T594 seller upload offline, T595 seller and admin screens at 390 px.
+- 2026-12-23: section 31 added (Recommendations v1, plan/52 RC0–RC5). All rows are in plan/41 R17 (T625–T658); section 31 lists what is
+  left by hand with full steps (T645, T658, T659 "Recently viewed" 7, T660 empty-job issue) and points to the partly checked rows.
+  Recommendations v1 Shipped 2026-12-23.
 
 ========== 2. Storefront: moved to plan/41-storefront-manual-tests.md (2026-11-24, in git). Mark results there. ==========
 Only the admin / cross-app tests of the old list stay here.
@@ -1436,3 +1439,41 @@ in the review database only (or ask Claude to run the hourly jobs with a later c
 --- Resiliency ---
 [ ] T594. Seller file upload: go offline during the upload -> offline message; start it again and it finishes. [51 F3]
 [ ] T595. 390 px and dark mode: seller file and key screens, admin Digital sales and Digital review without sideways scroll. [51 F5]
+
+========== 31. Recommendations v1 (written 2026-12-23 by Claude, plan/52 RC0–RC5). All rows are in plan/41 R17 ==========
+Where: review only. Storefront localhost:3010, admin localhost:3012/en/x7f2k9t3m1qp, API localhost:4010.
+Logins: seeded test accounts (passwords in the seed files): admin admin@shopnetic.test, Service Admin service@shopnetic.test,
+buyer buyer@shopnetic.test. Mark results in plan/41 R17; the rows below only say what is left and how to do it.
+Claude checked on review 2026-12-23: T625–T630, T632–T636, T638–T640, T644, T647, T650, T652–T657 (see plan/41 for each note).
+Partly checked, the rest needs more data on review: T631 (real DevTools offline), T637, T641–T643, T646, T648, T649, T651.
+
+--- Left by hand ---
+[ ] T645. Slow and broken rails on the product page (storefront). [52 F1, F2]
+        1. In review's apps/api/.env set DEV_RESPONSE_DELAY_MS=3000 and DEV_RESPONSE_DELAY_ROUTES=/reco/v1/rails, restart the API.
+        2. Open any product page (e.g. "Bose SoundLink Mini II Bluetooth Speaker").
+           Expect: title, price and "Add to cart" are usable at once; rail skeletons below; after ~3 s "More from this seller" fills in.
+        3. Set DEV_RESPONSE_DELAY_MS=0, then DEV_FAULT_STATUS=500 and DEV_FAULT_ROUTES=/reco/v1/rails, restart the API, reload.
+           Expect: no rails, no error box, the rest of the page works. Repeat with DEV_FAULT_BODY=malformed and =empty: same.
+        4. Cleanup: DEV_FAULT_STATUS, DEV_FAULT_ROUTES, DEV_RESPONSE_DELAY_ROUTES empty, DEV_FAULT_BODY=envelope, restart the API.
+[ ] T658. Admin Suggestions page: narrow, dark, faults, offline (admin@). [52 F2, F4]
+        1. Admin -> Suggestions. DevTools device toolbar at 390 px wide.
+           Expect: no sideways page scroll; the "Last job runs" table scrolls inside its box; switches and buttons stay usable.
+        2. Account menu -> dark theme. Expect: every section readable (badges, the hidden-product tint, the job table).
+        3. In review's apps/api/.env set DEV_FAULT_STATUS=500 and DEV_FAULT_ROUTES=/admin/v1/reco, restart the API, reload Suggestions.
+           Expect: Hidden products, Rail switches and Last job runs each show their own error with "Try again"; picking a product
+           in "Why is this suggested?" shows an error, not a blank area. No crash, no blank page.
+        4. Cleanup the flags (as T645 step 4), click "Try again" in each section -> they load.
+        5. DevTools Network -> Offline. Expect: the offline line; all rail switches and "Hide from suggestions" are off.
+           Back online -> they work again.
+[ ] T659. "Recently viewed" has no 3-per-seller limit (RC-T81). [52 RC-T81]
+        1. Storefront: sign in as the buyer who already has viewed products on review (on 2026-12-23 one buyer account had 8 viewed
+           products), or as buyer@ after opening 8 different products of one seller (e.g. Shopnetic Retail).
+        2. Open one more product page of any seller and scroll to "Recently viewed".
+           Expect: all your other viewed products (7 for the 8-view buyer), even when 4 or more are from the same seller.
+        3. Home: "Recently viewed" in the personal band shows the same products. "Buy again" also has no seller limit.
+[ ] T660. (Optional, needs data.) Empty-job issue on the reconciliation list. [52 E6, RC-T85]
+        Only fires when a list wrote 100 or more rows 20–48 h before and 0 now; review's biggest list has 39 rows, so it cannot fire
+        there today (integration tests cover it). When review has such a list: the next run that writes 0 shows one row
+        "Suggestions job wrote nothing" in Admin -> Payments -> Reconciliation, and "Last job runs" on Suggestions shows the open
+        issue count with a link there (Admin with payment:reconcile).
+
