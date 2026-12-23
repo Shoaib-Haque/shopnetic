@@ -49,3 +49,6 @@ apps/*/CLAUDE.md
 # product images
 apps/api/public/*
 !apps/api/public/seed-media/
+
+# Next.js writes this per run (dev vs build paths); typecheck makes it with `next typegen`
+next-env.d.ts
