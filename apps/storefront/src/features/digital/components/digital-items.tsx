@@ -7,6 +7,7 @@ import { Download as DownloadIcon } from 'lucide-react';
 import type { MyDigitalItem } from '@shopnetic/contracts';
 import { Button, Skeleton } from '@shopnetic/ui';
 import { fetchDigitalItems, type DigitalError } from '../digital-api';
+import { useOnline } from '@/features/orders/use-online';
 import { DigitalItemCard } from './digital-item-card';
 
 interface Props {
@@ -24,6 +25,7 @@ export function DigitalItems({ locale, orderNumber }: Props) {
   const [items, setItems] = useState<MyDigitalItem[] | null>(null);
   const [error, setError] = useState<DigitalError | null>(null);
   const [loading, setLoading] = useState(true);
+  const online = useOnline();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -81,17 +83,28 @@ export function DigitalItems({ locale, orderNumber }: Props) {
   }
 
   return (
-    <ul className="space-y-3">
-      {items.map((item) => (
-        <li key={item.id}>
-          <DigitalItemCard
-            item={item}
-            locale={locale}
-            showOrder={!orderNumber}
-            onChange={replace}
-          />
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-3">
+      {online ? null : (
+        <p
+          className="rounded-control border border-border p-3 text-caption text-muted-foreground"
+          role="status"
+          data-testid="digital-items-offline"
+        >
+          {t('errors.offline')}
+        </p>
+      )}
+      <ul className="space-y-3">
+        {items.map((item) => (
+          <li key={item.id}>
+            <DigitalItemCard
+              item={item}
+              locale={locale}
+              showOrder={!orderNumber}
+              onChange={replace}
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

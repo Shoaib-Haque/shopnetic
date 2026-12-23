@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import type { MyDigitalItem } from '@shopnetic/contracts';
 import commonMessages from '../../../messages/en/common.json';
@@ -174,6 +174,33 @@ describe('Refund of unused items (plan/51 DG4)', () => {
     const buttons = await screen.findAllByRole('button', { name: 'Refund' });
     return buttons[buttons.length - 1]!;
   };
+
+  it('going offline after load shows the offline line on the list and in an open dialog', async () => {
+    fetchMock.mockResolvedValueOnce(json({ data: [keyItem({ canRefund: true })] }));
+    show();
+    expect(await screen.findByText(/refund until Jan 5, 2027/)).toBeTruthy();
+    expect(screen.queryByTestId('digital-items-offline')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Refund' }));
+    expect(await screen.findByText('Refund this item?')).toBeTruthy();
+
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    expect(await screen.findByTestId('digital-items-offline')).toBeTruthy();
+    expect(screen.getAllByText(/You appear to be offline/)).toHaveLength(2);
+    const confirm = await confirmButton();
+    expect(confirm.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(confirm);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => expect(screen.queryByTestId('digital-items-offline')).toBeNull());
+    expect((await confirmButton()).hasAttribute('disabled')).toBe(false);
+  });
 
   it('asks first, sends one request, then shows the item as refunded', async () => {
     fetchMock.mockResolvedValueOnce(json({ data: [keyItem({ canRefund: true })] }));

@@ -321,6 +321,10 @@ export function DigitalItemCard({ item, locale, showOrder, onChange }: Props) {
               <p className="text-caption text-destructive" role="alert">
                 {t(`errors.${error}`)}
               </p>
+            ) : !online ? (
+              <p className="text-caption text-muted-foreground" role="status">
+                {t('errors.offline')}
+              </p>
             ) : null}
           </ModalBody>
           <ModalFooter className="gap-2">
@@ -359,6 +363,10 @@ export function DigitalItemCard({ item, locale, showOrder, onChange }: Props) {
             {error ? (
               <p className="text-caption text-destructive" role="alert">
                 {t(`errors.${error}`)}
+              </p>
+            ) : !online ? (
+              <p className="text-caption text-muted-foreground" role="status">
+                {t('errors.offline')}
               </p>
             ) : null}
           </ModalBody>
