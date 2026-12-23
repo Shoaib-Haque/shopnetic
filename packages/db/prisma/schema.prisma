@@ -543,6 +543,8 @@ model Category {
   taxCode               String?                  @map("tax_code") @db.VarChar(20)
   /// plan/47 RT-T4: changed-mind returns allowed; null inherits up ltree path (root default true).
   changedMindReturnable Boolean?                 @map("changed_mind_returnable")
+  /// plan/52 RC-T30: false = bought once (furniture, appliances); "Buy again" leaves it out.
+  repeatPurchase        Boolean                  @default(true) @map("repeat_purchase")
   options               CategoryOption[]
   products              Product[]
   createdAt             DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)

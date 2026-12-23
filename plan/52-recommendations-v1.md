@@ -1,6 +1,6 @@
 # 52 — Recommendations v1: suggestion rails from views, orders and searches
 
-Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) built, not yet on review. No rails yet.
+Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built 2026-12-23 (hourly lists, nightly pairs, similar products, category flag; not yet checked on review). No rails yet.
 Phase: `21` Phase 2b #6 (after digital goods `51`, before seller depth).
 Related: `27-merchandising-and-ranking.md` (signals, generators, guardrails; this file is its first real build), `11-search-and-catalog.md`, `28-page-loading-and-rendering.md` (streamed sections, "no data no section"), `29-cart-wishlist-alerts.md`, `30-reporting-and-analytics.md`, `49-platform-campaigns.md` (curated slots stay above automatic rails), `51-digital-goods.md`, `14-caching-strategy.md`, `25-database-conventions.md`, `CODING-RULES.md`.
 
@@ -184,8 +184,28 @@ To check on review (after the owner's refresh: `prisma migrate deploy`, restart 
 - C5 passed: footer link → "Suggestions and your history" with the guest wording.
 - RC-P13 passed: a search with an email and a card number was stored as "headphones"; same term in the same visit kept once; views and the search share one visit id.
 - F3 passed (offline simulated in the page): offline at load → offline message with Try again; offline after load → offline line, switch and "Clear my history" off.
-- **Finding, fixed in main (not yet on review):** a product opened from search results was stored with source `direct`. Next.js moves between pages without a reload, so `document.referrer` still pointed at the tab's first page. **RC-T48:** the public layout notes every path change (`NavHistory`, `nav-history.ts`); the view source reads the previous in-site path, else the referrer. Test added.
+- **Finding, fixed (RC-T48 below, checked on review):** a product opened from search results was stored with source `direct`. Next.js moves between pages without a reload, so `document.referrer` still pointed at the tab's first page. **RC-T48:** the public layout notes every path change (`NavHistory`, `nav-history.ts`); the view source reads the previous in-site path, else the referrer. Test added.
+- RC-T48 checked on review 2026-12-23 (commit `7ce90836`): a product opened from search results is stored as `search`, one opened from a category page as `category`.
 - Not run live: server faults on `/reco/v1/events` and the settings routes (covered by unit tests: always 202, error with Try again).
+
+### RC1 as built (2026-12-23)
+
+Changes from the design above:
+
+- **RC-T49 Lists read the report table.** `trending_7d`, `popular_now` and `best_category_30d` sum `report.daily_product` (units minus refunded units, paid date, UTC days), which the reports job refreshes every 15 minutes. This reuses the paid rule and every refund case of `30` (returns, boxes, digital units) instead of copying them. `popular_now` is today and yesterday (UTC), so 24 to 48 hours. `top_state_30d` needs the order address, which the report table does not have: it reads paid parts directly (capture, COD hand-in, or a wallet-paid COD part, the same three paid moments as `30`), refunds not taken off.
+- **RC-T50 Weak pairs are not stored.** RC-P5's minimum (2 buyers, 3 viewers, 3 buyers per search term) is applied when writing, so a pair seen by one person is never in the database. A person is the account when the visitor is linked, else the visitor.
+- **RC-T51 Windows:** orders of the last 365 days for `bought_together` and `also_bought` (`also_bought` = 2 orders of one buyer at most 90 days apart); views and searches of the last 90 days. A search "leads to" a purchase when the same account placed the order after the search and no later than 30 minutes after the visit's last event. $0 replacement lines are not purchases.
+- **RC-T52 Kept per product:** 30 related products per pair kind, 30 products per search term, 12 similar products; 100 products in a global list and 50 per category or state. Only active, not deleted products are written. A category list counts a product for its own category and every parent (ltree path); a category without a path still gets its own list.
+- **RC-T53 Similar products** (RC-T24): price = the lowest buybox price of the product's variants; shared attribute values = option values its variants share.
+- **RC-T54 Failure:** each kind is deleted and written in one transaction; a failed kind keeps its old rows, the others still run, and the job logs a warning per failed kind. The admin issue for an empty kind (RC-T20) stays in RC5.
+
+What was built:
+
+- **DB:** migration `20270125110000_reco_rc1_repeat_purchase`: `catalog.category.repeat_purchase` (default true). The admin switch comes with "Buy again" (RC4).
+- **Workers** `apps/workers/src/reco/`: `reco-lists.ts` (`reco-hourly`, `10 * * * *` UTC), `reco-pairs.ts` (`reco-nightly`, `30 3 * * *` UTC), shared SQL in `reco-sql.ts`; both registered in `main.ts` with counts and a correlation id in the log. `pnpm --filter @shopnetic/workers reco:run -- --job=hourly|nightly` runs one once.
+- **Tests:** `reco-jobs.integration.test.ts` (5, scratch DB): lists with refunds and state, unpaid orders left out, parent categories, pair minimums, the 90-day gap, lift score, search term in the same visit only, similar products in category and price band, the CLI arguments, the category flag default.
+
+To check on review (after the owner's refresh: `prisma migrate deploy`, restart workers): run `reco:run -- --job=hourly` and `--job=nightly`; the log shows counts; `reco.product_list` holds trending, category and state lists from the existing paid orders; pairs appear only where 2 or more buyers (3 viewers) agree; `similar_product` rows stay in one category and price band.
 
 ## 6. UI Tests Specification
 
@@ -246,6 +266,8 @@ Learned ranking, A/B experiments, sponsored placements, weekly "Picked for you" 
 
 ## Changelog
 
+- 2026-12-23 — RC1 built: `reco-hourly` lists from the report table, `reco-nightly` pairs, term products and similar products, `reco:run`, category `repeat_purchase`; RC-T49 to RC-T54.
+- 2026-12-23 — RC-T48 checked on review (search and category sources); RC0 done.
 - 2026-12-23 — RC0 checked on review (C1–C5, RC-P13, F3 passed); finding: view source `direct` after moving inside the site → fix RC-T48 built.
 - 2026-12-23 — RC0 built (capture, switch, clear history, retention); RC-T41 to RC-T47 added; proposals accepted (owner: "yes start").
 - 2026-12-23 — Plan written (Claude). Owner decisions RC-D1 to RC-D8 taken; proposals RC-P1 to RC-P16 waiting for the owner's yes.

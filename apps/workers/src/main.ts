@@ -236,6 +236,18 @@ import {
   runRecoRetention,
 } from './reco/reco-retention.js';
 import {
+  RECO_HOURLY_PATTERN,
+  RECO_HOURLY_QUEUE_NAME,
+  RECO_HOURLY_SCHEDULER_ID,
+  runRecoHourly,
+} from './reco/reco-lists.js';
+import {
+  RECO_NIGHTLY_PATTERN,
+  RECO_NIGHTLY_QUEUE_NAME,
+  RECO_NIGHTLY_SCHEDULER_ID,
+  runRecoNightly,
+} from './reco/reco-pairs.js';
+import {
   CARRIER_LABEL_DAILY_QUEUE_NAME,
   CARRIER_LABEL_DAILY_SCHEDULER_ID,
   CARRIER_LABEL_QUEUE_NAME,
@@ -790,6 +802,60 @@ function main(): void {
     { pattern: '50 3 * * *', tz: 'UTC' },
     {
       name: 'sweep',
+      opts: { removeOnComplete: { count: 30 }, removeOnFail: { count: 100 } },
+    },
+  );
+
+  // plan/52 RC-T17: best-seller lists (trending, per category, per state, popular now), hourly.
+  const recoHourlyQueue = new Queue(RECO_HOURLY_QUEUE_NAME, { connection });
+  const recoHourlyWorker = new Worker(
+    RECO_HOURLY_QUEUE_NAME,
+    async (job: Job) => {
+      const result = await runRecoHourly(prisma, new Date());
+      log.info({ correlationId: `reco-hourly:${job.id}`, ...result }, 'reco hourly lists done');
+    },
+    { connection, concurrency: 1 },
+  );
+  recoHourlyWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'reco hourly worker failed'),
+  );
+  void recoHourlyQueue.upsertJobScheduler(
+    RECO_HOURLY_SCHEDULER_ID,
+    { pattern: RECO_HOURLY_PATTERN, tz: 'UTC' },
+    {
+      name: 'lists',
+      opts: { removeOnComplete: { count: 30 }, removeOnFail: { count: 100 } },
+    },
+  );
+
+  // plan/52 RC-T18: product pairs, search term products and similar products, nightly.
+  const recoNightlyQueue = new Queue(RECO_NIGHTLY_QUEUE_NAME, { connection });
+  const recoNightlyWorker = new Worker(
+    RECO_NIGHTLY_QUEUE_NAME,
+    async (job: Job) => {
+      const result = await runRecoNightly(prisma, new Date());
+      const correlationId = `reco-nightly:${job.id}`;
+      for (const f of result.failed) {
+        log.warn(
+          { correlationId, kind: f.kind, err: f.error },
+          'reco nightly kind failed, old rows kept',
+        );
+      }
+      log.info(
+        { correlationId, written: result.written, failed: result.failed.length, ms: result.ms },
+        'reco nightly pairs done',
+      );
+    },
+    { connection, concurrency: 1 },
+  );
+  recoNightlyWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'reco nightly worker failed'),
+  );
+  void recoNightlyQueue.upsertJobScheduler(
+    RECO_NIGHTLY_SCHEDULER_ID,
+    { pattern: RECO_NIGHTLY_PATTERN, tz: 'UTC' },
+    {
+      name: 'pairs',
       opts: { removeOnComplete: { count: 30 }, removeOnFail: { count: 100 } },
     },
   );
@@ -1557,6 +1623,8 @@ function main(): void {
       carrierLabelWorker.close(),
       carrierLabelDailyWorker.close(),
       recoRetentionWorker.close(),
+      recoHourlyWorker.close(),
+      recoNightlyWorker.close(),
       carrierTrackingWorker.close(),
       carrierTrackingQueue.close(),
       orderDeadlineWorker.close(),
@@ -1614,6 +1682,8 @@ function main(): void {
       carrierLabelQueue.close(),
       carrierLabelDailyQueue.close(),
       recoRetentionQueue.close(),
+      recoHourlyQueue.close(),
+      recoNightlyQueue.close(),
       orderDeadlineQueue.close(),
       returnSweeperQueue.close(),
       orderOverdueQueue.close(),

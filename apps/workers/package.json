@@ -22,6 +22,7 @@
     "messaging:reply-stats": "tsx --env-file-if-exists=.env src/scripts/messaging-reply-stats.ts",
     "messaging:unanswered": "tsx --env-file-if-exists=.env src/scripts/messaging-unanswered.ts",
     "messaging:retention": "tsx --env-file-if-exists=.env src/scripts/messaging-retention.ts",
+    "reco:run": "tsx --env-file-if-exists=.env src/scripts/reco-run.ts",
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {
