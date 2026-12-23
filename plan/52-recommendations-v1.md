@@ -1,6 +1,6 @@
 # 52 — Recommendations v1: suggestion rails from views, orders and searches
 
-Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products, category flag). RC2 built and checked on review 2026-12-23 (rails and compare API, trending fix); fix RC-T66 (more from this seller) checked on review. RC3 built and checked on review 2026-12-23 (storefront rails, compare table, cart, confirmation, empty states, category and search pages); fix RC-T75 (token refresh in the reco routes) checked on review. RC4 built 2026-12-23 (home personal rails, Orders "Buy again"; not yet checked on review). No rails on screen yet.
+Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built and checked on review 2026-12-23 (capture, switch, clear history, retention); fix RC-T48 (view source after moving inside the site) checked on review. RC1 built and checked on review 2026-12-23 (hourly lists, nightly pairs, similar products, category flag). RC2 built and checked on review 2026-12-23 (rails and compare API, trending fix); fix RC-T66 (more from this seller) checked on review. RC3 built and checked on review 2026-12-23 (storefront rails, compare table, cart, confirmation, empty states, category and search pages); fix RC-T75 (token refresh in the reco routes) checked on review. RC4 built and checked on review 2026-12-23 (home personal rails, Orders "Buy again"). No rails on screen yet.
 Phase: `21` Phase 2b #6 (after digital goods `51`, before seller depth).
 Related: `27-merchandising-and-ranking.md` (signals, generators, guardrails; this file is its first real build), `11-search-and-catalog.md`, `28-page-loading-and-rendering.md` (streamed sections, "no data no section"), `29-cart-wishlist-alerts.md`, `30-reporting-and-analytics.md`, `49-platform-campaigns.md` (curated slots stay above automatic rails), `51-digital-goods.md`, `14-caching-strategy.md`, `25-database-conventions.md`, `CODING-RULES.md`.
 
@@ -231,6 +231,17 @@ What was built:
 
 To check on review (after the owner's refresh: restart the storefront): group D with the seeded buyer.
 
+**RC4 checked on review 2026-12-23** (commit `91a9afb0`, storefront restarted; seeded buyer signed in in the test browser):
+
+- **Home (signed in):** one personal band right after the department tiles (review has no curated rails), on the plain background, then Trending (tonal), Top Deals, New Arrivals: colours alternate. It holds "Recently viewed" (5) and "New in your categories" (7). "Buy again", "Inspired by your browsing", "Deals for you" and "Popular near you" have fewer than 4 usable products on review and are left out, as designed.
+- **Seller cap in "Recently viewed":** 7 products were viewed; thinkpad-x1-carbon and fx-max-sku are left out because three Shopnetic Retail cards are already there (RC-P6 applies to every rail). Open question for the owner, see below.
+- **Switch off** (Account → Privacy and suggestions) → the personal band is gone, the three general rails stay; switched back on afterwards.
+- **Guest:** `GET /api/reco/rails?surface=home` and `surface=orders` without cookies → no rails (no band).
+- **Account → Orders:** no "Buy again" rail (only 3 physical products qualify). **Order SN-261222-KH4GHT** (one key part, one physical part): only the physical item (Air Zoom shoes) has "Buy again"; a double click → one add, cart 0 → 1, "Added to your cart"; the line was removed again.
+- Not seen live: curated rails (none on review, D5 by unit test), "Popular near you" (D4, API by RC2 integration tests).
+- Review data changed: the buyer's suggestions switch turned off and on again (now on); one cart line added and removed (cart empty).
+- **Open question (owner):** should "Recently viewed" and "Buy again" skip the 3-per-seller cap, as "More from this seller" does? They show the buyer's own history, so the cap hides things the buyer viewed or bought.
+
 ### RC3 as built (2026-12-23)
 
 Changes from the design above:
@@ -365,6 +376,7 @@ Learned ranking, A/B experiments, sponsored placements, weekly "Picked for you" 
 
 ## Changelog
 
+- 2026-12-23 — RC4 checked on review; open question on the seller cap for own-history rails.
 - 2026-12-23 — RC4 built (home personal rails, Orders "Buy again"; RC-T76 to T80).
 - 2026-12-23 — RC3 checked on review; finding RC-T75 (personal rails lost after the access cookie ran out) and compare image size fixed.
 - 2026-12-23 — RC3 built (storefront rails, compare table, cart, confirmation, empty states, category, search; RC-T67 to T74).

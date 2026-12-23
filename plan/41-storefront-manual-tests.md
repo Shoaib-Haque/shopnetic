@@ -546,11 +546,11 @@ RC0 rows (capture and privacy), then RC2 (home Trending) and RC3 (rails on the p
 - [ ] **T643** (Absence passed on review 2026-12-23; no search-term rows yet, the rail itself is still to see.) Search with words, page 1 -> "People who searched this also bought" after the first 12 results (once 3 buyers searched and bought); page 2 or no words -> not there. [52 B5, RC-T74]
 - [x] **T644** (Passed by Claude on review 2026-12-23.) A rail half on screen for 1 second -> one rail impression (Claude checks the database); scrolling it away and back -> still one. Opening a card -> one click, and that product page's view counts as "from a rail" with the rail's name. [52 C1, RC-T35, RC-T72]
 - [ ] **T645** Slow `/reco/v1/rails` (`DEV_RESPONSE_DELAY_MS`) -> the product page is usable at once, rail skeletons below; a 500, malformed or empty answer -> no rails, no error box, the page works. [52 F1, F2]
-- [ ] **T646** Signed-in buyer with history -> home shows, below the curated rails and above New arrivals / Deals / Trending: Recently viewed, Inspired by your browsing, Buy again, Deals for you, New in your categories, Popular near you (those with at least 4 products), in that order. [52 D1, RC-T76]
-- [ ] **T647** Guest with no history -> no personal band, no skeleton; Trending shows the best sellers of the last 7 days. "Personalised suggestions" off -> the personal band is gone, the general rails stay. [52 D2, C3]
-- [ ] **T648** A product in a curated home rail never shows again in the personal band or in New arrivals / Deals / Trending. [52 D5, RC-T77]
-- [ ] **T649** "Buy again" (home and the top of Account -> Orders) never shows a download or key still owned, nor a product of a "one-time" category; "Add to cart" on a card adds it once. [52 D3, RC-T30]
-- [ ] **T650** Order page: each item of a physical parcel has "Buy again" -> adds one of the same offer (double click = one add); an item no longer sold says "This item is no longer available."; offline -> the offline line, nothing sent; download/key items have no button. [52 D3, RC-T79, RC-T80]
+- [ ] **T646** (Partly passed by Claude on review 2026-12-23: band position and order with Recently viewed and New in your categories; the other four rails have too few products on review.) Signed-in buyer with history -> home shows, below the curated rails and above New arrivals / Deals / Trending: Recently viewed, Inspired by your browsing, Buy again, Deals for you, New in your categories, Popular near you (those with at least 4 products), in that order. [52 D1, RC-T76]
+- [x] **T647** (Passed by Claude on review 2026-12-23; guest through the storefront API.) Guest with no history -> no personal band, no skeleton; Trending shows the best sellers of the last 7 days. "Personalised suggestions" off -> the personal band is gone, the general rails stay. [52 D2, C3]
+- [ ] **T648** (No curated rails on review; unit test only.) A product in a curated home rail never shows again in the personal band or in New arrivals / Deals / Trending. [52 D5, RC-T77]
+- [ ] **T649** (Not shown on review: fewer than 4 qualifying products; rules by RC2 integration tests.) "Buy again" (home and the top of Account -> Orders) never shows a download or key still owned, nor a product of a "one-time" category; "Add to cart" on a card adds it once. [52 D3, RC-T30]
+- [x] **T650** (Passed by Claude on review 2026-12-23; "no longer available" and offline by unit test.) Order page: each item of a physical parcel has "Buy again" -> adds one of the same offer (double click = one add); an item no longer sold says "This item is no longer available."; offline -> the offline line, nothing sent; download/key items have no button. [52 D3, RC-T79, RC-T80]
 - [ ] **T651** "Popular near you" follows the default address's state (else the last order's); no address and no order -> not shown. [52 D4]
 
 ## Coverage
@@ -573,6 +573,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-12-23 — R17: T646–T650 checked on review (T647, T650 passed; T646 partly; T648, T649 need data).
 - 2026-12-23 — R17: T646–T651 RC4 home and Orders rows (`52` group D).
 - 2026-12-23 — R17: T633–T644 checked on review (T633–T636, T639, T640, T644 passed; T637, T638, T641–T643 partly; T645 open).
 - 2026-12-23 — R17: T633–T645 RC3 rails rows (`52` groups A–C, F1, F2).
