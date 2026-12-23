@@ -1,0 +1,213 @@
+# 52 — Recommendations v1: suggestion rails from views, orders and searches
+
+Status: **Planned 2026-12-23.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23. Proposals RC-P1 to RC-P16 wait for the owner's yes (accepted when the owner says "start RC0"). Nothing built.
+Phase: `21` Phase 2b #6 (after digital goods `51`, before seller depth).
+Related: `27-merchandising-and-ranking.md` (signals, generators, guardrails; this file is its first real build), `11-search-and-catalog.md`, `28-page-loading-and-rendering.md` (streamed sections, "no data no section"), `29-cart-wishlist-alerts.md`, `30-reporting-and-analytics.md`, `49-platform-campaigns.md` (curated slots stay above automatic rails), `51-digital-goods.md`, `14-caching-strategy.md`, `25-database-conventions.md`, `CODING-RULES.md`.
+
+Shorthand in this file: **RC-D** = owner decision, **RC-P** = Claude's proposal, **RC-T** = technical decision taken by Claude, **RC0…RC5** = build batches. **Rail** = one row of product cards with a title. **Visitor** = one browser, known by our own anonymous id cookie (signed in or not). **Visit** = a visitor's views with no gap longer than 30 minutes. **Paid order** = a seller part with a captured charge (card) or a delivered COD part, the same "paid" moment as reports (`30`). **Shown product** = a product whose buy-box offer is active and in stock, not under review, not suppressed, not hidden by staff.
+
+## 0. Owner decisions (2026-12-23)
+
+| # | Decision |
+| --- | --- |
+| RC-D1 | **Rails at launch, product page:** "Frequently bought together", "Customers also bought", "Customers who viewed this also viewed", "More from this seller", "Best sellers in <category>", "Compare with similar items", "Recently viewed". |
+| RC-D2 | **Rails at launch, other places:** home "Recently viewed", "Inspired by your browsing", "Buy again", "Deals for you", "New in your categories", "Popular near you"; cart "You may also like"; order confirmation "Buyers of these items also got"; empty cart, no search results and 404 "Popular right now"; category page "Best sellers in <category>"; search results "People who searched this also bought"; Orders page "Buy again". |
+| RC-D3 | **View tracking is first-party, with no banner.** Everyone gets our own anonymous id cookie; no ads, no third parties (US launch). The privacy notice explains it. The account has a "Personalised suggestions" switch and a "Clear my history" button. |
+| RC-D4 | **Home "Trending" shows units sold in the last 7 days** (paid orders), not the number of sellers as today. |
+| RC-D5 | **Staff get switches and hide:** turn each rail on or off, hide a product from all suggestions, and look up what a product's suggestions are and why. Every change is audited. No weight tuning in v1. |
+| RC-D6 | **Search "also bought" needs search logging** (owner chose it, so searches are logged like views: no personal data, same retention). |
+| RC-D7 | **"Popular near you" uses the buyer's state** (from the default address, else the last order's address). Guests and visitors without an address do not see it. |
+| RC-D8 | **"Compare with similar items" is a table** of up to 4 products: this one and 3 similar ones, with price, rating, delivery and the main attributes side by side. |
+
+## 1. Claude's proposals (RC-P, waiting for the owner's yes)
+
+| # | Proposal | Why |
+| --- | --- | --- |
+| RC-P1 | **Raw views and searches are kept 180 days,** then deleted by a daily job. Rollups (counts per product and day) are kept 2 years. | Enough for nightly "also viewed" and seasonal best sellers; small table; less personal data kept. |
+| RC-P2 | **The anonymous id cookie `sn_vid`** lives 1 year, HTTP-only, SameSite=Lax, is a random id (not the account id), and is linked to the account when the visitor signs in. Signing out keeps the cookie; "Clear my history" makes a new one. | First-party, no fingerprinting; merges a guest's history into the account like the cart does (`29`). |
+| RC-P3 | **A view counts when the product page is open for 2 seconds** and the tab is visible; the same product by the same visitor counts once per 30 minutes. Bots (known user agents, no JavaScript, more than 120 views an hour) are not counted. | Stops reloads, prefetch and crawlers from making fake "also viewed". |
+| RC-P4 | **"Personalised suggestions" off** means: views and searches of this visitor are not stored, recently viewed is hidden, personal home rails are replaced by the same rails everyone gets. The setting follows the account; for guests it is a cookie set from the privacy notice link. | One clear switch; honours `27` section 8 "personalization off-switch". |
+| RC-P5 | **Minimum evidence before a pair is shown:** "bought together" and "also bought" need at least 2 different buyers; "also viewed" at least 3 different visitors; "searched this also bought" at least 3 buyers. Below that the rail uses its fallback (RC-T22) or is not shown. | A pair seen once is noise and can leak what one person bought. |
+| RC-P6 | **Each rail shows 4 to 12 products,** at most 3 from one seller, never the product of the page, never the same product twice on one page (the higher rail keeps it), never an item already in the cart (cart and PDP rails). Fewer than 4 → the rail is not shown. | `27` section 8 guardrails; a rail of 1–2 cards looks broken. |
+| RC-P7 | **Digital items take part like any product,** except: "Buy again" leaves out a file or key the buyer still owns (`51` B7), and "Popular near you" counts them by the billing state. | Same buying flow; owning a file twice makes no sense. |
+| RC-P8 | **Products that are adult or restricted (category flag) never appear in automatic rails.** Restricted brands follow the existing brand rule. | Safety floor before any learning. |
+| RC-P9 | **Refresh:** best sellers, trending and "popular near you" every hour; "bought together", "also bought", "also viewed", "searched also bought", "compare" every night at 03:30 UTC; recently viewed is live. A product that becomes not shown drops out at once (filter at read time). | Matches `27` section 7 cadence; stock and suppression must never wait for the night. |
+| RC-P10 | **Rails are served from our own tables, not from search.** The API returns product ids in order; the cards come from the search index in one batch call (no new card code). | Fast and simple, one card look everywhere. |
+| RC-P11 | **Curated slots (`49`) stay above automatic rails** on the home page. A product in a curated rail is not repeated in an automatic rail below it. | Admin choices win; RC-P6 "no repeats". |
+| RC-P12 | **"Deals for you" and "New in your categories" use the visitor's top 3 categories** (views count 1, add to cart 3, purchase 5, last 60 days, newer counts more). With no history they are not shown. | Simple, explainable affinity (`27` `for_you` v1). |
+| RC-P13 | **Search terms are stored normalised** (lower case, trimmed, at most 100 characters, email addresses and long digit runs removed) with the visitor id, never with the account id. | Search text can hold personal data. |
+| RC-P14 | **No A/B framework in v1.** Each rail logs which products it showed and which were clicked (impression and click events), so v2 can measure. | `27` "capture everything, decide later" without building experiments now. |
+| RC-P15 | **Seller traffic reports are not part of this phase** but use the same view table (seller depth, `21` #7). | One view log, two uses. |
+| RC-P16 | **Staff lookup "Why is this suggested?"** shows for a product each rail's top 12 with the reason (for example "bought together by 7 buyers", "best seller in Shoes, 31 units in 30 days") and the fallback used. | RC-D5; makes support questions answerable. |
+
+## 2. Where we start (read in the code, 2026-12-23)
+
+- **No view, click or search tracking** of any kind. No cookie or consent layer. The privacy notice link exists in the footer (`common.footer.privacy`).
+- **PDP** has one streamed rail, `RelatedRail` (`apps/storefront/src/features/catalog/pdp/related-rail.tsx`): "More in <category>" = a search for the leaf category. It is the only "related" section.
+- **Home** (`app/[locale]/(public)/page.tsx`) shows curated slot rails (`49`) and three automatic rails from `GET /catalog/v1/merchandising/rails` (`storefront.service.ts getMerchandisingRails`): New arrivals (`newest`), Deals (`price_asc` + in stock, not real deals), Trending (`best_selling`, which sorts by **`sellerCount`**, not sales).
+- **Search index** (`searchDocumentSchema`) has product, category path, brand, attributes, buy-box price and seller, rating, stock, `isDigital`, `createdAt` — enough to draw any card. It has no sales count.
+- **Orders** keep `orders.order_line` per seller part with `qty`, product and variant; `orders.order.shipping_address` (JSON, has the state); paid moment is in `payment.capture` / COD hand-in (same rule as `30`).
+- **Workers** run repeat jobs in `apps/workers/src/main.ts` (cron patterns, UTC). Report rollups (`30`) already compute paid units per product per day; RC reuses that rule, not the tables (they are per seller and finance-shaped).
+- **Prisma** schemas: identity … digital; the newest migration is `20270124120000_digital_dg4_file_deleted`.
+
+## 3. Worked example
+
+A guest opens "Air Zoom Road Running Shoes" for 5 seconds. The browser sends one `pdp_view` with the product id; the BFF adds the `sn_vid` cookie (made now) and stores the view. "Recently viewed" now has the shoes.
+
+The guest views two running shirts in the same visit, then signs in as Jane. The three views move to Jane's account. Jane buys the shoes and a pair of socks in one order; it is paid at pickup.
+
+At 03:30 UTC the night job counts: shoes + socks bought together by 4 buyers (Jane and 3 others) → shoes' "Frequently bought together" shows the socks. Shoes and the two shirts were viewed in the same visit by 5 visitors → "Customers who viewed this also viewed" shows the shirts. The hourly job adds the shoes to "Best sellers in Running shoes" and to "Popular near you" for California.
+
+Next day Jane's home shows "Recently viewed" (shoes, shirts), "Inspired by your browsing" (best of Running), "Buy again" (socks and shoes; a sofa would be left out, its category is marked one-time, RC-T30), "New in your categories" and "Deals for you" for Running. If staff hide the socks, they vanish from every rail at the next page load.
+
+## 4. Technical design (RC-T, taken by Claude)
+
+### 4.1 The main choice
+
+Precomputed pair and list tables in a new `reco` schema, filled by worker jobs, read by one API that returns ordered product ids per rail; the storefront draws cards from the search index. No runtime ML, no new search engine features.
+
+### 4.2 Data (expand-only migrations, dated after `20270124120000`; new schema `reco` added to `schemas`)
+
+- **RC-T1** `reco.visitor`: `id` (uuid, the `sn_vid` value), `account_id` (nullable, set at sign-in), `personalised` (bool, default true), `created_at`, `last_seen_at`. One account can have several visitors (devices).
+- **RC-T2** `reco.product_view`: `id`, `visitor_id`, `product_id`, `visit_id` (uuid made by the API from the 30-minute rule), `source` (`direct`, `search`, `rail:<rail>`, `category`, `campaign`, `other`), `created_at`. Index (`visitor_id`, `created_at desc`), (`product_id`, `created_at`), (`visit_id`). Partition-ready by day; v1 is one table plus the 180-day delete job.
+- **RC-T3** `reco.search_event`: `id`, `visitor_id`, `visit_id`, `term_norm` (RC-P13), `result_count`, `created_at`. A purchase within the same visit links back through `visit_id`.
+- **RC-T4** `reco.rail_event`: `id`, `visitor_id`, `rail`, `surface` (`pdp`, `home`, `cart`, `confirmation`, `category`, `search`, `empty`, `orders`), `kind` (`impression`, `click`), `product_ids` (uuid[] for impression; one for click), `created_at`. Kept 180 days. For v2 measurement only (RC-P14).
+- **RC-T5** `reco.product_pair`: `product_id`, `related_product_id`, `kind` (`bought_together`, `also_bought`, `also_viewed`, `searched_bought` uses RC-T7), `score` (numeric), `evidence` (int: distinct buyers or visitors), `computed_at`. Primary key (`product_id`, `kind`, `related_product_id`). Rewritten per kind by the night job in one transaction (delete + insert per kind).
+- **RC-T6** `reco.product_list`: `list` (`trending_7d`, `best_category_30d`, `top_state_30d`, `popular_now`), `scope` (`global`, a category id, or a US state code), `product_id`, `rank`, `score`, `computed_at`. Primary key (`list`, `scope`, `product_id`).
+- **RC-T7** `reco.term_product`: `term_norm`, `product_id`, `score`, `evidence`, `computed_at` (search → purchase in the same visit).
+- **RC-T8** `reco.similar_product`: `product_id`, `similar_product_id`, `score`, `computed_at` — for "Compare with similar items" (RC-T24).
+- **RC-T9** `reco.rail_setting`: `rail` (enum of all rails), `enabled`, `updated_at`, `updated_by`. Seeded all on.
+- **RC-T10** `reco.hidden_product`: `product_id`, `note` (required, 3–500), `hidden_by`, `hidden_at`. Unhide deletes the row; both are audited.
+- **RC-T11** `reco.affinity` is not stored; the API computes the top 3 categories from the last 60 days of views, cart adds and purchases at read time (indexed, small) and caches 10 minutes per visitor in Redis.
+
+### 4.3 Capture
+
+- **RC-T12** BFF route `POST /api/events` (storefront) takes a batch of up to 20 events (`pdp_view`, `search`, `rail_impression`, `rail_click`), validated with a Zod schema in `@shopnetic/contracts` (`recoEventBatchSchema`). It sets `sn_vid` if missing (RC-P2) and forwards to `POST /reco/v1/events` with the visitor id and, if signed in, the account. Rate limit 60 batches a minute per visitor; 202 with no body. Never blocks the page: the browser sends with `navigator.sendBeacon`, falling back to `fetch(..., { keepalive: true })`; failures are dropped silently.
+- **RC-T13** The API drops events when the visitor's `personalised` is false (RC-P4), when the user agent is a known bot, or when the visitor passed 120 views in the last hour (RC-P3). It keeps one `pdp_view` per visitor and product per 30 minutes.
+- **RC-T14** Sign-in links: the auth BFF, after a buyer signs in, calls `POST /reco/v1/visitor/link` with `sn_vid`; the API sets `account_id`. Account settings change `personalised` for every visitor of the account. "Clear my history" deletes the account's views, searches and rail events, unlinks its visitors and sets a new `sn_vid`.
+- **RC-T15** Account deletion and anonymisation (`43` BM3) delete the account's `reco` rows in the same job.
+- **RC-T16** Privacy notice page gets a "Suggestions and your history" section (next-intl), with the guest switch (RC-P4).
+
+### 4.4 Jobs (apps/workers, BullMQ repeat jobs, UTC)
+
+- **RC-T17** `reco-hourly` (`10 * * * *`): `trending_7d` (paid units last 7 days, global), `best_category_30d` per leaf and per parent category (units last 30 days), `top_state_30d` per state (paid units of orders whose address state is that state), `popular_now` (units last 48 hours, global, falls back to `trending_7d`). Uses the paid rule of `30` (capture or COD hand-in), minus refunded units.
+- **RC-T18** `reco-nightly` (`30 3 * * *`): `bought_together` (pairs in the same order, distinct buyers), `also_bought` (pairs bought by the same buyer within 90 days in different orders), `also_viewed` (pairs viewed in the same visit, last 90 days, lift-adjusted: score = co-visits / sqrt(visits(A) × visits(B))), `term_product` (search term → product bought in the same visit, last 90 days), `similar_product` (RC-T24). Each kind is rewritten in its own transaction; a failure leaves yesterday's rows.
+- **RC-T19** `reco-retention` (`50 3 * * *`): deletes `product_view`, `search_event`, `rail_event` older than 180 days, in batches of 5,000.
+- **RC-T20** Each job logs counts (pairs written, lists written, time) with the correlation id; a job that writes 0 rows for a kind when yesterday had more than 100 raises an admin issue (reuse the reconciliation issue list pattern of `44`).
+- **RC-T21** A script `pnpm --filter @shopnetic/workers reco:run -- --job=hourly|nightly` runs a job once (dev and review), like `report:rebuild`.
+
+### 4.5 Reading (API `GET /reco/v1/rails`)
+
+- **RC-T22** One endpoint: `GET /reco/v1/rails?surface=pdp&productId=…` (or `surface=home|cart|confirmation|category&categoryId=…|search&q=…|empty|orders&orderNumber=…`). The response is `{ data: { rails: [{ rail, titleKey, titleParams, productIds, reason }] } }` in display order. Each rail has a fallback chain, applied when it has fewer than 4 shown products:
+  - bought together → also bought → (not shown)
+  - also bought → also viewed → best in category
+  - also viewed → similar (RC-T24) → best in category
+  - searched also bought → (not shown)
+  - more from this seller → (not shown)
+  - best in category → best in parent category → (not shown)
+  - inspired by your browsing → (not shown without history)
+  - popular near you → (not shown without a state)
+  - cart "you may also like" → bought together of cart items → also bought → popular now
+  - confirmation → bought together of the order's items → also bought → (not shown)
+  - empty states → popular now → trending 7d
+- **RC-T23** Filtering at read time (RC-P6, RC-P8, RC-P9): shown products only, not hidden, not the page's product, not in the cart (cart/PDP), max 3 per seller, no repeats across rails of one response (higher rail wins), 4–12 per rail, rail switched off → left out. The API checks shown-ness in one query against inventory/catalog, not against the search index.
+- **RC-T24** Similar products (compare and fallback): same leaf category, price within ±30 %, score = shared attribute values × 2 + same brand + rating closeness; at most 3 kept for the table, 12 for fallbacks.
+- **RC-T25** Recently viewed: last 20 distinct products of the visitor (and its account's other visitors), newest first, shown products only. Not cached.
+- **RC-T26** Caching: rails without personal data (PDP pairs, best sellers, compare, popular) cached in Redis 10 minutes per (surface, product or scope) and invalidated by the hourly/nightly job and by hide/unhide; personal rails not cached beyond the 10-minute affinity cache. HTTP `Cache-Control: private, no-store` for every response that used the visitor.
+- **RC-T27** Compare table data: `GET /reco/v1/compare?productId=…` returns up to 4 products with price, rating, rating count, delivery promise (`50` zone delivery days for the visitor's state, else "varies"), and the leaf category's comparable attributes (category options with `informational` or `variant_axis` set, first 6).
+- **RC-T28** Card data: the storefront calls the existing search API with `ids=[…]` (new `ids` filter on `searchQueryRequestSchema`, max 60) once per page and keeps the API's order.
+- **RC-T29** Trending fix (RC-D4): `getMerchandisingRails().trending` reads `reco.product_list` `trending_7d`; with fewer than 4 shown products it falls back to newest. The search sort `best_selling` stays as it is (documented as "most sellers" in `11`) until search gets a sales field (later).
+- **RC-T30** "Buy again": products the account bought in paid, not fully refunded lines, newest purchase first, shown products only; leaves out digital items still owned (RC-P7) and products whose category is marked "one-time" (new category flag `repeat_purchase`, default true; admin can set it to false, for example for furniture or electronics). Orders page shows a "Buy again" button per line and a rail at the top.
+
+### 4.6 Storefront surfaces
+
+- **RC-T31** Each rail is a streamed server section (`28`): `<Suspense fallback={<RailSkeleton/>}>` with the rail fetched on the server with the visitor cookie forwarded; an error or empty result renders nothing (no error box for a rail). The page never waits for rails.
+- **RC-T32** PDP order (top to bottom, after the buy box and details): Frequently bought together (with "Add both to cart" for 2 items, double-click guard), Compare with similar items (table, horizontal scroll on phones), Customers also bought, Customers who viewed this also viewed, More from this seller, Best sellers in <category>, Recently viewed. The existing "More in <category>" rail is replaced by "Best sellers in <category>" with its fallback.
+- **RC-T33** Home order: curated hero and curated rails (`49`), Recently viewed, Inspired by your browsing, Buy again, Deals for you, New in your categories, Popular near you, then New arrivals, Deals, Trending (fixed). Guests see Recently viewed (cookie), Trending, New arrivals, Deals.
+- **RC-T34** Category page: "Best sellers in <category>" rail above the product grid (below a curated category banner). Search results: "People who searched this also bought" under the first 12 results, only on page 1 with a query. Empty cart, zero search results, 404: "Popular right now". Cart: "You may also like" under the lines. Order confirmation: "Buyers of these items also got" at the bottom.
+- **RC-T35** Rail impressions are sent when a rail is 50 % visible for 1 second (IntersectionObserver, once per page view); clicks when a card in a rail is opened. Both go through `/api/events` (RC-T12).
+- **RC-T36** Account → "Privacy and suggestions": the switch (RC-P4) and "Clear my history" (confirm dialog, double-click guard, success toast). Offline → the switch and the button are off with the `errors.offline` line.
+- **RC-T37** All titles and reasons through next-intl (`common.reco.*`); `titleParams` carry the category name, seller name or state.
+
+### 4.7 Admin
+
+- **RC-T38** Admin page "Suggestions" (permission `reco:manage`, new; given to ADMIN and SUPER_ADMIN): rail switches (one row per rail, optimistic `expectedUpdatedAt`, audited), hidden products (search a product, hide with a note, unhide; list with who and when; audited, deep link `?target=`), and "Why is this suggested?" (pick a product, see each rail's list with reasons and fallback, RC-P16). Last job runs with counts (RC-T20).
+- **RC-T39** Permission `reco:read` for the lookup only (SERVICE_ADMIN gets it).
+
+### 4.8 Contracts and permissions
+
+- **RC-T40** `packages/contracts/src/reco.ts`: event batch, rail enum, surface enum, rails response, compare response, admin settings and hidden-product DTOs. `packages/auth`: `RECO_MANAGE`, `RECO_READ`. `packages/events`: `reco.product_hidden`, `reco.product_unhidden` (outbox, for cache invalidation).
+
+## 5. Batches
+
+| Batch | What | Done when |
+| --- | --- | --- |
+| RC0 | Schema `reco` and migrations (RC-T1–T10), contracts and permissions (RC-T40), `sn_vid` cookie and `POST /api/events` → `POST /reco/v1/events` with filters (RC-T12, T13), sign-in link and settings (RC-T14), deletion hook (RC-T15), retention job (RC-T19), privacy notice section and account switch + clear history (RC-T16, T36). No rails yet. | Views and searches are stored on review for a guest and a signed-in buyer; switch off stores nothing; clear history empties; deletion test passes. |
+| RC1 | Jobs `reco-hourly` and `reco-nightly` (RC-T17, T18, T20, T21), similar products (RC-T24), `buy again` category flag (RC-T30 data part). | On review the jobs write lists and pairs from the existing orders and new views; counts logged; `reco:run` works. |
+| RC2 | API `GET /reco/v1/rails`, `GET /reco/v1/compare`, fallbacks and filters (RC-T22, T23, T25–T28), search `ids` filter, trending fix (RC-T29). | Integration tests for every rail, fallback and filter; trending shows real sales on review. |
+| RC3 | Storefront PDP rails and compare table, cart, order confirmation, empty states, category page, search page (RC-T31, T32, T34, T35, T37). | UI tests groups A–C pass on review. |
+| RC4 | Home personal rails and recently viewed, Orders page "Buy again", popular near you (RC-T33, T30 UI). | UI tests group D passes on review. |
+| RC5 | Admin "Suggestions" page (RC-T38, T39), job health issue (RC-T20), full re-test incl. 390 px and dark mode, resiliency group F. | Groups E and F pass; FEATURE-INDEX row Shipped. |
+
+Each batch: code + tests + typecheck + lint + docs (this file, FEATURE-INDEX, `Manual_UI_tests.txt` / `41` rows) in the same change. Integration tests only on a scratch DB. Agents suggest a commit message and stop.
+
+## 6. UI Tests Specification
+
+### Group A — Product page (RC3)
+
+- A1 Product with orders that share another product with it (2+ buyers) → "Frequently bought together" shows it; "Add both to cart" adds both once (double click = one request).
+- A2 Product with no co-purchases → "Frequently bought together" is not there; "Customers also bought" falls back as RC-T22; with nothing at all the section is absent, no empty box.
+- A3 "Customers who viewed this also viewed" after 3 visitors view A and B in one visit → B shows on A; with 2 visitors it does not.
+- A4 "More from this seller" shows the buy-box seller's other shown products, never this one; an out-of-stock or suppressed product never shows.
+- A5 "Compare with similar items": up to 4 columns, this product first, price, rating, delivery and attributes; phone width scrolls sideways inside the table only.
+- A6 "Best sellers in <category>" replaces "More in <category>"; a new category with no sales uses the parent category or is absent.
+- A7 No product appears twice on one page; at most 3 cards from one seller in a rail; a hidden product never shows.
+- A8 "Recently viewed" lists the last viewed products, newest first, not the current one.
+
+### Group B — Cart, confirmation, empty states (RC3)
+
+- B1 Cart "You may also like" never shows an item already in the cart; adding one from the rail updates the cart and the rail.
+- B2 Order confirmation "Buyers of these items also got" shows for an order with known pairs and is absent otherwise.
+- B3 Empty cart, a search with no results, and the 404 page show "Popular right now".
+- B4 Category page shows "Best sellers in <category>" above the grid and below a curated banner.
+- B5 Search with a query, page 1 → "People who searched this also bought" under the first results (after 3 buyers searched and bought); page 2 or no query → absent.
+
+### Group C — Tracking and privacy (RC0, RC3)
+
+- C1 A product page open 2 seconds counts one view; a reload within 30 minutes does not count again; closing before 2 seconds counts none.
+- C2 Guest views 3 products, signs in → the history is on the account; another device of the same account shows the same recently viewed.
+- C3 Account → "Personalised suggestions" off → new views are not stored, Recently viewed and personal home rails disappear, general rails stay.
+- C4 "Clear my history" asks once, then recently viewed is empty and personal rails disappear; the cookie id changes.
+- C5 Privacy notice explains the history and lets a guest switch it off.
+- C6 Account deletion removes the buyer's history (checked in the database by Claude).
+
+### Group D — Home and Orders (RC4)
+
+- D1 Signed-in buyer with history: Recently viewed, Inspired by your browsing, Buy again, Deals for you, New in your categories, Popular near you — in that order, below the curated slots.
+- D2 Guest with no history: only general rails; the trending rail shows real best sellers of the last 7 days.
+- D3 Buy again leaves out a key or file still owned and products in a "one-time" category; the Orders page "Buy again" adds the item to the cart.
+- D4 Popular near you uses the default address's state; no address → absent.
+- D5 A curated rail's product is not repeated in the automatic rails below.
+
+### Group E — Staff (RC5)
+
+- E1 Admin "Suggestions": switch "Customers also bought" off → it disappears on the PDP within 10 minutes (cache) and at once after the next load if cache was cleared; audit row.
+- E2 Hide a product with a note → gone from every rail at the next load; unhide brings it back after the next job or cache expiry; audit rows link to the product.
+- E3 "Why is this suggested?" shows each rail's list with the reason and the fallback used; a service admin can read but not change.
+- E4 Stale switch window → "changed by someone else" (409).
+
+### Group F — Loading, Error & Network Resiliency (RC3–RC5)
+
+- F1 Slow API (`DEV_RESPONSE_DELAY_MS` on `/reco/v1/rails`) → rail skeletons while the rest of the page is already usable; no layout jump when rails arrive.
+- F2 500, malformed or empty answer on `/reco/v1/rails` → the rails are simply absent; the page works; no error box. Admin page faults show its localized error with Try again.
+- F3 Offline → `/api/events` failures are silent; the account switch and "Clear my history" are off with the offline line.
+- F4 390 px and dark mode: every rail, the compare table and the admin page without sideways page scroll.
+- F5 Double click on "Add both to cart", "Buy again", the switch and "Clear my history" → one request each.
+
+## 7. Left out for now
+
+Learned ranking, A/B experiments, sponsored placements, weekly "Picked for you" email, seller traffic reports (seller depth phase), weight tuning, "Price drop on viewed" (owner did not pick it), "Top rated in category" (owner did not pick it), real sales field in the search index.
+
+## Changelog
+
+- 2026-12-23 — Plan written (Claude). Owner decisions RC-D1 to RC-D8 taken; proposals RC-P1 to RC-P16 waiting for the owner's yes.
