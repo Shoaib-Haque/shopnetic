@@ -553,8 +553,8 @@ RC0 rows (capture and privacy), then RC2 (home Trending) and RC3 (rails on the p
 - [x] **T650** (Passed by Claude on review 2026-12-23; "no longer available" and offline by unit test.) Order page: each item of a physical parcel has "Buy again" -> adds one of the same offer (double click = one add); an item no longer sold says "This item is no longer available."; offline -> the offline line, nothing sent; download/key items have no button. [52 D3, RC-T79, RC-T80]
 - [ ] **T651** "Popular near you" follows the default address's state (else the last order's); no address and no order -> not shown. [52 D4]
 - [x] **T652** (review 2026-12-23, with "More from this seller") Admin (seeded admin) > Suggestions: switch "Customers who bought this also bought" off -> on a product page with that rail it is gone at the next load; on again -> back; Audit log shows "reco.rail_switched" linking to Suggestions. [52 E1]
-- [ ] **T653** Suggestions > Hidden products: hide a product shown in a rail with the note "ab" -> "Write 3 to 500 characters."; with "Recalled batch" -> it leaves every rail at the next load but stays in search; hide it again -> "This product is already hidden."; "Show again" -> back in the rail. The audit rows link to the product. [52 E2] Review 2026-12-23: empty form errors, hide (toast, row, note, who/when), `?target` pin, rail drop at next load, Show again (double click → one request) and audit rows pass; "ab", "already hidden" and "stays in search" not yet tried.
-- [ ] **T654** Suggestions > Why is this suggested?: pick a product with rails -> each rail lists its steps ("in the list", "usable"), "Shown" or "Shown from …", and a reason per product; a switched-off rail says "Switched off"; a hidden product shows the banner. [52 E3] Review 2026-12-23: failed (raw key on a fallback step, parent step named the leaf category) → RC-T88 fix, check again.
+- [x] **T653** (review 2026-12-23) Suggestions > Hidden products: hide a product shown in a rail with the note "ab" -> "Write 3 to 500 characters."; with "Recalled batch" -> it leaves every rail at the next load but stays in search; hide it again -> "This product is already hidden."; "Show again" -> back in the rail. The audit rows link to the product. [52 E2]
+- [x] **T654** (review 2026-12-23, after RC-T88) Suggestions > Why is this suggested?: pick a product with rails -> each rail lists its steps ("in the list", "usable"), "Shown" or "Shown from …", and a reason per product; a switched-off rail says "Switched off"; a hidden product shows the banner. [52 E3]
 - [x] **T655** (review 2026-12-23: the other change sent from the page's own session) Two tabs on Suggestions: switch a rail in tab 1, then the same rail in tab 2 -> "Someone else changed this switch. …" and the list reloads. [52 E4]
 - [x] **T656** (review 2026-12-23; writes from Service Admin get 403) Service Admin: Suggestions opens, the lookup works, switches greyed out, no hide form, no "Show again". Delivery staff: no menu item, `/suggestions` is 404. [52 E5]
 - [x] **T657** (review 2026-12-23) Run `reco:run -- --job=hourly` and `--job=nightly` -> both show under Last job runs with rows per kind. [52 E6]
@@ -580,6 +580,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-12-23 — R17: T653, T654 checked on review (after RC-T88); T658 left by hand.
 - 2026-12-23 — R17: T652, T655–T657 checked on review; T653 partial; T654 failed → RC-T88.
 - 2026-12-23 — R17: T652–T658 RC5 admin Suggestions rows (`52` groups E, F).
 - 2026-12-23 — R17: T646–T650 checked on review (T647, T650 passed; T646 partly; T648, T649 need data).
