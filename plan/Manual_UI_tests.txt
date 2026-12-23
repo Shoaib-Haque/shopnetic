@@ -1379,8 +1379,9 @@ in the review database only (or ask Claude to run the hourly jobs with a later c
         itself is never shown, the list holds only its last 4 characters; audit rows link back to the sale. [51 E1, C1 end]
 [x] T588. (Passed by Claude on review 2026-12-22.) A digital A-to-Z case: admin "Grant Claim & Refund Buyer" -> the rest of the part is refunded, every access ends,
         the case is resolved; a double click sends one request. [51 D2]
-[ ] T589. Chargeback on a digital part (needs `stripe listen` for review): access blocked, staff see why in Digital sales; won ->
-        open again. [51 D5]
+[x] T589. Chargeback on a digital part (needs `stripe listen` for review): access blocked, staff see why in Digital sales; won ->
+        open again. [51 D5] (Passed by Claude on review 2026-12-22/23: SN-261223-2HY0DP blocked; staff see "Blocked: Chargeback du_…"
+        and "A chargeback is open", Open again off; buyer sees "Not available"; won -> Ready, log "Opened again".)
 --- Seller money and reports ---
 [x] T590. (Passed by Claude on review 2026-12-22.) Digital part released on 22 Dec: at 13 days 23 h the seller's money is still held, at 14 days it is free (hourly job
         run with a later clock). A parcel keeps its 7 days. [51 D4]
