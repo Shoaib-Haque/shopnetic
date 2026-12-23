@@ -518,7 +518,7 @@ Seller and admin rows: `plan/Manual_UI_tests.txt` section 30 (T580–T595).
 - [x] **T620** (Passed by Claude on review 2026-12-22.) The A-to-Z dialog of a digital part says "Faulty, not working or not as described" and links to My downloads. [51 D8]
 - [x] **T621** Slow API -> skeletons on My downloads, files and keys; the counter never shows 0 while loading. [51 F1] (Passed by Claude on review 2026-12-23 for the page load: 3 s delay, two skeleton cards, no counter shown; action spinners not checked, they would really run.)
 - [ ] **T622** 500 or malformed answer on download, show key and refund -> message with Try again; no download counted. [51 F2] (Show key and Refund passed by Claude on review 2026-12-23 with envelope, malformed and empty bodies: one request per double click, "Something went wrong. Please try again." in the dialog, nothing changed; Download not checked, no live file for the seeded buyer.)
-- [ ] **T623** Offline -> offline message, Refund off; double click on Refund, Show key and Download -> one request. [51 F3]
+- [ ] **T623** Offline -> offline message, Refund off; double click on Refund, Show key and Download -> one request. [51 F3] (Review 2026-12-23: buttons went off but no message; fixed in code, re-check on review.)
 - [x] **T624** (Passed by Claude on review 2026-12-22.) 390 px and dark mode: My downloads and the key dialog fit, no sideways scroll. Slow hold -> "Place your order" off until the hold is back. [51 F5, F6]
 
 ## Coverage
