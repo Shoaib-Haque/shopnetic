@@ -25,7 +25,7 @@ datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
   extensions = [btree_gist, citext, ltree]
-  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger", "review", "promotion", "report", "messaging", "shipping", "digital"]
+  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger", "review", "promotion", "report", "messaging", "shipping", "digital", "reco"]
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -4702,4 +4702,229 @@ model DigitalAccessEvent {
   @@index([accessId, createdAt], map: "access_event_access_idx")
   @@map("access_event")
   @@schema("digital")
+}
+
+// ---------------------------------------------------------------------------
+// plan/52 Recommendations v1 (RC-T1..T10). Capture tables in RC0; pairs and lists from RC1.
+// ---------------------------------------------------------------------------
+
+enum ViewSource {
+  direct
+  search
+  rail
+  category
+  campaign
+  other
+
+  @@schema("reco")
+}
+
+enum RecoRail {
+  bought_together
+  also_bought
+  also_viewed
+  more_from_seller
+  best_in_category
+  compare
+  recently_viewed
+  inspired_by_browsing
+  buy_again
+  deals_for_you
+  new_in_categories
+  popular_near_you
+  cart_also_like
+  confirmation_also_got
+  popular_now
+  searched_also_bought
+  trending
+
+  @@schema("reco")
+}
+
+enum RailSurface {
+  pdp
+  home
+  cart
+  confirmation
+  category
+  search
+  empty
+  orders
+
+  @@schema("reco")
+}
+
+enum RailEventKind {
+  impression
+  click
+
+  @@schema("reco")
+}
+
+enum PairKind {
+  bought_together
+  also_bought
+  also_viewed
+
+  @@schema("reco")
+}
+
+enum ListKind {
+  trending_7d
+  best_category_30d
+  top_state_30d
+  popular_now
+
+  @@schema("reco")
+}
+
+/// RC-T1: one browser. The `sn_vid` cookie holds a random token; only its SHA-256 is stored.
+model RecoVisitor {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  tokenHash      String   @unique(map: "visitor_token_hash_key") @map("token_hash") @db.VarChar(64)
+  accountId      String?  @map("account_id") @db.Uuid
+  personalised   Boolean  @default(true)
+  /// The visit now running (30-minute gap rule).
+  currentVisitId String?  @map("current_visit_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt     DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+
+  views      RecoProductView[]
+  searches   RecoSearchEvent[]
+  railEvents RecoRailEvent[]
+
+  @@index([accountId], map: "visitor_account_idx")
+  @@map("visitor")
+  @@schema("reco")
+}
+
+/// RC-P4: the account's "Personalised suggestions" switch. No row = on.
+model RecoAccountPref {
+  accountId    String   @id @map("account_id") @db.Uuid
+  personalised Boolean
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("account_pref")
+  @@schema("reco")
+}
+
+model RecoProductView {
+  id        String     @id @default(uuid(7)) @db.Uuid
+  visitorId String     @map("visitor_id") @db.Uuid
+  productId String     @map("product_id") @db.Uuid
+  visitId   String     @map("visit_id") @db.Uuid
+  source    ViewSource
+  rail      RecoRail?
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  visitor RecoVisitor @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+
+  @@index([visitorId, createdAt(sort: Desc)], map: "product_view_visitor_idx")
+  @@index([productId, createdAt], map: "product_view_product_idx")
+  @@index([visitId], map: "product_view_visit_idx")
+  @@index([createdAt], map: "product_view_created_idx")
+  @@map("product_view")
+  @@schema("reco")
+}
+
+model RecoSearchEvent {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  visitorId   String   @map("visitor_id") @db.Uuid
+  visitId     String   @map("visit_id") @db.Uuid
+  termNorm    String   @map("term_norm") @db.VarChar(100)
+  resultCount Int      @map("result_count")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  visitor RecoVisitor @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+
+  @@index([visitId], map: "search_event_visit_idx")
+  @@index([createdAt], map: "search_event_created_idx")
+  @@map("search_event")
+  @@schema("reco")
+}
+
+model RecoRailEvent {
+  id         String        @id @default(uuid(7)) @db.Uuid
+  visitorId  String        @map("visitor_id") @db.Uuid
+  rail       RecoRail
+  surface    RailSurface
+  kind       RailEventKind
+  productIds String[]      @map("product_ids") @db.Uuid
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  visitor RecoVisitor @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt], map: "rail_event_created_idx")
+  @@map("rail_event")
+  @@schema("reco")
+}
+
+model RecoProductPair {
+  productId        String   @map("product_id") @db.Uuid
+  relatedProductId String   @map("related_product_id") @db.Uuid
+  kind             PairKind
+  score            Float
+  evidence         Int
+  computedAt       DateTime @default(now()) @map("computed_at") @db.Timestamptz(6)
+
+  @@id([productId, kind, relatedProductId], map: "product_pair_pkey")
+  @@map("product_pair")
+  @@schema("reco")
+}
+
+model RecoProductList {
+  list       ListKind
+  scope      String   @db.VarChar(64)
+  productId  String   @map("product_id") @db.Uuid
+  rank       Int
+  score      Float
+  computedAt DateTime @default(now()) @map("computed_at") @db.Timestamptz(6)
+
+  @@id([list, scope, productId], map: "product_list_pkey")
+  @@index([list, scope, rank], map: "product_list_rank_idx")
+  @@map("product_list")
+  @@schema("reco")
+}
+
+model RecoTermProduct {
+  termNorm   String   @map("term_norm") @db.VarChar(100)
+  productId  String   @map("product_id") @db.Uuid
+  score      Float
+  evidence   Int
+  computedAt DateTime @default(now()) @map("computed_at") @db.Timestamptz(6)
+
+  @@id([termNorm, productId], map: "term_product_pkey")
+  @@map("term_product")
+  @@schema("reco")
+}
+
+model RecoSimilarProduct {
+  productId        String   @map("product_id") @db.Uuid
+  similarProductId String   @map("similar_product_id") @db.Uuid
+  score            Float
+  computedAt       DateTime @default(now()) @map("computed_at") @db.Timestamptz(6)
+
+  @@id([productId, similarProductId], map: "similar_product_pkey")
+  @@map("similar_product")
+  @@schema("reco")
+}
+
+model RecoRailSetting {
+  rail      RecoRail @id
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@map("rail_setting")
+  @@schema("reco")
+}
+
+model RecoHiddenProduct {
+  productId String   @id @map("product_id") @db.Uuid
+  note      String   @db.VarChar(500)
+  hiddenBy  String   @map("hidden_by") @db.Uuid
+  hiddenAt  DateTime @default(now()) @map("hidden_at") @db.Timestamptz(6)
+
+  @@map("hidden_product")
+  @@schema("reco")
 }

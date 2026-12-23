@@ -97,6 +97,14 @@ export async function StorefrontFooter({ locale }: StorefrontFooterProps) {
             <li>
               {t('footer.terms')} <span className="text-white/60">({t('footer.comingSoon')})</span>
             </li>
+            <li>
+              <Link
+                href={`/${locale}/privacy/suggestions`}
+                className="inline-flex min-h-11 items-center rounded-control text-white/80 underline-offset-4 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                {t('footer.suggestions')}
+              </Link>
+            </li>
           </ul>
           <p>{t('footer.copyright', { year: new Date().getFullYear() })}</p>
         </div>

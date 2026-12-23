@@ -521,6 +521,18 @@ Seller and admin rows: `plan/Manual_UI_tests.txt` section 30 (T580–T595).
 - [x] **T623** Offline -> offline message, Refund off; double click on Refund, Show key and Download -> one request. [51 F3] (Passed by Claude on review 2026-12-23 after the fix de92fc17: offline line above the list and in an open Refund dialog, Refund and Show key off, line gone when back online; one request per double click from the F2 runs.)
 - [x] **T624** (Passed by Claude on review 2026-12-22.) 390 px and dark mode: My downloads and the key dialog fit, no sideways scroll. Slow hold -> "Place your order" off until the hold is back. [51 F5, F6]
 
+### R17. Recommendations v1 (plan/52 RC0–RC5)
+
+RC0 rows (capture and privacy). Rails rows come with RC3–RC5.
+
+- [ ] **T625** Open a product page and stay 2 seconds -> one view is stored (Claude checks the database); reload within 30 minutes -> no second view; leave before 2 seconds -> none. [52 C1]
+- [ ] **T626** As a guest open 3 products, then sign in -> the 3 views belong to the account. Sign out -> the browser gets a new, empty history. [52 C2, RC-T42]
+- [ ] **T627** Account -> "Privacy and suggestions": turn "Personalised suggestions" off -> "off" toast; new product views are not stored; on again -> stored again. Double click on the switch = one request. [52 C3]
+- [ ] **T628** "Clear my history" -> asks once ("Clear your history?"), then "Your history is cleared."; the account's views and searches are gone; a failed clear keeps the dialog with the error. [52 C4]
+- [ ] **T629** Footer "Suggestions and your history" -> the page explains what is kept, for how long and who sees it; a guest can switch it off for this browser. [52 C5]
+- [ ] **T630** Search "running shoes" -> one search row; an email address or a card number typed in the search is never stored. [52 RC-P13]
+- [ ] **T631** Offline on "Privacy and suggestions" -> the offline line, the switch and "Clear my history" are off. Product pages still work when `/api/events` fails. [52 F3]
+
 ## Coverage
 
 Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:
@@ -541,6 +553,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-12-23 — Section R17 (T625–T631): recommendations v1 RC0 rows (`52` group C, F3).
 - 2026-12-23 — R16: C1–C3, C5, C6, C8, F1–F3 checked on review (T607–T612, T614, T621–T623 ticked; T613 rests on automated tests); digital goods Shipped (test mode).
 - 2026-12-22 — Section R16 (T596–T624): digital goods (`51` DG1–DG5), with what Claude checked on review marked; seller and admin rows T580–T595 in `Manual_UI_tests.txt` section 30.
 - 2026-12-14 — R13: T414–T421 added (wallet at checkout, cash-out, points, out of stock replacement, own error texts); staff money rows T422–T428 in `Manual_UI_tests.txt` section 19.

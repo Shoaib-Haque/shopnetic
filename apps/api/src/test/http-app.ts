@@ -27,7 +27,8 @@ import { RedisService } from '../redis/redis.service.js';
  */
 export interface ControllerUnderTest {
   controller: Type;
-  deps: { token: Type; value: object }[];
+  /** Leave `value` out to get the app's own provider (`JwksService`, `PrismaService`, …). */
+  deps: { token: Type; value?: object }[];
 }
 
 export interface HttpApp {
@@ -35,7 +36,15 @@ export interface HttpApp {
   request(
     method: string,
     path: string,
-    options?: { actor?: Actor; body?: unknown; token?: string; ip?: string; audience?: string },
+    options?: {
+      actor?: Actor;
+      body?: unknown;
+      token?: string;
+      ip?: string;
+      audience?: string;
+      /** Extra request headers (for example `x-visitor-token`). */
+      headers?: Record<string, string>;
+    },
   ): Promise<{ status: number; body: unknown; headers: Headers }>;
   /** plan/43 BM-D7: makes `BuyerActiveGuard` refuse this account (suspended or banned buyer). */
   blockBuyer(accountId: string): void;
@@ -92,7 +101,9 @@ export async function startHttpApp(units: ControllerUnderTest[]): Promise<HttpAp
       { provide: ActorService, useValue: actorService },
       { provide: RedisService, useValue: new MemoryRedis() },
       { provide: PrismaService, useValue: buyerStatusDb },
-      ...units.flatMap((u) => u.deps.map((d) => ({ provide: d.token, useValue: d.value }))),
+      ...units.flatMap((u) =>
+        u.deps.flatMap((d) => (d.value ? [{ provide: d.token, useValue: d.value }] : [])),
+      ),
     ],
   })
   class HttpTestModule {}
@@ -124,6 +135,7 @@ export async function startHttpApp(units: ControllerUnderTest[]): Promise<HttpAp
           ...(token ? { authorization: `Bearer ${token}` } : {}),
           // The rate limit counts per address.
           ...(options.ip ? { 'x-forwarded-for': options.ip } : {}),
+          ...options.headers,
         },
         ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
       });

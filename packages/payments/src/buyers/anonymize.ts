@@ -179,6 +179,10 @@ export async function clearBuyerData(tx: LedgerTx, accountId: string): Promise<C
   const msgAtts = await tx.messageAttachment.deleteMany({
     where: { message: { senderAccountId: accountId } },
   });
+  // plan/52 RC-T15: browsing history and the suggestions switch. Views, searches and rail events
+  // go with their visitor rows (cascade); orders stay, so bought-together pairs keep their count.
+  await tx.recoVisitor.deleteMany({ where: { accountId } });
+  await tx.recoAccountPref.deleteMany({ where: { accountId } });
   return {
     addresses: addresses.count,
     orders,

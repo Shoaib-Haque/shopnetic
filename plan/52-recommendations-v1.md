@@ -1,6 +1,6 @@
 # 52 — Recommendations v1: suggestion rails from views, orders and searches
 
-Status: **Planned 2026-12-23.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23. Proposals RC-P1 to RC-P16 wait for the owner's yes (accepted when the owner says "start RC0"). Nothing built.
+Status: **Building.** Owner decisions RC-D1 to RC-D8 taken 2026-12-23; proposals RC-P1 to RC-P16 accepted 2026-12-23 when the owner said "start". RC0 built 2026-12-23 (capture, switch, clear history, retention; not yet checked on review). No rails yet.
 Phase: `21` Phase 2b #6 (after digital goods `51`, before seller depth).
 Related: `27-merchandising-and-ranking.md` (signals, generators, guardrails; this file is its first real build), `11-search-and-catalog.md`, `28-page-loading-and-rendering.md` (streamed sections, "no data no section"), `29-cart-wishlist-alerts.md`, `30-reporting-and-analytics.md`, `49-platform-campaigns.md` (curated slots stay above automatic rails), `51-digital-goods.md`, `14-caching-strategy.md`, `25-database-conventions.md`, `CODING-RULES.md`.
 
@@ -151,6 +151,30 @@ Precomputed pair and list tables in a new `reco` schema, filled by worker jobs, 
 
 Each batch: code + tests + typecheck + lint + docs (this file, FEATURE-INDEX, `Manual_UI_tests.txt` / `41` rows) in the same change. Integration tests only on a scratch DB. Agents suggest a commit message and stop.
 
+### RC0 as built (2026-12-23)
+
+Changes from the design above, all for privacy or simpler code:
+
+- **RC-T41 Cookie holds a token, not the id.** `sn_vid` is 32 random bytes (base64url); `reco.visitor.token_hash` keeps only its SHA-256, like the guest cart token. RC-T1 "`id` = the `sn_vid` value" is replaced by this.
+- **RC-T42 Sign-out drops the cookie** (changes RC-P2 "signing out keeps the cookie"), so the next person on a shared computer starts with no history. Sign-in links the browser's guest history to the account (`POST /reco/v1/visitor/link` from the login BFF). A cookie already linked to another account is not reused: the API answers `rotate` and the BFF makes a fresh cookie; nothing is stored for that batch.
+- **RC-T43 The account switch** is a new table `reco.account_pref` (no row = on). Turning it on or off also sets every visitor row of the account; a browser linked later takes the account's value. A guest's switch lives on its visitor row (`GET/PUT /reco/v1/visitor/settings`).
+- **RC-T44 Visit id** is kept on the visitor row (`current_visit_id`, `last_seen_at`) and the row is locked per batch (`FOR UPDATE`), so two beacons at once store one view and one visit.
+- **RC-T45 One search row per term and visit** (the search page renders more than once). A view is stored only after 2 seconds visible (client) and once per product per 30 minutes (API). Bots: known words in the user agent or no user agent; more than 120 views an hour stops storing for that hour.
+- **RC-T46 Permissions and outbox events move to RC5** with the admin page that uses them (nothing reads them before). Rails response contracts come in RC2.
+- **RC-T47 Privacy page** is a sub-page `/[locale]/privacy/suggestions` ("Suggestions and your history", linked from the footer) with the switch; the full privacy notice is still launch work (`21`). The account page is `/[locale]/account/privacy` ("Privacy and suggestions", linked from the account page).
+
+What was built:
+
+- **DB:** migration `20270125100000_reco_rc0_schema`: schema `reco`, enums, all tables of section 4.2 plus `account_pref`; `rail_setting` gets one row per rail, all on.
+- **Contracts** `packages/contracts/src/reco.ts`: rail, surface and view-source enums, the four events and the batch (max 20), settings, clear-history result, `normaliseSearchTerm` (RC-P13).
+- **API** `apps/api/src/reco/`: `POST /reco/v1/events` (guest or buyer, `x-visitor-token`, 120 a minute per address, 202), `POST /reco/v1/visitor/link`, `GET/PUT /reco/v1/visitor/settings`, `GET/PUT /reco/v1/me/settings`, `POST /reco/v1/me/history/clear`. All `no-store`.
+- **Account deletion:** `clearBuyerData` (`packages/payments`) deletes the account's visitor rows (views, searches and rail events go with them) and its switch.
+- **Workers:** `reco-retention` daily 03:50 UTC: views, searches and rail events older than 180 days in batches of 5,000, then guest visitors not seen for 180 days.
+- **Storefront:** `/api/events` BFF (always 202, makes `sn_vid`, passes the access token without refreshing it), `/api/reco/settings`, `/api/reco/history/clear` (drops the cookie on success); login links, logout drops the cookie; `PdpViewTracker` on the product page, `SearchTracker` on page 1 of a search; `SuggestionsSettings` (switch, "Clear my history" with confirm, double-click guard, offline line) on both pages.
+- **Tests:** contracts `reco.test.ts` (7); API `reco.http.test.ts` (7) and `reco-rc0.integration.test.ts` (11, scratch DB); workers `reco-retention.integration.test.ts` (1); storefront `events-route.test.ts` (7) and `reco-client.test.tsx` (9). The HTTP test helper now takes extra headers and lets a test reuse the app's own `JwksService`.
+
+To check on review (after the owner's refresh: `prisma migrate deploy`, restart API, workers and storefront): group C below.
+
 ## 6. UI Tests Specification
 
 ### Group A — Product page (RC3)
@@ -210,4 +234,5 @@ Learned ranking, A/B experiments, sponsored placements, weekly "Picked for you" 
 
 ## Changelog
 
+- 2026-12-23 — RC0 built (capture, switch, clear history, retention); RC-T41 to RC-T47 added; proposals accepted (owner: "yes start").
 - 2026-12-23 — Plan written (Claude). Owner decisions RC-D1 to RC-D8 taken; proposals RC-P1 to RC-P16 waiting for the owner's yes.

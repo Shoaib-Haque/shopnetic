@@ -15,6 +15,9 @@ export const CLIENT_MESSAGE_PATHS = [
   'common.points',
   'common.wallet',
   'common.digital',
+  // plan/52: the suggestions switch and its errors.
+  'common.reco.settings',
+  'common.reco.errors',
   'common.paymentMethods',
   'common.carousel',
   'common.errorTitle',

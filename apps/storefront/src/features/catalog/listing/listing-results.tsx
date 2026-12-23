@@ -1,3 +1,4 @@
+import { SearchTracker } from '@/features/reco/components/search-tracker';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
@@ -168,6 +169,10 @@ export async function ListingResults({
 
   return (
     <div className="flex gap-6">
+      {/* plan/52 RC-T3: page 1 of a search with words counts as one search. */}
+      {scope.kind === 'search' && params.q && params.page === 1 ? (
+        <SearchTracker term={params.q} resultCount={result.totalHits} />
+      ) : null}
       {scope.kind === 'category' && result.hits.length > 0 && (
         // Category pages carry an ItemList of the products shown (plan/10 section 4).
         <JsonLd

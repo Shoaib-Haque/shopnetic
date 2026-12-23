@@ -12,8 +12,8 @@ not features and are left out of the totals.
 | Shipped | 135 |
 | Shipped (partial) | 18 |
 | Built, review pending | 6 |
-| Building | 0 |
-| Planned, scheduled | 1 |
+| Building | 1 |
+| Planned, scheduled | 0 |
 | Planned, unscheduled | 40 |
 | Flagged gap | 30 |
 | Deferred | 15 |
@@ -355,7 +355,7 @@ what's actually in each phase. One structural note:
 | `trending_near_you` (regional/nearby-buyer social proof) | Planned, unscheduled | `27` section 4 | Added this session; P3, needs order shipping-region data. |
 | `sponsored` (paid placement slots) | Deferred | `27` section 4 / `00` section 5 | Tied to the deferred "seller ad platform." |
 | Scoring/blend layer (rails, de-dup, diversity caps, exploration) | Planned, unscheduled | `27` section 5–6 | |
-| "Also viewed" / "also bought" / "related" / "more from seller" (PDP) | Planned, scheduled | `52` RC0–RC5 | Plan written 2026-12-23 with owner decisions RC-D1..8 (14 rails and places incl. bought together, also viewed, recently viewed, more from seller, compare, best sellers in category, buy again, deals for you, new in your categories, popular near you, search also bought, empty states; first-party view tracking with a switch; trending by units sold; staff switches and hide). Proposals RC-P1..16 wait for the owner. **Before launch: `21` Phase 2b #6.** |
+| "Also viewed" / "also bought" / "related" / "more from seller" (PDP) | Building | `52` RC0–RC5 | RC0 built 2026-12-23 (view, search and rail capture with `sn_vid`, "Personalised suggestions" switch, "Clear my history", 180-day retention; not yet checked on review). Plan written 2026-12-23 with owner decisions RC-D1..8 (14 rails and places incl. bought together, also viewed, recently viewed, more from seller, compare, best sellers in category, buy again, deals for you, new in your categories, popular near you, search also bought, empty states; first-party view tracking with a switch; trending by units sold; staff switches and hide). Proposals RC-P1..16 wait for the owner. **Before launch: `21` Phase 2b #6.** |
 
 ## 29 — Cart/listing change alerts
 
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-23 — `52` RC0 built: recommendations Planned, scheduled → Building (1 → 0, Building 0 → 1). Done unchanged 135/245 = 55.1 % (launch 58.7 %).
 - 2026-12-23 — `52` Recommendations v1 planned: Planned, unscheduled → Planned, scheduled (41 → 40, 0 → 1). Done unchanged 135/245 = 55.1 % (launch 58.7 %).
 - 2026-12-23 — `51` Digital goods Shipped (test mode): Building → Shipped (Building 1 → 0, Shipped 134 → 135). Done 135/245 = 55.1 % (launch 58.7 %). Last checks on review: D5 chargeback, F1–F3, C rows, offline message, all-digital orders read "Ready" on the order page, orders list and account card. E2 by hand stays in `Manual_UI_tests.txt` T593.
 - 2026-12-22 — `51` DG5c checked on review; DG-T61 (ledger check counts wallet money, also fixes the open 14 Dec mismatch of `30`/`47`) and the product page fix checked on review; D3, D4, D9, F5 passed; manual tests added (`Manual_UI_tests.txt` section 30, `41` R16). Row note only, stays Building, 134/245 unchanged.

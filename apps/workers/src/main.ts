@@ -231,6 +231,11 @@ import {
   runMessagingReplyStats,
 } from './messaging/reply-stats.js';
 import {
+  RECO_RETENTION_QUEUE_NAME,
+  RECO_RETENTION_SCHEDULER_ID,
+  runRecoRetention,
+} from './reco/reco-retention.js';
+import {
   CARRIER_LABEL_DAILY_QUEUE_NAME,
   CARRIER_LABEL_DAILY_SCHEDULER_ID,
   CARRIER_LABEL_QUEUE_NAME,
@@ -761,6 +766,28 @@ function main(): void {
   void carrierLabelDailyQueue.upsertJobScheduler(
     CARRIER_LABEL_DAILY_SCHEDULER_ID,
     { pattern: '40 3 * * *', tz: 'UTC' },
+    {
+      name: 'sweep',
+      opts: { removeOnComplete: { count: 30 }, removeOnFail: { count: 100 } },
+    },
+  );
+
+  // plan/52 RC-T19: raw views, searches and rail events older than 180 days, daily.
+  const recoRetentionQueue = new Queue(RECO_RETENTION_QUEUE_NAME, { connection });
+  const recoRetentionWorker = new Worker(
+    RECO_RETENTION_QUEUE_NAME,
+    async () => {
+      const result = await runRecoRetention(prisma, new Date());
+      log.info({ ...result }, 'reco retention done');
+    },
+    { connection, concurrency: 1 },
+  );
+  recoRetentionWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'reco retention worker failed'),
+  );
+  void recoRetentionQueue.upsertJobScheduler(
+    RECO_RETENTION_SCHEDULER_ID,
+    { pattern: '50 3 * * *', tz: 'UTC' },
     {
       name: 'sweep',
       opts: { removeOnComplete: { count: 30 }, removeOnFail: { count: 100 } },
@@ -1529,6 +1556,7 @@ function main(): void {
       paymentSettleWorker.close(),
       carrierLabelWorker.close(),
       carrierLabelDailyWorker.close(),
+      recoRetentionWorker.close(),
       carrierTrackingWorker.close(),
       carrierTrackingQueue.close(),
       orderDeadlineWorker.close(),
@@ -1585,6 +1613,7 @@ function main(): void {
       paymentSettleQueue.close(),
       carrierLabelQueue.close(),
       carrierLabelDailyQueue.close(),
+      recoRetentionQueue.close(),
       orderDeadlineQueue.close(),
       returnSweeperQueue.close(),
       orderOverdueQueue.close(),

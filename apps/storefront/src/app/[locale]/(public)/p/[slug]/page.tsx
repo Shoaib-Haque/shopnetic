@@ -30,6 +30,7 @@ import { PdpGallery } from '@/features/catalog/pdp/pdp-gallery';
 import { PdpSelectionProvider } from '@/features/catalog/pdp/pdp-selection';
 import { PdpVariantPicker } from '@/features/catalog/pdp/pdp-variant-picker';
 import { RelatedRail } from '@/features/catalog/pdp/related-rail';
+import { PdpViewTracker } from '@/features/reco/components/pdp-view-tracker';
 import { RichText, docToSummary } from '@/features/catalog/pdp/rich-text';
 import { PdpReviewsSection } from '@/features/reviews/pdp-reviews-section';
 import { PdpQaSection } from '@/features/reviews/pdp-qa-section';
@@ -168,6 +169,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
         })}
       />
       <JsonLd data={breadcrumbListLd(crumbs)} />
+      <PdpViewTracker productId={product.id} />
       <CatalogRealtimeSync
         productId={product.id}
         slug={product.slug}

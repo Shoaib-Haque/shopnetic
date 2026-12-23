@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { callAuthApi } from '@/features/auth/api-bridge';
 import { SESSION_COOKIE, clearAllAuthCookies } from '@/features/auth/session-cookie';
 import { proxyNotificationsRequest } from '@/features/checkout/checkout-api-bridge';
+import { clearVisitorCookie } from '@/features/reco/visitor-cookie';
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const rawBody = (await req.json().catch(() => null)) as { pushEndpoint?: unknown } | null;
@@ -18,5 +19,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   const res = NextResponse.json({ data: { ok: true } });
   clearAllAuthCookies(res);
+  // plan/52: the next person on this computer starts with no browsing history.
+  clearVisitorCookie(res);
   return res;
 }

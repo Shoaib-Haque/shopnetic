@@ -10,6 +10,8 @@ import {
   clearAnonCookie,
 } from '@/features/auth/session-cookie';
 import { readTokens } from '@/features/auth/tokens';
+import { VISITOR_COOKIE } from '@/features/reco/visitor-cookie';
+import { linkVisitorAfterSignIn } from '@/features/reco/visitor-link';
 
 export async function POST(req: Request): Promise<NextResponse> {
   const parsed = loginRequestSchema.safeParse(await req.json().catch(() => null));
@@ -52,6 +54,9 @@ export async function POST(req: Request): Promise<NextResponse> {
       } catch {
         // Best-effort: merge error/timeout never fails login; sn_anon stays for retry
       }
+    }
+    if (tokens?.accessToken) {
+      await linkVisitorAfterSignIn(res, jar.get(VISITOR_COOKIE)?.value, tokens.accessToken);
     }
 
     return res;

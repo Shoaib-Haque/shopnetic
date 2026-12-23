@@ -15,6 +15,7 @@ import { StorageModule } from './storage/storage.module.js';
 import { SearchModule } from './search/search.module.js';
 import { ShippingModule } from './shipping/shipping.module.js';
 import { DigitalModule } from './digital/digital.module.js';
+import { RecoModule } from './reco/reco.module.js';
 import { TaxModule } from './tax/tax.module.js';
 import { PaymentModule } from './payment/payment.module.js';
 import { CheckoutModule } from './checkout/checkout.module.js';
@@ -53,6 +54,7 @@ import { CorrelationMiddleware } from './common/correlation.middleware.js';
     SearchModule,
     ShippingModule,
     DigitalModule,
+    RecoModule,
     TaxModule,
     PaymentModule,
     CheckoutModule,

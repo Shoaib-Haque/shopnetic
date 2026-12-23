@@ -76,7 +76,8 @@
       "privacy": "Privacy notice",
       "terms": "Conditions of use",
       "comingSoon": "coming soon",
-      "legal": "Legal"
+      "legal": "Legal",
+      "suggestions": "Suggestions and your history"
     },
     "breadcrumb": "Breadcrumb",
     "notFoundHome": "Go to the home page",
@@ -102,7 +103,8 @@
       "notificationsLink": "Notification preferences",
       "pointsLink": "Your points",
       "walletLink": "Your wallet",
-      "paymentMethodsLink": "Payment methods"
+      "paymentMethodsLink": "Payment methods",
+      "suggestionsLink": "Privacy and suggestions"
     },
     "paymentMethods": {
       "metaTitle": "Payment methods — Shopnetic",
@@ -449,6 +451,50 @@
         "confirm": "Refund",
         "done": "Refunded. The money is on its way back to you.",
         "pending": "Refund started. The money is on its way back to you."
+      }
+    },
+    "reco": {
+      "accountPage": {
+        "metaTitle": "Privacy and suggestions",
+        "title": "Privacy and suggestions",
+        "subtitle": "Choose whether we use what you look at and search for to suggest products."
+      },
+      "publicPage": {
+        "metaTitle": "Suggestions and your history",
+        "title": "Suggestions and your history",
+        "intro": "To suggest products you may like, Shopnetic remembers which products you open and what you search for on this site.",
+        "whatTitle": "What we keep",
+        "what1": "The products you open for at least 2 seconds and the words you search for, with a random number stored in a cookie on this browser. We never keep email addresses or long numbers you type into the search.",
+        "what2": "When you sign in, the history of this browser joins your account so suggestions follow you to your other devices. Signing out starts this browser fresh.",
+        "what3": "Raw history is deleted after 180 days. Totals such as \"bought together by 7 buyers\" never show who bought or viewed what.",
+        "whoTitle": "Who sees it",
+        "who1": "Only Shopnetic. We do not use ad networks or share your history with sellers or other companies.",
+        "controlTitle": "Your choice",
+        "control1": "Turn personalised suggestions off below. You still see the same suggestions as everyone else, such as best sellers.",
+        "control2": "Signed in, you can also clear your history in your account."
+      },
+      "settings": {
+        "switchLabel": "Personalised suggestions",
+        "switchHintAccount": "Use the products I open and my searches to suggest products, on every device I sign in on.",
+        "switchHintGuest": "Use the products I open and my searches on this browser to suggest products.",
+        "savedOn": "Personalised suggestions are on.",
+        "savedOff": "Personalised suggestions are off. We no longer keep what you open or search for.",
+        "clearTitle": "Clear my history",
+        "clearHint": "Removes the products you opened and your searches from all your devices. Your orders stay.",
+        "clearButton": "Clear my history",
+        "confirmTitle": "Clear your history?",
+        "confirmBody": "Recently viewed and suggestions based on your browsing start again from nothing. This cannot be undone.",
+        "confirmButton": "Clear history",
+        "keep": "Keep it",
+        "close": "Close",
+        "cleared": "Your history is cleared.",
+        "retry": "Try again"
+      },
+      "errors": {
+        "offline": "You're offline. Check your connection and try again.",
+        "signedOut": "Your session ended. Sign in again to change this.",
+        "rateLimited": "Too many tries. Wait a minute and try again.",
+        "generic": "Something went wrong. Please try again."
       }
     }
   }
