@@ -13,6 +13,7 @@ Start at `00-vision-and-scope.md`, then `01-tech-stack.md` and
 | File | Concern |
 |------|---------|
 | `CODING-RULES.md` | **How we write code** — the working agreement followed on every PR (read before implementing anything) |
+| `LAUNCH-READINESS.md` | **Launch sign-off** — what to test before go-live for this codebase, tooling gaps, live switches, go-live order, sign-off table LR-1 to LR-29 |
 | `FEATURE-INDEX.md` | **Flat feature index** — one row per concrete feature/capability with a status (Shipped/Building/Planned/Deferred/Open decision/Flagged gap) and which doc specs it; generated snapshot, re-sweep on request rather than hand-editing |
 | `00-vision-and-scope.md` | What we are building, what we are explicitly NOT building (yet), success metrics, glossary |
 | `01-tech-stack.md` | Chosen technologies + why each, rejected alternatives |
@@ -55,6 +56,8 @@ Start at `00-vision-and-scope.md`, then `01-tech-stack.md` and
 | `38-future-commerce-differentiators.md` | Crowdsourced group split-pay, DDP landed cost & customs insurance, community pickup points, instant AI trade-in, eco-box cross-docking, price drop protection, provenance badges |
 | `50-shipping.md` | Shipping phase (`21` Phase 2b #4): platform zones and prices, several boxes per seller part, partial shipments, own staff and carrier delivery |
 | `51-digital-goods.md` | Digital goods phase (`21` Phase 2b #5): files and licence keys, own seller part charged at once, downloads, refund until first use |
+| `52-recommendations-v1.md` | Recommendations v1 (`21` Phase 2b #6): view and search capture, best sellers and pairs, product, cart, home and search rails, admin Suggestions page |
+| `53-seller-depth.md` | Seller depth (`21` Phase 2b #7): account health metrics, enforcement ladder and appeals, policies, traffic reports, digests, sub-accounts |
 | `39-shipping-and-delivery-rate-engine.md` | Base freight/delivery fee calculation (seller zones, flat/weight-tier/price-threshold rates, per-sub-order quoting) — required-for-checkout infrastructure, distinct from `38`'s deferred DDP/customs layer |
 | `40-storefront-visual-refresh.md` | Phase 14.5 storefront visual refresh: exact tokens (type, surfaces, radius, elevation, motion), shared components, per-page specs, motion specs, dark mode, 7 batches, verification protocol and Group 16 UI tests |
 | `41-storefront-manual-tests.md` | Storefront manual UI tests: step-by-step walk-through with checkboxes, setup, fault injection help and coverage against `04`, `12` and `40` |

@@ -93,7 +93,7 @@ pages pass CWV + SEO checks; nothing is purchasable yet.
 
 **Exit / launch gate:** all Phase-2 E2E journeys green (`19` section 2), load test at
 Phase-1 scale targets passes, ledger reconciliation clean, security sign-off,
-rollback tested, on-call ready.
+rollback tested, on-call ready. Sign-off list for all of this: `LAUNCH-READINESS.md` section 6 (added 2026-12-24).
 
 ---
 
