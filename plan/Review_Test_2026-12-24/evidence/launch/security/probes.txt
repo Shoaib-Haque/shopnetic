@@ -1,0 +1,29 @@
+== CORS evil origin preflight
+HTTP/1.1 404 Not Found
+== CORS evil origin GET with auth
+HTTP/1.1 200 OK
+== CORS null origin
+HTTP/1.1 404 Not Found
+== JWT alg none
+401
+== JWT payload tampered (sub swapped, old sig)
+401
+== buyer token claims (no secrets)
+{'sid': '…', 'iss': 'https://shopnetic.local', 'aud': 'storefront', 'sub': '…', 'iat': 1798091021, 'exp': 1798091921} ttl_s= 900
+== staff token used on buyer route plane
+401
+== malformed JSON
+{"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Bad Request","status":400,"code":"VALIDATION_ERROR","requestId":"req_bce93a87-a0a3-41de-911b-b4583dfd95b3","correlationId":"req_bce93a87-a0a3-41de-911b-b4583dfd95b3"}}
+== huge body 5MB
+500
+== SQL-ish search
+200
+404
+== path traversal on uploads
+/uploads/../.env 404
+/uploads/..%2f..%2f.env 404
+/uploads/%2e%2e/%2e%2e/package.json 404
+== unknown route stack leak
+{"error":{"type":"https://errors.shopnetic.com/not_found","title":"Not Found","status":404,"code":"NOT_FOUND","requestId":"req_a44396dd-55d6-4f8f-a2df-ebc1ead1a262","correlationId":"cor_1b7ff6fd-6db0-
+== debug headers honoured? (dev only expected)
+500

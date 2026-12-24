@@ -1,0 +1,10 @@
+http://localhost:3011/en/login -> 200 | robots= | canonical= | title= | ld=0
+http://localhost:3012/en/x7f2k9t3m1qp/login -> 200 | robots=<meta name="robots" content="noindex, nofollow" | canonical= | title=Sign in | ld=0
+http://localhost:3010/en -> 200 | robots= | canonical=<link rel="canonical" href="http://127.0.0.1:3010/en" | title=Shopnetic — Shop from trusted independent sellers | ld=0
+http://localhost:3010/en/p/pro-runner-sneakers -> 200 | robots= | canonical=<link rel="canonical" href="http://127.0.0.1:3010/en/p/pro-runner-sneakers" | title=Air Zoom Lightweight Road Running Shoes — Nike | Shopnetic | ld=2
+http://localhost:3010/en/c/cookware -> 308 | robots=<meta name="robots" content="index, follow" | canonical=<link rel="canonical" href="http://127.0.0.1:3010/en/c/home-kitchen/cookware" | title=Cookware — Shop Cookware on Shopnetic | ld=0
+http://localhost:3010/en/c/cookware?sort=price_asc -> 308 | robots=<meta name="robots" content="index, follow" | canonical=<link rel="canonical" href="http://127.0.0.1:3010/en/c/home-kitchen/cookware" | title=Cookware — Shop Cookware on Shopnetic | ld=0
+http://localhost:3010/en/shop/apex-sellers -> 200 | robots=<meta name="robots" content="index, follow" | canonical=<link rel="canonical" href="http://127.0.0.1:3010/en/shop/apex-sellers" | title=Apex Sellers | Shopnetic | ld=2
+http://localhost:3010/en/search?q=shoes -> 200 | robots=<meta name="robots" content="noindex, follow" | canonical=<link rel="canonical" href="http://127.0.0.1:3010/en/search" | title=“shoes” — Shopnetic search | ld=0
+http://localhost:3010/en/cart -> 200 | robots=<meta name="robots" content="noindex, nofollow" | canonical= | title=Shopping Cart | Shopnetic | ld=0
+http://localhost:3010/en/p/does-not-exist -> 404 | robots=<meta name="robots" content="noindex" | canonical= | title= | ld=0

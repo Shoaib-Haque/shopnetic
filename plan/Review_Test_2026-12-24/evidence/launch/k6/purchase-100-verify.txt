@@ -1,0 +1,11 @@
+orders placed | 2 | 2 | 2
+orders with !=1 authorization | 0
+authorizations by status | authorized | 2 | 9200
+auth amount = sub_order total | t
+stock on_hand / reserved | 99802 | 2
+order lines for item since | 4
+ledger balance (all journals) | 0
+unbalanced journals | 0
+open checkout sessions left | 0
+unsent outbox (orders) | 0
+mail queue db7: wait=0 failed=0 | copy mailbox: 504

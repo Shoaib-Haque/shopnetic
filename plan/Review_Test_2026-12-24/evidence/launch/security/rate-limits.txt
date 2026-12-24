@@ -1,0 +1,17 @@
+/identity/v1/auth/login: 401 401 401 401 401 401 401 401 401 401 429 429 429
+/identity/v1/staff/auth/login: 401 401 401 401 401 401 401 401 401 401 429 429 429
+/identity/v1/auth/register: 422 422 422 422 422 422 422 422 422 422 429 429 429
+/identity/v1/auth/password/forgot: 404 404 404 404 404 404 404 404 404 404 404 404 404
+/identity/v1/staff/auth/forgot-password: 202 202 202 202 202 429 429 429 429 429 429 429 429
+429 body:
+HTTP/1.1 429 Too Many Requests
+X-RateLimit-Limit: 10
+X-RateLimit-Remaining: 0
+X-RateLimit-Reset: 899
+Retry-After: 899
+{"error":{"type":"https://errors.shopnetic.com/rate_limited","title":"Too Many Requests","status":429,"code":"RATE_LIMITED",
+== XFF spoof on login (already limited from this IP)
+xff 203.0.113.1 -> 401
+xff 203.0.113.2 -> 401
+xff 203.0.113.3 -> 401
+x-real-ip -> 429

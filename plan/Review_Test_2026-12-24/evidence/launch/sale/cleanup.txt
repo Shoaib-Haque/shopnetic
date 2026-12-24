@@ -1,0 +1,4 @@
+cancel sale 200
+pause coupon 200
+archive offer 204
+archive product 204 

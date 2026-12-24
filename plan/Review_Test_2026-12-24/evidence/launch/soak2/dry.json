@@ -1,0 +1,149 @@
+{
+    "metrics": {
+        "orders_placed": {
+            "count": 41,
+            "rate": 0.5856890156262194
+        },
+        "http_req_sending": {
+            "med": 0.024898,
+            "p(95)": 0.04945879999999999,
+            "p(99)": 0.07570743999999964,
+            "max": 0.501996
+        },
+        "vus_max": {
+            "min": 410,
+            "max": 410,
+            "value": 410
+        },
+        "ws_connecting": {
+            "med": 22.363570000000003,
+            "p(95)": 35.1510277,
+            "p(99)": 37.82508517,
+            "max": 38.481052
+        },
+        "ws_msgs_received": {
+            "count": 25200,
+            "rate": 359.9844681409934
+        },
+        "data_received": {
+            "count": 46190600,
+            "rate": 659837.2450044987
+        },
+        "http_req_connecting": {
+            "med": 0,
+            "p(95)": 0,
+            "p(99)": 0.23564535999999991,
+            "max": 11.108243
+        },
+        "iterations": {
+            "count": 2844,
+            "rate": 40.62681854734068
+        },
+        "ws_sessions": {
+            "count": 300,
+            "rate": 4.285529382630874
+        },
+        "data_sent": {
+            "rate": 11387.094407686436,
+            "count": 797131
+        },
+        "ws_events": {
+            "count": 24000,
+            "rate": 342.8423506104699
+        },
+        "http_req_receiving": {
+            "p(95)": 0.1951096,
+            "p(99)": 0.28747343999999975,
+            "max": 0.737425,
+            "med": 0.095806
+        },
+        "iteration_duration": {
+            "max": 531.356537,
+            "med": 14.053893,
+            "p(95)": 62.089486249999965,
+            "p(99)": 346.11352321000066
+        },
+        "vus": {
+            "value": 300,
+            "min": 300,
+            "max": 302
+        },
+        "ws_msgs_sent": {
+            "count": 1200,
+            "rate": 17.142117530523496
+        },
+        "http_reqs": {
+            "count": 3089,
+            "rate": 44.1266675431559
+        },
+        "http_req_tls_handshaking": {
+            "p(95)": 0,
+            "p(99)": 0,
+            "max": 0,
+            "med": 0
+        },
+        "http_req_blocked": {
+            "p(99)": 0.35831971999999984,
+            "max": 11.140288,
+            "med": 0.008471,
+            "p(95)": 0.021301399999999953
+        },
+        "checks": {
+            "passes": 2803,
+            "fails": 0,
+            "value": 1
+        },
+        "http_req_failed": {
+            "fails": 3089,
+            "passes": 0,
+            "value": 0
+        },
+        "http_req_duration": {
+            "med": 16.14968,
+            "p(95)": 67.97878299999995,
+            "p(99)": 98.14758487999984,
+            "max": 202.230101
+        },
+        "http_req_waiting": {
+            "med": 16.049075,
+            "p(95)": 67.88345619999996,
+            "p(99)": 98.08899511999984,
+            "max": 202.034568
+        },
+        "http_req_duration{expected_response:true}": {
+            "med": 16.14968,
+            "p(95)": 67.97878299999995,
+            "p(99)": 98.14758487999984,
+            "max": 202.230101
+        }
+    },
+    "root_group": {
+        "checks": {
+            "browse_ok": {
+                "fails": 0,
+                "name": "browse_ok",
+                "path": "::browse_ok",
+                "id": "bcd1eef8ce62be953b2ada629e93dac1",
+                "passes": 2001
+            },
+            "search_ok": {
+                "passes": 601,
+                "fails": 0,
+                "name": "search_ok",
+                "path": "::search_ok",
+                "id": "b69f87d58a854f7ac29abff62f0a3e50"
+            },
+            "write_ok": {
+                "name": "write_ok",
+                "path": "::write_ok",
+                "id": "2c27b2f0a7b22d95fa7a432b15755d61",
+                "passes": 201,
+                "fails": 0
+            }
+        },
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {}
+    }
+}

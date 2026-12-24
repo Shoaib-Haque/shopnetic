@@ -1,0 +1,9 @@
+== Load on one PC 06:27:55 (storefront prod build :3020, API dev mode :4010)
+http://localhost:3020/en                         c=50 rps=61 p50=792ms p97.5=985ms p99=996ms max=2089ms 2xx=1216 non2xx=0 errors=0 timeouts=0
+http://localhost:3020/en/c/home-kitchen/cookware c=50 rps=71 p50=656ms p97.5=820ms p99=2622ms max=4488ms 2xx=1421 non2xx=0 errors=0 timeouts=0
+http://localhost:3020/en/p/pro-runner-sneakers   c=50 rps=59 p50=783ms p97.5=1261ms p99=3089ms max=4835ms 2xx=1174 non2xx=0 errors=0 timeouts=0
+http://localhost:3020/en/search?q=shoes          c=50 rps=72 p50=625ms p97.5=908ms p99=2559ms max=4140ms 2xx=1433 non2xx=0 errors=0 timeouts=0
+http://localhost:4010/catalog/v1/search?q=shoes  c=50 rps=2431 p50=20ms p97.5=27ms p99=31ms max=57ms 2xx=48604 non2xx=0 errors=0 timeouts=0
+http://localhost:4010/catalog/v1/products/pro-runner-sneakers c=50 rps=742 p50=63ms p97.5=101ms p99=112ms max=156ms 2xx=14830 non2xx=0 errors=0 timeouts=0
+-- spike
+http://localhost:3020/en/p/pro-runner-sneakers   c=200 rps=52 p50=2476ms p97.5=4132ms p99=5380ms max=9760ms 2xx=1037 non2xx=0 errors=98 timeouts=98

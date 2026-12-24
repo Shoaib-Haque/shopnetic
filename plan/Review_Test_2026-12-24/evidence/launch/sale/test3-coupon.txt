@@ -1,0 +1,5 @@
+test3 30 parallel coupon applies: {(422, 'COUPON_LIMIT_REACHED'): 27, (200, ''): 3}
+ERROR:  column "status" does not exist
+LINE 1: select 'claims by status', status, count(*) from promotion.c...
+                                   ^
+coupon_claim rows | 3 | 3

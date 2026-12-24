@@ -1,0 +1,553 @@
+[
+ {
+  "group": "storefront-guest",
+  "page": "home",
+  "status": 200,
+  "final": "http://localhost:3010/en",
+  "axe": [],
+  "lang": "en",
+  "title": "Shopnetic — Shop from trusted independent sellers",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "storefront-guest",
+  "page": "category",
+  "status": 200,
+  "final": "http://localhost:3010/en/c/home-kitchen/cookware",
+  "axe": [],
+  "lang": "en",
+  "title": "Cookware — Shop Cookware on Shopnetic",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "storefront-guest",
+  "page": "pdp",
+  "status": 200,
+  "final": "http://localhost:3010/en/p/pro-runner-sneakers",
+  "axe": [],
+  "lang": "en",
+  "title": "Air Zoom Lightweight Road Running Shoes — Nike | Shopnetic",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "storefront-guest",
+  "page": "search",
+  "status": 200,
+  "final": "http://localhost:3010/en/search",
+  "axe": [],
+  "lang": "en",
+  "title": "“shoes” — Shopnetic search",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "storefront-guest",
+  "page": "shop",
+  "status": 200,
+  "final": "http://localhost:3010/en/shop/apex-sellers",
+  "axe": [],
+  "lang": "en",
+  "title": "Apex Sellers | Shopnetic",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "storefront-guest",
+  "page": "cart",
+  "status": 200,
+  "final": "http://localhost:3010/en/cart",
+  "axe": [],
+  "lang": "en",
+  "title": "Shopping Cart | Shopnetic",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "storefront-guest",
+  "page": "login",
+  "status": 200,
+  "final": "http://localhost:3010/en/login",
+  "axe": [],
+  "lang": "en",
+  "title": "Sign in",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "storefront-guest",
+  "page": "register",
+  "status": 200,
+  "final": "http://localhost:3010/en/register",
+  "axe": [],
+  "lang": "en",
+  "title": "Create your account",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "storefront-buyer",
+  "page": "(login)",
+  "url": "http://localhost:3010/en"
+ },
+ {
+  "group": "storefront-buyer",
+  "page": "account",
+  "status": 200,
+  "final": "http://localhost:3010/en/account",
+  "axe": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "sample": "button[aria-label=\"Notifications (99+ unread)\"]"
+   }
+  ],
+  "lang": "en",
+  "title": "Your account — Shopnetic",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "storefront-buyer",
+  "page": "orders",
+  "status": 200,
+  "final": "http://localhost:3010/en/account/orders",
+  "axe": [
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "n": 2,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "sample": ".align-middle:nth-child(5) > td:nth-child(5) > .bg-warning-muted.ring-warning\\/30.text-warning"
+   },
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "sample": "button[aria-label=\"Notifications (99+ unread)\"]"
+   }
+  ],
+  "lang": "en",
+  "title": "Your Orders | Shopnetic",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "storefront-buyer",
+  "page": "cart-signed",
+  "status": 200,
+  "final": "http://localhost:3010/en/cart",
+  "axe": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "sample": "button[aria-label=\"Notifications (99+ unread)\"]"
+   }
+  ],
+  "lang": "en",
+  "title": "Shopping Cart | Shopnetic",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "storefront-buyer",
+  "page": "checkout",
+  "status": 200,
+  "final": "http://localhost:3010/en/cart",
+  "axe": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "sample": "button[aria-label=\"Notifications (99+ unread)\"]"
+   }
+  ],
+  "lang": "en",
+  "title": "Shopping Cart | Shopnetic",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "seller",
+  "page": "(login)",
+  "url": "http://localhost:3011/en/dashboard"
+ },
+ {
+  "group": "seller",
+  "page": "dashboard",
+  "status": 200,
+  "final": "http://localhost:3011/en/dashboard",
+  "axe": [
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "n": 2,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "sample": ".bg-success-muted"
+   },
+   {
+    "id": "document-title",
+    "impact": "serious",
+    "n": 1,
+    "help": "Documents must have <title> element to aid in navigation",
+    "sample": "html"
+   },
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 2,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "sample": ".min-h-11"
+   }
+  ],
+  "lang": "en",
+  "title": "",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "seller",
+  "page": "offers",
+  "status": 200,
+  "final": "http://localhost:3011/en/offers",
+  "axe": [
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "n": 34,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "sample": ".bg-muted\\/70.rounded-lg.px-3:nth-child(2)"
+   },
+   {
+    "id": "document-title",
+    "impact": "serious",
+    "n": 1,
+    "help": "Documents must have <title> element to aid in navigation",
+    "sample": "html"
+   },
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 2,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "sample": ".min-h-11"
+   }
+  ],
+  "lang": "en",
+  "title": "",
+  "overflow375": "none",
+  "overflow768": "785>768 div.flex.items-center, button.inline-flex.items-center, table.w-full.text-left",
+  "pageErrors": []
+ },
+ {
+  "group": "seller",
+  "page": "orders",
+  "status": 200,
+  "final": "http://localhost:3011/en/orders",
+  "axe": [
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "n": 12,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "sample": ".bg-muted\\/70.rounded-lg.transition-colors:nth-child(2)"
+   },
+   {
+    "id": "document-title",
+    "impact": "serious",
+    "n": 1,
+    "help": "Documents must have <title> element to aid in navigation",
+    "sample": "html"
+   },
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 2,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "sample": ".hover\\:bg-accent"
+   }
+  ],
+  "lang": "en",
+  "title": "",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "seller",
+  "page": "messages",
+  "status": 200,
+  "final": "http://localhost:3011/en/messages",
+  "axe": [
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 2,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "sample": ".min-w-11"
+   }
+  ],
+  "lang": "en",
+  "title": "Messages — Shopnetic Seller",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "seller",
+  "page": "shop-settings",
+  "status": 200,
+  "final": "http://localhost:3011/en/settings/shop",
+  "axe": [
+   {
+    "id": "document-title",
+    "impact": "serious",
+    "n": 1,
+    "help": "Documents must have <title> element to aid in navigation",
+    "sample": "html"
+   },
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 2,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "sample": ".min-h-11"
+   },
+   {
+    "id": "label",
+    "impact": "critical",
+    "n": 3,
+    "help": "Form elements must have labels",
+    "sample": "#displayName"
+   }
+  ],
+  "lang": "en",
+  "title": "",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "seller",
+  "page": "reports",
+  "status": 200,
+  "final": "http://localhost:3011/en/reports",
+  "axe": [
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "sample": ".text-caption"
+   },
+   {
+    "id": "document-title",
+    "impact": "serious",
+    "n": 1,
+    "help": "Documents must have <title> element to aid in navigation",
+    "sample": "html"
+   },
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 2,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "sample": ".min-h-11"
+   }
+  ],
+  "lang": "en",
+  "title": "",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "admin",
+  "page": "(login)",
+  "url": "http://localhost:3012/en/x7f2k9t3m1qp"
+ },
+ {
+  "group": "admin",
+  "page": "dashboard",
+  "status": 200,
+  "final": "http://localhost:3012/en/x7f2k9t3m1qp",
+  "axe": [
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "sample": ".gap-1"
+   },
+   {
+    "id": "document-title",
+    "impact": "serious",
+    "n": 1,
+    "help": "Documents must have <title> element to aid in navigation",
+    "sample": "html"
+   },
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "sample": "#radix-_R_36itpet5rlb_"
+   }
+  ],
+  "lang": "en",
+  "title": "",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "admin",
+  "page": "sellers",
+  "status": 200,
+  "final": "http://localhost:3012/en/x7f2k9t3m1qp/sellers",
+  "axe": [
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "n": 22,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "sample": ".scroll-my-24:nth-child(1) > td:nth-child(3) > .ring-border.bg-muted.inline-flex"
+   },
+   {
+    "id": "document-title",
+    "impact": "serious",
+    "n": 1,
+    "help": "Documents must have <title> element to aid in navigation",
+    "sample": "html"
+   },
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "sample": "#radix-_R_36itpet5rlb_"
+   }
+  ],
+  "lang": "en",
+  "title": "",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "admin",
+  "page": "orders",
+  "status": 200,
+  "final": "http://localhost:3012/en/x7f2k9t3m1qp/orders",
+  "axe": [
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "n": 7,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "sample": "li:nth-child(1) > .block.space-y-1.rounded-xl > .flex-wrap.gap-2 > .ring-border.bg-muted.gap-1"
+   },
+   {
+    "id": "document-title",
+    "impact": "serious",
+    "n": 1,
+    "help": "Documents must have <title> element to aid in navigation",
+    "sample": "html"
+   },
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "sample": "#radix-_R_36itpet5rlb_"
+   }
+  ],
+  "lang": "en",
+  "title": "",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "admin",
+  "page": "products",
+  "status": 200,
+  "final": "http://localhost:3012/en/x7f2k9t3m1qp/catalog/products",
+  "axe": [
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "n": 22,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "sample": ".scroll-my-24:nth-child(1) > .max-w-\\[280px\\].pl-3 > .gap-0\\.5.flex-col > .gap-2.justify-between.items-start > .bg-warning-muted.text-warning.ring-warning\\/30"
+   },
+   {
+    "id": "document-title",
+    "impact": "serious",
+    "n": 1,
+    "help": "Documents must have <title> element to aid in navigation",
+    "sample": "html"
+   },
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "sample": "#radix-_R_36itpet5rlb_"
+   }
+  ],
+  "lang": "en",
+  "title": "",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ },
+ {
+  "group": "admin",
+  "page": "audit",
+  "status": 200,
+  "final": "http://localhost:3012/en/x7f2k9t3m1qp/audit-log",
+  "axe": [
+   {
+    "id": "document-title",
+    "impact": "serious",
+    "n": 1,
+    "help": "Documents must have <title> element to aid in navigation",
+    "sample": "html"
+   },
+   {
+    "id": "label-content-name-mismatch",
+    "impact": "serious",
+    "n": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "sample": "#radix-_R_36itpet5rlb_"
+   }
+  ],
+  "lang": "en",
+  "title": "",
+  "overflow375": "none",
+  "overflow768": "none",
+  "pageErrors": []
+ }
+]

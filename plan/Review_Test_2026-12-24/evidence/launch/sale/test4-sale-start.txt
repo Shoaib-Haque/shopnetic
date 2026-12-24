@@ -1,0 +1,9 @@
+06:51:39 api (2000, None) search (2000, None) page($10,$20,banner) (False, True, False) campaign open
+06:53:06 api (2000, None) search (2000, None) page($10,$20,banner) ('ERR',) campaign open
+06:53:48 api (2000, None) search (2000, None) page($10,$20,banner) (False, True, False) campaign open
+06:55:00 api (2000, None) search (2000, None) page($10,$20,banner) (False, True, False) campaign scheduled
+06:55:50 api (2000, None) search (2000, None) page($10,$20,banner) (False, True, False) campaign scheduled
+06:55:59 api (2000, None) search (2000, None) page($10,$20,banner) (False, True, False) campaign live
+06:56:01 api (1000, 'lr-test-flash') search (2000, None) page($10,$20,banner) (False, True, False) campaign live
+06:56:02 api (1000, 'lr-test-flash') search (1000, 'lr-test-flash') page($10,$20,banner) (False, True, False) campaign live
+06:56:34 api (1000, 'lr-test-flash') search (1000, 'lr-test-flash') page($10,$20,banner) (True, True, True) campaign live

@@ -1,0 +1,10 @@
+test2 {(201, ''): 2, (409, 'DEAL_SOLD_OUT'): 28} max 1592 ms
+sample ok body {"data": {"holdExpiresAt": "2026-12-24T07:14:03.313Z"}, "meta": {"requestId": "req_2a2a1195-e304-4c84-a949-bfbb6fc64d08"}}
+held sessions (subtotal, discount, campaignPrice, platformPart): {(2000, 1000, None, None): 2}
+entry soldQty 0 dealQty 4 priceState budget_off budgetShortfall {'unitPlatformPartMinor': 1000, 'budgetLeftMinor': 0} | campaign spent 0 budget 2000
+stock on_hand/reserved | 5 | 2
+campaign_claim rows | 2 | 2
+refused buyer, new session: subtotal 2000 discount 0 grand 2704
+hold again: 201 ok
+cart says:  []
+product page data: buybox 2000 campaign null

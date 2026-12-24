@@ -1,0 +1,17 @@
+Backend soak (power cut ended it after ~9 min, 08:42-08:51 UTC; planned 60 min)
+first vs last sample:
+  api_mb: 389 -> 598
+  workers_mb: 215 -> 220
+  realtime_mb: 108 -> 112
+  pg_total: 93 -> 93
+  pg_copy: 25 -> 25
+  redis7_mb: 7 -> 15
+  redis7_keys: 1029 -> 5969
+  bull_wait: 287 -> 4155
+  bull_failed: 0 -> 0
+  bull_delayed: 33 -> 33
+  outbox_unsent: 4 -> 9
+  open_sessions: 0 -> 0
+  active_holds: 0 -> 0
+  orders: 211 -> 760
+  api_log_mb: 0 -> 0

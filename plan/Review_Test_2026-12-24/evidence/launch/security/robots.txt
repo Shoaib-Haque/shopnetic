@@ -1,0 +1,48 @@
+== storefront robots
+User-Agent: *
+Allow: /
+Disallow: /api/
+Disallow: /account/
+Disallow: /cart/
+Disallow: /checkout/
+Disallow: /*/search
+
+Sitemap: http://127.0.0.1:3010/sitemap.xml
+
+== seller robots
+404
+<!DOCTYPE html><html id="__next_error__"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="preload" as="script" fetchPriority="low" href="/_next/static/chunks/%5Bturbopack%5D_browser_dev_hmr-client_hmr-client_ts_1jd-k39._.js"/><script src="/_next/static/chunks/1n1k_next_dist_compiled_next-devtools_index_0439yna.js" async=""></script><script src="/_next/static/chunks/1n1k_next_dist_compiled_react-dom_153towk._.js" async=""></script><script src="/_next/static/chunks/1n1k_next_dist_compiled_react-server-dom-turbopack_0z1i2qm._.js" async=""></script><script src="/_next/static/chunks/1n1k_next_dist_compiled_12cypzx._.js" async=""></script><script src="/_next/static/chunks/1n1k_next_dist_client_0roiylw._.js" async=""></script><script src="/_next/static/chunks/1n1k_next_dist_0f51nir._.js" async=""></script><script src="/_next/static/chunks/0zix_%40swc_helpers_cjs_0hi-e47._.js" async=""></script><script src="/_next/static/chunks/apps_seller_1anvha4._.js" async=""></script><script src="/_next/static/chunks/turbopack-apps_seller_12lgkg2._.js" async=""></script><meta name="robots" content="noindex"/><meta name="next-error" content="not-found"/><script src="/_next/static/chunks/1n1k_next_dist_build_polyfills_polyfill-nomodule.js" noModule=""></script></head><body><div hidden=""><!--$--><!--/$--></div><template data-next-error-message="NEXT_HTTP_ERROR_FALLBACK;404" data-next-error-digest="NEXT_HTTP_ERROR_FALLBACK;404" data-next-error-stack="Error: NEXT_HTTP_ERROR_FALLBACK;404
+    at LocaleLayout (about://React/Server/file:///var/www/html/idea/shopnetic-review/apps/seller/.next/dev/server/chunks/ssr/apps_seller_src_1ymv8b3._.js?93:41:811)
+    at resolveErrorDev (/var/www/html/idea/shopnetic-review/node_modules/.pnpm/next@16.3.3_@types+node@22.10.5_react-dom@19.2.8_react@19.2.8__react@19.2.8/node_modules/next/dist/compiled/next-server/app-page-turbo.runtime.dev.js:2:414793)
+    at processFullStringRow (/var/www/html/idea/shopnetic-review/node_modules/.pnpm/next@16.3.3_@types+node@22.10.5_react-dom@19.2.8_react@19.2.8__react@19.2.8/node_modules/next/dist/compiled/next-server/app-page-turbo.runtime.dev.js:2:435444)
+    at /var/www/html/idea/shopnetic-review/node_modules/.pnpm/next@16.3.3_@types+node@22.10.5_react-dom@19.2.8_react@19.2.8__react@19.2.8/node_modules/next/dist/compiled/next-server/app-page-turbo.runtime.dev.js:2:441681
+== admin robots
+404
+<!DOCTYPE html><html id="__next_error__"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="preload" as="script" fetchPriority="low" href="/_next/static/chunks/%5Bturbopack%5D_browser_dev_hmr-client_hmr-client_ts_1jd-k39._.js"/><script src="/_next/static/chunks/1n1k_next_dist_compiled_next-devtools_index_0439yna.js" async=""></script><script src="/_next/static/chunks/1n1k_next_dist_compiled_react-dom_153towk._.js" async=""></script><script src="/_next/static/chunks/1n1k_next_dist_compiled_react-server-dom-turbopack_0z1i2qm._.js" async=""></script><script src="/_next/static/chunks/1n1k_next_dist_compiled_12cypzx._.js" async=""></script><script src="/_next/static/chunks/1n1k_next_dist_client_0roiylw._.js" async=""></script><script src="/_next/static/chunks/1n1k_next_dist_0f51nir._.js" async=""></script><script src="/_next/static/chunks/0zix_%40swc_helpers_cjs_0hi-e47._.js" async=""></script><script src="/_next/static/chunks/apps_admin_1anvha4._.js" async=""></script><script src="/_next/static/chunks/turbopack-apps_admin_12lgkg2._.js" async=""></script><meta name="robots" content="noindex"/><meta name="next-error" content="not-found"/><script src="/_next/static/chunks/1n1k_next_dist_build_polyfills_polyfill-nomodule.js" noModule=""></script></head><body><div hidden=""><!--$--><!--/$--></div><template data-next-error-message="NEXT_HTTP_ERROR_FALLBACK;404" data-next-error-digest="NEXT_HTTP_ERROR_FALLBACK;404" data-next-error-stack="Error: NEXT_HTTP_ERROR_FALLBACK;404
+    at LocaleLayout (about://React/Server/file:///var/www/html/idea/shopnetic-review/apps/admin/.next/dev/server/chunks/ssr/_0ngr1lx._.js?39:30:810)
+    at resolveErrorDev (/var/www/html/idea/shopnetic-review/node_modules/.pnpm/next@16.3.3_@types+node@22.10.5_react-dom@19.2.8_react@19.2.8__react@19.2.8/node_modules/next/dist/compiled/next-server/app-page-turbo.runtime.dev.js:2:414793)
+    at processFullStringRow (/var/www/html/idea/shopnetic-review/node_modules/.pnpm/next@16.3.3_@types+node@22.10.5_react-dom@19.2.8_react@19.2.8__react@19.2.8/node_modules/next/dist/compiled/next-server/app-page-turbo.runtime.dev.js:2:435444)
+    at /var/www/html/idea/shopnetic-review/node_modules/.pnpm/next@16.3.3_@types+node@22.10.5_react-dom@19.2.8_react@19.2.8__react@19.2.8/node_modules/next/dist/compiled/next-server/app-page-turbo.runtime.dev.js:2:441681
+== sitemap
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url>
+<loc>http://127.0.0.1:3010/en</loc>
+<lastmod>2026-12-24T05:40:50.509Z</lastmod>
+<changefreq>daily</changefreq>
+<priority>1</priority>
+</url>
+<url>
+<loc>http://127.0.0.1:3010/en/c/home-kitchen</loc>
+<lastmod>2026-12-24T05:40:50.510Z</lastmod>
+<changefreq>daily</changefreq>
+<priority>0.8</priority>
+</url>
+<url>
+<loc>http://127.0.0.1:3010/en/c/cookware</loc>
+<lastmod>2026-12-24T05:40:50.510Z</lastmod>
+<changefreq>daily</changefreq>
+<priority>0.8</priority>
+</url>
+<url>
+<loc>http://127.0.0.1:3

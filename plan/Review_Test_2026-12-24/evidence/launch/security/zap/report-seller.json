@@ -1,0 +1,4041 @@
+{
+	"@programName": "ZAP",
+	"@version": "2.17.1",
+	"@generated": "Thu, 24 Dec 2026 06:03:24",
+	"created": "2026-12-24T06:03:24.124645746Z",
+	"insights":[
+		{
+			"level": "Medium",
+			"reason": "Exceeded High",
+			"site": "http://localhost:4020",
+			"key": "insight.code.4xx",
+			"description": "Percentage of responses with status code 4xx",
+			"statistic": "86"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://localhost:4020",
+			"key": "insight.code.2xx",
+			"description": "Percentage of responses with status code 2xx",
+			"statistic": "13"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://localhost:4020",
+			"key": "insight.endpoint.ctype.application/json",
+			"description": "Percentage of endpoints with content type application/json",
+			"statistic": "97"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://localhost:4020",
+			"key": "insight.endpoint.ctype.text/csv",
+			"description": "Percentage of endpoints with content type text/csv",
+			"statistic": "1"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://localhost:4020",
+			"key": "insight.endpoint.method.DELETE",
+			"description": "Percentage of endpoints with method DELETE",
+			"statistic": "2"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://localhost:4020",
+			"key": "insight.endpoint.method.GET",
+			"description": "Percentage of endpoints with method GET",
+			"statistic": "60"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://localhost:4020",
+			"key": "insight.endpoint.method.PATCH",
+			"description": "Percentage of endpoints with method PATCH",
+			"statistic": "3"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://localhost:4020",
+			"key": "insight.endpoint.method.POST",
+			"description": "Percentage of endpoints with method POST",
+			"statistic": "29"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://localhost:4020",
+			"key": "insight.endpoint.method.PUT",
+			"description": "Percentage of endpoints with method PUT",
+			"statistic": "4"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://localhost:4020",
+			"key": "insight.endpoint.total",
+			"description": "Count of total endpoints",
+			"statistic": "386"
+		}
+	],
+	"site":[ 
+		{
+			"@name": "http://localhost:4020",
+			"@host": "localhost",
+			"@port": "4020",
+			"@ssl": "false",
+			"alerts": [ 
+				{
+					"pluginid": "100000",
+					"alertRef": "100000-2",
+					"alert": "A Server Error response code was returned by the server",
+					"name": "A Server Error response code was returned by the server",
+					"riskcode": "1",
+					"confidence": "3",
+					"riskdesc": "Low (High)",
+					"desc": "<p>A response code of 500 was returned by the server.</p><p>This may indicate that the application is failing to handle unexpected input correctly.</p><p>Raised by the 'Alert on HTTP Response Code Error' script</p>",
+					"instances":[ 
+						{
+							"id": "34959",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals?q=%00",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "500",
+							"otherinfo": ""
+						},
+						{
+							"id": "34958",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals/product-options?q=%00",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals\/product-options (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "500",
+							"otherinfo": ""
+						},
+						{
+							"id": "34978",
+							"uri": "http://localhost:4020/seller/v1/coupons?q=%00",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "500",
+							"otherinfo": ""
+						},
+						{
+							"id": "34977",
+							"uri": "http://localhost:4020/seller/v1/coupons/co-funded?q=%00",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/co-funded (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "500",
+							"otherinfo": ""
+						},
+						{
+							"id": "149",
+							"uri": "http://localhost:4020/seller/v1/offers/4412357323393120338",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/4412357323393120338",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "500",
+							"otherinfo": ""
+						},
+						{
+							"id": "3028",
+							"uri": "http://localhost:4020/seller/v1/offers/import",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/import",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "500",
+							"otherinfo": ""
+						},
+						{
+							"id": "31171",
+							"uri": "http://localhost:4020/seller/v1/offers/import/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/import\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "500",
+							"otherinfo": ""
+						},
+						{
+							"id": "152",
+							"uri": "http://localhost:4020/seller/v1/offers/import/7197436629042909117",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/import\/7197436629042909117",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "500",
+							"otherinfo": ""
+						},
+						{
+							"id": "35021",
+							"uri": "http://localhost:4020/seller/v1/orders?q=%00",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "500",
+							"otherinfo": ""
+						},
+						{
+							"id": "35042",
+							"uri": "http://localhost:4020/seller/v1/spend-tiers?q=%00",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/spend-tiers (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "500",
+							"otherinfo": ""
+						},
+						{
+							"id": "35045",
+							"uri": "http://localhost:4020/seller/v1/volume-prices?q=%00",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "500",
+							"otherinfo": ""
+						},
+						{
+							"id": "35043",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/product-options?q=%00",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/product-options (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "500",
+							"otherinfo": ""
+						},
+						{
+							"id": "176",
+							"uri": "http://localhost:4020/seller/v1/warehouses/7618217151957244942",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/warehouses\/7618217151957244942",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "500",
+							"otherinfo": ""
+						}
+					],
+					"count": "13",
+					"systemic": false,
+					"solution": "",
+					"otherinfo": "",
+					"reference": "",
+					"cweid": "388",
+					"wascid": "20",
+					"sourceid": "39866"
+				},
+				{
+					"pluginid": "2",
+					"alertRef": "2",
+					"alert": "Private IP Disclosure",
+					"name": "Private IP Disclosure",
+					"riskcode": "1",
+					"confidence": "2",
+					"riskdesc": "Low (Medium)",
+					"desc": "<p>A private IP (such as 10.x.x.x, 172.x.x.x, 192.168.x.x) or an Amazon EC2 private hostname (for example, ip-10-0-56-78) has been found in the HTTP response body. This information might be helpful for further attacks targeting internal systems.</p>",
+					"instances":[ 
+						{
+							"id": "503",
+							"uri": "http://localhost:4020/seller/v1/offers/import/upload-url?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/import\/upload-url (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "192.168.68.126:4010",
+							"otherinfo": "192.168.68.126:4010\n"
+						}
+					],
+					"count": "1",
+					"systemic": false,
+					"solution": "<p>Remove the private IP address from the HTTP response body. For comments, use JSP/ASP/PHP comment instead of HTML/JavaScript comment which can be seen by client browsers.</p>",
+					"otherinfo": "<p>192.168.68.126:4010</p><p></p>",
+					"reference": "<p>https://datatracker.ietf.org/doc/html/rfc1918</p>",
+					"cweid": "497",
+					"wascid": "13",
+					"sourceid": "109"
+				},
+				{
+					"pluginid": "100001",
+					"alertRef": "100001",
+					"alert": "Unexpected Content-Type was returned",
+					"name": "Unexpected Content-Type was returned",
+					"riskcode": "1",
+					"confidence": "3",
+					"riskdesc": "Low (High)",
+					"desc": "<p>A Content-Type of text/csv was returned by the server.</p><p>This is not one of the types expected to be returned by an API.</p><p>Raised by the 'Alert on Unexpected Content Types' script</p>",
+					"instances":[ 
+						{
+							"id": "34999",
+							"uri": "http://localhost:4020/seller/v1/offers/export?=",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/export",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/csv",
+							"otherinfo": ""
+						},
+						{
+							"id": "67",
+							"uri": "http://localhost:4020/seller/v1/offers/export?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/export (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/csv",
+							"otherinfo": ""
+						},
+						{
+							"id": "31170",
+							"uri": "http://localhost:4020/seller/v1/offers/export/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/export\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/csv",
+							"otherinfo": ""
+						},
+						{
+							"id": "35000",
+							"uri": "http://localhost:4020/seller/v1/offers/import/template?=",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/import\/template",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/csv",
+							"otherinfo": ""
+						},
+						{
+							"id": "63",
+							"uri": "http://localhost:4020/seller/v1/offers/import/template?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/import\/template (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/csv",
+							"otherinfo": ""
+						},
+						{
+							"id": "31173",
+							"uri": "http://localhost:4020/seller/v1/offers/import/template/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/import\/template\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/csv",
+							"otherinfo": ""
+						},
+						{
+							"id": "35016",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/packing-slip?=",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/packing-slip",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "application/pdf",
+							"otherinfo": ""
+						},
+						{
+							"id": "2",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/packing-slip?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/packing-slip (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "application/pdf",
+							"otherinfo": ""
+						},
+						{
+							"id": "31181",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/packing-slip/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/packing-slip\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "application/pdf",
+							"otherinfo": ""
+						}
+					],
+					"count": "9",
+					"systemic": false,
+					"solution": "",
+					"otherinfo": "",
+					"reference": "",
+					"cweid": "-1",
+					"wascid": "-1",
+					"sourceid": "40020"
+				},
+				{
+					"pluginid": "100000",
+					"alertRef": "100000-1",
+					"alert": "A Client Error response code was returned by the server",
+					"name": "A Client Error response code was returned by the server",
+					"riskcode": "0",
+					"confidence": "3",
+					"riskdesc": "Informational (High)",
+					"desc": "<p>A response code of 404 was returned by the server.</p><p>This may indicate that the application is failing to handle unexpected input correctly.</p><p>Raised by the 'Alert on HTTP Response Code Error' script</p>",
+					"instances":[ 
+						{
+							"id": "21",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/files/21ea8e19-8242-43a3-9a5b-55afe66c6936?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/files\/21ea8e19-8242-43a3-9a5b-55afe66c6936 (q)",
+							"method": "DELETE",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31043",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/files/21ea8e19-8242-43a3-9a5b-55afe66c6936/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/files\/21ea8e19-8242-43a3-9a5b-55afe66c6936\/",
+							"method": "DELETE",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "74",
+							"uri": "http://localhost:4020/seller/v1/messaging/saved-replies/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/saved-replies\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)",
+							"method": "DELETE",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31057",
+							"uri": "http://localhost:4020/seller/v1/messaging/saved-replies/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/saved-replies\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "DELETE",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "90",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)",
+							"method": "DELETE",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31069",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "DELETE",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "28",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)",
+							"method": "DELETE",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31096",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "DELETE",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "99",
+							"uri": "http://localhost:4020/seller/v1/warehouses/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/warehouses\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)",
+							"method": "DELETE",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31097",
+							"uri": "http://localhost:4020/seller/v1/warehouses/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/warehouses\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "DELETE",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2799",
+							"uri": "http://localhost:4020",
+							"nodeName": "http:\/\/localhost:4020",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31100",
+							"uri": "http://localhost:4020/",
+							"nodeName": "http:\/\/localhost:4020\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "111",
+							"uri": "http://localhost:4020/3971498989337957338",
+							"nodeName": "http:\/\/localhost:4020\/3971498989337957338",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2800",
+							"uri": "http://localhost:4020/seller",
+							"nodeName": "http:\/\/localhost:4020\/seller",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31103",
+							"uri": "http://localhost:4020/seller/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "112",
+							"uri": "http://localhost:4020/seller/6011287147611838662",
+							"nodeName": "http:\/\/localhost:4020\/seller\/6011287147611838662",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2802",
+							"uri": "http://localhost:4020/seller/v1",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31105",
+							"uri": "http://localhost:4020/seller/v1/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "113",
+							"uri": "http://localhost:4020/seller/v1/725567931980283226",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/725567931980283226",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2804",
+							"uri": "http://localhost:4020/seller/v1/analytics",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/analytics",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31106",
+							"uri": "http://localhost:4020/seller/v1/analytics/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/analytics\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "114",
+							"uri": "http://localhost:4020/seller/v1/analytics/1557518374058092159",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/analytics\/1557518374058092159",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "115",
+							"uri": "http://localhost:4020/seller/v1/balance/3999723888675236436",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/balance\/3999723888675236436",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "16030",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals?q=%22%3Bprint%28chr%28122%29.chr%2897%29.chr%28112%29.chr%2895%29.chr%28116%29.chr%28111%29.chr%28107%29.chr%28101%29.chr%28110%29%29%3B%24var%3D%22",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "2893",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals\/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "46",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31109",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "117",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals/01a2a613-87cb-7783-a8dd-b06de3bafebf/2099390645069078037",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/2099390645069078037",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "35046",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals/01a2a613-87cb-7783-a8dd-b06de3bafebf/actuator/health",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/actuator\/health",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "116",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals/4018803201927098188",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals\/4018803201927098188",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "16032",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals/product-options?q=%22%3Bprint%28chr%28122%29.chr%2897%29.chr%28112%29.chr%2895%29.chr%28116%29.chr%28111%29.chr%28107%29.chr%28101%29.chr%28110%29%29%3B%24var%3D%22",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals\/product-options (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "2904",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "12",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31112",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "119",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf/6376337623113811626",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/6376337623113811626",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "13",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf/entries?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/entries (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "30628",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf/entries?q=%23set%28%24engine%3D%22%22%29%0A%23set%28%24proc%3D%24engine.getClass%28%29.forName%28%22java.lang.Runtime%22%29.getRuntime%28%29.exec%28%22sleep+15%22%29%29%0A%23set%28%24null%3D%24proc.waitFor%28%29%29%0A%24%7Bnull%7D",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/entries (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31114",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf/entries/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/entries\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "15",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf/offers?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/offers (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "30627",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf/offers?q=%23set%28%24engine%3D%22%22%29%0A%23set%28%24proc%3D%24engine.getClass%28%29.forName%28%22java.lang.Runtime%22%29.getRuntime%28%29.exec%28%22sleep+15%22%29%29%0A%23set%28%24null%3D%24proc.waitFor%28%29%29%0A%24%7Bnull%7D",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/offers (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31115",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf/offers/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/offers\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2915",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf/results",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/results",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "16",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf/results?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/results (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31117",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf/results/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/results\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "120",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf/results/4841109172054274495",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/results\/4841109172054274495",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf/results/export?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/results\/export (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31116",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf/results/export/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/results\/export\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "118",
+							"uri": "http://localhost:4020/seller/v1/campaigns/7513066752227308336",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/7513066752227308336",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2946",
+							"uri": "http://localhost:4020/seller/v1/campaigns/entries",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/entries",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31124",
+							"uri": "http://localhost:4020/seller/v1/campaigns/entries/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/entries\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "121",
+							"uri": "http://localhost:4020/seller/v1/campaigns/entries/215820656418597972",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/entries\/215820656418597972",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2947",
+							"uri": "http://localhost:4020/seller/v1/campaigns/entries/718bb915-48f9-46ad-9c94-cfa57a4d55de",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/entries\/718bb915-48f9-46ad-9c94-cfa57a4d55de",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31122",
+							"uri": "http://localhost:4020/seller/v1/campaigns/entries/718bb915-48f9-46ad-9c94-cfa57a4d55de/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/entries\/718bb915-48f9-46ad-9c94-cfa57a4d55de\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "122",
+							"uri": "http://localhost:4020/seller/v1/campaigns/entries/718bb915-48f9-46ad-9c94-cfa57a4d55de/7325972087340884365",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/entries\/718bb915-48f9-46ad-9c94-cfa57a4d55de\/7325972087340884365",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2949",
+							"uri": "http://localhost:4020/seller/v1/campaigns/entries/8c301cbb-53b7-4bec-854f-6a5d8a591766",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/entries\/8c301cbb-53b7-4bec-854f-6a5d8a591766",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31126",
+							"uri": "http://localhost:4020/seller/v1/campaigns/entries/8c301cbb-53b7-4bec-854f-6a5d8a591766/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/entries\/8c301cbb-53b7-4bec-854f-6a5d8a591766\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "123",
+							"uri": "http://localhost:4020/seller/v1/campaigns/entries/8c301cbb-53b7-4bec-854f-6a5d8a591766/4074673321986441623",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/entries\/8c301cbb-53b7-4bec-854f-6a5d8a591766\/4074673321986441623",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2950",
+							"uri": "http://localhost:4020/seller/v1/catalog",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/catalog",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31127",
+							"uri": "http://localhost:4020/seller/v1/catalog/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/catalog\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "124",
+							"uri": "http://localhost:4020/seller/v1/catalog/6750763356029074477",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/catalog\/6750763356029074477",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "16099",
+							"uri": "http://localhost:4020/seller/v1/coupons?q=%22%3Bprint%28chr%28122%29.chr%2897%29.chr%28112%29.chr%2895%29.chr%28116%29.chr%28111%29.chr%28107%29.chr%28101%29.chr%28110%29%29%3B%24var%3D%22",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "2960",
+							"uri": "http://localhost:4020/seller/v1/coupons/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31129",
+							"uri": "http://localhost:4020/seller/v1/coupons/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "126",
+							"uri": "http://localhost:4020/seller/v1/coupons/01a2a613-87cb-7783-a8dd-b06de3bafebf/4205745104402425881",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/4205745104402425881",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "125",
+							"uri": "http://localhost:4020/seller/v1/coupons/4053880081721115512",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/4053880081721115512",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "16098",
+							"uri": "http://localhost:4020/seller/v1/coupons/co-funded?q=%22%3Bprint%28chr%28122%29.chr%2897%29.chr%28112%29.chr%2895%29.chr%28116%29.chr%28111%29.chr%28107%29.chr%28101%29.chr%28110%29%29%3B%24var%3D%22",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/co-funded (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "2961",
+							"uri": "http://localhost:4020/seller/v1/coupons/co-funded/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/co-funded\/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31131",
+							"uri": "http://localhost:4020/seller/v1/coupons/co-funded/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/co-funded\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "128",
+							"uri": "http://localhost:4020/seller/v1/coupons/co-funded/01a2a613-87cb-7783-a8dd-b06de3bafebf/8399578843473887803",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/co-funded\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/8399578843473887803",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "127",
+							"uri": "http://localhost:4020/seller/v1/coupons/co-funded/4660892781668026664",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/co-funded\/4660892781668026664",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2962",
+							"uri": "http://localhost:4020/seller/v1/digital",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31134",
+							"uri": "http://localhost:4020/seller/v1/digital/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "129",
+							"uri": "http://localhost:4020/seller/v1/digital/8956816328809134844",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/8956816328809134844",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2963",
+							"uri": "http://localhost:4020/seller/v1/digital/offers",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31135",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2964",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "18",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53 (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31139",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "131",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/1411293129929586185",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/1411293129929586185",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2965",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/files",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/files",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31138",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/files/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/files\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "132",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/files/5574472722026973480",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/files\/5574472722026973480",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2966",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/keys",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/keys",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "22",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/keys?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/keys (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31143",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/keys/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/keys\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "133",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/keys/3703802887725821199",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/keys\/3703802887725821199",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2967",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/keys/c893e0df-ae3b-4ec8-81f2-e48724ad3a81",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/keys\/c893e0df-ae3b-4ec8-81f2-e48724ad3a81",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31142",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/keys/c893e0df-ae3b-4ec8-81f2-e48724ad3a81/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/keys\/c893e0df-ae3b-4ec8-81f2-e48724ad3a81\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "134",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/keys/c893e0df-ae3b-4ec8-81f2-e48724ad3a81/8242671769930798062",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/keys\/c893e0df-ae3b-4ec8-81f2-e48724ad3a81\/8242671769930798062",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "130",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/4992603464247303749",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/4992603464247303749",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2988",
+							"uri": "http://localhost:4020/seller/v1/disputes/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/disputes\/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31147",
+							"uri": "http://localhost:4020/seller/v1/disputes/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/disputes\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "136",
+							"uri": "http://localhost:4020/seller/v1/disputes/01a2a613-87cb-7783-a8dd-b06de3bafebf/3196753020847044550",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/disputes\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/3196753020847044550",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "135",
+							"uri": "http://localhost:4020/seller/v1/disputes/6944449443439275715",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/disputes\/6944449443439275715",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "137",
+							"uri": "http://localhost:4020/seller/v1/health/1856051643180716293",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/health\/1856051643180716293",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2989",
+							"uri": "http://localhost:4020/seller/v1/health/appeals",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/health\/appeals",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31149",
+							"uri": "http://localhost:4020/seller/v1/health/appeals/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/health\/appeals\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "138",
+							"uri": "http://localhost:4020/seller/v1/health/appeals/6420181096319916192",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/health\/appeals\/6420181096319916192",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "139",
+							"uri": "http://localhost:4020/seller/v1/kyc/5695868842460625279",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/kyc\/5695868842460625279",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2990",
+							"uri": "http://localhost:4020/seller/v1/kyc/documents",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/kyc\/documents",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31152",
+							"uri": "http://localhost:4020/seller/v1/kyc/documents/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/kyc\/documents\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2991",
+							"uri": "http://localhost:4020/seller/v1/kyc/documents/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/kyc\/documents\/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31153",
+							"uri": "http://localhost:4020/seller/v1/kyc/documents/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/kyc\/documents\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "141",
+							"uri": "http://localhost:4020/seller/v1/kyc/documents/01a2a613-87cb-7783-a8dd-b06de3bafebf/2812456525501459887",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/kyc\/documents\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/2812456525501459887",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "81",
+							"uri": "http://localhost:4020/seller/v1/kyc/documents/01a2a613-87cb-7783-a8dd-b06de3bafebf/view-url?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/kyc\/documents\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/view-url (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31154",
+							"uri": "http://localhost:4020/seller/v1/kyc/documents/01a2a613-87cb-7783-a8dd-b06de3bafebf/view-url/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/kyc\/documents\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/view-url\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "140",
+							"uri": "http://localhost:4020/seller/v1/kyc/documents/244544579270746491",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/kyc\/documents\/244544579270746491",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "142",
+							"uri": "http://localhost:4020/seller/v1/me/8904233537754507077",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/me\/8904233537754507077",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "3002",
+							"uri": "http://localhost:4020/seller/v1/messaging",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31156",
+							"uri": "http://localhost:4020/seller/v1/messaging/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "143",
+							"uri": "http://localhost:4020/seller/v1/messaging/7505037616630277526",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/7505037616630277526",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "144",
+							"uri": "http://localhost:4020/seller/v1/messaging/blocks/6691505141360641215",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/blocks\/6691505141360641215",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "145",
+							"uri": "http://localhost:4020/seller/v1/messaging/saved-replies/8330404731186284878",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/saved-replies\/8330404731186284878",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "30770",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads?q=%23set%28%24engine%3D%22%22%29%0A%23set%28%24proc%3D%24engine.getClass%28%29.forName%28%22java.lang.Runtime%22%29.getRuntime%28%29.exec%28%22sleep+15%22%29%29%0A%23set%28%24null%3D%24proc.waitFor%28%29%29%0A%24%7Bnull%7D",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "3003",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31159",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "147",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/1855484452417903062",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/1855484452417903062",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "3004",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/attachments",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/attachments",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31160",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/attachments/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/attachments\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "73",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/attachments/01a2786f-f23f-7ba2-a410-8484586f5a7a?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/attachments\/01a2786f-f23f-7ba2-a410-8484586f5a7a (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31161",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/attachments/01a2786f-f23f-7ba2-a410-8484586f5a7a/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/attachments\/01a2786f-f23f-7ba2-a410-8484586f5a7a\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "148",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/attachments/5580448564935730783",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/attachments\/5580448564935730783",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "69",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/messages?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/messages (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31162",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/messages/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/messages\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "146",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/5761796273796591730",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/5761796273796591730",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "30840",
+							"uri": "http://localhost:4020/seller/v1/offers?q=%23set%28%24engine%3D%22%22%29%0A%23set%28%24proc%3D%24engine.getClass%28%29.forName%28%22java.lang.Runtime%22%29.getRuntime%28%29.exec%28%22sleep+15%22%29%29%0A%23set%28%24null%3D%24proc.waitFor%28%29%29%0A%24%7Bnull%7D",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "3019",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "89",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31166",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "150",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/4517852953765038642",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/4517852953765038642",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "93",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/buybox?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/buybox (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31167",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/buybox/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/buybox\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "3026",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/stock",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/stock",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31165",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/stock/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/stock\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "151",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/stock/1513672059256762979",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/stock\/1513672059256762979",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "66",
+							"uri": "http://localhost:4020/seller/v1/offers/import/be372b20-59bd-4de3-8816-8033c9c4ed26?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/import\/be372b20-59bd-4de3-8816-8033c9c4ed26 (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31172",
+							"uri": "http://localhost:4020/seller/v1/offers/import/be372b20-59bd-4de3-8816-8033c9c4ed26/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/import\/be372b20-59bd-4de3-8816-8033c9c4ed26\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "3101",
+							"uri": "http://localhost:4020/seller/v1/orders?q=http%3A%2F%2Fwww.google.com%2Fsearch%3Fq%3DZAP",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "154",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/6552876519104301719",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/6552876519104301719",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "3078",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/documents",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/documents",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31176",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/documents/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/documents\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "155",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/documents/3657026188272566488",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/documents\/3657026188272566488",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "3079",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/documents/771c6af2-3301-4612-946f-43d5f59dcf24",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/documents\/771c6af2-3301-4612-946f-43d5f59dcf24",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31177",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/documents/771c6af2-3301-4612-946f-43d5f59dcf24/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/documents\/771c6af2-3301-4612-946f-43d5f59dcf24\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "156",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/documents/771c6af2-3301-4612-946f-43d5f59dcf24/35330860177055910",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/documents\/771c6af2-3301-4612-946f-43d5f59dcf24\/35330860177055910",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "1",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/documents/771c6af2-3301-4612-946f-43d5f59dcf24/download?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/documents\/771c6af2-3301-4612-946f-43d5f59dcf24\/download (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31178",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/documents/771c6af2-3301-4612-946f-43d5f59dcf24/download/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/documents\/771c6af2-3301-4612-946f-43d5f59dcf24\/download\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "153",
+							"uri": "http://localhost:4020/seller/v1/orders/5975565708700887334",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/5975565708700887334",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "3100",
+							"uri": "http://localhost:4020/seller/v1/products",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/products",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31180",
+							"uri": "http://localhost:4020/seller/v1/products/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/products\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "157",
+							"uri": "http://localhost:4020/seller/v1/products/1892143865929850769",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/products\/1892143865929850769",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "158",
+							"uri": "http://localhost:4020/seller/v1/products/proposed/7091745934793386061",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/products\/proposed\/7091745934793386061",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "3103",
+							"uri": "http://localhost:4020/seller/v1/reports",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31183",
+							"uri": "http://localhost:4020/seller/v1/reports/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "159",
+							"uri": "http://localhost:4020/seller/v1/reports/7944499255110730110",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/7944499255110730110",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "3104",
+							"uri": "http://localhost:4020/seller/v1/reports/money",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/money",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "107",
+							"uri": "http://localhost:4020/seller/v1/reports/money?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/money (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31186",
+							"uri": "http://localhost:4020/seller/v1/reports/money/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/money\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "160",
+							"uri": "http://localhost:4020/seller/v1/reports/money/5478685278501322065",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/money\/5478685278501322065",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "110",
+							"uri": "http://localhost:4020/seller/v1/reports/money/export?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/money\/export (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31185",
+							"uri": "http://localhost:4020/seller/v1/reports/money/export/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/money\/export\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "3115",
+							"uri": "http://localhost:4020/seller/v1/reports/products",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/products",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "106",
+							"uri": "http://localhost:4020/seller/v1/reports/products?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/products (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31189",
+							"uri": "http://localhost:4020/seller/v1/reports/products/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/products\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "161",
+							"uri": "http://localhost:4020/seller/v1/reports/products/6015740920443656252",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/products\/6015740920443656252",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "109",
+							"uri": "http://localhost:4020/seller/v1/reports/products/export?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/products\/export (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31192",
+							"uri": "http://localhost:4020/seller/v1/reports/products/export/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/products\/export\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "3136",
+							"uri": "http://localhost:4020/seller/v1/reports/sales",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/sales",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "105",
+							"uri": "http://localhost:4020/seller/v1/reports/sales?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/sales (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31193",
+							"uri": "http://localhost:4020/seller/v1/reports/sales/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/sales\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "162",
+							"uri": "http://localhost:4020/seller/v1/reports/sales/5082795866814101647",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/sales\/5082795866814101647",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "108",
+							"uri": "http://localhost:4020/seller/v1/reports/sales/export?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/sales\/export (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31194",
+							"uri": "http://localhost:4020/seller/v1/reports/sales/export/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reports\/sales\/export\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "163",
+							"uri": "http://localhost:4020/seller/v1/returns/4221669850473652497",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/returns\/4221669850473652497",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "164",
+							"uri": "http://localhost:4020/seller/v1/returns/RT-261214-499Z41/3014937491774699104",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/returns\/RT-261214-499Z41\/3014937491774699104",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "3167",
+							"uri": "http://localhost:4020/seller/v1/reviews/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reviews\/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31197",
+							"uri": "http://localhost:4020/seller/v1/reviews/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reviews\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "166",
+							"uri": "http://localhost:4020/seller/v1/reviews/01a2a613-87cb-7783-a8dd-b06de3bafebf/613432438942148664",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reviews\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/613432438942148664",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "165",
+							"uri": "http://localhost:4020/seller/v1/reviews/4268767382376875292",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reviews\/4268767382376875292",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "3168",
+							"uri": "http://localhost:4020/seller/v1/reviews/questions/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reviews\/questions\/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31199",
+							"uri": "http://localhost:4020/seller/v1/reviews/questions/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reviews\/questions\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "168",
+							"uri": "http://localhost:4020/seller/v1/reviews/questions/01a2a613-87cb-7783-a8dd-b06de3bafebf/7105822755167606175",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reviews\/questions\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/7105822755167606175",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "167",
+							"uri": "http://localhost:4020/seller/v1/reviews/questions/6367821338924554786",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reviews\/questions\/6367821338924554786",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "3169",
+							"uri": "http://localhost:4020/seller/v1/shops",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/shops",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31201",
+							"uri": "http://localhost:4020/seller/v1/shops/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/shops\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "169",
+							"uri": "http://localhost:4020/seller/v1/shops/8136087653038350479",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/shops\/8136087653038350479",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "16285",
+							"uri": "http://localhost:4020/seller/v1/spend-tiers?q=%22%3Bprint%28chr%28122%29.chr%2897%29.chr%28112%29.chr%2895%29.chr%28116%29.chr%28111%29.chr%28107%29.chr%28101%29.chr%28110%29%29%3B%24var%3D%22",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/spend-tiers (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "3170",
+							"uri": "http://localhost:4020/seller/v1/spend-tiers/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/spend-tiers\/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31203",
+							"uri": "http://localhost:4020/seller/v1/spend-tiers/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/spend-tiers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "171",
+							"uri": "http://localhost:4020/seller/v1/spend-tiers/01a2a613-87cb-7783-a8dd-b06de3bafebf/8978968342300321228",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/spend-tiers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/8978968342300321228",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "170",
+							"uri": "http://localhost:4020/seller/v1/spend-tiers/3290962679233585930",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/spend-tiers\/3290962679233585930",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "3171",
+							"uri": "http://localhost:4020/seller/v1/variants",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/variants",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31206",
+							"uri": "http://localhost:4020/seller/v1/variants/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/variants\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "3172",
+							"uri": "http://localhost:4020/seller/v1/variants/4aa74181-0f60-4e78-9cc8-c6a7a42a1697",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/variants\/4aa74181-0f60-4e78-9cc8-c6a7a42a1697",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31207",
+							"uri": "http://localhost:4020/seller/v1/variants/4aa74181-0f60-4e78-9cc8-c6a7a42a1697/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/variants\/4aa74181-0f60-4e78-9cc8-c6a7a42a1697\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "173",
+							"uri": "http://localhost:4020/seller/v1/variants/4aa74181-0f60-4e78-9cc8-c6a7a42a1697/4133042058130686804",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/variants\/4aa74181-0f60-4e78-9cc8-c6a7a42a1697\/4133042058130686804",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "102",
+							"uri": "http://localhost:4020/seller/v1/variants/4aa74181-0f60-4e78-9cc8-c6a7a42a1697/tax-code?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/variants\/4aa74181-0f60-4e78-9cc8-c6a7a42a1697\/tax-code (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31208",
+							"uri": "http://localhost:4020/seller/v1/variants/4aa74181-0f60-4e78-9cc8-c6a7a42a1697/tax-code/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/variants\/4aa74181-0f60-4e78-9cc8-c6a7a42a1697\/tax-code\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "172",
+							"uri": "http://localhost:4020/seller/v1/variants/8528584775436900174",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/variants\/8528584775436900174",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "16312",
+							"uri": "http://localhost:4020/seller/v1/volume-prices?q=%22%3Bprint%28chr%28122%29.chr%2897%29.chr%28112%29.chr%2895%29.chr%28116%29.chr%28111%29.chr%28107%29.chr%28101%29.chr%28110%29%29%3B%24var%3D%22",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "3175",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/01a2a613-87cb-7783-a8dd-b06de3bafebf",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "26",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31210",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "175",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/01a2a613-87cb-7783-a8dd-b06de3bafebf/4209730834163990217",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/4209730834163990217",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "174",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/7795259770319888790",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/7795259770319888790",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "16294",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/product-options?q=%22%3Bprint%28chr%28122%29.chr%2897%29.chr%28112%29.chr%2895%29.chr%28116%29.chr%28111%29.chr%28107%29.chr%28101%29.chr%28110%29%29%3B%24var%3D%22",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/product-options (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "98",
+							"uri": "http://localhost:4020/seller/v1/warehouses/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/warehouses\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31212",
+							"uri": "http://localhost:4020/seller/v1/warehouses/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/warehouses\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "86",
+							"uri": "http://localhost:4020/seller/v1/me/shop?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/me\/shop (q)({text,expectedUpdatedAt,name})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "409",
+							"otherinfo": ""
+						},
+						{
+							"id": "31053",
+							"uri": "http://localhost:4020/seller/v1/me/shop/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/me\/shop\/ ()({text,expectedUpdatedAt,name})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "409",
+							"otherinfo": ""
+						},
+						{
+							"id": "75",
+							"uri": "http://localhost:4020/seller/v1/messaging/saved-replies/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/saved-replies\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)({text,expectedUpdatedAt,name})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "1281",
+							"uri": "http://localhost:4020/seller/v1/messaging/saved-replies/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/saved-replies\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)({text,expectedUpdatedAt,name})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31056",
+							"uri": "http://localhost:4020/seller/v1/messaging/saved-replies/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/saved-replies\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/ ()({text,expectedUpdatedAt,name})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "91",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)({text,expectedUpdatedAt,name})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31070",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/ ()({text,expectedUpdatedAt,name})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "96",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/stock?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/stock (q)({text,expectedUpdatedAt,name})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31067",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/stock/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/stock\/ ()({text,expectedUpdatedAt,name})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "95",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/stock/01a21092-d516-7991-b670-04ba3e861407?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/stock\/01a21092-d516-7991-b670-04ba3e861407 (q)({text,expectedUpdatedAt,name})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31065",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/stock/01a21092-d516-7991-b670-04ba3e861407/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/stock\/01a21092-d516-7991-b670-04ba3e861407\/ ()({text,expectedUpdatedAt,name})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "100",
+							"uri": "http://localhost:4020/seller/v1/warehouses/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/warehouses\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)({text,expectedUpdatedAt,name})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "30541",
+							"uri": "http://localhost:4020/seller/v1/warehouses/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/warehouses\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)({text,expectedUpdatedAt,name})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31107",
+							"uri": "http://localhost:4020/seller/v1/warehouses/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/warehouses\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/ ()({text,expectedUpdatedAt,name})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "23058",
+							"uri": "http://localhost:4020/computeMetadata/v1/?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/computeMetadata\/v1\/ (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "23056",
+							"uri": "http://localhost:4020/latest/meta-data/?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/latest\/meta-data\/ (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "23074",
+							"uri": "http://localhost:4020/metadata/instance?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/metadata\/instance (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "23077",
+							"uri": "http://localhost:4020/metadata/v1?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/metadata\/v1 (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "23063",
+							"uri": "http://localhost:4020/opc/v1/instance/?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/opc\/v1\/instance\/ (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "23067",
+							"uri": "http://localhost:4020/opc/v2/instance/?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/opc\/v2\/instance\/ (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "23079",
+							"uri": "http://localhost:4020/openstack/latest/meta_data.json?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/openstack\/latest\/meta_data.json (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "45",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31030",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "48",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals/01a2a613-87cb-7783-a8dd-b06de3bafebf/pause?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/pause (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31028",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals/01a2a613-87cb-7783-a8dd-b06de3bafebf/pause/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/pause\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "49",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals/01a2a613-87cb-7783-a8dd-b06de3bafebf/resume?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/resume (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31029",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals/01a2a613-87cb-7783-a8dd-b06de3bafebf/resume/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/resume\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "14",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf/entries?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/entries (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31032",
+							"uri": "http://localhost:4020/seller/v1/campaigns/01a2a613-87cb-7783-a8dd-b06de3bafebf/entries/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/entries\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "10",
+							"uri": "http://localhost:4020/seller/v1/campaigns/entries/718bb915-48f9-46ad-9c94-cfa57a4d55de/accept?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/entries\/718bb915-48f9-46ad-9c94-cfa57a4d55de\/accept (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "435",
+							"uri": "http://localhost:4020/seller/v1/campaigns/entries/718bb915-48f9-46ad-9c94-cfa57a4d55de/accept?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/entries\/718bb915-48f9-46ad-9c94-cfa57a4d55de\/accept (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31034",
+							"uri": "http://localhost:4020/seller/v1/campaigns/entries/718bb915-48f9-46ad-9c94-cfa57a4d55de/accept/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/entries\/718bb915-48f9-46ad-9c94-cfa57a4d55de\/accept\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "11",
+							"uri": "http://localhost:4020/seller/v1/campaigns/entries/8c301cbb-53b7-4bec-854f-6a5d8a591766/withdraw?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/entries\/8c301cbb-53b7-4bec-854f-6a5d8a591766\/withdraw (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "436",
+							"uri": "http://localhost:4020/seller/v1/campaigns/entries/8c301cbb-53b7-4bec-854f-6a5d8a591766/withdraw?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/entries\/8c301cbb-53b7-4bec-854f-6a5d8a591766\/withdraw (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31035",
+							"uri": "http://localhost:4020/seller/v1/campaigns/entries/8c301cbb-53b7-4bec-854f-6a5d8a591766/withdraw/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns\/entries\/8c301cbb-53b7-4bec-854f-6a5d8a591766\/withdraw\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "32",
+							"uri": "http://localhost:4020/seller/v1/coupons?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31040",
+							"uri": "http://localhost:4020/seller/v1/coupons/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "36",
+							"uri": "http://localhost:4020/seller/v1/coupons/01a2a613-87cb-7783-a8dd-b06de3bafebf/pause?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/pause (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31033",
+							"uri": "http://localhost:4020/seller/v1/coupons/01a2a613-87cb-7783-a8dd-b06de3bafebf/pause/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/pause\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "37",
+							"uri": "http://localhost:4020/seller/v1/coupons/01a2a613-87cb-7783-a8dd-b06de3bafebf/resume?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/resume (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31036",
+							"uri": "http://localhost:4020/seller/v1/coupons/01a2a613-87cb-7783-a8dd-b06de3bafebf/resume/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/resume\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "33",
+							"uri": "http://localhost:4020/seller/v1/coupons/co-funded/01a2a613-87cb-7783-a8dd-b06de3bafebf/accept?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/co-funded\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/accept (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31038",
+							"uri": "http://localhost:4020/seller/v1/coupons/co-funded/01a2a613-87cb-7783-a8dd-b06de3bafebf/accept/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/co-funded\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/accept\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "34",
+							"uri": "http://localhost:4020/seller/v1/coupons/co-funded/01a2a613-87cb-7783-a8dd-b06de3bafebf/stop?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/co-funded\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/stop (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31039",
+							"uri": "http://localhost:4020/seller/v1/coupons/co-funded/01a2a613-87cb-7783-a8dd-b06de3bafebf/stop/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/co-funded\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/stop\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "20",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/files?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/files (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31041",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/files/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/files\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "19",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/files/upload-url?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/files\/upload-url (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31042",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/files/upload-url/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/files\/upload-url\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "23",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/keys?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/keys (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31047",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/keys/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/keys\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "24",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/keys/c893e0df-ae3b-4ec8-81f2-e48724ad3a81/withdraw?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/keys\/c893e0df-ae3b-4ec8-81f2-e48724ad3a81\/withdraw (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31045",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/keys/c893e0df-ae3b-4ec8-81f2-e48724ad3a81/withdraw/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/keys\/c893e0df-ae3b-4ec8-81f2-e48724ad3a81\/withdraw\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "50",
+							"uri": "http://localhost:4020/seller/v1/disputes/01a2a613-87cb-7783-a8dd-b06de3bafebf/respond?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/disputes\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/respond (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31046",
+							"uri": "http://localhost:4020/seller/v1/disputes/01a2a613-87cb-7783-a8dd-b06de3bafebf/respond/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/disputes\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/respond\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "83",
+							"uri": "http://localhost:4020/seller/v1/health/appeals?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/health\/appeals (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31048",
+							"uri": "http://localhost:4020/seller/v1/health/appeals/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/health\/appeals\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "82",
+							"uri": "http://localhost:4020/seller/v1/health/appeals/upload-url?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/health\/appeals\/upload-url (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31044",
+							"uri": "http://localhost:4020/seller/v1/health/appeals/upload-url/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/health\/appeals\/upload-url\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "80",
+							"uri": "http://localhost:4020/seller/v1/kyc/documents?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/kyc\/documents (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31050",
+							"uri": "http://localhost:4020/seller/v1/kyc/documents/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/kyc\/documents\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "79",
+							"uri": "http://localhost:4020/seller/v1/kyc/upload-url?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/kyc\/upload-url (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31051",
+							"uri": "http://localhost:4020/seller/v1/kyc/upload-url/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/kyc\/upload-url\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "77",
+							"uri": "http://localhost:4020/seller/v1/messaging/blocks?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/blocks (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31054",
+							"uri": "http://localhost:4020/seller/v1/messaging/blocks/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/blocks\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "1296",
+							"uri": "http://localhost:4020/seller/v1/messaging/saved-replies?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/saved-replies (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31058",
+							"uri": "http://localhost:4020/seller/v1/messaging/saved-replies/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/saved-replies\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "76",
+							"uri": "http://localhost:4020/seller/v1/messaging/saved-replies/reorder?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/saved-replies\/reorder (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31055",
+							"uri": "http://localhost:4020/seller/v1/messaging/saved-replies/reorder/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/saved-replies\/reorder\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "68",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31063",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "70",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/messages?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/messages (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31061",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/messages/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/messages\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "71",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/read?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/read (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31062",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/read/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/read\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "78",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/report?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/report (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31060",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/report/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/report\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "72",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/upload-url?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/upload-url (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31059",
+							"uri": "http://localhost:4020/seller/v1/messaging/threads/01a2a613-87cb-7783-a8dd-b06de3bafebf/upload-url/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/messaging\/threads\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/upload-url\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "88",
+							"uri": "http://localhost:4020/seller/v1/offers?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31073",
+							"uri": "http://localhost:4020/seller/v1/offers/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "92",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/restore?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/restore (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31066",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/restore/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/restore\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "65",
+							"uri": "http://localhost:4020/seller/v1/offers/import/commit?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/import\/commit (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31068",
+							"uri": "http://localhost:4020/seller/v1/offers/import/commit/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/import\/commit\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "64",
+							"uri": "http://localhost:4020/seller/v1/offers/import/dry-run?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/import\/dry-run (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31071",
+							"uri": "http://localhost:4020/seller/v1/offers/import/dry-run/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/import\/dry-run\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "7",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/cancel?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/cancel (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31074",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/cancel/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/cancel\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "3",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/confirm?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/confirm (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31077",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/confirm/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/confirm\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "4",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/pack?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/pack (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31076",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/pack/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/pack\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "6",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/received-back?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/received-back (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31075",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/received-back/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/received-back\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "5",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/split?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/split (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31081",
+							"uri": "http://localhost:4020/seller/v1/orders/01a2a613-87cb-7783-a8dd-b06de3bafebf/split/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/split\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "101",
+							"uri": "http://localhost:4020/seller/v1/products/propose?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/products\/propose (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31078",
+							"uri": "http://localhost:4020/seller/v1/products/propose/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/products\/propose\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "84",
+							"uri": "http://localhost:4020/seller/v1/register?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/register (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31080",
+							"uri": "http://localhost:4020/seller/v1/register/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/register\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "85",
+							"uri": "http://localhost:4020/seller/v1/resubmit?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/resubmit (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31084",
+							"uri": "http://localhost:4020/seller/v1/resubmit/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/resubmit\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "9",
+							"uri": "http://localhost:4020/seller/v1/returns/RT-261214-499Z41/inspect?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/returns\/RT-261214-499Z41\/inspect (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31082",
+							"uri": "http://localhost:4020/seller/v1/returns/RT-261214-499Z41/inspect/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/returns\/RT-261214-499Z41\/inspect\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "8",
+							"uri": "http://localhost:4020/seller/v1/returns/upload-url?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/returns\/upload-url (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31083",
+							"uri": "http://localhost:4020/seller/v1/returns/upload-url/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/returns\/upload-url\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "51",
+							"uri": "http://localhost:4020/seller/v1/reviews/01a2a613-87cb-7783-a8dd-b06de3bafebf/reply?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reviews\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/reply (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31085",
+							"uri": "http://localhost:4020/seller/v1/reviews/01a2a613-87cb-7783-a8dd-b06de3bafebf/reply/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reviews\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/reply\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "52",
+							"uri": "http://localhost:4020/seller/v1/reviews/questions/01a2a613-87cb-7783-a8dd-b06de3bafebf/answer?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reviews\/questions\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/answer (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31086",
+							"uri": "http://localhost:4020/seller/v1/reviews/questions/01a2a613-87cb-7783-a8dd-b06de3bafebf/answer/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/reviews\/questions\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/answer\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "38",
+							"uri": "http://localhost:4020/seller/v1/spend-tiers?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/spend-tiers (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31091",
+							"uri": "http://localhost:4020/seller/v1/spend-tiers/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/spend-tiers\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "40",
+							"uri": "http://localhost:4020/seller/v1/spend-tiers/01a2a613-87cb-7783-a8dd-b06de3bafebf/pause?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/spend-tiers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/pause (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31087",
+							"uri": "http://localhost:4020/seller/v1/spend-tiers/01a2a613-87cb-7783-a8dd-b06de3bafebf/pause/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/spend-tiers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/pause\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "44",
+							"uri": "http://localhost:4020/seller/v1/spend-tiers/01a2a613-87cb-7783-a8dd-b06de3bafebf/resume?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/spend-tiers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/resume (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31088",
+							"uri": "http://localhost:4020/seller/v1/spend-tiers/01a2a613-87cb-7783-a8dd-b06de3bafebf/resume/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/spend-tiers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/resume\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "25",
+							"uri": "http://localhost:4020/seller/v1/volume-prices?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31095",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "29",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/01a2a613-87cb-7783-a8dd-b06de3bafebf/pause?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/pause (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31090",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/01a2a613-87cb-7783-a8dd-b06de3bafebf/pause/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/pause\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/01a2a613-87cb-7783-a8dd-b06de3bafebf/restore?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/restore (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "31093",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/01a2a613-87cb-7783-a8dd-b06de3bafebf/restore/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/restore\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "30",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/01a2a613-87cb-7783-a8dd-b06de3bafebf/resume?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/resume (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31092",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/01a2a613-87cb-7783-a8dd-b06de3bafebf/resume/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/resume\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "97",
+							"uri": "http://localhost:4020/seller/v1/warehouses?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/warehouses (q)({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31102",
+							"uri": "http://localhost:4020/seller/v1/warehouses/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/warehouses\/ ()({text,expectedUpdatedAt,name})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "47",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "276",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31031",
+							"uri": "http://localhost:4020/seller/v1/bogo-deals/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/bogo-deals\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/ ()({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "35",
+							"uri": "http://localhost:4020/seller/v1/coupons/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "581",
+							"uri": "http://localhost:4020/seller/v1/coupons/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31037",
+							"uri": "http://localhost:4020/seller/v1/coupons/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/coupons\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/ ()({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "87",
+							"uri": "http://localhost:4020/seller/v1/me/business-address?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/me\/business-address (q)({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31049",
+							"uri": "http://localhost:4020/seller/v1/me/business-address/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/me\/business-address\/ ()({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "104",
+							"uri": "http://localhost:4020/seller/v1/me/policy?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/me\/policy (q)({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31052",
+							"uri": "http://localhost:4020/seller/v1/me/policy/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/me\/policy\/ ()({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "94",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/stock/01a21092-d516-7991-b670-04ba3e861407?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/stock\/01a21092-d516-7991-b670-04ba3e861407 (q)({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31064",
+							"uri": "http://localhost:4020/seller/v1/offers/01a2a613-87cb-7783-a8dd-b06de3bafebf/stock/01a21092-d516-7991-b670-04ba3e861407/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/offers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/stock\/01a21092-d516-7991-b670-04ba3e861407\/ ()({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "0",
+							"uri": "http://localhost:4020/seller/v1/order-settings?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/order-settings (q)({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31072",
+							"uri": "http://localhost:4020/seller/v1/order-settings/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/order-settings\/ ()({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "103",
+							"uri": "http://localhost:4020/seller/v1/products/proposed/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/products\/proposed\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31079",
+							"uri": "http://localhost:4020/seller/v1/products/proposed/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/products\/proposed\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/ ()({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "39",
+							"uri": "http://localhost:4020/seller/v1/spend-tiers/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/spend-tiers\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2501",
+							"uri": "http://localhost:4020/seller/v1/spend-tiers/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/spend-tiers\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31089",
+							"uri": "http://localhost:4020/seller/v1/spend-tiers/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/spend-tiers\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/ ()({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "27",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/01a2a613-87cb-7783-a8dd-b06de3bafebf?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/01a2a613-87cb-7783-a8dd-b06de3bafebf (q)({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31094",
+							"uri": "http://localhost:4020/seller/v1/volume-prices/01a2a613-87cb-7783-a8dd-b06de3bafebf/",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/volume-prices\/01a2a613-87cb-7783-a8dd-b06de3bafebf\/ ()({text,expectedUpdatedAt,name})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						}
+					],
+					"count": "356",
+					"systemic": false,
+					"solution": "",
+					"otherinfo": "",
+					"reference": "",
+					"cweid": "388",
+					"wascid": "20",
+					"sourceid": "47"
+				},
+				{
+					"pluginid": "10049",
+					"alertRef": "10049-1",
+					"alert": "Non-Storable Content",
+					"name": "Non-Storable Content",
+					"riskcode": "0",
+					"confidence": "2",
+					"riskdesc": "Informational (Medium)",
+					"desc": "<p>The response contents are not storable by caching components such as proxy servers. If the response does not contain sensitive, personal or user-specific information, it may benefit from being stored and cached, to improve performance.</p>",
+					"instances":[ 
+						{
+							"id": "53",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53/files/21ea8e19-8242-43a3-9a5b-55afe66c6936?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53\/files\/21ea8e19-8242-43a3-9a5b-55afe66c6936 (q)",
+							"method": "DELETE",
+							"param": "",
+							"attack": "",
+							"evidence": "DELETE ",
+							"otherinfo": ""
+						},
+						{
+							"id": "41",
+							"uri": "http://localhost:4020/seller/v1/campaigns?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/campaigns (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "authorization:",
+							"otherinfo": ""
+						},
+						{
+							"id": "54",
+							"uri": "http://localhost:4020/seller/v1/digital/offers/01a21092-d53d-7033-941c-360df74c1f53?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/digital\/offers\/01a21092-d53d-7033-941c-360df74c1f53 (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "authorization:",
+							"otherinfo": ""
+						},
+						{
+							"id": "43",
+							"uri": "http://localhost:4020/seller/v1/order-settings?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/order-settings (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "authorization:",
+							"otherinfo": ""
+						},
+						{
+							"id": "42",
+							"uri": "http://localhost:4020/seller/v1/orders?q=shoes",
+							"nodeName": "http:\/\/localhost:4020\/seller\/v1\/orders (q)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "authorization:",
+							"otherinfo": ""
+						}
+					],
+					"count": "5",
+					"systemic": true,
+					"solution": "<p>The content may be marked as storable by ensuring that the following conditions are satisfied:</p><p>The request method must be understood by the cache and defined as being cacheable (\"GET\", \"HEAD\", and \"POST\" are currently defined as cacheable)</p><p>The response status code must be understood by the cache (one of the 1XX, 2XX, 3XX, 4XX, or 5XX response classes are generally understood)</p><p>The \"no-store\" cache directive must not appear in the request or response header fields</p><p>For caching by \"shared\" caches such as \"proxy\" caches, the \"private\" response directive must not appear in the response</p><p>For caching by \"shared\" caches such as \"proxy\" caches, the \"Authorization\" header field must not appear in the request, unless the response explicitly allows it (using one of the \"must-revalidate\", \"public\", or \"s-maxage\" Cache-Control response directives)</p><p>In addition to the conditions above, at least one of the following conditions must also be satisfied by the response:</p><p>It must contain an \"Expires\" header field</p><p>It must contain a \"max-age\" response directive</p><p>For \"shared\" caches such as \"proxy\" caches, it must contain a \"s-maxage\" response directive</p><p>It must contain a \"Cache Control Extension\" that allows it to be cached</p><p>It must have a status code that is defined as cacheable by default (200, 203, 204, 206, 300, 301, 404, 405, 410, 414, 501).</p>",
+					"otherinfo": "",
+					"reference": "<p>https://datatracker.ietf.org/doc/html/rfc7234</p><p>https://datatracker.ietf.org/doc/html/rfc7231</p><p>https://www.w3.org/Protocols/rfc2616/rfc2616-sec13.html</p>",
+					"cweid": "524",
+					"wascid": "13",
+					"sourceid": "47"
+				}
+			]
+		}
+	],
+	"sequences":[
+	]
+
+}

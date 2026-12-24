@@ -1,0 +1,49 @@
+== LR-21 Meilisearch outage 06:12:04
+baseline:
+  /en/search?q=shoes -> 200 0.293074 | products shown: 3 | error text: couldn't load your orders.\",\"ordersOffline\":\"You'
+  /en/c/home-kitchen/cookware -> 200 0.282564 | products shown: 3 | error text: couldn't load your orders.\",\"ordersOffline\":\"You'
+  /en -> 200 0.352078 | products shown: 13 | error text: couldn't load your orders.\",\"ordersOffline\":\"You'
+  /en/p/pro-runner-sneakers -> 200 0.337571 | products shown: 7 | error text: couldn't load your orders.\",\"ordersOffline\":\"You'
+  /en/shop/apex-sellers -> 200 0.291344 | products shown: 12 | error text: couldn't load your orders.\",\"ordersOffline\":\"You'
+  API search -> 200
+meilisearch stopped:
+  /en/search?q=shoes -> 200 0.166229 | products shown: 0 | error text: Something went wrong
+  /en/c/home-kitchen/cookware -> 200 0.200226 | products shown: 0 | error text: Something went wrong
+  /en -> 200 0.163182 | products shown: 13 | error text: couldn't load your orders.\",\"ordersOffline\":\"You'
+  /en/p/pro-runner-sneakers -> 200 0.166824 | products shown: 0 | error text: couldn't load your orders.\",\"ordersOffline\":\"You'
+  /en/shop/apex-sellers -> 200 0.224733 | products shown: 12 | error text: couldn't load your orders.\",\"ordersOffline\":\"You'
+  API search -> 503
+after restart:
+  /en/search?q=shoes -> 200 0.225589 | products shown: 3 | error text: couldn't load your orders.\",\"ordersOffline\":\"You'
+  /en/c/home-kitchen/cookware -> 200 0.251687 | products shown: 3 | error text: couldn't load your orders.\",\"ordersOffline\":\"You'
+  /en -> 200 0.199103 | products shown: 13 | error text: couldn't load your orders.\",\"ordersOffline\":\"You'
+  /en/p/pro-runner-sneakers -> 200 0.249405 | products shown: 7 | error text: couldn't load your orders.\",\"ordersOffline\":\"You'
+  /en/shop/apex-sellers -> 200 0.276537 | products shown: 12 | error text: couldn't load your orders.\",\"ordersOffline\":\"You'
+  API search -> 200
+== Meilisearch down, detail
+PDP: title=Air Zoom Lightweight Road Running Shoes | add-to-cart=2 | price=$124 | error=Something went wrong | status=200
+Category: h1=Cookware | text=Something went wrong;temporarily unavailable\",\"listingRemoved\":\"This listing is no lo;Try again;
+== ClamAV outage 06:13:12
+register: ('c9e50c92-bbcb-4632-8613-456fb351ba60', 'waiting')
+t+15s clamav down: waiting
+t+30s clamav down: waiting
+t+45s clamav down: waiting
+t+60s clamav down: waiting
+clamav restarted: file scan_status=clean after 60s; clamd ping=PONG
+== Mailpit outage 06:15:43 (mails before: 1)
+resend while mail down: 202
+failed/delayed email jobs in Redis: 0 delayed, 0 failed
+mail back: 0 messages (new -1) after 361s
+== Redis outage 06:22:55
+redis stopped:
+  http://localhost:3010/en -> 200 2.182731s
+  http://localhost:3010/en/p/pro-runner-sneakers -> 200 2.637848s
+  http://localhost:4010/catalog/v1/categories -> 200 0.009005s
+  http://localhost:4010/cart/v1 -> 200 0.001830s
+  buyer sign-in -> 200 0.053492s
+redis back:
+  http://localhost:3010/en -> 200 0.217697s
+  http://localhost:3010/en/p/pro-runner-sneakers -> 200 0.270170s
+  http://localhost:4010/catalog/v1/categories -> 200 0.002970s
+  http://localhost:4010/cart/v1 -> 200 0.000760s
+  buyer sign-in -> 200 0.027636s

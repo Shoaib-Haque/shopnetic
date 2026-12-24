@@ -1,0 +1,4 @@
+test1 {(201, ''): 5, (409, 'STOCK_UNAVAILABLE'): 25} max 364 ms
+sample ok body {"data": {"holdExpiresAt": "2026-12-24T07:04:34.557Z"}, "meta": {"requestId": "req_f1212701-5096-4788-9488-51c71f1dc278"}}
+stock on_hand/reserved | 5 | 5
+active reservations | 0 | 0

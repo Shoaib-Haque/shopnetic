@@ -1,0 +1,28 @@
+
+
+  █ TOTAL RESULTS 
+
+    CUSTOM
+    event_latency.........: med=140ms    p(95)=229ms p(99)=255ms max=260ms
+    events_received.......: 50000  800.724602/s
+    subscribed............: 5000   80.07246/s
+
+    EXECUTION
+    iteration_duration....: med=1m0s     p(95)=1m2s  p(99)=1m2s  max=1m2s 
+    iterations............: 5000   80.07246/s
+    vus...................: 656    min=656       max=5000
+    vus_max...............: 5000   min=5000      max=5000
+
+    NETWORK
+    data_received.........: 5.5 MB 88 kB/s
+    data_sent.............: 1.7 MB 27 kB/s
+
+    WEBSOCKET
+    ws_connecting.........: med=248.37ms p(95)=2.11s p(99)=2.3s  max=2.33s
+    ws_msgs_received......: 70000  1121.014442/s
+    ws_msgs_sent..........: 20000  320.289841/s
+    ws_session_duration...: med=1m0s     p(95)=1m2s  p(99)=1m2s  max=1m2s 
+    ws_sessions...........: 5000   80.07246/s
+
+
+

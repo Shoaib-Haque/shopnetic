@@ -1,0 +1,4 @@
+rate 20/s: reqs 1201 achieved 20 /s med 47 p95 70 p99 80 max 98 ms failed 0.0033 dropped 0
+rate 50/s: reqs 3001 achieved 50 /s med 39 p95 78 p99 92 max 135 ms failed 0.0023 dropped 0
+rate 100/s: reqs 6001 achieved 100 /s med 40 p95 72 p99 87 max 136 ms failed 0.0127 dropped 0
+stock sum before 100327 after 100417 | successful writes 10116 | new audit rows 10119

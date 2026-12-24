@@ -1,0 +1,10 @@
+staff login step1 200 [ 'status', 'secret', 'otpauthUri' ]
+confirm 200 recovery codes 10
+staff login no code 401 MFA_REQUIRED
+F-001 strict: buyer login as MFA-enrolled staff 200 rt true
+F-001 strict: staff refresh 200 admin token true
+F-001 strict: staff-plane call 404
+F-001 strict: /staff/me/sessions 200
+F-002 race x25 {"200":1,"401":24} 2026-12-23T10:52:25.551Z
+successes per code (should all be 1): [1,1,1,1,1,1,1,1,1]
+F-002 race x12 {"1":9} 2026-12-23T10:52:37.621Z

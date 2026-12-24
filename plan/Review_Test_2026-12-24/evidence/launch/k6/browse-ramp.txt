@@ -1,0 +1,1167 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: browse-ramp.js
+        output: csv (/var/www/html/idea/shopnetic/tmp/claude_review_2026_12_23/launch_2026_12_24/k6/browse-ramp.csv.gz)
+
+     scenarios: (100.00%) 1 scenario, 2000 max VUs, 5m30s max duration (incl. graceful stop):
+              * ramp: Up to 2000.00 iterations/s for 5m0s over 5 stages (maxVUs: 200-2000, gracefulStop: 30s)
+
+
+running (0m01.0s), 0001/0200 VUs, 49 complete and 0 interrupted iterations
+ramp   [   0% ] 0001/0200 VUs  0m01.0s/5m0s  0053.26 iters/s
+
+running (0m02.0s), 0001/0200 VUs, 104 complete and 0 interrupted iterations
+ramp   [   1% ] 0001/0200 VUs  0m02.0s/5m0s  0056.60 iters/s
+
+running (0m03.0s), 0001/0200 VUs, 162 complete and 0 interrupted iterations
+ramp   [   1% ] 0001/0200 VUs  0m03.0s/5m0s  0059.92 iters/s
+
+running (0m04.0s), 0000/0200 VUs, 224 complete and 0 interrupted iterations
+ramp   [   1% ] 0000/0200 VUs  0m04.0s/5m0s  0063.22 iters/s
+
+running (0m05.0s), 0000/0200 VUs, 289 complete and 0 interrupted iterations
+ramp   [   2% ] 0000/0200 VUs  0m05.0s/5m0s  0066.56 iters/s
+
+running (0m06.0s), 0002/0200 VUs, 356 complete and 0 interrupted iterations
+ramp   [   2% ] 0002/0200 VUs  0m06.0s/5m0s  0069.93 iters/s
+
+running (0m07.0s), 0002/0200 VUs, 427 complete and 0 interrupted iterations
+ramp   [   2% ] 0002/0200 VUs  0m07.0s/5m0s  0073.23 iters/s
+
+running (0m08.0s), 0002/0200 VUs, 502 complete and 0 interrupted iterations
+ramp   [   3% ] 0002/0200 VUs  0m08.0s/5m0s  0076.57 iters/s
+
+running (0m09.0s), 0003/0200 VUs, 579 complete and 0 interrupted iterations
+ramp   [   3% ] 0003/0200 VUs  0m09.0s/5m0s  0079.90 iters/s
+
+running (0m10.0s), 0001/0200 VUs, 663 complete and 0 interrupted iterations
+ramp   [   3% ] 0001/0200 VUs  0m10.0s/5m0s  0083.25 iters/s
+
+running (0m11.0s), 0001/0200 VUs, 748 complete and 0 interrupted iterations
+ramp   [   4% ] 0001/0200 VUs  0m11.0s/5m0s  0086.58 iters/s
+
+running (0m12.0s), 0001/0200 VUs, 836 complete and 0 interrupted iterations
+ramp   [   4% ] 0001/0200 VUs  0m12.0s/5m0s  0089.91 iters/s
+
+running (0m13.0s), 0001/0200 VUs, 928 complete and 0 interrupted iterations
+ramp   [   4% ] 0001/0200 VUs  0m13.0s/5m0s  0093.26 iters/s
+
+running (0m14.0s), 0001/0200 VUs, 1022 complete and 0 interrupted iterations
+ramp   [   5% ] 0001/0200 VUs  0m14.0s/5m0s  0096.56 iters/s
+
+running (0m15.0s), 0003/0200 VUs, 1119 complete and 0 interrupted iterations
+ramp   [   5% ] 0003/0200 VUs  0m15.0s/5m0s  0099.92 iters/s
+
+running (0m16.0s), 0002/0200 VUs, 1221 complete and 0 interrupted iterations
+ramp   [   5% ] 0002/0200 VUs  0m16.0s/5m0s  0103.23 iters/s
+
+running (0m17.0s), 0001/0200 VUs, 1327 complete and 0 interrupted iterations
+ramp   [   6% ] 0001/0200 VUs  0m17.0s/5m0s  0106.57 iters/s
+
+running (0m18.0s), 0001/0200 VUs, 1436 complete and 0 interrupted iterations
+ramp   [   6% ] 0001/0200 VUs  0m18.0s/5m0s  0109.92 iters/s
+
+running (0m19.0s), 0003/0200 VUs, 1545 complete and 0 interrupted iterations
+ramp   [   6% ] 0003/0200 VUs  0m19.0s/5m0s  0113.24 iters/s
+
+running (0m20.0s), 0002/0200 VUs, 1661 complete and 0 interrupted iterations
+ramp   [   7% ] 0002/0200 VUs  0m20.0s/5m0s  0116.58 iters/s
+
+running (0m21.0s), 0001/0200 VUs, 1780 complete and 0 interrupted iterations
+ramp   [   7% ] 0001/0200 VUs  0m21.0s/5m0s  0119.90 iters/s
+
+running (0m22.0s), 0003/0200 VUs, 1900 complete and 0 interrupted iterations
+ramp   [   7% ] 0003/0200 VUs  0m22.0s/5m0s  0123.25 iters/s
+
+running (0m23.0s), 0002/0200 VUs, 2026 complete and 0 interrupted iterations
+ramp   [   8% ] 0002/0200 VUs  0m23.0s/5m0s  0126.58 iters/s
+
+running (0m24.0s), 0000/0200 VUs, 2156 complete and 0 interrupted iterations
+ramp   [   8% ] 0000/0200 VUs  0m24.0s/5m0s  0129.91 iters/s
+
+running (0m25.0s), 0001/0200 VUs, 2286 complete and 0 interrupted iterations
+ramp   [   8% ] 0002/0200 VUs  0m25.0s/5m0s  0133.25 iters/s
+
+running (0m26.0s), 0000/0200 VUs, 2422 complete and 0 interrupted iterations
+ramp   [   9% ] 0000/0200 VUs  0m26.0s/5m0s  0136.57 iters/s
+
+running (0m27.0s), 0003/0200 VUs, 2558 complete and 0 interrupted iterations
+ramp   [   9% ] 0003/0200 VUs  0m27.0s/5m0s  0139.92 iters/s
+
+running (0m28.0s), 0002/0200 VUs, 2700 complete and 0 interrupted iterations
+ramp   [   9% ] 0002/0200 VUs  0m28.0s/5m0s  0143.24 iters/s
+
+running (0m29.0s), 0001/0200 VUs, 2846 complete and 0 interrupted iterations
+ramp   [  10% ] 0001/0200 VUs  0m29.0s/5m0s  0146.57 iters/s
+
+running (0m30.0s), 0001/0200 VUs, 2994 complete and 0 interrupted iterations
+ramp   [  10% ] 0001/0200 VUs  0m30.0s/5m0s  0149.90 iters/s
+
+running (0m31.0s), 0004/0200 VUs, 3143 complete and 0 interrupted iterations
+ramp   [  10% ] 0004/0200 VUs  0m31.0s/5m0s  0153.24 iters/s
+
+running (0m32.0s), 0001/0200 VUs, 3301 complete and 0 interrupted iterations
+ramp   [  11% ] 0001/0200 VUs  0m32.0s/5m0s  0156.58 iters/s
+
+running (0m33.0s), 0001/0200 VUs, 3459 complete and 0 interrupted iterations
+ramp   [  11% ] 0001/0200 VUs  0m33.0s/5m0s  0159.91 iters/s
+
+running (0m34.0s), 0001/0200 VUs, 3621 complete and 0 interrupted iterations
+ramp   [  11% ] 0001/0200 VUs  0m34.0s/5m0s  0163.25 iters/s
+
+running (0m35.0s), 0002/0200 VUs, 3785 complete and 0 interrupted iterations
+ramp   [  12% ] 0002/0200 VUs  0m35.0s/5m0s  0166.58 iters/s
+
+running (0m36.0s), 0005/0200 VUs, 3950 complete and 0 interrupted iterations
+ramp   [  12% ] 0005/0200 VUs  0m36.0s/5m0s  0169.91 iters/s
+
+running (0m37.0s), 0002/0200 VUs, 4124 complete and 0 interrupted iterations
+ramp   [  12% ] 0002/0200 VUs  0m37.0s/5m0s  0173.23 iters/s
+
+running (0m38.0s), 0003/0200 VUs, 4298 complete and 0 interrupted iterations
+ramp   [  13% ] 0003/0200 VUs  0m38.0s/5m0s  0176.57 iters/s
+
+running (0m39.0s), 0004/0200 VUs, 4475 complete and 0 interrupted iterations
+ramp   [  13% ] 0004/0200 VUs  0m39.0s/5m0s  0179.90 iters/s
+
+running (0m40.0s), 0006/0200 VUs, 4655 complete and 0 interrupted iterations
+ramp   [  13% ] 0006/0200 VUs  0m40.0s/5m0s  0183.24 iters/s
+
+running (0m41.0s), 0001/0200 VUs, 4845 complete and 0 interrupted iterations
+ramp   [  14% ] 0001/0200 VUs  0m41.0s/5m0s  0186.57 iters/s
+
+running (0m42.0s), 0003/0200 VUs, 5031 complete and 0 interrupted iterations
+ramp   [  14% ] 0003/0200 VUs  0m42.0s/5m0s  0189.90 iters/s
+
+running (0m43.0s), 0002/0200 VUs, 5224 complete and 0 interrupted iterations
+ramp   [  14% ] 0002/0200 VUs  0m43.0s/5m0s  0193.24 iters/s
+
+running (0m44.0s), 0003/0200 VUs, 5418 complete and 0 interrupted iterations
+ramp   [  15% ] 0003/0200 VUs  0m44.0s/5m0s  0196.58 iters/s
+
+running (0m45.0s), 0001/0200 VUs, 5618 complete and 0 interrupted iterations
+ramp   [  15% ] 0001/0200 VUs  0m45.0s/5m0s  0199.91 iters/s
+
+running (0m46.0s), 0001/0200 VUs, 5820 complete and 0 interrupted iterations
+ramp   [  15% ] 0001/0200 VUs  0m46.0s/5m0s  0203.25 iters/s
+
+running (0m47.0s), 0004/0200 VUs, 6021 complete and 0 interrupted iterations
+ramp   [  16% ] 0004/0200 VUs  0m47.0s/5m0s  0206.57 iters/s
+
+running (0m48.0s), 0002/0200 VUs, 6232 complete and 0 interrupted iterations
+ramp   [  16% ] 0002/0200 VUs  0m48.0s/5m0s  0209.91 iters/s
+
+running (0m49.0s), 0001/0200 VUs, 6444 complete and 0 interrupted iterations
+ramp   [  16% ] 0001/0200 VUs  0m49.0s/5m0s  0213.24 iters/s
+
+running (0m50.0s), 0000/0200 VUs, 6660 complete and 0 interrupted iterations
+ramp   [  17% ] 0000/0200 VUs  0m50.0s/5m0s  0216.57 iters/s
+
+running (0m51.0s), 0005/0200 VUs, 6873 complete and 0 interrupted iterations
+ramp   [  17% ] 0005/0200 VUs  0m51.0s/5m0s  0219.90 iters/s
+
+running (0m52.0s), 0003/0200 VUs, 7097 complete and 0 interrupted iterations
+ramp   [  17% ] 0003/0200 VUs  0m52.0s/5m0s  0223.24 iters/s
+
+running (0m53.0s), 0002/0200 VUs, 7323 complete and 0 interrupted iterations
+ramp   [  18% ] 0002/0200 VUs  0m53.0s/5m0s  0226.58 iters/s
+
+running (0m54.0s), 0004/0200 VUs, 7549 complete and 0 interrupted iterations
+ramp   [  18% ] 0004/0200 VUs  0m54.0s/5m0s  0229.91 iters/s
+
+running (0m55.0s), 0004/0200 VUs, 7781 complete and 0 interrupted iterations
+ramp   [  18% ] 0004/0200 VUs  0m55.0s/5m0s  0233.25 iters/s
+
+running (0m56.0s), 0002/0200 VUs, 8018 complete and 0 interrupted iterations
+ramp   [  19% ] 0002/0200 VUs  0m56.0s/5m0s  0236.58 iters/s
+
+running (0m57.0s), 0003/0200 VUs, 8255 complete and 0 interrupted iterations
+ramp   [  19% ] 0003/0200 VUs  0m57.0s/5m0s  0239.91 iters/s
+
+running (0m58.0s), 0005/0200 VUs, 8495 complete and 0 interrupted iterations
+ramp   [  19% ] 0005/0200 VUs  0m58.0s/5m0s  0243.25 iters/s
+
+running (0m59.0s), 0004/0200 VUs, 8740 complete and 0 interrupted iterations
+ramp   [  20% ] 0004/0200 VUs  0m59.0s/5m0s  0246.57 iters/s
+
+running (1m00.0s), 0001/0200 VUs, 8991 complete and 0 interrupted iterations
+ramp   [  20% ] 0002/0200 VUs  1m00.0s/5m0s  0249.91 iters/s
+
+running (1m01.0s), 0007/0200 VUs, 9237 complete and 0 interrupted iterations
+ramp   [  20% ] 0007/0200 VUs  1m01.0s/5m0s  0254.04 iters/s
+
+running (1m02.0s), 0004/0200 VUs, 9497 complete and 0 interrupted iterations
+ramp   [  21% ] 0004/0200 VUs  1m02.0s/5m0s  0258.22 iters/s
+
+running (1m03.0s), 0003/0200 VUs, 9758 complete and 0 interrupted iterations
+ramp   [  21% ] 0003/0200 VUs  1m03.0s/5m0s  0262.38 iters/s
+
+running (1m04.0s), 0005/0200 VUs, 10021 complete and 0 interrupted iterations
+ramp   [  21% ] 0005/0200 VUs  1m04.0s/5m0s  0266.56 iters/s
+
+running (1m05.0s), 0002/0200 VUs, 10292 complete and 0 interrupted iterations
+ramp   [  22% ] 0002/0200 VUs  1m05.0s/5m0s  0270.72 iters/s
+
+running (1m06.0s), 0004/0200 VUs, 10563 complete and 0 interrupted iterations
+ramp   [  22% ] 0004/0200 VUs  1m06.0s/5m0s  0274.89 iters/s
+
+running (1m07.0s), 0007/0200 VUs, 10837 complete and 0 interrupted iterations
+ramp   [  22% ] 0007/0200 VUs  1m07.0s/5m0s  0279.05 iters/s
+
+running (1m08.0s), 0007/0200 VUs, 11118 complete and 0 interrupted iterations
+ramp   [  23% ] 0007/0200 VUs  1m08.0s/5m0s  0283.22 iters/s
+
+running (1m09.0s), 0003/0200 VUs, 11408 complete and 0 interrupted iterations
+ramp   [  23% ] 0003/0200 VUs  1m09.0s/5m0s  0287.39 iters/s
+
+running (1m10.0s), 0001/0200 VUs, 11699 complete and 0 interrupted iterations
+ramp   [  23% ] 0001/0200 VUs  1m10.0s/5m0s  0291.55 iters/s
+
+running (1m11.0s), 0003/0200 VUs, 11991 complete and 0 interrupted iterations
+ramp   [  24% ] 0003/0200 VUs  1m11.0s/5m0s  0295.73 iters/s
+
+running (1m12.0s), 0001/0200 VUs, 12290 complete and 0 interrupted iterations
+ramp   [  24% ] 0001/0200 VUs  1m12.0s/5m0s  0299.88 iters/s
+
+running (1m13.0s), 0001/0200 VUs, 12592 complete and 0 interrupted iterations
+ramp   [  24% ] 0001/0200 VUs  1m13.0s/5m0s  0304.05 iters/s
+
+running (1m14.0s), 0002/0200 VUs, 12897 complete and 0 interrupted iterations
+ramp   [  25% ] 0002/0200 VUs  1m14.0s/5m0s  0308.21 iters/s
+
+running (1m15.0s), 0004/0200 VUs, 13206 complete and 0 interrupted iterations
+ramp   [  25% ] 0004/0200 VUs  1m15.0s/5m0s  0312.39 iters/s
+
+running (1m16.0s), 0001/0200 VUs, 13523 complete and 0 interrupted iterations
+ramp   [  25% ] 0001/0200 VUs  1m16.0s/5m0s  0316.55 iters/s
+
+running (1m17.0s), 0003/0200 VUs, 13840 complete and 0 interrupted iterations
+ramp   [  26% ] 0003/0200 VUs  1m17.0s/5m0s  0320.72 iters/s
+
+running (1m18.0s), 0005/0200 VUs, 14160 complete and 0 interrupted iterations
+ramp   [  26% ] 0005/0200 VUs  1m18.0s/5m0s  0324.88 iters/s
+
+running (1m19.0s), 0003/0200 VUs, 14490 complete and 0 interrupted iterations
+ramp   [  26% ] 0003/0200 VUs  1m19.0s/5m0s  0329.06 iters/s
+
+running (1m20.0s), 0006/0200 VUs, 14818 complete and 0 interrupted iterations
+ramp   [  27% ] 0006/0200 VUs  1m20.0s/5m0s  0333.22 iters/s
+
+running (1m21.0s), 0003/0200 VUs, 15156 complete and 0 interrupted iterations
+ramp   [  27% ] 0003/0200 VUs  1m21.0s/5m0s  0337.39 iters/s
+
+running (1m22.0s), 0003/0200 VUs, 15496 complete and 0 interrupted iterations
+ramp   [  27% ] 0003/0200 VUs  1m22.0s/5m0s  0341.56 iters/s
+
+running (1m23.0s), 0004/0200 VUs, 15838 complete and 0 interrupted iterations
+ramp   [  28% ] 0004/0200 VUs  1m23.0s/5m0s  0345.72 iters/s
+
+running (1m24.0s), 0003/0200 VUs, 16187 complete and 0 interrupted iterations
+ramp   [  28% ] 0003/0200 VUs  1m24.0s/5m0s  0349.89 iters/s
+
+running (1m25.0s), 0002/0200 VUs, 16540 complete and 0 interrupted iterations
+ramp   [  28% ] 0002/0200 VUs  1m25.0s/5m0s  0354.05 iters/s
+time="2026-12-24T14:10:39+06:00" level=warning msg="The test has generated metrics with 100099 unique time series, which is higher than the suggested limit of 100000 and could cause high memory usage. Consider not using high-cardinality values like unique IDs as metric tags or, if you need them in the URL, use the name metric tag or URL grouping. See https://grafana.com/docs/k6/latest/using-k6/tags-and-groups/ for details." component=metrics-engine-ingester
+
+running (1m26.0s), 0004/0200 VUs, 16894 complete and 0 interrupted iterations
+ramp   [  29% ] 0004/0200 VUs  1m26.0s/5m0s  0358.22 iters/s
+
+running (1m27.0s), 0004/0200 VUs, 17255 complete and 0 interrupted iterations
+ramp   [  29% ] 0004/0200 VUs  1m27.0s/5m0s  0362.39 iters/s
+
+running (1m28.0s), 0002/0200 VUs, 17621 complete and 0 interrupted iterations
+ramp   [  29% ] 0002/0200 VUs  1m28.0s/5m0s  0366.55 iters/s
+
+running (1m29.0s), 0002/0200 VUs, 17989 complete and 0 interrupted iterations
+ramp   [  30% ] 0002/0200 VUs  1m29.0s/5m0s  0370.71 iters/s
+
+running (1m30.0s), 0002/0200 VUs, 18362 complete and 0 interrupted iterations
+ramp   [  30% ] 0002/0200 VUs  1m30.0s/5m0s  0374.88 iters/s
+
+running (1m31.0s), 0002/0200 VUs, 18739 complete and 0 interrupted iterations
+ramp   [  30% ] 0002/0200 VUs  1m31.0s/5m0s  0379.05 iters/s
+
+running (1m32.0s), 0002/0200 VUs, 19120 complete and 0 interrupted iterations
+ramp   [  31% ] 0002/0200 VUs  1m32.0s/5m0s  0383.22 iters/s
+
+running (1m33.0s), 0003/0200 VUs, 19504 complete and 0 interrupted iterations
+ramp   [  31% ] 0003/0200 VUs  1m33.0s/5m0s  0387.39 iters/s
+
+running (1m34.0s), 0007/0200 VUs, 19890 complete and 0 interrupted iterations
+ramp   [  31% ] 0007/0200 VUs  1m34.0s/5m0s  0391.55 iters/s
+
+running (1m35.0s), 0002/0200 VUs, 20288 complete and 0 interrupted iterations
+ramp   [  32% ] 0002/0200 VUs  1m35.0s/5m0s  0395.71 iters/s
+
+running (1m36.0s), 0002/0200 VUs, 20687 complete and 0 interrupted iterations
+ramp   [  32% ] 0002/0200 VUs  1m36.0s/5m0s  0399.89 iters/s
+
+running (1m37.0s), 0001/0200 VUs, 21089 complete and 0 interrupted iterations
+ramp   [  32% ] 0001/0200 VUs  1m37.0s/5m0s  0404.06 iters/s
+
+running (1m38.0s), 0002/0200 VUs, 21494 complete and 0 interrupted iterations
+ramp   [  33% ] 0002/0200 VUs  1m38.0s/5m0s  0408.21 iters/s
+
+running (1m39.0s), 0003/0200 VUs, 21904 complete and 0 interrupted iterations
+ramp   [  33% ] 0003/0200 VUs  1m39.0s/5m0s  0412.39 iters/s
+
+running (1m40.0s), 0002/0200 VUs, 22319 complete and 0 interrupted iterations
+ramp   [  33% ] 0002/0200 VUs  1m40.0s/5m0s  0416.55 iters/s
+
+running (1m41.0s), 0002/0200 VUs, 22738 complete and 0 interrupted iterations
+ramp   [  34% ] 0002/0200 VUs  1m41.0s/5m0s  0420.72 iters/s
+
+running (1m42.0s), 0004/0200 VUs, 23159 complete and 0 interrupted iterations
+ramp   [  34% ] 0004/0200 VUs  1m42.0s/5m0s  0424.89 iters/s
+
+running (1m43.0s), 0004/0200 VUs, 23586 complete and 0 interrupted iterations
+ramp   [  34% ] 0004/0200 VUs  1m43.0s/5m0s  0429.05 iters/s
+
+running (1m44.0s), 0001/0200 VUs, 24020 complete and 0 interrupted iterations
+ramp   [  35% ] 0001/0200 VUs  1m44.0s/5m0s  0433.22 iters/s
+
+running (1m45.0s), 0012/0200 VUs, 24444 complete and 0 interrupted iterations
+ramp   [  35% ] 0013/0200 VUs  1m45.0s/5m0s  0437.39 iters/s
+
+running (1m46.0s), 0003/0200 VUs, 24892 complete and 0 interrupted iterations
+ramp   [  35% ] 0003/0200 VUs  1m46.0s/5m0s  0441.55 iters/s
+
+running (1m47.0s), 0009/0200 VUs, 25331 complete and 0 interrupted iterations
+ramp   [  36% ] 0009/0200 VUs  1m47.0s/5m0s  0445.72 iters/s
+
+running (1m48.0s), 0002/0200 VUs, 25785 complete and 0 interrupted iterations
+ramp   [  36% ] 0002/0200 VUs  1m48.0s/5m0s  0449.88 iters/s
+
+running (1m49.0s), 0008/0200 VUs, 26231 complete and 0 interrupted iterations
+ramp   [  36% ] 0008/0200 VUs  1m49.0s/5m0s  0454.05 iters/s
+
+running (1m50.0s), 0002/0200 VUs, 26693 complete and 0 interrupted iterations
+ramp   [  37% ] 0002/0200 VUs  1m50.0s/5m0s  0458.22 iters/s
+
+running (1m51.0s), 0006/0200 VUs, 27150 complete and 0 interrupted iterations
+ramp   [  37% ] 0006/0200 VUs  1m51.0s/5m0s  0462.39 iters/s
+
+running (1m52.0s), 0003/0200 VUs, 27617 complete and 0 interrupted iterations
+ramp   [  37% ] 0003/0200 VUs  1m52.0s/5m0s  0466.55 iters/s
+
+running (1m53.0s), 0003/0200 VUs, 28085 complete and 0 interrupted iterations
+ramp   [  38% ] 0004/0200 VUs  1m53.0s/5m0s  0470.72 iters/s
+
+running (1m54.0s), 0003/0200 VUs, 28558 complete and 0 interrupted iterations
+ramp   [  38% ] 0003/0200 VUs  1m54.0s/5m0s  0474.88 iters/s
+
+running (1m55.0s), 0003/0200 VUs, 29036 complete and 0 interrupted iterations
+ramp   [  38% ] 0003/0200 VUs  1m55.0s/5m0s  0479.06 iters/s
+
+running (1m56.0s), 0003/0200 VUs, 29517 complete and 0 interrupted iterations
+ramp   [  39% ] 0003/0200 VUs  1m56.0s/5m0s  0483.22 iters/s
+
+running (1m57.0s), 0006/0200 VUs, 29999 complete and 0 interrupted iterations
+ramp   [  39% ] 0006/0200 VUs  1m57.0s/5m0s  0487.39 iters/s
+
+running (1m58.0s), 0004/0200 VUs, 30491 complete and 0 interrupted iterations
+ramp   [  39% ] 0004/0200 VUs  1m58.0s/5m0s  0491.56 iters/s
+
+running (1m59.0s), 0007/0200 VUs, 30981 complete and 0 interrupted iterations
+ramp   [  40% ] 0007/0200 VUs  1m59.0s/5m0s  0495.72 iters/s
+
+running (2m00.0s), 0002/0200 VUs, 31483 complete and 0 interrupted iterations
+ramp   [  40% ] 0002/0200 VUs  2m00.0s/5m0s  0499.88 iters/s
+
+running (2m01.0s), 0003/0200 VUs, 31987 complete and 0 interrupted iterations
+ramp   [  40% ] 0003/0200 VUs  2m01.0s/5m0s  0508.11 iters/s
+
+running (2m02.0s), 0008/0200 VUs, 32494 complete and 0 interrupted iterations
+ramp   [  41% ] 0008/0200 VUs  2m02.0s/5m0s  0516.44 iters/s
+
+running (2m03.0s), 0002/0200 VUs, 33021 complete and 0 interrupted iterations
+ramp   [  41% ] 0002/0200 VUs  2m03.0s/5m0s  0524.78 iters/s
+
+running (2m04.0s), 0005/0200 VUs, 33546 complete and 0 interrupted iterations
+ramp   [  41% ] 0005/0200 VUs  2m04.0s/5m0s  0533.10 iters/s
+
+running (2m05.0s), 0003/0200 VUs, 34086 complete and 0 interrupted iterations
+ramp   [  42% ] 0003/0200 VUs  2m05.0s/5m0s  0541.44 iters/s
+
+running (2m06.0s), 0006/0200 VUs, 34629 complete and 0 interrupted iterations
+ramp   [  42% ] 0006/0200 VUs  2m06.0s/5m0s  0549.78 iters/s
+
+running (2m07.0s), 0002/0200 VUs, 35186 complete and 0 interrupted iterations
+ramp   [  42% ] 0002/0200 VUs  2m07.0s/5m0s  0558.11 iters/s
+
+running (2m08.0s), 0002/0200 VUs, 35748 complete and 0 interrupted iterations
+ramp   [  43% ] 0003/0200 VUs  2m08.0s/5m0s  0566.44 iters/s
+time="2026-12-24T14:11:22+06:00" level=warning msg="The test has generated metrics with 200224 unique time series, which is higher than the suggested limit of 100000 and could cause high memory usage. Consider not using high-cardinality values like unique IDs as metric tags or, if you need them in the URL, use the name metric tag or URL grouping. See https://grafana.com/docs/k6/latest/using-k6/tags-and-groups/ for details." component=metrics-engine-ingester
+
+running (2m09.0s), 0004/0200 VUs, 36317 complete and 0 interrupted iterations
+ramp   [  43% ] 0004/0200 VUs  2m09.0s/5m0s  0574.77 iters/s
+
+running (2m10.0s), 0006/0200 VUs, 36894 complete and 0 interrupted iterations
+ramp   [  43% ] 0006/0200 VUs  2m10.0s/5m0s  0583.10 iters/s
+
+running (2m11.0s), 0005/0200 VUs, 37483 complete and 0 interrupted iterations
+ramp   [  44% ] 0005/0200 VUs  2m11.0s/5m0s  0591.45 iters/s
+
+running (2m12.0s), 0004/0200 VUs, 38079 complete and 0 interrupted iterations
+ramp   [  44% ] 0004/0200 VUs  2m12.0s/5m0s  0599.77 iters/s
+
+running (2m13.0s), 0005/0200 VUs, 38682 complete and 0 interrupted iterations
+ramp   [  44% ] 0005/0200 VUs  2m13.0s/5m0s  0608.10 iters/s
+
+running (2m14.0s), 0003/0200 VUs, 39296 complete and 0 interrupted iterations
+ramp   [  45% ] 0003/0200 VUs  2m14.0s/5m0s  0616.43 iters/s
+
+running (2m15.0s), 0005/0200 VUs, 39915 complete and 0 interrupted iterations
+ramp   [  45% ] 0005/0200 VUs  2m15.0s/5m0s  0624.77 iters/s
+
+running (2m16.0s), 0005/0200 VUs, 40544 complete and 0 interrupted iterations
+ramp   [  45% ] 0005/0200 VUs  2m16.0s/5m0s  0633.11 iters/s
+
+running (2m17.0s), 0020/0200 VUs, 41166 complete and 0 interrupted iterations
+ramp   [  46% ] 0020/0200 VUs  2m17.0s/5m0s  0641.44 iters/s
+
+running (2m18.0s), 0003/0200 VUs, 41829 complete and 0 interrupted iterations
+ramp   [  46% ] 0003/0200 VUs  2m18.0s/5m0s  0649.78 iters/s
+
+running (2m19.0s), 0007/0200 VUs, 42479 complete and 0 interrupted iterations
+ramp   [  46% ] 0007/0200 VUs  2m19.0s/5m0s  0658.11 iters/s
+
+running (2m20.0s), 0004/0200 VUs, 43143 complete and 0 interrupted iterations
+ramp   [  47% ] 0004/0200 VUs  2m20.0s/5m0s  0666.43 iters/s
+
+running (2m21.0s), 0003/0200 VUs, 43815 complete and 0 interrupted iterations
+ramp   [  47% ] 0004/0200 VUs  2m21.0s/5m0s  0674.78 iters/s
+
+running (2m22.0s), 0004/0200 VUs, 44494 complete and 0 interrupted iterations
+ramp   [  47% ] 0004/0200 VUs  2m22.0s/5m0s  0683.11 iters/s
+
+running (2m23.0s), 0005/0200 VUs, 45179 complete and 0 interrupted iterations
+ramp   [  48% ] 0005/0200 VUs  2m23.0s/5m0s  0691.43 iters/s
+
+running (2m24.0s), 0005/0200 VUs, 45875 complete and 0 interrupted iterations
+ramp   [  48% ] 0005/0200 VUs  2m24.0s/5m0s  0699.78 iters/s
+
+running (2m25.0s), 0006/0200 VUs, 46577 complete and 0 interrupted iterations
+ramp   [  48% ] 0006/0200 VUs  2m25.0s/5m0s  0708.09 iters/s
+
+running (2m26.0s), 0005/0200 VUs, 47291 complete and 0 interrupted iterations
+ramp   [  49% ] 0005/0200 VUs  2m26.0s/5m0s  0716.43 iters/s
+
+running (2m27.0s), 0005/0200 VUs, 48012 complete and 0 interrupted iterations
+ramp   [  49% ] 0005/0200 VUs  2m27.0s/5m0s  0724.77 iters/s
+
+running (2m28.0s), 0006/0200 VUs, 48740 complete and 0 interrupted iterations
+ramp   [  49% ] 0006/0200 VUs  2m28.0s/5m0s  0733.10 iters/s
+
+running (2m29.0s), 0004/0200 VUs, 49479 complete and 0 interrupted iterations
+ramp   [  50% ] 0004/0200 VUs  2m29.0s/5m0s  0741.43 iters/s
+
+running (2m30.0s), 0006/0200 VUs, 50223 complete and 0 interrupted iterations
+ramp   [  50% ] 0006/0200 VUs  2m30.0s/5m0s  0749.77 iters/s
+
+running (2m31.0s), 0005/0200 VUs, 50978 complete and 0 interrupted iterations
+ramp   [  50% ] 0005/0200 VUs  2m31.0s/5m0s  0758.11 iters/s
+
+running (2m32.0s), 0004/0200 VUs, 51741 complete and 0 interrupted iterations
+ramp   [  51% ] 0004/0200 VUs  2m32.0s/5m0s  0766.44 iters/s
+
+running (2m33.0s), 0006/0200 VUs, 52509 complete and 0 interrupted iterations
+ramp   [  51% ] 0006/0200 VUs  2m33.0s/5m0s  0774.76 iters/s
+
+running (2m34.0s), 0004/0200 VUs, 53291 complete and 0 interrupted iterations
+ramp   [  51% ] 0004/0200 VUs  2m34.0s/5m0s  0783.11 iters/s
+
+running (2m35.0s), 0004/0200 VUs, 54077 complete and 0 interrupted iterations
+ramp   [  52% ] 0004/0200 VUs  2m35.0s/5m0s  0791.43 iters/s
+
+running (2m36.0s), 0005/0200 VUs, 54873 complete and 0 interrupted iterations
+ramp   [  52% ] 0005/0200 VUs  2m36.0s/5m0s  0799.78 iters/s
+
+running (2m37.0s), 0008/0200 VUs, 55673 complete and 0 interrupted iterations
+ramp   [  52% ] 0008/0200 VUs  2m37.0s/5m0s  0808.10 iters/s
+
+running (2m38.0s), 0006/0200 VUs, 56488 complete and 0 interrupted iterations
+ramp   [  53% ] 0006/0200 VUs  2m38.0s/5m0s  0816.44 iters/s
+
+running (2m39.0s), 0004/0200 VUs, 57311 complete and 0 interrupted iterations
+ramp   [  53% ] 0004/0200 VUs  2m39.0s/5m0s  0824.78 iters/s
+
+running (2m40.0s), 0004/0200 VUs, 58139 complete and 0 interrupted iterations
+ramp   [  53% ] 0004/0200 VUs  2m40.0s/5m0s  0833.10 iters/s
+
+running (2m41.0s), 0005/0200 VUs, 58975 complete and 0 interrupted iterations
+ramp   [  54% ] 0005/0200 VUs  2m41.0s/5m0s  0841.43 iters/s
+
+running (2m42.0s), 0035/0200 VUs, 59791 complete and 0 interrupted iterations
+ramp   [  54% ] 0035/0200 VUs  2m42.0s/5m0s  0849.77 iters/s
+
+running (2m43.0s), 0007/0200 VUs, 60673 complete and 0 interrupted iterations
+ramp   [  54% ] 0007/0200 VUs  2m43.0s/5m0s  0858.10 iters/s
+
+running (2m44.0s), 0006/0200 VUs, 61536 complete and 0 interrupted iterations
+ramp   [  55% ] 0007/0200 VUs  2m44.0s/5m0s  0866.44 iters/s
+
+running (2m45.0s), 0004/0200 VUs, 62409 complete and 0 interrupted iterations
+ramp   [  55% ] 0004/0200 VUs  2m45.0s/5m0s  0874.77 iters/s
+
+running (2m46.0s), 0006/0200 VUs, 63286 complete and 0 interrupted iterations
+ramp   [  55% ] 0006/0200 VUs  2m46.0s/5m0s  0883.11 iters/s
+
+running (2m47.0s), 0005/0200 VUs, 64174 complete and 0 interrupted iterations
+ramp   [  56% ] 0005/0200 VUs  2m47.0s/5m0s  0891.44 iters/s
+
+running (2m48.0s), 0006/0200 VUs, 65068 complete and 0 interrupted iterations
+ramp   [  56% ] 0006/0200 VUs  2m48.0s/5m0s  0899.77 iters/s
+
+running (2m49.0s), 0010/0200 VUs, 65969 complete and 0 interrupted iterations
+ramp   [  56% ] 0010/0200 VUs  2m49.0s/5m0s  0908.11 iters/s
+
+running (2m50.0s), 0007/0200 VUs, 66884 complete and 0 interrupted iterations
+ramp   [  57% ] 0007/0200 VUs  2m50.0s/5m0s  0916.44 iters/s
+
+running (2m51.0s), 0006/0200 VUs, 67805 complete and 0 interrupted iterations
+ramp   [  57% ] 0006/0200 VUs  2m51.0s/5m0s  0924.77 iters/s
+
+running (2m52.0s), 0009/0200 VUs, 68732 complete and 0 interrupted iterations
+ramp   [  57% ] 0009/0200 VUs  2m52.0s/5m0s  0933.11 iters/s
+
+running (2m53.0s), 0030/0200 VUs, 69648 complete and 0 interrupted iterations
+ramp   [  58% ] 0030/0200 VUs  2m53.0s/5m0s  0941.44 iters/s
+
+running (2m54.0s), 0009/0200 VUs, 70614 complete and 0 interrupted iterations
+ramp   [  58% ] 0009/0200 VUs  2m54.0s/5m0s  0949.77 iters/s
+
+running (2m55.0s), 0009/0200 VUs, 71568 complete and 0 interrupted iterations
+ramp   [  58% ] 0009/0200 VUs  2m55.0s/5m0s  0958.10 iters/s
+
+running (2m56.0s), 0008/0200 VUs, 72532 complete and 0 interrupted iterations
+ramp   [  59% ] 0008/0200 VUs  2m56.0s/5m0s  0966.44 iters/s
+
+running (2m57.0s), 0011/0200 VUs, 73499 complete and 0 interrupted iterations
+ramp   [  59% ] 0011/0200 VUs  2m57.0s/5m0s  0974.77 iters/s
+
+running (2m58.0s), 0006/0200 VUs, 74483 complete and 0 interrupted iterations
+ramp   [  59% ] 0006/0200 VUs  2m58.0s/5m0s  0983.10 iters/s
+
+running (2m59.0s), 0015/0200 VUs, 75461 complete and 0 interrupted iterations
+ramp   [  60% ] 0015/0200 VUs  2m59.0s/5m0s  0991.43 iters/s
+
+running (3m00.0s), 0010/0200 VUs, 76462 complete and 0 interrupted iterations
+ramp   [  60% ] 0010/0200 VUs  3m00.0s/5m0s  0999.77 iters/s
+
+running (3m01.0s), 0004/0200 VUs, 77471 complete and 0 interrupted iterations
+ramp   [  60% ] 0005/0200 VUs  3m01.0s/5m0s  1008.10 iters/s
+
+running (3m02.0s), 0020/0200 VUs, 78467 complete and 0 interrupted iterations
+ramp   [  61% ] 0020/0200 VUs  3m02.0s/5m0s  1016.43 iters/s
+
+running (3m03.0s), 0005/0200 VUs, 79504 complete and 0 interrupted iterations
+ramp   [  61% ] 0005/0200 VUs  3m03.0s/5m0s  1024.77 iters/s
+
+running (3m04.0s), 0011/0200 VUs, 80527 complete and 0 interrupted iterations
+ramp   [  61% ] 0011/0200 VUs  3m04.0s/5m0s  1033.11 iters/s
+
+running (3m05.0s), 0007/0200 VUs, 81568 complete and 0 interrupted iterations
+ramp   [  62% ] 0007/0200 VUs  3m05.0s/5m0s  1041.44 iters/s
+
+running (3m06.0s), 0006/0200 VUs, 82615 complete and 0 interrupted iterations
+ramp   [  62% ] 0006/0200 VUs  3m06.0s/5m0s  1049.77 iters/s
+
+running (3m07.0s), 0013/0200 VUs, 83660 complete and 0 interrupted iterations
+ramp   [  62% ] 0014/0200 VUs  3m07.0s/5m0s  1058.10 iters/s
+time="2026-12-24T14:12:20+06:00" level=warning msg="The test has generated metrics with 400096 unique time series, which is higher than the suggested limit of 100000 and could cause high memory usage. Consider not using high-cardinality values like unique IDs as metric tags or, if you need them in the URL, use the name metric tag or URL grouping. See https://grafana.com/docs/k6/latest/using-k6/tags-and-groups/ for details." component=metrics-engine-ingester
+
+running (3m08.0s), 0006/0200 VUs, 84731 complete and 0 interrupted iterations
+ramp   [  63% ] 0006/0200 VUs  3m08.0s/5m0s  1066.44 iters/s
+
+running (3m09.0s), 0013/0200 VUs, 85794 complete and 0 interrupted iterations
+ramp   [  63% ] 0013/0200 VUs  3m09.0s/5m0s  1074.77 iters/s
+
+running (3m10.0s), 0005/0200 VUs, 86882 complete and 0 interrupted iterations
+ramp   [  63% ] 0005/0200 VUs  3m10.0s/5m0s  1083.11 iters/s
+
+running (3m11.0s), 0008/0200 VUs, 87966 complete and 0 interrupted iterations
+ramp   [  64% ] 0008/0200 VUs  3m11.0s/5m0s  1091.44 iters/s
+
+running (3m12.0s), 0019/0200 VUs, 89050 complete and 0 interrupted iterations
+ramp   [  64% ] 0019/0200 VUs  3m12.0s/5m0s  1099.77 iters/s
+
+running (3m13.0s), 0011/0200 VUs, 90161 complete and 0 interrupted iterations
+ramp   [  64% ] 0011/0200 VUs  3m13.0s/5m0s  1108.10 iters/s
+
+running (3m14.0s), 0007/0200 VUs, 91277 complete and 0 interrupted iterations
+ramp   [  65% ] 0007/0200 VUs  3m14.0s/5m0s  1116.43 iters/s
+
+running (3m15.0s), 0016/0200 VUs, 92390 complete and 0 interrupted iterations
+ramp   [  65% ] 0016/0200 VUs  3m15.0s/5m0s  1124.77 iters/s
+
+running (3m16.0s), 0310/0310 VUs, 93051 complete and 0 interrupted iterations
+ramp   [  65% ] 0310/0310 VUs  3m16.0s/5m0s  1133.11 iters/s
+
+running (3m17.0s), 0124/0356 VUs, 94304 complete and 0 interrupted iterations
+ramp   [  66% ] 0124/0356 VUs  3m17.0s/5m0s  1141.44 iters/s
+
+running (3m18.0s), 0007/0356 VUs, 95568 complete and 0 interrupted iterations
+ramp   [  66% ] 0007/0356 VUs  3m18.0s/5m0s  1149.78 iters/s
+
+running (3m19.0s), 0024/0356 VUs, 96703 complete and 0 interrupted iterations
+ramp   [  66% ] 0024/0356 VUs  3m19.0s/5m0s  1158.10 iters/s
+
+running (3m20.0s), 0043/0356 VUs, 97847 complete and 0 interrupted iterations
+ramp   [  67% ] 0043/0356 VUs  3m20.0s/5m0s  1166.44 iters/s
+
+running (3m21.0s), 0019/0356 VUs, 99042 complete and 0 interrupted iterations
+ramp   [  67% ] 0019/0356 VUs  3m21.0s/5m0s  1174.77 iters/s
+
+running (3m22.0s), 0010/0356 VUs, 100229 complete and 0 interrupted iterations
+ramp   [  67% ] 0010/0356 VUs  3m22.0s/5m0s  1183.10 iters/s
+
+running (3m23.0s), 0025/0356 VUs, 101402 complete and 0 interrupted iterations
+ramp   [  68% ] 0024/0356 VUs  3m23.0s/5m0s  1191.44 iters/s
+
+running (3m24.0s), 0019/0356 VUs, 102603 complete and 0 interrupted iterations
+ramp   [  68% ] 0019/0356 VUs  3m24.0s/5m0s  1199.77 iters/s
+
+running (3m25.0s), 0020/0356 VUs, 103806 complete and 0 interrupted iterations
+ramp   [  68% ] 0020/0356 VUs  3m25.0s/5m0s  1208.10 iters/s
+
+running (3m26.0s), 0427/0428 VUs, 104497 complete and 0 interrupted iterations
+ramp   [  69% ] 0428/0428 VUs  3m26.0s/5m0s  1216.44 iters/s
+
+running (3m27.0s), 0581/0581 VUs, 105313 complete and 0 interrupted iterations
+ramp   [  69% ] 0581/0581 VUs  3m27.0s/5m0s  1224.77 iters/s
+
+running (3m28.0s), 0113/0628 VUs, 106939 complete and 0 interrupted iterations
+ramp   [  69% ] 0113/0628 VUs  3m28.0s/5m0s  1233.10 iters/s
+
+running (3m29.0s), 0683/0683 VUs, 107526 complete and 0 interrupted iterations
+ramp   [  70% ] 0683/0683 VUs  3m29.0s/5m0s  1241.44 iters/s
+
+running (3m30.0s), 0160/0758 VUs, 109180 complete and 0 interrupted iterations
+ramp   [  70% ] 0160/0758 VUs  3m30.0s/5m0s  1249.77 iters/s
+
+running (3m31.0s), 0688/0758 VUs, 109907 complete and 0 interrupted iterations
+ramp   [  70% ] 0688/0758 VUs  3m31.0s/5m0s  1258.10 iters/s
+
+running (3m32.0s), 0275/0812 VUs, 111492 complete and 0 interrupted iterations
+ramp   [  71% ] 0275/0812 VUs  3m32.0s/5m0s  1266.44 iters/s
+
+running (3m33.0s), 0067/0812 VUs, 112971 complete and 0 interrupted iterations
+ramp   [  71% ] 0067/0812 VUs  3m33.0s/5m0s  1274.78 iters/s
+
+running (3m34.0s), 0071/0812 VUs, 114244 complete and 0 interrupted iterations
+ramp   [  71% ] 0071/0812 VUs  3m34.0s/5m0s  1283.10 iters/s
+
+running (3m35.0s), 0012/0812 VUs, 115591 complete and 0 interrupted iterations
+ramp   [  72% ] 0012/0812 VUs  3m35.0s/5m0s  1291.44 iters/s
+
+running (3m36.0s), 0097/0812 VUs, 116803 complete and 0 interrupted iterations
+ramp   [  72% ] 0097/0812 VUs  3m36.0s/5m0s  1299.78 iters/s
+
+running (3m37.0s), 0705/0812 VUs, 117497 complete and 0 interrupted iterations
+ramp   [  72% ] 0705/0812 VUs  3m37.0s/5m0s  1308.10 iters/s
+
+running (3m38.0s), 0983/0983 VUs, 118254 complete and 0 interrupted iterations
+ramp   [  73% ] 0982/0983 VUs  3m38.0s/5m0s  1316.44 iters/s
+
+running (3m39.0s), 0942/1061 VUs, 119488 complete and 0 interrupted iterations
+ramp   [  73% ] 0942/1061 VUs  3m39.0s/5m0s  1324.77 iters/s
+
+running (3m40.0s), 1231/1233 VUs, 120249 complete and 0 interrupted iterations
+ramp   [  73% ] 1231/1233 VUs  3m40.0s/5m0s  1333.11 iters/s
+
+running (3m41.0s), 0702/1316 VUs, 121979 complete and 0 interrupted iterations
+ramp   [  74% ] 0702/1316 VUs  3m41.0s/5m0s  1341.43 iters/s
+
+running (3m42.0s), 1273/1316 VUs, 122754 complete and 0 interrupted iterations
+ramp   [  74% ] 1273/1316 VUs  3m42.0s/5m0s  1349.77 iters/s
+
+running (3m43.0s), 1310/1456 VUs, 123844 complete and 0 interrupted iterations
+ramp   [  74% ] 1310/1456 VUs  3m43.0s/5m0s  1358.11 iters/s
+
+running (3m44.0s), 1646/1646 VUs, 124525 complete and 0 interrupted iterations
+ramp   [  75% ] 1646/1646 VUs  3m44.0s/5m0s  1366.43 iters/s
+
+running (3m45.0s), 1019/1718 VUs, 126398 complete and 0 interrupted iterations
+ramp   [  75% ] 1019/1718 VUs  3m45.0s/5m0s  1374.77 iters/s
+
+running (3m46.0s), 0650/1718 VUs, 128148 complete and 0 interrupted iterations
+ramp   [  75% ] 0650/1718 VUs  3m46.0s/5m0s  1383.11 iters/s
+
+running (3m47.0s), 0365/1718 VUs, 129820 complete and 0 interrupted iterations
+ramp   [  76% ] 0365/1718 VUs  3m47.0s/5m0s  1391.44 iters/s
+
+running (3m48.0s), 0139/1718 VUs, 131441 complete and 0 interrupted iterations
+ramp   [  76% ] 0139/1718 VUs  3m48.0s/5m0s  1399.77 iters/s
+
+running (3m49.0s), 0129/1718 VUs, 132854 complete and 0 interrupted iterations
+ramp   [  76% ] 0129/1718 VUs  3m49.0s/5m0s  1408.10 iters/s
+
+running (3m50.0s), 0895/1718 VUs, 133502 complete and 0 interrupted iterations
+ramp   [  77% ] 0895/1718 VUs  3m50.0s/5m0s  1416.44 iters/s
+
+running (3m51.0s), 1743/1781 VUs, 133974 complete and 0 interrupted iterations
+ramp   [  77% ] 1743/1781 VUs  3m51.0s/5m0s  1424.78 iters/s
+
+running (3m52.0s), 1704/1926 VUs, 135209 complete and 0 interrupted iterations
+ramp   [  77% ] 1704/1926 VUs  3m52.0s/5m0s  1433.11 iters/s
+
+running (3m53.0s), 1974/1974 VUs, 136293 complete and 0 interrupted iterations
+ramp   [  78% ] 1974/1974 VUs  3m53.0s/5m0s  1441.44 iters/s
+time="2026-12-24T14:13:06+06:00" level=warning msg="Insufficient VUs, reached 2000 active VUs and cannot initialize more" executor=ramping-arrival-rate scenario=ramp
+
+running (3m54.0s), 1824/2000 VUs, 137487 complete and 0 interrupted iterations
+ramp   [  78% ] 1824/2000 VUs  3m54.0s/5m0s  1449.77 iters/s
+
+running (3m55.0s), 2000/2000 VUs, 138675 complete and 0 interrupted iterations
+ramp   [  78% ] 2000/2000 VUs  3m55.0s/5m0s  1458.11 iters/s
+
+running (3m56.0s), 1904/2000 VUs, 139906 complete and 0 interrupted iterations
+ramp   [  79% ] 1904/2000 VUs  3m56.0s/5m0s  1466.44 iters/s
+
+running (3m57.0s), 2000/2000 VUs, 141010 complete and 0 interrupted iterations
+ramp   [  79% ] 2000/2000 VUs  3m57.0s/5m0s  1474.77 iters/s
+
+running (3m58.0s), 1921/2000 VUs, 142221 complete and 0 interrupted iterations
+ramp   [  79% ] 1921/2000 VUs  3m58.0s/5m0s  1483.11 iters/s
+
+running (3m59.0s), 2000/2000 VUs, 143427 complete and 0 interrupted iterations
+ramp   [  80% ] 2000/2000 VUs  3m59.0s/5m0s  1491.44 iters/s
+
+running (4m00.0s), 1975/2000 VUs, 144558 complete and 0 interrupted iterations
+ramp   [  80% ] 1976/2000 VUs  4m00.0s/5m0s  1499.77 iters/s
+
+running (4m01.0s), 1968/2000 VUs, 145662 complete and 0 interrupted iterations
+ramp   [  80% ] 1968/2000 VUs  4m01.0s/5m0s  1508.11 iters/s
+
+running (4m02.0s), 1845/2000 VUs, 146943 complete and 0 interrupted iterations
+ramp   [  81% ] 1845/2000 VUs  4m02.0s/5m0s  1516.44 iters/s
+
+running (4m03.0s), 2000/2000 VUs, 147970 complete and 0 interrupted iterations
+ramp   [  81% ] 2000/2000 VUs  4m03.0s/5m0s  1524.78 iters/s
+
+running (4m04.0s), 1905/2000 VUs, 149326 complete and 0 interrupted iterations
+ramp   [  81% ] 1905/2000 VUs  4m04.0s/5m0s  1533.10 iters/s
+
+running (4m05.0s), 1911/2000 VUs, 150548 complete and 0 interrupted iterations
+ramp   [  82% ] 1911/2000 VUs  4m05.0s/5m0s  1541.44 iters/s
+
+running (4m06.0s), 1835/2000 VUs, 151891 complete and 0 interrupted iterations
+ramp   [  82% ] 1835/2000 VUs  4m06.0s/5m0s  1549.77 iters/s
+
+running (4m07.0s), 2000/2000 VUs, 152994 complete and 0 interrupted iterations
+ramp   [  82% ] 2000/2000 VUs  4m07.0s/5m0s  1558.11 iters/s
+
+running (4m08.0s), 2000/2000 VUs, 154015 complete and 0 interrupted iterations
+ramp   [  83% ] 2000/2000 VUs  4m08.0s/5m0s  1566.44 iters/s
+
+running (4m09.0s), 2000/2000 VUs, 154932 complete and 0 interrupted iterations
+ramp   [  83% ] 2000/2000 VUs  4m09.0s/5m0s  1574.76 iters/s
+
+running (4m10.0s), 1896/2000 VUs, 156149 complete and 0 interrupted iterations
+ramp   [  83% ] 1896/2000 VUs  4m10.0s/5m0s  1583.11 iters/s
+
+running (4m11.0s), 2000/2000 VUs, 157251 complete and 0 interrupted iterations
+ramp   [  84% ] 2000/2000 VUs  4m11.0s/5m0s  1591.44 iters/s
+
+running (4m12.0s), 1944/2000 VUs, 158497 complete and 0 interrupted iterations
+ramp   [  84% ] 1944/2000 VUs  4m12.0s/5m0s  1599.77 iters/s
+
+running (4m13.0s), 1972/2000 VUs, 159435 complete and 0 interrupted iterations
+ramp   [  84% ] 1972/2000 VUs  4m13.0s/5m0s  1608.10 iters/s
+
+running (4m14.0s), 1954/2000 VUs, 160683 complete and 0 interrupted iterations
+ramp   [  85% ] 1954/2000 VUs  4m14.0s/5m0s  1616.44 iters/s
+
+running (4m15.0s), 2000/2000 VUs, 161743 complete and 0 interrupted iterations
+ramp   [  85% ] 2000/2000 VUs  4m15.0s/5m0s  1624.77 iters/s
+
+running (4m16.0s), 1909/2000 VUs, 163212 complete and 0 interrupted iterations
+ramp   [  85% ] 1909/2000 VUs  4m16.0s/5m0s  1633.09 iters/s
+
+running (4m17.0s), 2000/2000 VUs, 164335 complete and 0 interrupted iterations
+ramp   [  86% ] 2000/2000 VUs  4m17.0s/5m0s  1641.44 iters/s
+
+running (4m18.0s), 1935/2000 VUs, 165411 complete and 0 interrupted iterations
+ramp   [  86% ] 1935/2000 VUs  4m18.0s/5m0s  1649.77 iters/s
+
+running (4m19.0s), 2000/2000 VUs, 166113 complete and 0 interrupted iterations
+ramp   [  86% ] 2000/2000 VUs  4m19.0s/5m0s  1658.11 iters/s
+
+running (4m20.0s), 1875/2000 VUs, 167616 complete and 0 interrupted iterations
+ramp   [  87% ] 1875/2000 VUs  4m20.0s/5m0s  1666.44 iters/s
+
+running (4m21.0s), 2000/2000 VUs, 168524 complete and 0 interrupted iterations
+ramp   [  87% ] 2000/2000 VUs  4m21.0s/5m0s  1674.77 iters/s
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-43653\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-75464\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-35177\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-1363\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-63589\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-97454\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-84288\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-10471\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-70883\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-62285\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-53357\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-36462\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-84141\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-97674\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-64660\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-28716\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-76939\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-71911\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-72262\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-23912\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-85073\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-78076\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-3495\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-37829\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-16625\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-99644\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-22598\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-19632\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-59756\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-39957\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-72581\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-30515\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-55954\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-90054\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-70259\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-93397\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-50119\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-62006\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-80822\": request timeout"
+time="2026-12-24T14:13:35+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-67714\": request timeout"
+
+running (4m22.0s), 1998/2000 VUs, 169843 complete and 0 interrupted iterations
+ramp   [  87% ] 1998/2000 VUs  4m22.0s/5m0s  1683.10 iters/s
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-699\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-19983\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-913\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-91459\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-65537\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-62216\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-42326\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-57138\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-67162\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-9200\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-94376\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-33650\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-57699\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-43041\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-44752\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-92079\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-1214\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-77126\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-49583\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-21220\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-60326\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-88652\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-27503\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-19124\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-48042\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-6559\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-36327\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-99363\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-1255\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-58301\": request timeout"
+
+running (4m23.0s), 2000/2000 VUs, 171007 complete and 0 interrupted iterations
+ramp   [  88% ] 2000/2000 VUs  4m23.0s/5m0s  1691.44 iters/s
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-71195\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-41632\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-20043\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-95217\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-4778\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-9391\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-35176\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-40224\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-57628\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-14653\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-42851\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-4436\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-9461\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-67054\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-60863\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-83338\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-46310\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:13:36+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-13258\": request timeout"
+
+running (4m24.0s), 1938/2000 VUs, 172298 complete and 0 interrupted iterations
+ramp   [  88% ] 1938/2000 VUs  4m24.0s/5m0s  1699.78 iters/s
+
+running (4m25.0s), 2000/2000 VUs, 173455 complete and 0 interrupted iterations
+ramp   [  88% ] 2000/2000 VUs  4m25.0s/5m0s  1708.11 iters/s
+
+running (4m26.0s), 1983/2000 VUs, 174746 complete and 0 interrupted iterations
+ramp   [  89% ] 1983/2000 VUs  4m26.0s/5m0s  1716.43 iters/s
+
+running (4m27.0s), 2000/2000 VUs, 175854 complete and 0 interrupted iterations
+ramp   [  89% ] 2000/2000 VUs  4m27.0s/5m0s  1724.77 iters/s
+
+running (4m28.0s), 1996/2000 VUs, 176949 complete and 0 interrupted iterations
+ramp   [  89% ] 1996/2000 VUs  4m28.0s/5m0s  1733.11 iters/s
+
+running (4m29.0s), 2000/2000 VUs, 178094 complete and 0 interrupted iterations
+ramp   [  90% ] 2000/2000 VUs  4m29.0s/5m0s  1741.44 iters/s
+
+running (4m30.0s), 1854/2000 VUs, 179341 complete and 0 interrupted iterations
+ramp   [  90% ] 1854/2000 VUs  4m30.0s/5m0s  1749.78 iters/s
+
+running (4m31.0s), 1991/2000 VUs, 180487 complete and 0 interrupted iterations
+ramp   [  90% ] 1991/2000 VUs  4m31.0s/5m0s  1758.10 iters/s
+
+running (4m32.0s), 1946/2000 VUs, 181797 complete and 0 interrupted iterations
+ramp   [  91% ] 1946/2000 VUs  4m32.0s/5m0s  1766.44 iters/s
+
+running (4m33.0s), 2000/2000 VUs, 182888 complete and 0 interrupted iterations
+ramp   [  91% ] 2000/2000 VUs  4m33.0s/5m0s  1774.77 iters/s
+
+running (4m34.0s), 1938/2000 VUs, 184125 complete and 0 interrupted iterations
+ramp   [  91% ] 1938/2000 VUs  4m34.0s/5m0s  1783.11 iters/s
+
+running (4m35.0s), 2000/2000 VUs, 185099 complete and 0 interrupted iterations
+ramp   [  92% ] 2000/2000 VUs  4m35.0s/5m0s  1791.43 iters/s
+
+running (4m36.0s), 1965/2000 VUs, 186423 complete and 0 interrupted iterations
+ramp   [  92% ] 1965/2000 VUs  4m36.0s/5m0s  1799.77 iters/s
+
+running (4m37.0s), 2000/2000 VUs, 187669 complete and 0 interrupted iterations
+ramp   [  92% ] 2000/2000 VUs  4m37.0s/5m0s  1808.11 iters/s
+
+running (4m38.0s), 1860/2000 VUs, 189162 complete and 0 interrupted iterations
+ramp   [  93% ] 1860/2000 VUs  4m38.0s/5m0s  1816.44 iters/s
+
+running (4m39.0s), 2000/2000 VUs, 190106 complete and 0 interrupted iterations
+ramp   [  93% ] 2000/2000 VUs  4m39.0s/5m0s  1824.76 iters/s
+
+running (4m40.0s), 1983/2000 VUs, 191366 complete and 0 interrupted iterations
+ramp   [  93% ] 1983/2000 VUs  4m40.0s/5m0s  1833.11 iters/s
+
+running (4m41.0s), 2000/2000 VUs, 192403 complete and 0 interrupted iterations
+ramp   [  94% ] 2000/2000 VUs  4m41.0s/5m0s  1841.44 iters/s
+
+running (4m42.0s), 1956/2000 VUs, 193591 complete and 0 interrupted iterations
+ramp   [  94% ] 1956/2000 VUs  4m42.0s/5m0s  1849.77 iters/s
+
+running (4m43.0s), 2000/2000 VUs, 194637 complete and 0 interrupted iterations
+ramp   [  94% ] 2000/2000 VUs  4m43.0s/5m0s  1858.12 iters/s
+
+running (4m44.0s), 1924/2000 VUs, 195785 complete and 0 interrupted iterations
+ramp   [  95% ] 1924/2000 VUs  4m44.0s/5m0s  1866.43 iters/s
+
+running (4m45.0s), 1999/2000 VUs, 196769 complete and 0 interrupted iterations
+ramp   [  95% ] 1999/2000 VUs  4m45.0s/5m0s  1874.76 iters/s
+
+running (4m46.0s), 1974/2000 VUs, 197937 complete and 0 interrupted iterations
+ramp   [  95% ] 1974/2000 VUs  4m46.0s/5m0s  1883.10 iters/s
+
+running (4m47.0s), 2000/2000 VUs, 198978 complete and 0 interrupted iterations
+ramp   [  96% ] 2000/2000 VUs  4m47.0s/5m0s  1891.44 iters/s
+
+running (4m48.0s), 1967/2000 VUs, 200308 complete and 0 interrupted iterations
+ramp   [  96% ] 1967/2000 VUs  4m48.0s/5m0s  1899.78 iters/s
+
+running (4m49.0s), 2000/2000 VUs, 201254 complete and 0 interrupted iterations
+ramp   [  96% ] 2000/2000 VUs  4m49.0s/5m0s  1908.11 iters/s
+
+running (4m50.0s), 1945/2000 VUs, 202638 complete and 0 interrupted iterations
+ramp   [  97% ] 1945/2000 VUs  4m50.0s/5m0s  1916.44 iters/s
+
+running (4m51.0s), 2000/2000 VUs, 203768 complete and 0 interrupted iterations
+ramp   [  97% ] 2000/2000 VUs  4m51.0s/5m0s  1924.78 iters/s
+time="2026-12-24T14:14:05+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-1967\": request timeout"
+time="2026-12-24T14:14:05+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-69247\": request timeout"
+time="2026-12-24T14:14:05+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-45410\": request timeout"
+time="2026-12-24T14:14:05+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-93480\": request timeout"
+time="2026-12-24T14:14:05+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-70402\": request timeout"
+time="2026-12-24T14:14:05+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-66582\": request timeout"
+time="2026-12-24T14:14:05+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-235\": request timeout"
+time="2026-12-24T14:14:05+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:14:05+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-2297\": request timeout"
+
+running (4m52.0s), 1940/2000 VUs, 205319 complete and 0 interrupted iterations
+ramp   [  97% ] 1940/2000 VUs  4m52.0s/5m0s  1933.10 iters/s
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-35852\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-52156\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-61402\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-71437\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-98628\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-19289\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-10707\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-98444\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-90360\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-56904\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-36294\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-49345\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-45870\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-89303\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-20259\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-31074\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-1743\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-85499\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-8233\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-1344\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-17570\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-78069\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-13293\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-98078\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-75770\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-31932\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-82619\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-95132\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-90221\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-60422\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-62704\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-13926\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-98030\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-58781\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-33492\": request timeout"
+
+running (4m53.0s), 1999/2000 VUs, 206429 complete and 0 interrupted iterations
+ramp   [  98% ] 1999/2000 VUs  4m53.0s/5m0s  1941.43 iters/s
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-58677\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-64480\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-5418\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-14065\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-73172\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-29615\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-1059\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-96607\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-85485\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-40902\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/categories\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-12512\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-4487\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-23061\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-19109\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-56528\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-55126\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-56096\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-59283\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-53858\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-47457\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/v1/products/lr-gen-47981\": request timeout"
+time="2026-12-24T14:14:06+06:00" level=warning msg="Request Failed" error="Get \"http://localhost:4020/catalog/shops/apex-sellers\": request timeout"
+
+running (4m54.0s), 1918/2000 VUs, 207804 complete and 0 interrupted iterations
+ramp   [  98% ] 1918/2000 VUs  4m54.0s/5m0s  1949.77 iters/s
+
+running (4m55.0s), 2000/2000 VUs, 208801 complete and 0 interrupted iterations
+ramp   [  98% ] 2000/2000 VUs  4m55.0s/5m0s  1958.11 iters/s
+
+running (4m56.0s), 1904/2000 VUs, 210038 complete and 0 interrupted iterations
+ramp   [  99% ] 1904/2000 VUs  4m56.0s/5m0s  1966.43 iters/s
+
+running (4m57.0s), 2000/2000 VUs, 211056 complete and 0 interrupted iterations
+ramp   [  99% ] 2000/2000 VUs  4m57.0s/5m0s  1974.77 iters/s
+
+running (4m58.0s), 1939/2000 VUs, 212535 complete and 0 interrupted iterations
+ramp   [  99% ] 1939/2000 VUs  4m58.0s/5m0s  1983.10 iters/s
+
+running (4m59.0s), 1938/2000 VUs, 213699 complete and 0 interrupted iterations
+ramp   [ 100% ] 1938/2000 VUs  4m59.0s/5m0s  1991.44 iters/s
+
+running (5m00.0s), 1959/2000 VUs, 214809 complete and 0 interrupted iterations
+ramp   [ 100% ] 1959/2000 VUs  5m00.0s/5m0s  1999.77 iters/s
+
+running (5m01.0s), 0080/2000 VUs, 216736 complete and 0 interrupted iterations
+ramp ↓ [ 100% ] 1963/2000 VUs  5m0s  1999.97 iters/s
+
+
+  █ THRESHOLDS 
+
+    http_req_failed
+    ✓ 'rate<0.05' rate=0.09%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 216816 719.97196/s
+    checks_succeeded...: 99.90% 216615 out of 216816
+    checks_failed......: 0.09%  201 out of 216816
+
+    ✗ ok
+      ↳  99% — ✓ 216615 / ✗ 201
+
+    CUSTOM
+    t_categories...................: med=18.24ms p(95)=836.03ms p(99)=1.02s max=30s  
+    t_product......................: med=64.77ms p(95)=2.11s    p(99)=2.35s max=30s  
+    t_shop.........................: med=23.89ms p(95)=1.06s    p(99)=1.19s max=30s  
+
+    HTTP
+    http_req_duration..............: med=47.27ms p(95)=2.07s    p(99)=2.32s max=30s  
+      { expected_response:true }...: med=46.77ms p(95)=2.07s    p(99)=2.29s max=29.9s
+    http_req_failed................: 0.09%  201 out of 216816
+    http_reqs......................: 216816 719.97196/s
+
+    EXECUTION
+    dropped_iterations.............: 39676  131.750459/s
+    iteration_duration.............: med=47.39ms p(95)=2.08s    p(99)=2.35s max=30s  
+    iterations.....................: 216816 719.97196/s
+    vus............................: 80     min=0             max=2000
+    vus_max........................: 2000   min=200           max=2000
+
+    NETWORK
+    data_received..................: 1.1 GB 3.6 MB/s
+    data_sent......................: 22 MB  72 kB/s
+
+
+
+
+running (5m01.1s), 0000/2000 VUs, 216816 complete and 0 interrupted iterations
+ramp ✓ [ 100% ] 0000/2000 VUs  5m0s  1999.97 iters/s

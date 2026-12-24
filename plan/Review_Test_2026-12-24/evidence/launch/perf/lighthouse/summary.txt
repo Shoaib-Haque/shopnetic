@@ -1,0 +1,4 @@
+home      perf=99 a11y=100 seo=100 bp=96 | LCP=2.0 s FCP=1.2 s TBT=90 ms CLS=0 | JS=513KB total=1508KB | lcp-el=
+category  perf=99 a11y=100 seo=100 bp=96 | LCP=1.9 s FCP=1.2 s TBT=100 ms CLS=0 | JS=514KB total=736KB | lcp-el=
+pdp       perf=98 a11y=100 seo=100 bp=96 | LCP=2.2 s FCP=1.2 s TBT=80 ms CLS=0 | JS=532KB total=1137KB | lcp-el=
+search    perf=98 a11y=100 seo=69 bp=96 | LCP=2.3 s FCP=1.2 s TBT=100 ms CLS=0 | JS=514KB total=803KB | lcp-el=

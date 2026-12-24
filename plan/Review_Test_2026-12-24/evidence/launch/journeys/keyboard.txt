@@ -1,0 +1,11 @@
+storefront home: first tab stop="Skip to main content" |  | stops without visible ring 0/60 | first 6: Skip to main content > Shopnetic > All departments
+Home & Kitchen > Search products, brands and ca > Search > Hello, sign in
+Account
+pdp: first tab stop="Skip to main content" | target reached at tab 24 | stops without visible ring 0/60 | first 6: Skip to main content > Shopnetic > All departments
+Home & Kitchen > Search products, brands and ca > Search > Hello, sign in
+Account
+storefront login: first tab stop="Skip to main content" | target reached at tab 6 | stops without visible ring 2/58 | first 6: Skip to main content > Shopnetic > All departments
+Home & Kitchen > Search products, brands and ca > Search > Hello, sign in
+Account
+seller login: first tab stop="••••••••" | target reached at tab 3 | stops without visible ring 8/53 | first 6: •••••••• > Show password > Sign in > NEXTJS-PORTAL > Shopnetic Seller > Sign in
+admin login: first tab stop="INPUT" | target reached at tab 5 | stops without visible ring 8/53 | first 6: INPUT > INPUT > Show password > Forgot your password? > Sign in > NEXTJS-PORTAL

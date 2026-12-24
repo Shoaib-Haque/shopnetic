@@ -1,0 +1,8 @@
+Restore drill 2026-12-24T05:52:10Z: pg_dump -Fc of review DB 'shopnetic' (34 MB) into new DB shopnetic_zap_scratch
+dump: 0.3 s, file 1.7M
+CREATE DATABASE
+restore: 1.4 s
+tables: 171 source, 171 restored; rows: 20224 vs 20224
+differences (writes on review during the dump window may show here):
+extensions: plpgsql 1.0, btree_gist 1.7, citext 1.6, ltree 1.2
+migrations in restored: 129 applied, last 20270127100000_seller_shop_policy

@@ -1,0 +1,8 @@
+308 http://localhost:3010/en/c/cookware
+308 http://localhost:3010/en/c/fx-17-inch
+308 http://localhost:3010/en/c/dresses
+308 http://localhost:3010/en/c/jeans
+308 http://localhost:3010/en/c/fitness
+308 http://localhost:3010/en/c/shoes
+308 http://localhost:3010/en/c/small-appliances
+308 http://localhost:3010/en/c/womens-clothing

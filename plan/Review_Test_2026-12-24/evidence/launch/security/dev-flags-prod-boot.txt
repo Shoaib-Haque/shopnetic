@@ -1,0 +1,10 @@
+== NODE_ENV=production DEV_AUTH_RELAXED=true
+"message":"DEV_AUTH_RELAXED must not be set in production"
+== NODE_ENV=production DEV_RATE_LIMIT_DISABLED=true
+"message":"DEV_RATE_LIMIT_DISABLED must not be set in production"
+== NODE_ENV=production DEV_RESPONSE_DELAY_MS=500
+"message":"DEV_RESPONSE_DELAY_MS must not be set in production"
+== NODE_ENV=production DEV_FAULT_STATUS=500
+"message":"DEV_FAULT_STATUS must not be set in production"
+== NODE_ENV=production NONE=1
+"message":"STORAGE_HMAC_SECRET must be configured in production for local storage"

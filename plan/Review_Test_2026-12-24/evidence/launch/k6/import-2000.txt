@@ -1,0 +1,35 @@
+upload-url 200
+upload 200 131003 bytes
+dry-run 200 0.1 s {"totalRows": 2000, "validRows": 2000, "invalidRows": 0, "errors": []}
+commit 202 0.1 s {"data": {"jobId": "01a2a710-6789-7282-ba95-d188961ce06f"}, "meta": {"requestId": "req_9d535c02-4f24-488d-bba7-3cd0c773738a"}}
+08:00:06 job:  offers: 0
+08:00:07 job:  offers: 0
+08:00:08 job:  offers: 0
+08:00:09 job:  offers: 0
+08:00:10 job:  offers: 0
+08:00:11 job:  offers: 0
+commit #2 202 01a2a711-6753-7b41-ba4e-8d28c1b55915
+  0.0s processing processed=0 ok=0 failed=0
+  0.5s processing processed=0 ok=0 failed=0
+  1.0s processing processed=50 ok=50 failed=0
+  1.6s processing processed=100 ok=100 failed=0
+  2.1s processing processed=100 ok=100 failed=0
+  2.6s processing processed=200 ok=200 failed=0
+  3.1s processing processed=300 ok=300 failed=0
+  3.6s processing processed=350 ok=350 failed=0
+  4.1s processing processed=350 ok=350 failed=0
+  4.6s processing processed=400 ok=400 failed=0
+  5.2s processing processed=450 ok=450 failed=0
+  5.7s processing processed=500 ok=500 failed=0
+  6.2s processing processed=550 ok=550 failed=0
+  6.7s processing processed=600 ok=600 failed=0
+>>> workers killed (SIGKILL) at processed 600
+45s after kill, no workers: job processing processed 600 ok 600 failed 0  | offers rows/distinct: 608 608
++10s after restart: job processing processed 600 ok 600 failed 0  | offers rows/distinct: 608 608
++20s after restart: job processing processed 600 ok 600 failed 0  | offers rows/distinct: 608 608
++30s after restart: job processing processed 150 ok 150 failed 0  | offers rows/distinct: 608 608
++40s after restart: job processing processed 950 ok 950 failed 0  | offers rows/distinct: 997 997
++50s after restart: job processing processed 1800 ok 1800 failed 0  | offers rows/distinct: 1857 1857
++60s after restart: job processing processed 2000 ok 2000 failed 0  | offers rows/distinct: 2000 2000
++70s after restart: job processing processed 2000 ok 2000 failed 0  | offers rows/distinct: 2000 2000
++80s after restart: job completed processed 2000 ok 2000 failed 0  | offers rows/distinct: 2000 2000

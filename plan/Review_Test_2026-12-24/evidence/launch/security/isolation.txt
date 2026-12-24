@@ -1,0 +1,96 @@
+# LR-8 isolation probes (review, 2026-12-24). Ids shortened; tokens never stored here.
+## Run 1 (empty bodies)
+OK           404 fx-seller-021  GET    /seller/v1/orders/<id> ORDER_NOT_FOUND
+OK           404 fx-seller-021  GET    /seller/v1/orders/<id>/documents/771c6af2-3301-4612-946f-4 DOCUMENT_NOT_FOUND
+OK           404 fx-seller-021  GET    /seller/v1/orders/<id>/packing-slip ORDER_NOT_FOUND
+INCONCLUSIVE 422 fx-seller-021  POST   /seller/v1/orders/<id>/confirm {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+INCONCLUSIVE 422 fx-seller-021  POST   /seller/v1/orders/<id>/pack {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+INCONCLUSIVE 422 fx-seller-021  POST   /seller/v1/orders/<id>/cancel {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+OK           404 fx-seller-021  GET    /seller/v1/returns/RT-261214-499Z41 RETURN_NOT_FOUND
+INCONCLUSIVE 422 fx-seller-021  POST   /seller/v1/returns/RT-261214-499Z41/inspect {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+OK           404 fx-seller-021  GET    /seller/v1/returns/RT-261214-499Z41/send-back-label/file RETURN_NOT_FOUND
+OK           404 fx-seller-021  GET    /seller/v1/offers/<id> {"error":{"type":"https://errors.shopnetic.com/offer_not_found","title":"Not Fou
+OK           404 fx-seller-021  PATCH  /seller/v1/offers/<id> {"error":{"type":"https://errors.shopnetic.com/offer_not_found","title":"Not Fou
+OK           404 fx-seller-021  DELETE /seller/v1/offers/<id> {"error":{"type":"https://errors.shopnetic.com/offer_not_found","title":"Not Fou
+OK           404 fx-seller-021  GET    /seller/v1/offers/<id>/buybox {"error":{"type":"https://errors.shopnetic.com/offer_not_found","title":"Not Fou
+INCONCLUSIVE 422 fx-seller-021  PATCH  /seller/v1/offers/<id>/stock/01a21092-d516-7991-b670-04ba3 {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+OK           404 fx-seller-021  GET    /seller/v1/warehouses/<id> {"error":{"type":"https://errors.shopnetic.com/warehouse_not_found","title":"Not
+OK           404 fx-seller-021  PATCH  /seller/v1/warehouses/<id> {"error":{"type":"https://errors.shopnetic.com/warehouse_not_found","title":"Not
+OK           404 fx-seller-021  DELETE /seller/v1/warehouses/<id> {"error":{"type":"https://errors.shopnetic.com/warehouse_not_found","title":"Not
+OK           404 fx-seller-021  GET    /seller/v1/messaging/threads/<id>/messages NOT_FOUND
+OK           404 fx-seller-021  POST   /seller/v1/messaging/threads/<id>/messages NOT_FOUND
+OK           404 fx-seller-021  POST   /seller/v1/messaging/threads/<id>/read NOT_FOUND
+OK           404 fx-seller-021  GET    /seller/v1/messaging/threads/<id>/attachments/01a2786f-f23 NOT_FOUND
+INCONCLUSIVE 422 fx-seller-021  GET    /seller/v1/payouts/statements/<id>/download {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+INCONCLUSIVE 422 fx-seller-021  PUT    /seller/v1/coupons/<id> {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+OK           403 fx-seller-021  POST   /seller/v1/coupons/<id>/pause FORBIDDEN
+OK           404 fx-seller-021  GET    /seller/v1/volume-prices/<id> NOT_FOUND
+OK           404 fx-seller-021  POST   /seller/v1/volume-prices/<id>/pause NOT_FOUND
+OK           404 fx-seller-021  DELETE /seller/v1/volume-prices/<id> NOT_FOUND
+OK           403 fx-seller-021  POST   /seller/v1/spend-tiers/<id>/pause FORBIDDEN
+OK           404 fx-seller-021  GET    /seller/v1/bogo-deals/<id> NOT_FOUND
+OK           403 fx-seller-021  POST   /seller/v1/bogo-deals/<id>/pause FORBIDDEN
+INCONCLUSIVE 422 fx-seller-021  POST   /seller/v1/campaigns/entries/<id>/withdraw {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+INCONCLUSIVE 422 fx-seller-021  POST   /seller/v1/disputes/<id>/respond {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+INCONCLUSIVE 422 fx-seller-021  POST   /seller/v1/reviews/<id>/reply {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+OK           403 fx-seller-021  GET    /seller/v1/kyc/documents/<id>/view-url FORBIDDEN
+OK           404 fx-seller-021  GET    /seller/v1/digital/offers/<id> DIGITAL_OFFER_NOT_FOUND
+OK           404 fx-seller-021  GET    /seller/v1/digital/offers/<id>/keys DIGITAL_OFFER_NOT_FOUND
+INCONCLUSIVE 422 fx-seller-021  POST   /seller/v1/digital/offers/<id>/files/upload-url {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+OK           404 fx-seller-ca   GET    /orders/v1/me/orders/SN-261224-P4NWAV ORDER_NOT_FOUND
+OK           404 fx-seller-ca   GET    /orders/v1/me/orders/SN-261125-FF9BQ3/documents/<id>/downl DOCUMENT_NOT_FOUND
+INCONCLUSIVE 422 fx-seller-ca   POST   /orders/v1/me/orders/SN-261224-P4NWAV/sub-orders/<id>/canc {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+OK           404 fx-seller-ca   GET    /orders/v1/returns/RT-261214-499Z41 RETURN_NOT_FOUND
+OK           404 fx-seller-ca   POST   /orders/v1/returns/RT-261214-499Z41/cancel RETURN_NOT_FOUND
+INCONCLUSIVE 422 fx-seller-ca   POST   /orders/v1/returns/RT-261214-499Z41/escalate {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+OK           404 fx-seller-ca   GET    /orders/v1/returns/RT-261214-499Z41/label/file RETURN_NOT_FOUND
+OK           403 fx-seller-ca   GET    /messaging/v1/threads/<id>/messages FORBIDDEN
+OK           403 fx-seller-ca   POST   /messaging/v1/threads/<id>/messages FORBIDDEN
+OK           403 fx-seller-ca   GET    /messaging/v1/threads/<id>/attachments/01a2786f-f23f-7ba2- FORBIDDEN
+OK           403 fx-seller-ca   POST   /messaging/v1/threads/<id>/report FORBIDDEN
+INCONCLUSIVE 422 fx-seller-ca   PATCH  /identity/v1/me/addresses/<id> {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+INCONCLUSIVE 422 fx-seller-ca   DELETE /identity/v1/me/addresses/<id> {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+OK           404 fx-seller-ca   DELETE /payments/v1/me/cards/<id> NOT_FOUND
+OK           404 fx-seller-ca   GET    /checkout/v1/sessions/<id> CHECKOUT_SESSION_NOT_FOUND
+INCONCLUSIVE 400 fx-seller-ca   POST   /checkout/v1/sessions/<id>/place {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Bad Re
+OK           404 fx-seller-ca   DELETE /checkout/v1/sessions/<id> {"error":{"type":"https://errors.shopnetic.com/checkout_session_not_found","titl
+OK           403 fx-seller-ca   PATCH  /reviews/v1/reviews/<id> FORBIDDEN
+OK           404 fx-seller-ca   POST   /reviews/v1/disputes/<id>/withdraw NOT_FOUND
+OK           404 fx-seller-ca   POST   /digital/v1/me/items/<id>/key DIGITAL_ACCESS_NOT_FOUND
+LEAK?        200 fx-seller-ca   GET    /seller/v1/orders {"data":[],"meta":{"requestId":"req_<id>","nextC
+OK           401 fx-seller-ca   GET    /admin/v1/orders UNAUTHENTICATED
+OK           401 fx-seller-ca   GET    /admin/v1/sellers UNAUTHENTICATED
+OK           401 fx-seller-ca   GET    /delivery/v1/parcels/<id> UNAUTHENTICATED
+OK           404 seller         GET    /admin/v1/ledger/journals NOT_FOUND
+OK           401 seller         GET    /admin/v1/buyers UNAUTHENTICATED
+OK           401 admin          GET    /orders/v1/me/orders UNAUTHENTICATED
+OK           401 admin          GET    /seller/v1/orders UNAUTHENTICATED
+
+non-OK: 17
+## Run 2 (valid bodies, stale expectedUpdatedAt so nothing can change)
+OK             404 fx-seller-021    POST   /seller/v1/orders/<id>/confirm ORDER_NOT_FOUND
+OK             404 fx-seller-021    POST   /seller/v1/orders/<id>/pack ORDER_NOT_FOUND
+OK             404 fx-seller-021    POST   /seller/v1/orders/<id>/cancel ORDER_NOT_FOUND
+INCONCLUSIVE   422 fx-seller-021    POST   /seller/v1/returns/RT-261214-499Z41/inspect {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+OK             404 fx-seller-021    PATCH  /seller/v1/offers/<id>/stock/01a21092-d516-7991-b670- {"error":{"type":"https://errors.shopnetic.com/offer_not_found","title":"Not Fou
+OK             403 fx-seller-021    GET    /seller/v1/payouts/statements/<id>/download?format=cs FORBIDDEN
+OK             403 fx-seller-021    GET    /seller/v1/payouts/statements/<id>/download?format=pd FORBIDDEN
+OK             403 fx-seller-021    PUT    /seller/v1/coupons/<id> FORBIDDEN
+OK             404 fx-seller-021    POST   /seller/v1/campaigns/entries/<id>/withdraw NOT_FOUND
+OK             404 fx-seller-021    POST   /seller/v1/disputes/<id>/respond NOT_FOUND
+OK             403 fx-seller-021    POST   /seller/v1/reviews/<id>/reply FORBIDDEN
+INCONCLUSIVE   422 fx-seller-021    POST   /seller/v1/digital/offers/<id>/files/upload-url {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+INCONCLUSIVE   422 fx-seller-ca     POST   /orders/v1/me/orders/SN-261224-P4NWAV/sub-orders/<id> {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+INCONCLUSIVE   422 fx-seller-ca     POST   /orders/v1/returns/RT-261214-499Z41/escalate {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+OK             404 fx-seller-ca     PATCH  /identity/v1/me/addresses/<id> ADDRESS_NOT_FOUND
+OK             404 fx-seller-ca     DELETE /identity/v1/me/addresses/<id>?expectedUpdatedAt=2000 ADDRESS_NOT_FOUND
+INCONCLUSIVE   400 fx-seller-ca     POST   /checkout/v1/sessions/<id>/place {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Bad Re
+OK             404 unverified-buyer GET    /seller/v1/orders SELLER_NOT_FOUND
+OK             404 unverified-buyer GET    /seller/v1/offers SELLER_NOT_FOUND
+OK             401 unverified-buyer GET    /admin/v1/orders UNAUTHENTICATED
+CHECK 422 fx-seller-021 /seller/v1/returns/RT-261214-499Z41/inspect {"error":{"type":"https://errors.shopnetic.com/validation_error","title":"Unproc
+OK 403 fx-seller-021 /seller/v1/digital/offers/<id>/files/upload-url DIGITAL_NOT_ALLOWED
+OK 404 fx-seller-ca /orders/v1/me/orders/SN-261224-P4NWAV/sub-orders/01a2a613-87cb-7783-a8dd-b06de3b ORDER_NOT_FOUND
+OK 404 fx-seller-ca /orders/v1/returns/RT-261214-499Z41/escalate RETURN_NOT_FOUND
+place 422 VALIDATION_ERROR [{'field': 'expectedGrandTotalMinor', 'rule': 'invalid_type', 'message': 'errors.field.invalid_type'}]
+## Code-proven: seller return inspect filters {returnNumber, sellerId} (returns.service.ts ~1219); checkout place checks order.accountId (checkout service ~1993); digital upload-url uses ownOffer(sellerId, offerId).

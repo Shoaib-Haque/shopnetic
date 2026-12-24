@@ -1,0 +1,89 @@
+LR-9 read-only ledger and money checks on review DB, 2026-12-24T05:55:49Z
+== size
+450 | 1116 | 25
+== 1 unbalanced journals (debits != credits) [expect 0]
+0
+== 2 journals with fewer than 2 entries [expect 0]
+0
+== 3 entries with both or neither side, or negative [expect 0]
+0
+== 4 entry account currency != journal currency [expect 0]
+0
+== 5 whole ledger nets to zero per currency [expect 0]
+USD | 0
+== 6 append-only: try UPDATE of one journal inside a rolled-back transaction
+BEGIN
+ERROR:  ledger.journal is append-only: UPDATE refused
+CONTEXT:  PL/pgSQL function ledger.refuse_change() line 3 at RAISE
+== 7 captures over their authorization [expect 0]
+0
+== 8 refunds over what was captured per sub-order [expect 0]
+0
+== 9 status mix
+capture failed | 2
+capture succeeded | 53
+payout sent | 4
+refund failed | 1
+refund succeeded | 41
+== 10 refunds or captures stuck (pending/processing > 1 day) [expect 0]
+ERROR:  invalid input value for enum payment."PaymentOperationStatus": "cancelled"
+LINE 1: ...capture where status not in ('succeeded','failed','cancelled...
+                                                             ^
+== 11 buyer wallets below zero [expect 0]
+0
+== 12 paid payouts without a ledger payout_transfer journal [expect 0]
+ERROR:  invalid input value for enum payment."SellerPayoutStatus": "paid"
+LINE 1: ...) from payment.seller_payout p where p.status in ('paid','su...
+                                                             ^
+== 13 last reconciliation runs
+2026-12-23 | ok | 9 | 9 | 0 | 
+2026-12-22 | ok | 11 | 9 | 3 | 
+2026-12-21 | ok | 9 | 9 | 0 | 
+2026-12-20 | ok | 0 | 0 | 0 | 
+2026-12-19 | ok | 0 | 0 | 0 | 
+2026-12-18 | ok | 13 | 13 | 0 | 
+== 14 open reconciliation issues by kind
+missing_here | 17
+tax_not_recorded | 16
+amount_mismatch | 2
+== 15 sub-order total != items + shipping + tax - discounts - points - wallet? (arith check)
+6
+== 16 order grand total != sum of its sub-order totals [expect 0]
+0
+== 17 ledger accounts with balance on the wrong side (asset credit-heavy / liability debit-heavy), top
+wallet_cashout_clearing | asset | platform | -415
+seller_available:01a21093-03a8-7fa3-b0c5-86be587b2d49 | liability | seller | 84
+== 10b status enums
+PaymentOperationStatus | pending,succeeded,failed
+SellerPayoutStatus | pending,sent,failed,reversed
+== 10 captures/refunds not finished after 1 day [expect 0]
+== 12 sent Stripe payouts without payout_transfer journal [expect 0]
+0
+== 12b payouts by method
+outside_stripe | sent | 1 | 100
+stripe_transfer | sent | 3 | 23415
+== 15 detail: sub-orders whose total does not add up
+01a230a9-680a-7590-97e4-c7f4bd5a068d | physical | 5410 | 5998 | 0 | 412 | 0 | 0 | f | SN-261201-ZP09ES
+01a272f8-05c5-7aa0-afd6-281a7bdc8dc1 | physical | 1693 | 1999 | 499 | 95 | 0 | 1693 | f | SN-261214-FPBPB2
+01a272fa-8753-7250-a729-f767d2d3ebd3 | physical | 1263 | 1403 | 499 | 61 | 0 | 1263 | f | SN-261214-J4HAMD
+01a29c52-e13a-73d2-ba71-d46dc061f399 | digital | 1737 | 1999 | 0 | 138 | 0 | 900 | f | SN-261222-KH4GHT
+01a29c52-e147-7452-a0d6-616e60ff2db2 | physical | 10863 | 12499 | 0 | 863 | 0 | 5635 | f | SN-261222-KH4GHT
+01a2a638-1014-78b0-8cbb-9b4cff2c4053 | physical | 1693 | 1999 | 499 | 95 | 0 | 1693 | f | SN-261224-P4NWAV
+== 17 detail: wallet_cashout_clearing journals
+wallet_cashout | 0 | 415 | 2
+== 17 detail: cash-out requests
+cancelled | 2 | 600
+paid | 2 | 415
+== 17 detail: seller_available debit-heavy seller
+release | 84 | 0
+== 15 detail: discount columns of the 6
+SN-261201-ZP09ES | 1000 | 0 | 0 | 0 | 1000 | 0 | 1000 | 1000 | 0
+SN-261214-FPBPB2 | 900 | 0 | 0 | 0 | 900 | 1693 | 900 | 900 | 0
+SN-261222-KH4GHT | 2068 | 431 | 0 | 0 | 862 | 5635 | 862 | 2899 | 0
+== 17 detail: the release journal for seller 03a8
+01a29766-65bd-7aa0-82ec-f0e944d4a1b1 | sub_order |  | seller_available:01a21093-03a8-7fa3-b0c5-86be587b2d49 | 28 | 0
+01a29766-65bd-7aa0-82ec-f0e944d4a1b1 | sub_order |  | escrow:01a21093-03a8-7fa3-b0c5-86be587b2d49 | 0 | 28
+01a2a5fd-cc54-7140-b360-9c36d7170632 | sub_order |  | seller_available:01a21093-03a8-7fa3-b0c5-86be587b2d49 | 28 | 0
+01a2a5fd-cc54-7140-b360-9c36d7170632 | sub_order |  | escrow:01a21093-03a8-7fa3-b0c5-86be587b2d49 | 0 | 28
+01a2972f-7760-74c2-a66e-e3ea5a50146e | sub_order |  | seller_available:01a21093-03a8-7fa3-b0c5-86be587b2d49 | 28 | 0
+01a2972f-7760-74c2-a66e-e3ea5a50146e | sub_order |  | escrow:01a21093-03a8-7fa3-b0c5-86be587b2d49 | 0 | 28

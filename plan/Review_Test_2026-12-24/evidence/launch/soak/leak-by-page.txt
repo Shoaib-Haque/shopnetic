@@ -1,0 +1,8 @@
+/en requests=3476 rss 201MB -> 582MB (+381MB, 112KB per request)
+/en/c/home-kitchen/cookware requests=3809 rss 195MB -> 1381MB (+1186MB, 318KB per request)
+/en/p/pro-runner-sneakers requests=3366 rss 204MB -> 769MB (+565MB, 171KB per request)
+/en/search?q=shoes requests=4296 rss 196MB -> 813MB (+617MB, 147KB per request)
+/en/login requests=4640 rss 193MB -> 660MB (+467MB, 103KB per request)
+/en/no-such-page requests=0 rss 147MB -> 317MB (+170MB, 174080KB per request)
+/api/auth/session requests=151613 rss 147MB -> 317MB (+170MB, 1KB per request)
+/robots.txt requests=248707 rss 143MB -> 342MB (+199MB, 0KB per request)
