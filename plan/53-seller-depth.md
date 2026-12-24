@@ -44,6 +44,10 @@ added by the owner.
 | SD-D8 | **XLSX next to CSV everywhere:** every seller report and statement, and every admin report and list that already has CSV. |
 | SD-D9 | **One appeal per action** (hidden listings or suspension; not warnings): text plus files, answered by staff in an admin queue, outcome by email. |
 | SD-D10 | **Payouts held while suspended.** Open parcels, returns and disputes still settle; staff release after review, or it waits for the final payout at closing. |
+| SD-D11 | **Conversion = units ÷ sessions** (Amazon "unit session %"): units ordered ÷ visits that viewed the product. (2026-12-24, SD3) |
+| SD-D12 | **Opt-outs respected:** views are counted only for shoppers who allow activity history (`52` RC-P4); the report says real traffic may be a little higher. No extra counter. (2026-12-24, SD3) |
+| SD-D13 | **Add-to-cart from the add event** (`cart.item_added`), not from cart lines, which are deleted when removed or bought. Replaces SD-T5. (2026-12-24, SD3) |
+| SD-D14 | **Units by paid date**, from the same daily tables as Reports (`30`), so Traffic and Sales match. (2026-12-24, SD3) |
 
 ## 3. Questions for the owner
 
@@ -76,6 +80,7 @@ added by the owner.
 | SD-P10 | **Admin pages:** "Seller health" list (filter by level, sort by metric), a health card with 90-day chart on the seller page, "Suggested suspension" queue, "Appeals" queue. Read: Service Admin and up; act: Admin and Super Admin (new `seller:health:manage`). Every action audited. | Same staff split as `43`. |
 | SD-P11 | **Held payouts:** the weekly run skips a suspended seller with the reason "Seller suspended"; "Release held payout" on the seller page (Admin, Super Admin, reason required, audited). | Fits the `45` run. |
 | SD-P12 | **Seller notices:** at risk, warning, offers hidden, offers back, suggested for suspension (seller not told), appeal answer, team invite and removal; email locked for warning, hidden and suspension. | Matches `05` section 10. |
+| SD-P13 | **Shared product pages (accepted 2026-12-24).** A view is stored per product, not per seller. Proposal: a product-page view counts for every seller with an active offer on that product that day ("views of the product page"); add-to-cart and units are only the seller's own, so unit session % shows how well that seller converts the page's traffic. | Needs no change to view capture. The alternative (credit only the Buy Box seller at view time) needs the capture to store the Buy Box seller. |
 
 
 ## 5. Technical decisions (SD-T)
@@ -88,7 +93,7 @@ added by the owner.
 - SD-T3 Metrics come from a nightly job into a per-seller daily table, not live queries.
 - SD-T4 XLSX through one shared export helper (streamed workbook, new MIT library), used by every
   CSV endpoint so each report gets XLSX without its own code.
-- SD-T5 Add-to-cart events: read from cart line creation; no new tracking.
+- SD-T5 ~~Add-to-cart events: read from cart line creation; no new tracking.~~ Replaced by SD-D13 (cart lines are deleted when removed or bought).
 - SD-T6 (SD0) A parcel the system cancels for being late (`cancel_reason = late`) counts as a seller
   cancel in CR: the seller caused it. A box the seller cancels after another box left also counts.
   Parcels that never became orders (`hold_expired`, `capture_failed`) and $0 replacement parcels
@@ -162,6 +167,28 @@ added by the owner.
   behind `seller:policies:manage`); admin `GET /admin/v1/sellers/:id/policy`,
   `POST /admin/v1/sellers/:id/policy/hide` and `/show`. Order lines do not keep the policy
   version (later change if disputes need it).
+- SD-T24 (SD3) Table `seller.traffic_day` (one row per day × seller × product, counts only, kept
+  400 days): `views`, `sessions` (distinct visit ids with a view), `visitors` (distinct visitor ids),
+  `search_views` (views with source `search`), `add_to_cart`. UTC days like `30`. A range total is
+  the sum of daily rows (a shopper on two days counts twice, as in Amazon's session reports).
+- SD-T25 (SD3) Nightly job `seller-traffic` at 04:40 UTC rolls up yesterday from `reco.product_view`
+  (SD-P13 attribution) and `cart.outbox` `cart.item_added` rows (offer → seller, product); a rerun
+  replaces the day. Views from a visitor linked to the shop's own account (owner; members after SD5)
+  do not count (SD-P8); staff never get a visitor. First run backfills the 180 days the raw tables
+  still hold. Any future outbox clean-up must keep at least 2 days of `cart` rows.
+- SD-T26 (SD3) Search terms: table `seller.traffic_term_30d` rebuilt nightly: for each seller, terms
+  whose search was followed in the same visit by a search-sourced view of that seller's product;
+  exact distinct visitors over the last 30 days; only terms with 3 or more visitors are stored
+  (SD-P8). The report shows "Top search terms (last 30 days)", top 20 by visitors.
+- SD-T27 (SD3) Units come from `report.daily_product` at read time (paid date, SD-D14). Unit session
+  % = units ÷ sessions; "—" when sessions are 0.
+- SD-T28 (SD3) Routes: `GET /seller/v1/reports/traffic?from&to` (tiles, per-day series, per-product
+  table), `GET /seller/v1/reports/traffic/terms`, `GET /seller/v1/reports/traffic/export` (CSV;
+  XLSX in SD4). Same guard and range limits as the other seller report tabs; SD5 adds the role check.
+- SD-T29 (SD3) Seller UI: a "Traffic" tab in Reports: tiles (sessions, page views, add-to-cart,
+  units, unit session %), a daily chart, a product table (sessions, views, add-to-cart, units,
+  unit session %, share from search) and the top terms list, with the note "Counts shoppers who
+  allow activity history; real traffic may be a little higher." and "Updated daily (UTC)".
 
 ## 6. Batches (draft)
 
@@ -227,6 +254,20 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - C12 After hiding: the shop page and product page no longer show the note and text (handling and warranty stay); the seller's form shows "Shopnetic hid your return note and policy text from buyers: <reason>…". A new seller save shows the new text to buyers again.
 - C13 Stale staff action: the seller saves while the admin window is open; "Hide text" then shows "The seller changed the policy in the meantime. The card was reloaded." in the dialog.
 
+### Group D — Traffic and conversion (SD3)
+
+- D1 Seller Reports has a "Traffic" tab next to Sales, Products and Money; it opens on the last 30 days with the same range picker.
+- D2 Tiles: Sessions, Page views, Add to cart, Units ordered, Unit session %. Numbers match the sum of the product table; Units match the Products tab for the same range.
+- D3 Daily chart: one point per UTC day for sessions and units; a day with no traffic shows 0, not a gap.
+- D4 Product table: one row per product with views in the range, sorted by sessions; Unit session % shows "—" when sessions are 0; a product with sales but no tracked views shows sessions 0 and "—".
+- D5 A product shared with another seller (SD-P13): both sellers see the same sessions; each sees only their own add-to-cart and units.
+- D6 The seller's own browsing of their product pages (signed in as the shop owner) does not raise the numbers the next day; a guest's views do.
+- D7 A shopper with "Personalised suggestions" off: their views are not counted; the note "Counts shoppers who allow activity history…" is shown under the tiles.
+- D8 Add to cart: an item added and then removed still counts once on that day; the same item added in two carts counts twice.
+- D9 Top search terms (last 30 days): only terms used by 3 or more different shoppers who then viewed this seller's product; a term searched by 2 shoppers does not show. Empty: "Not enough searches yet."
+- D10 Export CSV: one row per day × product with the same columns; the file opens with the range in its name.
+- D11 New shop with no traffic: tiles show 0, chart flat, table empty state "No product views in this period."
+
 ### Loading, Error & Network Resiliency
 
 - R-A1 Delay (`x-debug-delay` / `DEV_RESPONSE_DELAY_MS`) on `/seller/v1/health`: the seller page is server-rendered (waits); "Refresh" shows a spinner and is disabled; a double click sends one request.
@@ -240,6 +281,9 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - R-C1 Fault 500 on `GET /seller/v1/me/policy` at first load: the card shows "We couldn't load your shop policies. Please try again." with "Try again"; the rest of Shop settings works.
 - R-C2 Fault 500 on save: toast "Could not save your shop policies. Please try again."; the typed values stay. Offline: "You appear to be offline…".
 - R-C3 Admin card with delay: skeleton lines; 500: "Couldn't load the shop policies." with "Try again"; offline in the hide dialog: "You're offline. Check your connection." and the dialog stays open.
+- R-D1 Delay on `/seller/v1/reports/traffic`: skeleton tiles, chart and table; changing the range resets to skeletons at once (no stale numbers).
+- R-D2 Fault 500 (envelope, malformed, empty): "We couldn't load your traffic report. Please try again." with "Try again"; other tabs still work.
+- R-D3 Offline on range change or export: "You're offline. Check your connection and try again."; the last numbers stay.
 
 ## 8. Change log
 
@@ -253,3 +297,5 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - 2026-12-24 — SD2 checked on review. Pass: C1, C2 (no-change save writes no version), C3, C6, C7 (double click, one request), C8 (new offer starts at 4 days), C9, C10 (digital: no warranty or note), C11, C13, and Show again. C5: the API refuses an email with 422 on `policy.ownText`, but the seller form showed the general "Could not save" toast; the form read `fields` and the envelope uses `errors`. Fixed in main (SD2-fix), recheck pending. C12: the product page drops hidden text within its 1-minute cache; the shop page keeps the old version for up to 5 minutes plus one stale load (page cache `seller:<slug>`, nothing clears it; shop profile edits behave the same). Seen again: first Shop settings load after an idle tab failed (sweep LV-10). Not run: C4, R-C1 to R-C3.
 - 2026-12-24 — SD2-fix: shop page cache lowered from 5 minutes to 1 minute (owner), same as the product page; a policy change or staff hide reaches the shop page within about a minute.
 - 2026-12-24 — SD2-fix checked on review: C5 pass (email in the policy text marks that field with "Remove emails, phone numbers…", the return note stays normal); C12 pass (staff hide at 05:29:41, shop page without the text at 05:30:49, handling time and warranty still shown); text shown again afterwards. Still not run: C4, R-C1 to R-C3. LV-10 seen again on the first Shop settings load.
+- 2026-12-24 — SD3 design: owner decisions SD-D11 to SD-D14 (unit session %, opt-outs respected, add-to-cart from the add event replacing SD-T5, units by paid date); SD-P13 (shared product pages) waiting for the owner; SD-T24 to SD-T29; UI tests Group D and R-D1 to R-D3. Not built.
+- 2026-12-24 — SD-P13 accepted by the owner: a product-page view counts for every seller with an active offer on that product that day; add-to-cart and units stay each seller's own.
