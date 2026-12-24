@@ -1,8 +1,8 @@
 #!/bin/bash
-# soak-sampler.sh <outdir> <seconds> <dburl> <api_pid> <workers_pid> <realtime_pid> [redis container] [redis db]
+# soak-sampler.sh <outdir> <seconds> <dburl or "-" to read SOAK_DB from env> <api_pid> <workers_pid> <realtime_pid> [redis container] [redis db]
 # One line a minute: process RSS, Postgres connections, Redis memory/keys, BullMQ wait/failed/delayed,
 # unsent outbox rows, open checkout sessions, active stock holds, order count.
-O=$1; END=$(( $(date +%s) + $2 )); C=$3; A=$4; W=$5; R=$6; RC=${7:-shopnetic-review-redis-1}; N=${8:-7}
+O=$1; END=$(( $(date +%s) + $2 )); C=${SOAK_DB:-$3}; A=$4; W=$5; R=$6; RC=${7:-shopnetic-review-redis-1}; N=${8:-7}
 rc(){ docker exec $RC redis-cli -n $N "$@" | tr -d '\r'; }
 rss(){ ps -o rss= -p $1 2>/dev/null | awk '{printf "%d", $1/1024}'; }
 echo "time api_mb workers_mb realtime_mb pg_total pg_db redis_mb redis_keys bull_wait bull_failed bull_delayed outbox_unsent open_sessions active_holds orders" > $O/samples.txt
