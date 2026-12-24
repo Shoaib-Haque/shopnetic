@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import type { SellerHealth, SellerHealthLevel, SellerHealthMetric } from '@shopnetic/contracts';
 import { AreaChart, Button, Spinner, StatusBadge, type StatusTone } from '@shopnetic/ui';
@@ -45,7 +45,16 @@ function MetricCard({ m, locale }: { m: SellerHealthMetric; locale: string }) {
 }
 
 /** plan/53 SD0: seller "Account health" page (SD-D1, SD-D5, SD-P1, SD-P2). */
-export function HealthView({ locale, initial }: { locale: string; initial: SellerHealth | null }) {
+export function HealthView({
+  locale,
+  initial,
+  standing,
+}: {
+  locale: string;
+  initial: SellerHealth | null;
+  /** plan/53 SD1: the ladder banner and appeal, shown under the title. */
+  standing?: ReactNode;
+}) {
   const t = useTranslations('health');
   const [data, setData] = useState<SellerHealth | null>(initial);
   const [error, setError] = useState<HealthLoadError | null>(initial ? null : 'server');
@@ -78,6 +87,7 @@ export function HealthView({ locale, initial }: { locale: string; initial: Selle
     return (
       <div className="flex flex-col gap-6">
         {header}
+        {standing}
         <div role="alert" className="rounded-lg border bg-card p-6 text-sm">
           <p className="text-foreground">
             {error === 'offline' ? t('errors.offline') : t('errors.server')}
@@ -102,6 +112,7 @@ export function HealthView({ locale, initial }: { locale: string; initial: Selle
   return (
     <div className="flex flex-col gap-6">
       {header}
+      {standing}
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {error === 'offline' ? t('errors.offline') : t('errors.server')}

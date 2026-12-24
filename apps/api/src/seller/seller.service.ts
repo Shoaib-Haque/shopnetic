@@ -33,6 +33,7 @@ import {
 import type { RequestMeta } from '../identity/identity.service.js';
 import { writeSellerOutbox } from './seller-outbox.js';
 import { BuyboxService } from '../inventory/buybox.service.js';
+import { applyHealthStatusChange } from './seller-health-status.js';
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 100;
@@ -783,13 +784,23 @@ export class SellerService {
         updateData.lastReviewNote = data.reason.trim();
       }
 
+      const now = new Date();
       const seller = await tx.seller.update({
         where: { id },
-        data: updateData,
+        // plan/53 SD1: the suspension time keys a suspension appeal.
+        data: { ...updateData, ...(data.status === 'suspended' ? { suspendedAt: now } : {}) },
         include: { shop: true },
       });
 
       await syncSellerGrant(tx, seller.accountId, seller.id, seller.status);
+
+      const restoredVariants = await applyHealthStatusChange(tx, {
+        sellerId: seller.id,
+        from: existing.status,
+        to: data.status,
+        actorAccountId: actor.accountId,
+        now,
+      });
 
       if (this.buybox && (existing.status === 'approved' || data.status === 'approved')) {
         const affectedOffers = await tx.offer.findMany({
@@ -801,6 +812,8 @@ export class SellerService {
         for (const { variantId } of affectedOffers) {
           await this.buybox.recalculate(variantId, tx);
         }
+      } else if (this.buybox) {
+        for (const variantId of restoredVariants) await this.buybox.recalculate(variantId, tx);
       }
 
       await writeSellerOutbox(tx, 'seller', 'seller.status_changed', seller.id, {

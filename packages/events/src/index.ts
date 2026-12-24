@@ -57,6 +57,8 @@ export const DomainEvent = {
   SELLER_STATUS_CHANGED: 'seller.status_changed',
   /** Admin held / released payouts, set a reserve or recorded a payment outside Stripe (plan/45 P3). */
   SELLER_PAYOUT_CHANGED: 'seller.payout_changed',
+  /** Account health ladder step or appeal answer for the seller (plan/53 SD1, SD-P12). */
+  SELLER_HEALTH_NOTICE: 'seller.health_notice',
   // cart
   CART_ITEM_ADDED: 'cart.item_added',
   CART_MERGED: 'cart.merged',

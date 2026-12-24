@@ -233,6 +233,9 @@ export const sellerPayoutSettingViewSchema = z.object({
   reserveReason: z.string().nullable(),
   owedSince: z.string().datetime().nullable(),
   bankChangedAt: z.string().datetime().nullable(),
+  /** plan/53 SD-P11: staff let the weekly run pay this seller while suspended. */
+  payWhileSuspended: z.boolean().default(false),
+  payWhileSuspendedReason: z.string().nullable().default(null),
   /** Edit guard; `null` while the seller has no settings row. */
   updatedAt: z.string().datetime().nullable(),
 });

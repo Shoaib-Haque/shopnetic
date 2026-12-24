@@ -1127,6 +1127,8 @@ model Seller {
   /// plan/51 DG-T7: staff allowed this seller to sell digital goods.
   digitalAllowedAt       DateTime?          @map("digital_allowed_at") @db.Timestamptz(6)
   digitalAllowedBy       String?            @map("digital_allowed_by") @db.Uuid
+  /// plan/53 SD1: when the seller was last suspended (key of a suspension appeal).
+  suspendedAt            DateTime?          @map("suspended_at") @db.Timestamptz(6)
   createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt              DateTime?          @map("deleted_at") @db.Timestamptz(6)
@@ -1140,6 +1142,8 @@ model Seller {
 
   campaignEntries CampaignEntry[]
   healthDays      SellerHealthDay[]
+  healthCases     SellerHealthCase[]
+  appeals         SellerAppeal[]
 
   @@index([status])
   @@index([deletedAt])
@@ -1188,6 +1192,100 @@ model SellerHealthDay {
   @@id([sellerId, day])
   @@index([day, level], map: "health_day_day_level_idx")
   @@map("health_day")
+  @@schema("seller")
+}
+
+/// plan/53 SD-P3: ladder step of an open case; `closed` when it ended.
+enum SellerHealthCaseStatus {
+  warning
+  offers_hidden
+  suggested
+  suspended
+  closed
+
+  @@schema("seller")
+}
+
+/// plan/53 SD1: one ladder case per Poor spell; one open case per seller (partial unique index).
+model SellerHealthCase {
+  id          String                 @id @default(uuid(7)) @db.Uuid
+  sellerId    String                 @map("seller_id") @db.Uuid
+  status      SellerHealthCaseStatus @default(warning)
+  /// Metrics that were Poor when the case opened.
+  metrics     String[]               @default([])
+  openedAt    DateTime               @map("opened_at") @db.Timestamptz(6)
+  hiddenAt    DateTime?              @map("hidden_at") @db.Timestamptz(6)
+  suggestedAt DateTime?              @map("suggested_at") @db.Timestamptz(6)
+  suspendedAt DateTime?              @map("suspended_at") @db.Timestamptz(6)
+  /// First day of the current Good run (7 days in a row close the case, SD-P3).
+  goodSince   DateTime?              @map("good_since") @db.Date
+  closedAt    DateTime?              @map("closed_at") @db.Timestamptz(6)
+  /// recovered | staff_restored | appeal_accepted | reinstated | seller_closed
+  closeReason String?                @map("close_reason") @db.VarChar(32)
+  closedBy    String?                @map("closed_by") @db.Uuid
+  staffNote   String?                @map("staff_note") @db.VarChar(500)
+  updatedAt   DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  seller       Seller                    @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  hiddenOffers SellerHealthHiddenOffer[]
+
+  @@index([status, openedAt], map: "health_case_status_idx")
+  @@map("health_case")
+  @@schema("seller")
+}
+
+/// plan/53 SD1: offers the ladder hid; only these come back on recovery.
+model SellerHealthHiddenOffer {
+  caseId     String    @map("case_id") @db.Uuid
+  offerId    String    @map("offer_id") @db.Uuid
+  variantId  String    @map("variant_id") @db.Uuid
+  restoredAt DateTime? @map("restored_at") @db.Timestamptz(6)
+
+  healthCase SellerHealthCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@id([caseId, offerId])
+  @@map("health_hidden_offer")
+  @@schema("seller")
+}
+
+enum SellerAppealKind {
+  offers_hidden
+  suspension
+
+  @@schema("seller")
+}
+
+enum SellerAppealStatus {
+  open
+  accepted
+  rejected
+
+  @@schema("seller")
+}
+
+/// plan/53 SD-D9, SD-P4: one appeal per action (`actionRef` = case id or `suspension:<time>`).
+model SellerAppeal {
+  id        String             @id @default(uuid(7)) @db.Uuid
+  sellerId  String             @map("seller_id") @db.Uuid
+  caseId    String?            @map("case_id") @db.Uuid
+  kind      SellerAppealKind
+  actionRef String             @map("action_ref") @db.VarChar(80)
+  text      String             @db.VarChar(2000)
+  /// [{ key, name, contentType, size }]
+  files     Json               @default("[]")
+  status    SellerAppealStatus @default(open)
+  staffNote String?            @map("staff_note") @db.VarChar(1000)
+  decidedBy String?            @map("decided_by") @db.Uuid
+  decidedAt DateTime?          @map("decided_at") @db.Timestamptz(6)
+  createdBy String             @map("created_by") @db.Uuid
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@unique([sellerId, kind, actionRef], map: "appeal_seller_kind_action_key")
+  @@index([status, createdAt], map: "appeal_status_created_idx")
+  @@map("appeal")
   @@schema("seller")
 }
 
@@ -3936,18 +4034,23 @@ model PayoutControl {
 
 /// Payout hold, reserve and owed tracking per seller (plan/45 PO-T11, PO-T18). No row = defaults.
 model SellerPayoutSetting {
-  sellerId       String    @id @map("seller_id") @db.Uuid
-  hold           Boolean   @default(false)
-  holdReason     String?   @map("hold_reason") @db.VarChar(500)
-  heldBy         String?   @map("held_by") @db.Uuid
-  heldAt         DateTime? @map("held_at") @db.Timestamptz(6)
-  reservePercent Int       @default(0) @map("reserve_percent") @db.SmallInt
-  reserveDays    Int?      @map("reserve_days") @db.SmallInt
-  reserveReason  String?   @map("reserve_reason") @db.VarChar(500)
-  owedSince      DateTime? @map("owed_since") @db.Timestamptz(6)
-  bankChangedAt  DateTime? @map("bank_changed_at") @db.Timestamptz(6)
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  sellerId                String    @id @map("seller_id") @db.Uuid
+  hold                    Boolean   @default(false)
+  holdReason              String?   @map("hold_reason") @db.VarChar(500)
+  heldBy                  String?   @map("held_by") @db.Uuid
+  heldAt                  DateTime? @map("held_at") @db.Timestamptz(6)
+  reservePercent          Int       @default(0) @map("reserve_percent") @db.SmallInt
+  reserveDays             Int?      @map("reserve_days") @db.SmallInt
+  reserveReason           String?   @map("reserve_reason") @db.VarChar(500)
+  owedSince               DateTime? @map("owed_since") @db.Timestamptz(6)
+  bankChangedAt           DateTime? @map("bank_changed_at") @db.Timestamptz(6)
+  /// plan/53 SD-P11: staff let the weekly run pay this seller while suspended; reset on suspension.
+  payWhileSuspended       Boolean   @default(false) @map("pay_while_suspended")
+  payWhileSuspendedReason String?   @map("pay_while_suspended_reason") @db.VarChar(500)
+  payWhileSuspendedBy     String?   @map("pay_while_suspended_by") @db.Uuid
+  payWhileSuspendedAt     DateTime? @map("pay_while_suspended_at") @db.Timestamptz(6)
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
 
   @@map("seller_payout_setting")
   @@schema("payment")

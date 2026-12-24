@@ -373,6 +373,14 @@ export const ErrorCode = {
   DIGITAL_ACCESS_STATE: 'DIGITAL_ACCESS_STATE',
   /** plan/52 RC-T38: the product is already hidden from suggestions. */
   RECO_ALREADY_HIDDEN: 'RECO_ALREADY_HIDDEN',
+  /** plan/53 SD-D9: there is no hidden-offers step or suspension to appeal right now. */
+  SELLER_APPEAL_NOT_ALLOWED: 'SELLER_APPEAL_NOT_ALLOWED',
+  /** plan/53 SD-D9: an appeal for this action was already sent (one per action). */
+  SELLER_APPEAL_ALREADY_SENT: 'SELLER_APPEAL_ALREADY_SENT',
+  /** plan/53 SD-P4: an appeal file is missing, too big or not a PDF, JPG or PNG. */
+  SELLER_APPEAL_FILE_INVALID: 'SELLER_APPEAL_FILE_INVALID',
+  /** plan/53 SD1: the health case is closed or the action does not fit its step. */
+  SELLER_HEALTH_CASE_STATE: 'SELLER_HEALTH_CASE_STATE',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

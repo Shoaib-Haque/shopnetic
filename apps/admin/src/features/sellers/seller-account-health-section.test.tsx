@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { SellerHealth } from '@shopnetic/contracts';
+import type { AdminSellerHealthDetail } from '@shopnetic/contracts';
 import { AdminApiError } from '@/features/admin-api/client';
 import { renderAdmin } from '@/test/render';
 import { getSellerAccountHealth } from './api';
@@ -9,7 +9,7 @@ import { SellerAccountHealthSection } from './seller-account-health-section';
 vi.mock('./api', () => ({ getSellerAccountHealth: vi.fn() }));
 const mocked = vi.mocked(getSellerAccountHealth);
 
-const HEALTH: SellerHealth = {
+const HEALTH: AdminSellerHealthDetail = {
   asOf: '2026-12-23',
   level: 'at_risk',
   minOrders: 10,
@@ -59,6 +59,8 @@ const HEALTH: SellerHealth = {
   rating: { avg: 4.5, count: 2 },
   replyBucket: null,
   history: [],
+  case: null,
+  canManage: false,
 };
 
 afterEach(() => {
@@ -93,5 +95,30 @@ describe('SellerAccountHealthSection (plan/53 SD0)', () => {
     renderAdmin(<SellerAccountHealthSection sellerId="s1" locale="en" />);
     expect(await screen.findByRole('alert')).toHaveTextContent("You don't have access");
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('SD1: an open case shows its step and links to Seller health', async () => {
+    mocked.mockResolvedValue({
+      ...HEALTH,
+      case: {
+        id: '11111111-1111-4111-8111-111111111111',
+        status: 'offers_hidden',
+        metrics: ['odr'],
+        openedAt: '2026-11-20T04:20:00.000Z',
+        hiddenAt: '2026-12-04T04:20:00.000Z',
+        suggestedAt: null,
+        suspendedAt: null,
+        goodSince: null,
+        hiddenOfferCount: 4,
+        updatedAt: '2026-12-04T04:20:00.000Z',
+      },
+    });
+    renderAdmin(<SellerAccountHealthSection sellerId="s1" locale="en" basePath="adm" />);
+    const box = await screen.findByTestId('account-health-case');
+    expect(box).toHaveTextContent('Step: Offers hidden · 4 offers hidden');
+    expect(within(box).getByRole('link', { name: 'Open in Seller health' })).toHaveAttribute(
+      'href',
+      '/en/adm/seller-health?tab=offers_hidden',
+    );
   });
 });

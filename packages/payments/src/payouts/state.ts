@@ -89,7 +89,7 @@ export async function loadSellerPayoutState(
     }),
     tx.sellerPayoutSetting.findUnique({
       where: { sellerId },
-      select: { hold: true, owedSince: true, bankChangedAt: true },
+      select: { hold: true, owedSince: true, bankChangedAt: true, payWhileSuspended: true },
     }),
     tx.payoutControl.findUnique({ where: { id: 1 }, select: { paused: true } }),
     currentTermsVersion(tx, now),

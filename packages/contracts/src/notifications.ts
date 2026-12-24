@@ -20,6 +20,12 @@ export const NOTIFICATION_TYPES = [
   'seller.payout_hold_released',
   'seller.payout_reserve_changed',
   'seller.payout_outside_recorded',
+  // Account health ladder and appeals (plan/53 SD1, SD-P12).
+  'seller.health_at_risk',
+  'seller.health_warning',
+  'seller.health_offers_hidden',
+  'seller.health_offers_restored',
+  'seller.appeal_decided',
   'buyer.order_confirmed',
   'buyer.parcel_picked_up',
   'buyer.parcel_delivered',
@@ -107,6 +113,10 @@ export const notificationPayloadSchema = z.object({
   fileName: z.string().optional(),
   /** DG4: free keys left on the offer (low keys notice). */
   keysLeft: z.number().int().nonnegative().optional(),
+  /** plan/53 SD1: day offers get hidden (warning), YYYY-MM-DD. */
+  hideOn: z.string().optional(),
+  /** plan/53 SD1: appeal answer. */
+  appealOutcome: z.enum(['accepted', 'rejected']).optional(),
 });
 export type NotificationPayload = z.infer<typeof notificationPayloadSchema>;
 
@@ -690,6 +700,56 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     lockedChannels: [],
     digestEligible: false,
     labelKey: 'events.sellerPayoutOutsideRecorded',
+  },
+  {
+    eventKey: 'seller.health_at_risk',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.sellerHealthAtRisk',
+  },
+  {
+    eventKey: 'seller.health_warning',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.sellerHealthWarning',
+  },
+  {
+    eventKey: 'seller.health_offers_hidden',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.sellerHealthOffersHidden',
+  },
+  {
+    eventKey: 'seller.health_offers_restored',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.sellerHealthOffersRestored',
+  },
+  {
+    eventKey: 'seller.appeal_decided',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.sellerAppealDecided',
   },
   {
     eventKey: 'seller.dispute_opened',
@@ -2541,6 +2601,80 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: null,
     bodyTemplate: 'Payment of {{amountText}} recorded outside Stripe (reference {{reference}}).',
+  },
+  {
+    eventKey: 'seller.health_at_risk',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your Shopnetic account health is at risk',
+    bodyTemplate:
+      '{{metricsText}} is close to its limit. Look at your account health now to keep it in.\n\n{{healthLink}}\n',
+  },
+  {
+    eventKey: 'seller.health_at_risk',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Account health at risk: {{metricsText}}',
+  },
+  {
+    eventKey: 'seller.health_warning',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Action needed: your Shopnetic account health is Poor',
+    bodyTemplate:
+      '{{metricsText}} is over its limit. If it is still over the limit on {{hideOn}}, your offers will be hidden from buyers until it improves.\n\n{{healthLink}}\n',
+  },
+  {
+    eventKey: 'seller.health_warning',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate:
+      'Account health is Poor. Offers will be hidden on {{hideOn}} if it does not improve.',
+  },
+  {
+    eventKey: 'seller.health_offers_hidden',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your offers are hidden from buyers',
+    bodyTemplate:
+      'Your account health has been Poor for 14 days, so Shopnetic hid {{hiddenOfferCount}} offers from buyers. Open parcels still need to be sent. Your offers come back after 7 days in a row of good health. You can also send one appeal.\n\n{{healthLink}}\n',
+  },
+  {
+    eventKey: 'seller.health_offers_hidden',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: '{{hiddenOfferCount}} offers hidden because of account health.',
+  },
+  {
+    eventKey: 'seller.health_offers_restored',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your offers are back',
+    bodyTemplate: 'Your offers are visible to buyers again.\n\n{{healthLink}}\n',
+  },
+  {
+    eventKey: 'seller.health_offers_restored',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Your offers are back.',
+  },
+  {
+    eventKey: 'seller.appeal_decided',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your appeal was answered',
+    bodyTemplate: 'Shopnetic {{outcomeText}} your appeal.\n\n{{note}}\n\n{{healthLink}}\n',
+  },
+  {
+    eventKey: 'seller.appeal_decided',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Your appeal was {{outcome}}.',
   },
   {
     eventKey: 'seller.dispute_opened',

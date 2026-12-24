@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import type { SellerHealth, SellerHealthLevel } from '@shopnetic/contracts';
+import type { AdminSellerHealthDetail, SellerHealthLevel } from '@shopnetic/contracts';
 import { AreaChart, Button, Skeleton, StatusBadge, type StatusTone } from '@shopnetic/ui';
 import { AdminApiError } from '@/features/admin-api/client';
 import { getSellerAccountHealth } from './api';
@@ -25,12 +26,15 @@ function pct(value: number | null, locale: string): string {
 export function SellerAccountHealthSection({
   sellerId,
   locale,
+  basePath = 'x7f2k9t3m1qp',
 }: {
   sellerId: string;
   locale: string;
+  basePath?: string;
 }) {
   const t = useTranslations('sellers.accountHealth');
-  const [data, setData] = useState<SellerHealth | null>(null);
+  const th = useTranslations('sellers.healthPage');
+  const [data, setData] = useState<AdminSellerHealthDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<LoadError | null>(null);
   const seq = useRef(0);
@@ -90,6 +94,25 @@ export function SellerAccountHealthSection({
 
       {data ? (
         <>
+          {data.case ? (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning bg-background p-2 text-xs"
+              data-testid="account-health-case"
+            >
+              <span className="text-foreground">
+                {th('inSellerWindow.case', { step: th(`step.${data.case.status}`) })}
+                {data.case.hiddenOfferCount > 0
+                  ? ` · ${th('hiddenCount', { count: data.case.hiddenOfferCount })}`
+                  : ''}
+              </span>
+              <Link
+                href={`/${locale}/${basePath}/seller-health?tab=${data.case.status === 'suspended' ? 'all' : data.case.status}`}
+                className="font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                {th('inSellerWindow.open')}
+              </Link>
+            </div>
+          ) : null}
           <p className="text-xs text-muted-foreground">
             {data.asOf ? t('asOf', { date: new Date(`${data.asOf}T00:00:00Z`) }) : t('firstRun')}
           </p>

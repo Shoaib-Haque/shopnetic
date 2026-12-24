@@ -504,7 +504,13 @@ export function SellerInspectModal({
           </div>
 
           {/* Section 2.4: Account health (plan/53 SD0) */}
-          {open ? <SellerAccountHealthSection sellerId={currentSeller.id} locale={locale} /> : null}
+          {open ? (
+            <SellerAccountHealthSection
+              sellerId={currentSeller.id}
+              locale={locale}
+              basePath={basePath}
+            />
+          ) : null}
 
           {/* Section 2.5: Payouts (plan/45 PO-T26) */}
           {open ? (

@@ -1,14 +1,14 @@
 'use client';
 
 import {
-  sellerHealthSchema,
+  adminSellerHealthDetailSchema,
   type AdminCatalogHealthResponse,
   type CatalogHealthSummary,
   type KycDocument,
   type KycDocumentStatus,
   type KycQueueItem,
   type KycReviewRequest,
-  type SellerHealth,
+  type AdminSellerHealthDetail,
   type SellerStatus,
   type SellerWithShop,
   type UpdateSellerStatusRequest,
@@ -66,9 +66,10 @@ export function updateSellerStatus(
 }
 
 /** plan/53 SD0: the seller's account health (nightly metrics). */
-export async function getSellerAccountHealth(sellerId: string): Promise<SellerHealth> {
+/** SD1: the health plus the open ladder case (plan/53). */
+export async function getSellerAccountHealth(sellerId: string): Promise<AdminSellerHealthDetail> {
   const raw = await adminApi<unknown>(`/sellers/${encodeURIComponent(sellerId)}/health`);
-  const parsed = sellerHealthSchema.safeParse(raw);
+  const parsed = adminSellerHealthDetailSchema.safeParse(raw);
   if (!parsed.success) throw new AdminApiError('INVALID_RESPONSE', 0);
   return parsed.data;
 }

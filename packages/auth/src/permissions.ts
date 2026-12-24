@@ -90,6 +90,10 @@ export const Permission = {
   RECO_MANAGE: 'reco:manage',
   /** plan/52 RC-T39: read the "Suggestions" page ("Why is this suggested?", job runs). Service Admin up. */
   RECO_READ: 'reco:read',
+  /** plan/53 SD-P10: read the "Seller health" and "Appeals" pages. Service Admin up. */
+  SELLER_HEALTH_READ: 'seller:health:read',
+  /** plan/53 SD-P10: suspend from the queue, keep watching, restore offers, answer appeals. Admin, Super Admin. */
+  SELLER_HEALTH_MANAGE: 'seller:health:manage',
   REPORT_READ: 'report:read',
   /** Read platform finance reports (commission, platform discounts, card fees, chargebacks, tax, payouts; plan/30 RP-D4). Admin and Super Admin only. */
   REPORT_FINANCE_READ: 'report:finance:read',
@@ -215,6 +219,7 @@ const SERVICE_ADMIN_PERMS: Permission[] = [
   P.BUYER_SUSPEND,
   P.RETURN_READ,
   P.RECO_READ,
+  P.SELLER_HEALTH_READ,
 ];
 
 const ADMIN_PERMS: Permission[] = [
@@ -247,6 +252,7 @@ const ADMIN_PERMS: Permission[] = [
   P.REPORT_READ,
   P.REPORT_FINANCE_READ,
   P.RECO_MANAGE,
+  P.SELLER_HEALTH_MANAGE,
   P.RETURN_MANAGE,
   P.WALLET_MANAGE,
   P.MESSAGE_INVESTIGATE,

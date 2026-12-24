@@ -101,6 +101,21 @@ export async function setSellerHold(
   );
 }
 
+/** plan/53 SD-P11: let the weekly run pay a suspended seller, or take that back. */
+export async function setSellerPayWhileSuspended(
+  sellerId: string,
+  on: boolean,
+  body: PayoutHoldInput,
+): Promise<SellerPayoutSummary> {
+  return parsed(
+    sellerPayoutSummarySchema,
+    await adminApi<unknown>(
+      `${sellerPath(sellerId)}/${on ? 'pay-while-suspended' : 'stop-pay-while-suspended'}`,
+      { method: 'POST', body },
+    ),
+  );
+}
+
 export async function setSellerReserve(
   sellerId: string,
   body: PayoutReserveInput,

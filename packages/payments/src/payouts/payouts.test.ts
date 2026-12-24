@@ -154,6 +154,15 @@ describe('payoutEligibility (PO-T9, PO-T10)', () => {
     expect(r.reasons).toEqual([reason]);
   });
 
+  it('plan/53 SD-P11: staff allowance pays a suspended seller', () => {
+    const r = payoutEligibility({
+      ...base,
+      sellerStatus: 'suspended',
+      setting: { hold: false, owedSince: null, bankChangedAt: null, payWhileSuspended: true },
+    });
+    expect(r.reasons).toEqual([]);
+  });
+
   it('boundaries: exactly $10.00 pays; owed 30 days is not overdue; bank change 72 h ago is over', () => {
     expect(payoutEligibility({ ...base, availableMinor: 1500n }).reasons).toEqual([]);
     expect(

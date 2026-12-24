@@ -337,6 +337,8 @@ export class PayoutsAdminService {
         reserveReason: setting?.reserveReason ?? null,
         owedSince: setting?.owedSince ? setting.owedSince.toISOString() : null,
         bankChangedAt: setting?.bankChangedAt ? setting.bankChangedAt.toISOString() : null,
+        payWhileSuspended: setting?.payWhileSuspended ?? false,
+        payWhileSuspendedReason: setting?.payWhileSuspendedReason ?? null,
         updatedAt: setting ? setting.updatedAt.toISOString() : null,
       },
       termsVersion,
@@ -422,6 +424,78 @@ export class PayoutsAdminService {
       );
       return {
         kind: hold ? 'held' : 'hold_released',
+        reason: input.reason,
+        reservePercent: null,
+        reserveDays: null,
+        amountMinor: null,
+        reference: null,
+        payoutId: null,
+      };
+    });
+    return this.sellerSummary(sellerId, actor);
+  }
+
+  /**
+   * plan/53 SD-P11 "Release held payout": lets the weekly run pay a suspended seller (or takes
+   * that back). Only while the seller is suspended; a new suspension resets it.
+   */
+  async setPayWhileSuspended(
+    sellerId: string,
+    on: boolean,
+    input: PayoutHoldInput,
+    actor: Actor,
+    meta: RequestMeta,
+  ): Promise<SellerPayoutSummary> {
+    await this.changeSeller(sellerId, input.expectedUpdatedAt, async (tx, { now }) => {
+      const seller = await tx.seller.findUnique({
+        where: { id: sellerId },
+        select: { status: true },
+      });
+      if (on && seller?.status !== 'suspended') {
+        throw AppError.conflict('CONFLICT', 'the seller is not suspended');
+      }
+      const before = await tx.sellerPayoutSetting.findUnique({
+        where: { sellerId },
+        select: { payWhileSuspended: true },
+      });
+      if ((before?.payWhileSuspended ?? false) === on) {
+        throw AppError.conflict(
+          'CONFLICT',
+          on ? 'payouts are already released' : 'payouts are not released',
+        );
+      }
+      const data = on
+        ? {
+            payWhileSuspended: true,
+            payWhileSuspendedReason: input.reason,
+            payWhileSuspendedBy: actor.accountId,
+            payWhileSuspendedAt: now,
+          }
+        : {
+            payWhileSuspended: false,
+            payWhileSuspendedReason: null,
+            payWhileSuspendedBy: null,
+            payWhileSuspendedAt: null,
+          };
+      await tx.sellerPayoutSetting.upsert({
+        where: { sellerId },
+        create: { sellerId, ...data, updatedAt: now },
+        update: { ...data, updatedAt: now },
+      });
+      await this.recordSeller(
+        actor,
+        on ? 'payout.suspended_release_set' : 'payout.suspended_release_removed',
+        sellerId,
+        meta,
+        {
+          before: { payWhileSuspended: before?.payWhileSuspended ?? false },
+          after: { payWhileSuspended: on },
+          reason: input.reason,
+        },
+        tx,
+      );
+      return {
+        kind: on ? 'hold_released' : 'held',
         reason: input.reason,
         reservePercent: null,
         reserveDays: null,

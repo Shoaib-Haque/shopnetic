@@ -1,6 +1,6 @@
 # 53 — Seller depth (health, enforcement, sub-accounts, policies, traffic, digests)
 
-Status: **Draft 2026-12-24.** Owner decisions SD-D1 to SD-D10 taken 2026-12-24; proposals SD-P1 to SD-P12 accepted 2026-12-24 when the owner said "start". SD0 in progress.
+Status: **Draft 2026-12-24.** Owner decisions SD-D1 to SD-D10 taken 2026-12-24; proposals SD-P1 to SD-P12 accepted 2026-12-24 when the owner said "start". SD0 built (not yet checked on review); SD1 built (not yet checked on review).
 Roadmap: `21` Phase 2b #7. Builds on `05` sections 7, 8, 11.1, 11.5; `30` reports; `43` seller
 management; `03` RBAC; `52` view and search capture.
 
@@ -102,6 +102,39 @@ added by the owner.
 - SD-T9 (SD0) Routes: `GET /seller/v1/health` (approved, suspended and offboarding owners) and
   `GET /admin/v1/sellers/:id/health` (`seller:approve`, same as the seller window). The admin card
   is read-only in SD0; actions and `seller:health:manage` come in SD1.
+- SD-T10 (SD1) Recovery: a day at "Not enough orders" counts as a good day in the 7-day run, so a
+  seller whose sales stop is not kept hidden for ever. An At risk day resets the run.
+- SD-T11 (SD1) Tables `seller.health_case` (at most one open case per seller, partial unique index),
+  `seller.health_hidden_offer` (the offers the case hid) and `seller.appeal`; `seller.suspended_at`.
+  The ladder runs right after the nightly refresh in the same `seller-health` job, for approved
+  sellers only; a suspended case is left to staff. Steps: `warning` → `offers_hidden` (day 14) →
+  `suggested` (day 28, no seller notice) → `suspended` (staff only) → `closed`.
+- SD-T12 (SD1) Bringing offers back restores only the offers the case hid that are still
+  `suppressed` and not deleted (an offer the seller paused or deleted meanwhile stays as it is); the
+  Buy Box is worked out again for each variant.
+- SD-T13 (SD1) One appeal per action (SD-D9): the action key is the case id for hidden offers and
+  `suspension:<suspended at>` for a suspension (unique per seller, kind and key, 409
+  `SELLER_APPEAL_ALREADY_SENT`). A warning cannot be appealed. An answered appeal stays on the
+  seller page for 30 days.
+- SD-T14 (SD1) Appeal files go to private storage under `appeal/<seller id>/`; the API checks each
+  file's size and its first bytes (PDF, JPEG, PNG). **Differs from SD-P4:** no virus scan, because
+  KYC uploads have none either (only digital goods use ClamAV); adding ClamAV to both is a later
+  change. Staff open a file through a 5-minute link; each open is audited.
+- SD-T15 (SD1) Staff suspend through the normal seller status change (grant removed, case set to
+  `suspended`, payout allowance reset). Reinstating brings the hidden offers back and closes the
+  case (`reinstated`); closing a shop closes the case (`seller_closed`). "Keep watching" puts a
+  suggested case back to `offers_hidden` with a new 14-day clock. "Bring offers back" closes the
+  case (`staff_restored`). Edits use the case `updatedAt` (409 on a stale write).
+- SD-T16 (SD1) Payouts: the weekly run already skipped suspended sellers (`seller_suspended`, `45`).
+  New `pay_while_suspended` on the seller payout settings: "Release held payout" / "Hold payouts
+  again" in the admin Payouts card (`payout:manage`, reason, audited); a new suspension resets it.
+- SD-T17 (SD1) Routes: seller `GET /seller/v1/health/standing`, `POST /seller/v1/health/appeals/upload-url`,
+  `POST /seller/v1/health/appeals`; admin `GET /admin/v1/seller-health` (tabs, sort, search),
+  `GET /admin/v1/seller-health/sellers/:id`, `POST /admin/v1/seller-health/cases/:id/actions`,
+  `GET /admin/v1/seller-appeals`, `GET /admin/v1/seller-appeals/:id/files/:index`,
+  `POST /admin/v1/seller-appeals/:id/decide`, `POST /payments/payouts/sellers/:id/pay-while-suspended`
+  and `stop-pay-while-suspended`. Read `seller:health:read` (Service Admin up), act
+  `seller:health:manage` (Admin up).
 
 ## 6. Batches (draft)
 
@@ -131,14 +164,39 @@ Shorthand: **seller@** = seeded seller account; **admin window** = Admin → Sel
 - A8 A suspended seller still sees "Account health" in the sidebar and can open the page; a seller in review cannot (redirect to the portal home).
 - A9 Admin window: "Account health" card above Payouts with the level badge, four metric tiles ("N of M · at most X% · D days"), return rate line, "Last checked" date; chart when there are 2+ days.
 
+### Group B — Enforcement ladder and appeals (SD1)
+
+Setup for B: on review, give a test seller 10+ parcels with 2+ defects (1–2 star reviews or
+disputes) and run the `seller-health` job; to move the clock, change the case's `opened_at` /
+`hidden_at` back 14 days on the review DB and run the job again.
+
+- B1 First Poor night: the seller gets the "Account health warning" email and bell; the Account health page shows a yellow-bordered box "Warning: account health is Poor" naming the metric and the hide date (14 days on). No appeal form.
+- B2 At risk for the first time: bell "Account health at risk: … is close to its limit"; no box on the page.
+- B3 Still Poor on day 14: all active offers become hidden (Offers page shows them suppressed, PDP no longer offers them, Buy Box moves to another seller); email and bell "N offers hidden"; the page box says "Your offers are hidden from buyers" with the count, plus "Appeal the hidden offers".
+- B4 Appeal form: under 20 characters shows "Write at least 20 characters."; a .exe or a file over 10 MB is refused before upload; more than 5 files refused; "Send appeal" shows a spinner, a double click sends one appeal; after sending, "Waiting for an answer" and no form.
+- B5 A second appeal for the same action (another tab, or API) gets "This appeal was already sent…".
+- B6 Good (or not enough orders) for 7 days in a row: offers come back on their own; bell "Your offers are visible to buyers again"; the box is gone. An offer the seller paused while hidden stays paused.
+- B7 Still Poor 14 days after hiding: the seller shows in admin Seller health under "Suspension suggested"; the seller is not told.
+- B8 Admin Seller health (Service Admin): tabs with counts (All, Poor, At risk, Warned, Offers hidden, Suspension suggested), search by shop name, sort by worst metric; rates and step per row; no action buttons.
+- B9 Admin (Admin role): "Keep watching" needs a reason of 5+ characters, sets the step back to "Offers hidden" with a new 14-day clock; "Bring offers back" ends the case and restores the offers; "Suspend seller" (red) suspends: seller portal shows "Your account is suspended" with "Appeal the suspension"; the seller's offers are hidden; audit log shows each action with the reason.
+- B10 Admin Appeals: Open / Accepted / Not accepted tabs; each card shows the text, files ("Open proof.pdf" opens a 5-minute link, audited), Accept / Reject with a note to the seller. Accepting a hidden-offers appeal brings the offers back; accepting a suspension appeal reinstates the seller and brings the offers back; rejecting leaves things as they are. The seller sees the answer note and the bell "Your appeal was accepted" / "…was not accepted" (email always sent).
+- B11 Admin seller window: the Account health card shows "Step: Offers hidden · N offers hidden" and "Open in Seller health".
+- B12 Payouts card of a suspended seller: "Release held payout" (reason) makes the seller eligible again apart from other holds; the card shows "Paid while suspended: <reason>"; "Hold payouts again" takes it back; suspending again resets it.
+- B13 Notification preferences (seller): the five new rows appear; warning, offers hidden and appeal answer emails cannot be turned off.
+
 ### Loading, Error & Network Resiliency
 
 - R-A1 Delay (`x-debug-delay` / `DEV_RESPONSE_DELAY_MS`) on `/seller/v1/health`: the seller page is server-rendered (waits); "Refresh" shows a spinner and is disabled; a double click sends one request.
 - R-A2 Fault 500 on `/seller/v1/health` at first load: "We couldn't load your account health. Please try again." with "Try again"; after clearing the fault, Try again shows the data.
 - R-A3 Offline then "Refresh": "You're offline. Check your connection and try again."; the last data stays on screen.
 - R-A4 Admin card with delay: skeleton tiles; with 500: "Couldn't load account health." and "Try again"; offline: "You're offline. Check your connection."; a staff member without `seller:approve` cannot open the window (no card).
+- R-B1 Delay on `/seller/v1/health/appeals`: "Send appeal" spinner, button disabled, one request on double click.
+- R-B2 Fault 500 on the appeal: "Something went wrong on our side. Please try again."; text and files stay in the form. Offline: "You seem to be offline…".
+- R-B3 Admin Seller health and Appeals with delay: skeleton rows; tab or sort change resets to skeleton at once (no stale rows); 500: list error with "Try again"; offline in the reason dialog: "You're offline. Check your connection." and the dialog stays open.
+- R-B4 Stale write: two staff on the same case; the second gets "Someone changed this in the meantime. The list was reloaded."
 
 ## 8. Change log
 
 - 2026-12-24 — Draft with questions SD-Q1 to SD-Q10; owner answered (SD-D1 to SD-D10); proposals SD-P1 to SD-P12 added and accepted ("start").
 - 2026-12-24 — SD0 built (not yet checked on review): migration `20270126100000_seller_health_day`, nightly `seller-health` job, `GET /seller/v1/health`, `GET /admin/v1/sellers/:id/health`, seller "Account health" page, admin "Account health" card; SD-T6 to SD-T9. Tests: contracts levels, job integration on a scratch DB, API HTTP guards and service, seller page, admin card.
+- 2026-12-24 — SD1 built (not yet checked on review): migration `20270126110000_seller_health_ladder`, ladder in the `seller-health` job, offers hidden and brought back with Buy Box, five seller notices, appeals with private files, admin "Seller health" and "Appeals" pages, case card in the seller window, "Release held payout"; permissions `seller:health:read` and `seller:health:manage`; SD-T10 to SD-T17 (SD-T14 differs from SD-P4: no virus scan). Tests: ladder integration and case service integration on a scratch DB, dispatch, HTTP guards, payout allowance, seller standing panel, admin pages.

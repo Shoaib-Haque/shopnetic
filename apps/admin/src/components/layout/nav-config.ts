@@ -4,6 +4,8 @@ import {
   BellRing,
   BookOpen,
   Boxes,
+  Gavel,
+  HeartPulse,
   FileDown,
   KeyRound,
   Calculator,
@@ -122,6 +124,18 @@ export const NAV_SECTIONS: NavSection[] = [
       },
       { key: 'sellers', path: '/sellers', icon: Store },
       { key: 'kycQueue', path: '/sellers/kyc', icon: ShieldCheck },
+      {
+        key: 'sellerHealth',
+        path: '/seller-health',
+        icon: HeartPulse,
+        requiredPermission: 'seller:health:read',
+      },
+      {
+        key: 'sellerAppeals',
+        path: '/seller-appeals',
+        icon: Gavel,
+        requiredPermission: 'seller:health:read',
+      },
       {
         key: 'shippingPrice',
         path: '/settings/shipping',

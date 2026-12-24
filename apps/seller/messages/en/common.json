@@ -1243,7 +1243,13 @@
       "campaign_expired": "{campaign} started before {count, plural, one {# offer was} other {# offers were}} decided",
       "seller_digital_file_refused": "The file {fileName} was refused by the virus check",
       "seller_digital_sold": "Order {number}: digital items sold",
-      "seller_digital_low_keys": "{count, plural, =0 {No keys left} one {Only # key left} other {Only # keys left}} for a digital offer"
+      "seller_digital_low_keys": "{count, plural, =0 {No keys left} one {Only # key left} other {Only # keys left}} for a digital offer",
+      "seller_health_at_risk": "Account health at risk: {metrics} is close to its limit",
+      "seller_health_warning": "Account health is Poor. Offers will be hidden on {date, date, medium} if it does not improve",
+      "seller_health_offers_hidden": "{count, plural, one {# offer hidden} other {# offers hidden}} because of account health",
+      "seller_health_offers_restored": "Your offers are visible to buyers again",
+      "seller_appeal_accepted": "Your appeal was accepted",
+      "seller_appeal_rejected": "Your appeal was not accepted"
     }
   },
   "balance": {
@@ -1504,7 +1510,12 @@
       "sellerCampaignUpdate": "Campaign invitations, decisions and start (in-app only)",
       "sellerDigitalFileRefused": "File refused by the virus check",
       "sellerDigitalSold": "Digital items sold",
-      "sellerDigitalLowKeys": "Keys running out"
+      "sellerDigitalLowKeys": "Keys running out",
+      "sellerHealthAtRisk": "Account health at risk",
+      "sellerHealthWarning": "Account health warning",
+      "sellerHealthOffersHidden": "Offers hidden for account health",
+      "sellerHealthOffersRestored": "Offers back after account health",
+      "sellerAppealDecided": "Appeal answered"
     },
     "save": "Save preferences",
     "saved": "Notification preferences saved.",
@@ -2231,6 +2242,49 @@
     "errors": {
       "server": "We couldn't load your account health. Please try again.",
       "offline": "You're offline. Check your connection and try again."
+    },
+    "standing": {
+      "title": {
+        "warning": "Warning: account health is Poor",
+        "offers_hidden": "Your offers are hidden from buyers",
+        "suspended": "Your account is suspended",
+        "appeal": "Your appeal"
+      },
+      "warning": "{metrics} is over its limit. If it is still over the limit on {date, date, medium}, your offers will be hidden from buyers until it improves.",
+      "offersHidden": "{metrics} stayed over its limit for 14 days, so Shopnetic hid {count, plural, one {# offer} other {# offers}} from buyers. Open parcels still need to be sent.",
+      "suspended": "Shopnetic suspended your account. Buyers cannot see your offers and payouts are held until the case is settled. Open parcels still need to be sent.",
+      "recovering": "Good since {date, date, medium}. After 7 days in a row of good health, this ends on its own.",
+      "howToRecover": "Bring the numbers below under their limits. After 7 days in a row of good health, this ends on its own."
+    },
+    "appeal": {
+      "title": {
+        "offers_hidden": "Appeal the hidden offers",
+        "suspension": "Appeal the suspension"
+      },
+      "hint": "You can send one appeal for this action. Tell us what went wrong and what you changed. Add proof if you have it.",
+      "text": "What happened and what you changed",
+      "textHint": "{count} / {max} characters, at least {min}",
+      "files": "Proof (optional)",
+      "filesHint": "Up to {max} files: PDF, JPG or PNG, 10 MB each",
+      "chosen": "Chosen files",
+      "remove": "Remove",
+      "send": "Send appeal",
+      "sentOn": "Sent on {date, date, medium}",
+      "note": "Shopnetic's answer: {note}",
+      "status": {
+        "open": "Waiting for an answer",
+        "accepted": "Accepted",
+        "rejected": "Not accepted"
+      },
+      "errors": {
+        "text": "Write at least {min} characters.",
+        "files": "You can add up to {max} files.",
+        "fileType": "Each file must be a PDF, JPG or PNG.",
+        "fileSize": "Each file must be 10 MB or less.",
+        "already": "This appeal was already sent or can no longer be sent. Reload the page.",
+        "offline": "You seem to be offline. Check your connection and try again.",
+        "server": "Something went wrong on our side. Please try again."
+      }
     }
   }
 }

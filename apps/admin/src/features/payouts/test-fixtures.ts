@@ -51,6 +51,8 @@ export function summary(over: Partial<SellerPayoutSummary> = {}): SellerPayoutSu
       reserveReason: null,
       owedSince: null,
       bankChangedAt: null,
+      payWhileSuspended: false,
+      payWhileSuspendedReason: null,
       updatedAt: '2026-12-07T04:00:00.000Z',
     },
     termsVersion: 1,

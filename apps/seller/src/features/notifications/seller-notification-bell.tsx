@@ -29,6 +29,15 @@ const PAYOUT_TYPES: ReadonlySet<NotificationItem['type']> = new Set([
   'seller.payout_outside_recorded',
 ]);
 
+/** plan/53 SD1: account health notices open `/health`. */
+const HEALTH_TYPES: ReadonlySet<NotificationItem['type']> = new Set([
+  'seller.health_at_risk',
+  'seller.health_warning',
+  'seller.health_offers_hidden',
+  'seller.health_offers_restored',
+  'seller.appeal_decided',
+]);
+
 function messageFor(
   item: NotificationItem,
   t: ReturnType<typeof useTranslations<'notifications'>>,
@@ -111,6 +120,22 @@ function messageFor(
       return t('items.seller_digital_sold', { number });
     case 'seller.digital_low_keys':
       return t('items.seller_digital_low_keys', { count: item.payload.keysLeft ?? 0 });
+    case 'seller.health_at_risk':
+      return t('items.seller_health_at_risk', { metrics: item.payload.reason ?? '' });
+    case 'seller.health_warning':
+      return t('items.seller_health_warning', {
+        date: item.payload.hideOn ? new Date(`${item.payload.hideOn}T00:00:00Z`) : new Date(),
+      });
+    case 'seller.health_offers_hidden':
+      return t('items.seller_health_offers_hidden', { count: item.payload.count ?? 0 });
+    case 'seller.health_offers_restored':
+      return t('items.seller_health_offers_restored');
+    case 'seller.appeal_decided':
+      return t(
+        item.payload.appealOutcome === 'accepted'
+          ? 'items.seller_appeal_accepted'
+          : 'items.seller_appeal_rejected',
+      );
     default:
       return number;
   }
@@ -285,19 +310,21 @@ export function SellerNotificationBell({ locale }: { locale: string }) {
           : `/${locale}/messages`
         : PAYOUT_TYPES.has(item.type)
           ? `/${locale}/balance`
-          : item.type === 'seller.digital_file_refused' || item.type === 'seller.digital_low_keys'
-            ? item.payload.offerId
-              ? `/${locale}/offers?digital=${encodeURIComponent(item.payload.offerId)}`
-              : `/${locale}/offers`
-            : item.type === 'seller.campaign_update'
-              ? item.payload.campaignId
-                ? `/${locale}/campaigns/${item.payload.campaignId}`
-                : `/${locale}/campaigns`
-              : item.payload.returnNumber
-                ? `/${locale}/returns?return=${encodeURIComponent(item.payload.returnNumber)}`
-                : item.payload.subOrderId
-                  ? `/${locale}/orders/${item.payload.subOrderId}`
-                  : `/${locale}/orders`;
+          : HEALTH_TYPES.has(item.type)
+            ? `/${locale}/health`
+            : item.type === 'seller.digital_file_refused' || item.type === 'seller.digital_low_keys'
+              ? item.payload.offerId
+                ? `/${locale}/offers?digital=${encodeURIComponent(item.payload.offerId)}`
+                : `/${locale}/offers`
+              : item.type === 'seller.campaign_update'
+                ? item.payload.campaignId
+                  ? `/${locale}/campaigns/${item.payload.campaignId}`
+                  : `/${locale}/campaigns`
+                : item.payload.returnNumber
+                  ? `/${locale}/returns?return=${encodeURIComponent(item.payload.returnNumber)}`
+                  : item.payload.subOrderId
+                    ? `/${locale}/orders/${item.payload.subOrderId}`
+                    : `/${locale}/orders`;
     router.push(target);
   };
 

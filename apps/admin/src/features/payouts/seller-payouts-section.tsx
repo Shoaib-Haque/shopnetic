@@ -31,12 +31,14 @@ import {
   payoutErrorKind,
   recordOutsidePayment,
   setSellerHold,
+  setSellerPayWhileSuspended,
   setSellerReserve,
 } from './api';
 import { PayoutRow } from './payout-row';
 import { SellerStatements } from './seller-statements';
 
-type DialogMode = 'hold' | 'release' | 'reserve' | 'outside';
+/** `payWhile` / `stopPayWhile`: plan/53 SD-P11 "Release held payout" for a suspended seller. */
+type DialogMode = 'hold' | 'release' | 'reserve' | 'outside' | 'payWhile' | 'stopPayWhile';
 
 const textareaCls =
   'w-full rounded-control border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
@@ -153,6 +155,15 @@ export function SellerPayoutsSection({
           expectedUpdatedAt,
         });
       toast = t('toast.reserve', { name: sellerName });
+    } else if (mode === 'payWhile' || mode === 'stopPayWhile') {
+      const r = validReason();
+      if (r) return setFieldError(r);
+      const on = mode === 'payWhile';
+      call = () =>
+        setSellerPayWhileSuspended(sellerId, on, { reason: reason.trim(), expectedUpdatedAt });
+      toast = on
+        ? t('toast.payWhileSuspended', { name: sellerName })
+        : t('toast.stopPayWhileSuspended', { name: sellerName });
     } else {
       const r = validReason();
       if (r) return setFieldError(r);
@@ -303,6 +314,11 @@ export function SellerPayoutsSection({
               : t('seller.heldNoName', { date: date(s.heldAt), reason: s.holdReason ?? '' })}
           </p>
         ) : null}
+        {s.payWhileSuspended ? (
+          <p className="break-words text-warning">
+            {t('seller.payWhileSuspendedOn', { reason: s.payWhileSuspendedReason ?? '' })}
+          </p>
+        ) : null}
       </div>
 
       <div className="text-sm">
@@ -333,6 +349,18 @@ export function SellerPayoutsSection({
           <Button type="button" size="sm" variant="outline" onClick={() => open('reserve')}>
             {t('seller.setReserve')}
           </Button>
+          {s.payWhileSuspended || summary.reasons.includes('seller_suspended') ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => open(s.payWhileSuspended ? 'stopPayWhile' : 'payWhile')}
+            >
+              {s.payWhileSuspended
+                ? t('seller.stopPayWhileSuspended')
+                : t('seller.payWhileSuspended')}
+            </Button>
+          ) : null}
           <Button
             type="button"
             size="sm"
@@ -366,18 +394,26 @@ export function SellerPayoutsSection({
                 ? t('dialogs.holdTitle')
                 : mode === 'release'
                   ? t('dialogs.releaseTitle')
-                  : mode === 'reserve'
-                    ? t('dialogs.reserveTitle')
-                    : t('dialogs.outsideTitle')}
+                  : mode === 'payWhile'
+                    ? t('dialogs.payWhileTitle')
+                    : mode === 'stopPayWhile'
+                      ? t('dialogs.stopPayWhileTitle')
+                      : mode === 'reserve'
+                        ? t('dialogs.reserveTitle')
+                        : t('dialogs.outsideTitle')}
             </ModalTitle>
             <ModalDescription>
               {mode === 'hold'
                 ? t('dialogs.holdDescription')
                 : mode === 'release'
                   ? t('dialogs.releaseDescription')
-                  : mode === 'reserve'
-                    ? t('dialogs.reserveDescription')
-                    : t('dialogs.outsideDescription', { amount: money(maxOutside) })}
+                  : mode === 'payWhile'
+                    ? t('dialogs.payWhileDescription')
+                    : mode === 'stopPayWhile'
+                      ? t('dialogs.stopPayWhileDescription')
+                      : mode === 'reserve'
+                        ? t('dialogs.reserveDescription')
+                        : t('dialogs.outsideDescription', { amount: money(maxOutside) })}
             </ModalDescription>
           </ModalHeader>
           <ModalBody className="space-y-3">
@@ -498,11 +534,13 @@ export function SellerPayoutsSection({
                 ? t('dialogs.saving')
                 : mode === 'hold'
                   ? t('dialogs.confirmHold')
-                  : mode === 'release'
+                  : mode === 'release' || mode === 'payWhile'
                     ? t('dialogs.confirmRelease')
-                    : mode === 'outside'
-                      ? t('dialogs.confirmOutside')
-                      : t('dialogs.save')}
+                    : mode === 'stopPayWhile'
+                      ? t('dialogs.confirmHold')
+                      : mode === 'outside'
+                        ? t('dialogs.confirmOutside')
+                        : t('dialogs.save')}
             </Button>
           </ModalFooter>
         </ModalContent>

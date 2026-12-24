@@ -23,7 +23,7 @@ Related: `03-users-and-rbac.md`, `06-features-admin.md`, `07-data-model.md`, `12
   - KYC document upload pipeline (Government ID, Business Registration, Tax ID) with signed HMAC storage URLs and rejection resubmission loop.
   - Seller KYC verification status is decoupled from `Seller.status === 'approved'`.
 - **Phase 3 (Deferred — Checkout/Orders Milestone)**:
-  - Seller Health / Performance metrics engine (ODR, LSR, CR, VTR): built in `53` SD0 (2026-12-24, not yet checked on review); enforcement ladder in `53` SD1.
+  - Seller Health / Performance metrics engine (ODR, LSR, CR, VTR): built in `53` SD0 (2026-12-24, not yet checked on review); enforcement ladder built in `53` SD1 (2026-12-24, not yet checked on review).
   - Payout bank account routing and automated ledger disbursement.
 
 ---
@@ -178,6 +178,7 @@ stateDiagram-v2
 - Appeals flow to Trust & Safety / Admin.
 - Suspension: listings hidden, no new orders, existing orders must still be fulfilled or refunded; payouts held pending resolution.
 - Offboarding saga: stop new orders → settle open orders → final payout after hold period → archive shop.
+- Built in `53` SD1 (2026-12-24, not yet checked on review): rules and timing in `53` SD-P3, SD-P4, SD-P10, SD-P11 and SD-T10 to SD-T17.
 
 ---
 

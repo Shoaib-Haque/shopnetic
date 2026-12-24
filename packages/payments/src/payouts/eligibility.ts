@@ -16,7 +16,13 @@ export interface PayoutEligibilityInput {
   /** Balance of `seller_receivable` (what the seller owes, ≥ 0). */
   owedMinor: bigint;
   /** The seller's payout setting row; `null` when there is none (all defaults). */
-  setting: { hold: boolean; owedSince: Date | null; bankChangedAt: Date | null } | null;
+  setting: {
+    hold: boolean;
+    owedSince: Date | null;
+    bankChangedAt: Date | null;
+    /** plan/53 SD-P11: staff let the run pay this seller while suspended. */
+    payWhileSuspended?: boolean;
+  } | null;
   /** Global "Pause all payouts" switch (PO-D9). */
   paused: boolean;
   /** The seller accepted the current payout terms version (PO-D11); `true` when no terms exist. */
@@ -43,7 +49,9 @@ export function payoutEligibility(input: PayoutEligibilityInput): PayoutEligibil
 
   if (input.paused) reasons.push('payouts_paused');
   if (setting?.hold) reasons.push('seller_held');
-  if (input.sellerStatus === 'suspended') reasons.push('seller_suspended');
+  if (input.sellerStatus === 'suspended' && setting?.payWhileSuspended !== true) {
+    reasons.push('seller_suspended');
+  }
   if (
     input.owedMinor > 0n &&
     setting?.owedSince &&

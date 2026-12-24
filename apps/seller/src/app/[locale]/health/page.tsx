@@ -1,9 +1,15 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
-import { sellerHealthEnvelopeSchema, type SellerHealth } from '@shopnetic/contracts';
+import {
+  sellerHealthEnvelopeSchema,
+  sellerHealthStandingEnvelopeSchema,
+  type SellerHealth,
+  type SellerHealthStanding,
+} from '@shopnetic/contracts';
 import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
 import { HealthView } from '@/features/health/health-view';
+import { StandingPanel } from '@/features/health/standing-panel';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 
@@ -23,18 +29,30 @@ export default async function SellerHealthPage({
   if (!seller || !HEALTH_STATUSES.has(seller.status)) redirect(`/${locale}`);
 
   let initial: SellerHealth | null = null;
+  let standing: SellerHealthStanding | null = null;
   const token = (await cookies()).get(ACCESS_COOKIE)?.value ?? '';
   if (token) {
-    const res = await callSellerApi('/health', { method: 'GET', accessToken: token });
+    const [res, st] = await Promise.all([
+      callSellerApi('/health', { method: 'GET', accessToken: token }),
+      callSellerApi('/health/standing', { method: 'GET', accessToken: token }),
+    ]);
     if (res.status === 200) {
       const env = sellerHealthEnvelopeSchema.safeParse(res.body);
       if (env.success) initial = env.data.data;
+    }
+    if (st.status === 200) {
+      const env = sellerHealthStandingEnvelopeSchema.safeParse(st.body);
+      if (env.success) standing = env.data.data;
     }
   }
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-      <HealthView locale={locale} initial={initial} />
+      <HealthView
+        locale={locale}
+        initial={initial}
+        standing={<StandingPanel initial={standing} />}
+      />
     </div>
   );
 }

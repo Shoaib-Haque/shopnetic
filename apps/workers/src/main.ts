@@ -97,6 +97,12 @@ import {
   SELLER_HEALTH_SCHEDULER_ID,
   refreshSellerHealth,
 } from './sellers/seller-health-job.js';
+import { runSellerHealthLadder } from './sellers/seller-health-ladder.js';
+import {
+  buildSellerHealthDispatchJobs,
+  isSellerHealthDispatchEvent,
+} from './sellers/seller-health-dispatch.js';
+import { recalculateBuybox } from './catalog-import/recalculate-buybox.js';
 import { isOrderNoticeEvent, noticeLinks, orderNotices } from './orders/order-notices.js';
 import { processDomainEventJob } from './outbox/domain-event-processor.js';
 import { createLiveEventPublisher } from './outbox/live-event-publisher.js';
@@ -432,6 +438,7 @@ function main(): void {
           isOrderDispatchEvent(eventType) ||
           isBuyerDispatchEvent(eventType) ||
           isSellerPayoutDispatchEvent(eventType) ||
+          isSellerHealthDispatchEvent(eventType) ||
           isWalletDispatchEvent(eventType) ||
           isMessagingDispatchEvent(eventType) ||
           isCampaignDispatchEvent(eventType) ||
@@ -450,9 +457,11 @@ function main(): void {
                   ? buildWalletDispatchJobs(job, { wallet: `${env.APP_WEB_URL}/en/account/wallet` })
                   : isSellerPayoutDispatchEvent(job.eventType)
                     ? buildSellerPayoutDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
-                    : isBuyerDispatchEvent(job.eventType)
-                      ? buildBuyerDispatchJobs(job, { signIn: `${env.APP_WEB_URL}/en/login` })
-                      : buildOrderDispatchJobs(job, noticeReader, links),
+                    : isSellerHealthDispatchEvent(job.eventType)
+                      ? buildSellerHealthDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
+                      : isBuyerDispatchEvent(job.eventType)
+                        ? buildBuyerDispatchJobs(job, { signIn: `${env.APP_WEB_URL}/en/login` })
+                        : buildOrderDispatchJobs(job, noticeReader, links),
       },
       liveEventPublisher,
       notificationDispatchQueue,
@@ -1456,8 +1465,13 @@ function main(): void {
   const sellerHealthWorker = new Worker(
     SELLER_HEALTH_QUEUE_NAME,
     async () => {
-      const r = await refreshSellerHealth({ prisma });
+      const now = new Date();
+      const r = await refreshSellerHealth({ prisma, now });
       log.info(r, 'seller health refresh done');
+      // plan/53 SD1: ladder steps on today's rows, then Buy Box for hidden or restored offers.
+      const ladder = await runSellerHealthLadder({ prisma, now });
+      for (const variantId of ladder.variantIds) await recalculateBuybox(prisma, variantId);
+      log.info({ ...ladder, variantIds: ladder.variantIds.length }, 'seller health ladder done');
     },
     { connection, concurrency: 1 },
   );

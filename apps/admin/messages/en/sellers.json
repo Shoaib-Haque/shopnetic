@@ -138,6 +138,133 @@
         "offline": "You're offline. Check your connection.",
         "forbidden": "You don't have access to account health."
       }
+    },
+    "healthPage": {
+      "title": "Seller health",
+      "subtitle": "Every seller's numbers from the nightly check, the step each is on, and what staff can do. Offers are hidden on their own; only staff suspend.",
+      "searchPlaceholder": "Search by shop name",
+      "clearSearch": "Clear search",
+      "sortLabel": "Sort",
+      "sort": {
+        "odr": "Worst order defects",
+        "lsr": "Worst late shipments",
+        "cr": "Worst seller cancels",
+        "vtr": "Worst valid tracking",
+        "name": "Name"
+      },
+      "tabsLabel": "Show",
+      "tab": {
+        "all": "All",
+        "poor": "Poor",
+        "at_risk": "At risk",
+        "warning": "Warned",
+        "offers_hidden": "Offers hidden",
+        "suggested": "Suspension suggested"
+      },
+      "cols": {
+        "seller": "Seller",
+        "level": "Health",
+        "step": "Step",
+        "actions": "Actions"
+      },
+      "sellerStatus": {
+        "approved": "Approved",
+        "suspended": "Suspended",
+        "offboarding": "Closing"
+      },
+      "openAppeal": "Appeal waiting",
+      "step": {
+        "warning": "Warned",
+        "offers_hidden": "Offers hidden",
+        "suggested": "Suspension suggested",
+        "suspended": "Suspended",
+        "closed": "Closed"
+      },
+      "hiddenCount": "{count, plural, one {# offer hidden} other {# offers hidden}}",
+      "empty": "No sellers here",
+      "emptyHint": "Try another tab or search.",
+      "actions": {
+        "suspend": "Suspend seller",
+        "keep_watching": "Keep watching",
+        "restore": "Bring offers back"
+      },
+      "dialogs": {
+        "suspend": {
+          "title": "Suspend {name}?",
+          "description": "Buyers stop seeing the shop, payouts are held, and the seller can send one appeal. Open parcels still need to be sent. The reason goes in the audit log."
+        },
+        "keep_watching": {
+          "title": "Keep watching {name}?",
+          "description": "The offers stay hidden and a new 14-day clock starts before suspension is suggested again."
+        },
+        "restore": {
+          "title": "Bring back the offers of {name}?",
+          "description": "Ends the case now and brings back the offers the system hid. Use it when the counted parcels were not the seller's fault."
+        }
+      },
+      "dialog": {
+        "reason": "Reason (kept in the audit log)",
+        "count": "{count} / {max} characters, at least {min}",
+        "tooShort": "Write at least {min} characters.",
+        "cancel": "Cancel"
+      },
+      "toast": {
+        "suspend": "{name} suspended",
+        "keep_watching": "Still watching {name}",
+        "restore": "Offers of {name} are back"
+      },
+      "errors": {
+        "offline": "You're offline. Check your connection.",
+        "forbidden": "You don't have access to this.",
+        "CONFLICT": "Someone changed this in the meantime. The list was reloaded.",
+        "SELLER_HEALTH_CASE_STATE": "This case moved on. Reload the page.",
+        "RATE_LIMITED": "Too many tries. Wait a moment.",
+        "general": "Something went wrong. Please try again."
+      },
+      "inSellerWindow": {
+        "case": "Step: {step}",
+        "open": "Open in Seller health"
+      }
+    },
+    "appeals": {
+      "title": "Appeals",
+      "subtitle": "Each seller can send one appeal per action: hidden offers or a suspension. The answer note is sent to the seller.",
+      "tabsLabel": "Status",
+      "status": {
+        "open": "Open",
+        "accepted": "Accepted",
+        "rejected": "Not accepted"
+      },
+      "kind": {
+        "offers_hidden": "Hidden offers",
+        "suspension": "Suspension"
+      },
+      "empty": "No appeals here",
+      "openFile": "Open {name}",
+      "answer": "Answer: {note}",
+      "accept": "Accept",
+      "reject": "Reject",
+      "note": "Note to the seller",
+      "dialogs": {
+        "accept": {
+          "title": "Accept the appeal of {name}?",
+          "description": {
+            "offers_hidden": "The hidden offers come back and the case ends.",
+            "suspension": "The seller is reinstated, the hidden offers come back and the case ends."
+          }
+        },
+        "reject": {
+          "title": "Reject the appeal of {name}?",
+          "description": {
+            "offers_hidden": "The offers stay hidden until health is good for 7 days in a row. No second appeal for this action.",
+            "suspension": "The seller stays suspended. No second appeal for this suspension."
+          }
+        }
+      },
+      "toast": {
+        "accept": "Appeal of {name} accepted",
+        "reject": "Appeal of {name} rejected"
+      }
     }
   },
   "kyc": {

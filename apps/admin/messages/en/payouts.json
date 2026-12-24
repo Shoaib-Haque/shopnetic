@@ -133,7 +133,10 @@
       "setReserve": "Set reserve",
       "recordOutside": "Record payment outside Stripe",
       "loadError": "Could not load payouts.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "payWhileSuspended": "Release held payout",
+      "stopPayWhileSuspended": "Hold payouts again",
+      "payWhileSuspendedOn": "Paid while suspended: {reason}"
     },
     "dialogs": {
       "holdTitle": "Hold this seller's payouts?",
@@ -156,7 +159,11 @@
       "saving": "Saving…",
       "confirmHold": "Hold payouts",
       "confirmRelease": "Release hold",
-      "confirmOutside": "Record payment"
+      "confirmOutside": "Record payment",
+      "payWhileTitle": "Release held payout",
+      "payWhileDescription": "This seller is suspended. The weekly run will pay them again until you take this back or the seller is suspended again. Other holds still apply.",
+      "stopPayWhileTitle": "Hold payouts again",
+      "stopPayWhileDescription": "The weekly run stops paying this seller while they are suspended."
     },
     "validation": {
       "reasonShort": "Enter a reason (at least 3 characters).",
@@ -172,7 +179,9 @@
       "held": "Payouts are on hold for {name}.",
       "released": "Hold released for {name}.",
       "reserve": "Reserve saved for {name}.",
-      "outside": "Payment of {amount} recorded for {name}."
+      "outside": "Payment of {amount} recorded for {name}.",
+      "payWhileSuspended": "Payouts released for {name} while suspended",
+      "stopPayWhileSuspended": "Payouts held again for {name}"
     },
     "errors": {
       "offline": "You are offline. Reconnect and try again.",

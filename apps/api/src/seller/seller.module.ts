@@ -16,7 +16,13 @@ import { SellerKycController } from './seller-kyc.controller.js';
 import { SellerPayoutsController } from './seller-payouts.controller.js';
 import { AdminKycController } from './admin-kyc.controller.js';
 import { SellerHealthService } from './seller-health.service.js';
-import { AdminSellerHealthController, SellerHealthController } from './seller-health.controller.js';
+import {
+  AdminSellerAppealsController,
+  AdminSellerHealthController,
+  AdminSellerHealthListController,
+  SellerHealthController,
+} from './seller-health.controller.js';
+import { SellerHealthCaseService } from './seller-health-case.service.js';
 
 @Module({
   imports: [
@@ -38,8 +44,16 @@ import { AdminSellerHealthController, SellerHealthController } from './seller-he
     AdminKycController,
     SellerHealthController,
     AdminSellerHealthController,
+    AdminSellerHealthListController,
+    AdminSellerAppealsController,
   ],
-  providers: [SellerService, SellerPayoutsService, KycService, SellerHealthService],
+  providers: [
+    SellerService,
+    SellerPayoutsService,
+    KycService,
+    SellerHealthService,
+    SellerHealthCaseService,
+  ],
   exports: [SellerService, SellerPayoutsService, KycService],
 })
 export class SellerModule {}

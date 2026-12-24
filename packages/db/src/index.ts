@@ -14,6 +14,7 @@ export {
   type CampaignLineInput,
   type LoadedCampaignOfferFacts,
 } from './campaign-pricing.js';
+export { hideSellerOffersForHealthCase, restoreHealthCaseOffers } from './seller-health-offers.js';
 
 /**
  * Model + enum types generated from `prisma/schema.prisma`. Consumers import

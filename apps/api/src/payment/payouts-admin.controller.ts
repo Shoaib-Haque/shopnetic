@@ -165,6 +165,39 @@ export class PayoutsAdminController {
     return ok(req, await this.payouts.setHold(sellerId, false, body, actor, requestMeta(req)));
   }
 
+  /** plan/53 SD-P11: "Release held payout" for a suspended seller (and undo). */
+  @Post('sellers/:sellerId/pay-while-suspended')
+  @HttpCode(200)
+  @RequirePermission(Permission.PAYOUT_MANAGE)
+  async payWhileSuspended(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('sellerId', sellerIdPipe) sellerId: string,
+    @Body() raw: unknown,
+  ): Promise<One<SellerPayoutSummary>> {
+    const body = payoutHoldInputSchema.parse(raw);
+    return ok(
+      req,
+      await this.payouts.setPayWhileSuspended(sellerId, true, body, actor, requestMeta(req)),
+    );
+  }
+
+  @Post('sellers/:sellerId/stop-pay-while-suspended')
+  @HttpCode(200)
+  @RequirePermission(Permission.PAYOUT_MANAGE)
+  async stopPayWhileSuspended(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('sellerId', sellerIdPipe) sellerId: string,
+    @Body() raw: unknown,
+  ): Promise<One<SellerPayoutSummary>> {
+    const body = payoutHoldInputSchema.parse(raw);
+    return ok(
+      req,
+      await this.payouts.setPayWhileSuspended(sellerId, false, body, actor, requestMeta(req)),
+    );
+  }
+
   @Put('sellers/:sellerId/reserve')
   @RequirePermission(Permission.PAYOUT_MANAGE)
   async reserve(
