@@ -510,7 +510,11 @@ export function SellerPayoutsSection({
                   rows={3}
                   value={reason}
                   disabled={saving}
-                  placeholder={t('dialogs.reasonPlaceholder')}
+                  placeholder={
+                    mode === 'payWhile' || mode === 'stopPayWhile'
+                      ? t('dialogs.reasonPlaceholderStaff')
+                      : t('dialogs.reasonPlaceholder')
+                  }
                   onChange={(e) => {
                     setReason(e.target.value);
                     setFieldError(null);

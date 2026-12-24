@@ -2608,14 +2608,14 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: 'Your Shopnetic account health is at risk',
     bodyTemplate:
-      '{{metricsText}} is close to its limit. Look at your account health now to keep it in.\n\n{{healthLink}}\n',
+      'Close to the limit: {{metricsText}}. Look at your account health now to keep it in.\n\n{{healthLink}}\n',
   },
   {
     eventKey: 'seller.health_at_risk',
     channel: 'in_app',
     locale: 'en',
     subject: null,
-    bodyTemplate: 'Account health at risk: {{metricsText}}',
+    bodyTemplate: 'Account health at risk, close to the limit: {{metricsText}}',
   },
   {
     eventKey: 'seller.health_warning',
@@ -2623,7 +2623,7 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: 'Action needed: your Shopnetic account health is Poor',
     bodyTemplate:
-      '{{metricsText}} is over its limit. If it is still over the limit on {{hideOn}}, your offers will be hidden from buyers until it improves.\n\n{{healthLink}}\n',
+      'Over the limit: {{metricsText}}. If this is still the case on {{hideOn}}, your offers will be hidden from buyers until things improve.\n\n{{healthLink}}\n',
   },
   {
     eventKey: 'seller.health_warning',
@@ -2639,14 +2639,14 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: 'Your offers are hidden from buyers',
     bodyTemplate:
-      'Your account health has been Poor for 14 days, so Shopnetic hid {{hiddenOfferCount}} offers from buyers. Open parcels still need to be sent. Your offers come back after 7 days in a row of good health. You can also send one appeal.\n\n{{healthLink}}\n',
+      'Your account health has been Poor for 14 days, so Shopnetic hid your offers from buyers (offers hidden: {{hiddenOfferCount}}). Open parcels still need to be sent. Your offers come back after 7 days in a row of good health. You can also send one appeal.\n\n{{healthLink}}\n',
   },
   {
     eventKey: 'seller.health_offers_hidden',
     channel: 'in_app',
     locale: 'en',
     subject: null,
-    bodyTemplate: '{{hiddenOfferCount}} offers hidden because of account health.',
+    bodyTemplate: 'Offers hidden because of account health: {{hiddenOfferCount}}.',
   },
   {
     eventKey: 'seller.health_offers_restored',

@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import {
   SELLER_APPEAL_CONTENT_TYPES,
   SELLER_APPEAL_FILE_MAX_BYTES,
@@ -29,6 +29,9 @@ function sendErrorOf(err: unknown): SendError {
   if (err instanceof HealthApiError) {
     if (err.code === 'SELLER_APPEAL_ALREADY_SENT') return 'already';
     if (err.code === 'SELLER_APPEAL_FILE_INVALID') return 'fileType';
+    // The storage upload refused the file itself (real type or size, SD-T14).
+    if (err.code === 'MEDIA_TYPE_INVALID' || err.status === 415) return 'fileType';
+    if (err.code === 'MEDIA_FILE_TOO_LARGE' || err.status === 413) return 'fileSize';
     if (err.code === 'SELLER_APPEAL_NOT_ALLOWED') return 'already';
     return 'server';
   }
@@ -170,10 +173,17 @@ function AppealForm({
  */
 export function StandingPanel({ initial }: { initial: SellerHealthStanding | null }) {
   const t = useTranslations('health');
+  const format = useFormatter();
   const [standing, setStanding] = useState<SellerHealthStanding | null>(initial);
   if (!standing || (!standing.case && !standing.appeal)) return null;
   const { case: c, appeal, appealable } = standing;
-  const metricNames = c ? c.metrics.map((m) => t(`metrics.${m}.name`)).join(', ') : '';
+  const metricNames = c
+    ? format.list(
+        c.metrics.map((m) => t(`metrics.${m}.name`)),
+        { type: 'conjunction' },
+      )
+    : '';
+  const metricCount = c?.metrics.length ?? 0;
   const tone = c?.step === 'warning' ? 'border-warning' : 'border-destructive';
 
   return (
@@ -191,18 +201,27 @@ export function StandingPanel({ initial }: { initial: SellerHealthStanding | nul
             <p>
               {t('standing.warning', {
                 metrics: metricNames,
+                metricCount,
                 date: new Date(`${c.hideOn ?? c.openedAt.slice(0, 10)}T00:00:00Z`),
               })}
             </p>
           ) : c.step === 'offers_hidden' ? (
-            <p>{t('standing.offersHidden', { metrics: metricNames, count: c.hiddenOfferCount })}</p>
+            <p>
+              {t('standing.offersHidden', {
+                metrics: metricNames,
+                metricCount,
+                count: c.hiddenOfferCount,
+              })}
+            </p>
           ) : (
             <p>{t('standing.suspended')}</p>
           )}
           <p className="text-xs text-muted-foreground">
-            {c.goodSince
-              ? t('standing.recovering', { date: new Date(`${c.goodSince}T00:00:00Z`) })
-              : t('standing.howToRecover')}
+            {c.step === 'suspended'
+              ? t('standing.suspendedNext')
+              : c.goodSince
+                ? t('standing.recovering', { date: new Date(`${c.goodSince}T00:00:00Z`) })
+                : t('standing.howToRecover')}
           </p>
         </div>
       ) : null}

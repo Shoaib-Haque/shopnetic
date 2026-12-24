@@ -144,6 +144,52 @@ describe('StorageController', () => {
     await service.deleteFile(key);
   });
 
+  describe('plan/53 SD-T14: appeal files', () => {
+    const appealKey = (name: string) => `appeal/11111111-1111-1111-1111-111111111111/123-${name}`;
+    const put = (key: string, body: Buffer) => {
+      const expires = Date.now() + 3600000;
+      const token = service.signToken(key, expires);
+      return controller.uploadLocal({ body } as object as Request, key, token, String(expires));
+    };
+
+    it('keeps a PDF exactly as sent', async () => {
+      const key = appealKey('proof.pdf');
+      const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+      await expect(put(key, pdf)).resolves.toEqual({ status: 'ok' });
+      const head = await service.readHeaderBytes(key, 64);
+      expect(head && Buffer.from(head).subarray(0, pdf.length).equals(pdf)).toBe(true);
+      expect(await service.fileSize(key)).toBe(pdf.length);
+      await service.deleteFile(key);
+    });
+
+    it('accepts a PNG without re-encoding it', async () => {
+      const key = appealKey('proof.png');
+      const png = await sharp({
+        create: { width: 4, height: 4, channels: 3, background: { r: 0, g: 0, b: 255 } },
+      })
+        .png()
+        .toBuffer();
+      await expect(put(key, png)).resolves.toEqual({ status: 'ok' });
+      expect(await service.fileSize(key)).toBe(png.length);
+      await service.deleteFile(key);
+    });
+
+    it('refuses bytes that are not PDF, JPEG or PNG (415)', async () => {
+      await expect(put(appealKey('fake.pdf'), Buffer.from('not a pdf'))).rejects.toMatchObject({
+        status: 415,
+        code: 'MEDIA_TYPE_INVALID',
+      });
+    });
+
+    it('refuses a file over 10 MB (413)', async () => {
+      const big = Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(10 * 1024 * 1024)]);
+      await expect(put(appealKey('big.pdf'), big)).rejects.toMatchObject({
+        status: 413,
+        code: 'MEDIA_FILE_TOO_LARGE',
+      });
+    });
+  });
+
   it('accepts binary upload with valid MP4 magic bytes and duration <= 120s and resolution <= 1080p', async () => {
     mockedProbeVideoStructure.mockResolvedValueOnce({ durationS: 30, width: 1280, height: 720 });
 

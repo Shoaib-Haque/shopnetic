@@ -58,9 +58,9 @@ export function buildSellerHealthDispatchJobs(
     appeal_rejected: 'Your appeal was answered',
   }[p.kind];
   const text = {
-    at_risk: `${metrics} is close to its limit. Look at your account health now to keep it in.`,
-    warning: `${metrics} is over its limit. If it is still over the limit on ${hideOn}, your offers will be hidden from buyers until it improves.`,
-    offers_hidden: `Your account health has been Poor for 14 days, so Shopnetic hid ${p.hiddenOfferCount} offers from buyers. Open parcels still need to be sent. Your offers come back after 7 days in a row of good health. You can also send one appeal.`,
+    at_risk: `Close to the limit: ${metrics}. Look at your account health now to keep it in.`,
+    warning: `Over the limit: ${metrics}. If this is still the case on ${hideOn}, your offers will be hidden from buyers until things improve.`,
+    offers_hidden: `Your account health has been Poor for 14 days, so Shopnetic hid your offers from buyers (offers hidden: ${p.hiddenOfferCount}). Open parcels still need to be sent. Your offers come back after 7 days in a row of good health. You can also send one appeal.`,
     offers_restored: 'Your offers are visible to buyers again.',
     appeal_accepted: `Shopnetic accepted your appeal.\n\n${p.note ?? ''}`,
     appeal_rejected: `Shopnetic did not accept your appeal.\n\n${p.note ?? ''}`,

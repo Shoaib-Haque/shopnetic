@@ -33,7 +33,7 @@ describe('seller health dispatch (plan/53 SD-P12)', () => {
     expect(j).toMatchObject({ eventKey: 'seller.health_warning', accountIds: [base.accountId] });
     expect(j!.payload['hideOn']).toBe('January 7, 2027');
     expect(j!.payload['healthLink']).toBe('https://seller.example/en/health');
-    expect(String(j!.payload['_fallbackText'])).toContain('Late shipment rate is over its limit');
+    expect(String(j!.payload['_fallbackText'])).toContain('Over the limit: Late shipment rate.');
     expect(j!.payload['_inAppPayload']).toEqual({
       hideOn: '2027-01-07',
       reason: 'Late shipment rate',

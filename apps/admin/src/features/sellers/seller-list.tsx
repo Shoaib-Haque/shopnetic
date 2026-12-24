@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { ExternalLink, Eye, MoreHorizontal } from 'lucide-react';
@@ -83,6 +83,14 @@ export function SellerList({ locale = 'en', basePath = 'x7f2k9t3m1qp' }: SellerL
     targetId: highlightId,
     fetchById: getSeller,
   });
+  // plan/53 SD1: `?target=<id>&open=inspect` (from Seller health) opens that seller's window once.
+  const openOnLoad = searchParams.get('open') === 'inspect';
+  const openedFromUrl = useRef(false);
+  useEffect(() => {
+    if (!openOnLoad || !highlighted || openedFromUrl.current) return;
+    openedFromUrl.current = true;
+    setInspectingSeller(highlighted);
+  }, [openOnLoad, highlighted]);
 
   useUrlParamsSync({
     tab: tab !== 'all' ? tab : undefined,

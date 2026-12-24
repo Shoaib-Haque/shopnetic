@@ -61,6 +61,54 @@ describe('StandingPanel (plan/53 SD1)', () => {
     expect(screen.queryByRole('button', { name: 'Send appeal' })).toBeNull();
   });
 
+  it('warning with two metrics reads "A and B are over their limits"', () => {
+    renderSeller(
+      <StandingPanel
+        initial={{
+          ...HIDDEN,
+          case: {
+            ...HIDDEN.case!,
+            step: 'warning',
+            metrics: ['odr', 'lsr'],
+            hiddenAt: null,
+            hideOn: '2027-01-07',
+            hiddenOfferCount: 0,
+          },
+          appealable: null,
+        }}
+      />,
+    );
+    expect(
+      screen.getByText(
+        /Order defect rate and Late shipment rate are over their limits\. If they are/,
+      ),
+    ).toBeTruthy();
+  });
+
+  it('a file the storage refuses (415) shows the file words, not a server error', async () => {
+    renderSeller(<StandingPanel initial={HIDDEN} />);
+    fireEvent.change(screen.getByLabelText(/What happened/), {
+      target: { value: 'We changed our carrier last week.' },
+    });
+    fireEvent.change(screen.getByLabelText(/Proof/), {
+      target: { files: [new File(['not a pdf'], 'proof.pdf', { type: 'application/pdf' })] },
+    });
+    fetchMock
+      .mockResolvedValueOnce(
+        json({
+          data: {
+            uploadUrl: 'http://storage.test/upload?key=appeal%2Fx',
+            fileKey: 'appeal/x/1-proof.pdf',
+            expiresAt: '2026-12-24T11:00:00.000Z',
+          },
+        }),
+      )
+      .mockResolvedValueOnce(json({ error: { code: 'MEDIA_TYPE_INVALID', status: 415 } }, 415));
+    fireEvent.click(screen.getByRole('button', { name: 'Send appeal' }));
+    expect(await screen.findByText('Each file must be a PDF, JPG or PNG.')).toBeTruthy();
+    expect(screen.queryByText(/Something went wrong/)).toBeNull();
+  });
+
   it('hidden offers: short text is refused, then one appeal is sent and the form goes away', async () => {
     renderSeller(<StandingPanel initial={HIDDEN} />);
     expect(screen.getByText(/hid 3 offers from buyers/)).toBeTruthy();
@@ -150,5 +198,7 @@ describe('StandingPanel (plan/53 SD1)', () => {
     expect(screen.getByText('Your account is suspended')).toBeTruthy();
     expect(screen.getByText('Not accepted')).toBeTruthy();
     expect(screen.getByText(/Late parcels went on after the warning/)).toBeTruthy();
+    expect(screen.getByText(/does not end on its own/)).toBeTruthy();
+    expect(screen.queryByText(/this ends on its own/)).toBeNull();
   });
 });

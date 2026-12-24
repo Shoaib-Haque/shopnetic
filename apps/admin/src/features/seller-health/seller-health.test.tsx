@@ -79,13 +79,15 @@ describe('SellerHealthList (plan/53 SD-P10)', () => {
     expect(within(r).queryByRole('button', { name: 'Suspend seller' })).toBeNull();
   });
 
-  it('keep watching needs a reason, then updates the row', async () => {
-    vi.mocked(listSellerHealth).mockResolvedValue({
-      rows: [row()],
-      nextCursor: null,
-      counts: COUNTS,
-    });
+  it('keep watching needs a reason, then reloads the list and its counts', async () => {
     const updated = row().case!;
+    vi.mocked(listSellerHealth)
+      .mockResolvedValueOnce({ rows: [row()], nextCursor: null, counts: COUNTS })
+      .mockResolvedValue({
+        rows: [row({ case: { ...updated, status: 'offers_hidden', suggestedAt: null } })],
+        nextCursor: null,
+        counts: { ...COUNTS, suggested: 0, offers_hidden: 1 },
+      });
     vi.mocked(sellerHealthCaseAction).mockResolvedValue({
       asOf: null,
       level: 'poor',
@@ -116,7 +118,39 @@ describe('SellerHealthList (plan/53 SD-P10)', () => {
         expectedUpdatedAt: AT,
       }),
     );
-    await waitFor(() => expect(r).toHaveTextContent('Offers hidden'));
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Suspension suggested (0)' })).toBeInTheDocument(),
+    );
+    expect(await screen.findByTestId(`health-row-${uuid(1)}`)).toHaveTextContent('Offers hidden');
+    expect(listSellerHealth).toHaveBeenCalledTimes(2);
+  });
+
+  it('a warning case reads "End warning", not "Bring offers back"', async () => {
+    vi.mocked(listSellerHealth).mockResolvedValue({
+      rows: [
+        row({
+          case: {
+            ...row().case!,
+            status: 'warning',
+            hiddenAt: null,
+            suggestedAt: null,
+            hiddenOfferCount: 0,
+          },
+        }),
+      ],
+      nextCursor: null,
+      counts: COUNTS,
+    });
+    renderAdmin(<SellerHealthList locale="en" basePath="adm" canManage />);
+    const r = await screen.findByTestId(`health-row-${uuid(1)}`);
+    expect(within(r).queryByRole('button', { name: 'Bring offers back' })).toBeNull();
+    expect(within(r).getByRole('link', { name: 'Late Shop' })).toHaveAttribute(
+      'href',
+      `/en/adm/sellers?target=${uuid(1)}&open=inspect`,
+    );
+    fireEvent.click(within(r).getByRole('button', { name: 'End warning' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('End the warning for Late Shop?');
   });
 
   it('a server error keeps the dialog open with its words', async () => {

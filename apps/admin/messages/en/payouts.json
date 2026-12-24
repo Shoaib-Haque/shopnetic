@@ -149,6 +149,7 @@
       "outsideDescription": "For money you sent to the seller another way, for example a bank transfer. It is taken off the seller's balance. At most {amount}.",
       "reason": "Reason",
       "reasonPlaceholder": "At least 3 characters. The seller sees it.",
+      "reasonPlaceholderStaff": "At least 3 characters. Only staff see it (audit log).",
       "percent": "Percent (0–50)",
       "days": "Days (1–180)",
       "amount": "Amount (USD)",

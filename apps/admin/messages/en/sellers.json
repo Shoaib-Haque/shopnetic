@@ -186,7 +186,8 @@
       "actions": {
         "suspend": "Suspend seller",
         "keep_watching": "Keep watching",
-        "restore": "Bring offers back"
+        "restore": "Bring offers back",
+        "end_warning": "End warning"
       },
       "dialogs": {
         "suspend": {
@@ -200,6 +201,10 @@
         "restore": {
           "title": "Bring back the offers of {name}?",
           "description": "Ends the case now and brings back the offers the system hid. Use it when the counted parcels were not the seller's fault."
+        },
+        "end_warning": {
+          "title": "End the warning for {name}?",
+          "description": "Ends the case now. No offers are hidden yet. Use it when the counted parcels were not the seller's fault."
         }
       },
       "dialog": {
@@ -211,7 +216,8 @@
       "toast": {
         "suspend": "{name} suspended",
         "keep_watching": "Still watching {name}",
-        "restore": "Offers of {name} are back"
+        "restore": "Offers of {name} are back",
+        "end_warning": "Warning for {name} ended"
       },
       "errors": {
         "offline": "You're offline. Check your connection.",

@@ -1244,7 +1244,7 @@
       "seller_digital_file_refused": "The file {fileName} was refused by the virus check",
       "seller_digital_sold": "Order {number}: digital items sold",
       "seller_digital_low_keys": "{count, plural, =0 {No keys left} one {Only # key left} other {Only # keys left}} for a digital offer",
-      "seller_health_at_risk": "Account health at risk: {metrics} is close to its limit",
+      "seller_health_at_risk": "Account health at risk, close to the limit: {metrics}",
       "seller_health_warning": "Account health is Poor. Offers will be hidden on {date, date, medium} if it does not improve",
       "seller_health_offers_hidden": "{count, plural, one {# offer hidden} other {# offers hidden}} because of account health",
       "seller_health_offers_restored": "Your offers are visible to buyers again",
@@ -2250,9 +2250,10 @@
         "suspended": "Your account is suspended",
         "appeal": "Your appeal"
       },
-      "warning": "{metrics} is over its limit. If it is still over the limit on {date, date, medium}, your offers will be hidden from buyers until it improves.",
-      "offersHidden": "{metrics} stayed over its limit for 14 days, so Shopnetic hid {count, plural, one {# offer} other {# offers}} from buyers. Open parcels still need to be sent.",
+      "warning": "{metricCount, plural, one {{metrics} is over its limit} other {{metrics} are over their limits}}. If {metricCount, plural, one {it is} other {they are}} still over on {date, date, medium}, your offers will be hidden from buyers until things improve.",
+      "offersHidden": "{metricCount, plural, one {{metrics} stayed over its limit} other {{metrics} stayed over their limits}} for 14 days, so Shopnetic hid {count, plural, one {# offer} other {# offers}} from buyers. Open parcels still need to be sent.",
       "suspended": "Shopnetic suspended your account. Buyers cannot see your offers and payouts are held until the case is settled. Open parcels still need to be sent.",
+      "suspendedNext": "A suspension does not end on its own: Shopnetic staff decide. Send one appeal below, and you will get the answer by email.",
       "recovering": "Good since {date, date, medium}. After 7 days in a row of good health, this ends on its own.",
       "howToRecover": "Bring the numbers below under their limits. After 7 days in a row of good health, this ends on its own."
     },

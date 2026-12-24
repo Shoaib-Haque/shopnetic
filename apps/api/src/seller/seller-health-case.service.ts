@@ -3,6 +3,7 @@ import { Prisma, restoreHealthCaseOffers } from '@shopnetic/db';
 import { Permission, can, type Actor } from '@shopnetic/auth';
 import {
   SELLER_APPEAL_FILE_MAX_BYTES,
+  SELLER_HEALTH_MIN_ORDERS,
   SELLER_HEALTH_STEP_DAYS,
   healthRatePct,
   sellerHealthMetricKeySchema,
@@ -32,8 +33,8 @@ import { AppError } from '../common/app-error.js';
 import type { requestMeta } from '../common/request-meta.js';
 import { BuyboxService } from '../inventory/buybox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { isPdfMagicBytes } from '../storage/message-attachment.js';
 import { StorageService } from '../storage/storage.service.js';
+import { sniffAppealFile } from './appeal-file.js';
 import { SellerHealthService } from './seller-health.service.js';
 import { SellerService } from './seller.service.js';
 
@@ -69,6 +70,11 @@ function caseView(c: CaseRow): AdminSellerHealthCase {
   };
 }
 
+/** A rate shows only once it has enough parcels to count (SD-P2), like the seller page. */
+function countedRate(num: number, den: number): number | null {
+  return den < SELLER_HEALTH_MIN_ORDERS ? null : healthRatePct(num, den);
+}
+
 function storedFiles(raw: Prisma.JsonValue): SellerAppealFile[] {
   return Array.isArray(raw)
     ? raw.flatMap((f) => {
@@ -85,22 +91,6 @@ function storedFiles(raw: Prisma.JsonValue): SellerAppealFile[] {
         return [{ key, name, contentType, size }];
       })
     : [];
-}
-
-/** Real type from the first bytes: PDF, JPEG or PNG only (SD-P4). */
-function sniff(bytes: Uint8Array): SellerAppealFile['contentType'] | null {
-  if (isPdfMagicBytes(bytes)) return 'application/pdf';
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
-    return 'image/jpeg';
-  if (
-    bytes.length >= 8 &&
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47
-  )
-    return 'image/png';
-  return null;
 }
 
 /**
@@ -258,7 +248,7 @@ export class SellerHealthCaseService {
       }
       const size = await this.storage.fileSize(f.key);
       const head = await this.storage.readHeaderBytes(f.key, 16);
-      const type = head ? sniff(head) : null;
+      const type = head ? sniffAppealFile(head) : null;
       if (size === null || size === 0 || size > SELLER_APPEAL_FILE_MAX_BYTES || !type) {
         throw new AppError('SELLER_APPEAL_FILE_INVALID', 422, {
           detail: 'Each file must be a PDF, JPG or PNG up to 10 MB',
@@ -372,10 +362,10 @@ export class SellerHealthCaseService {
         sellerStatus: s.status,
         asOf: d ? isoDay(d.day) : null,
         level: d?.level ?? 'not_enough',
-        odr: d ? healthRatePct(d.odr_defects, d.odr_orders) : null,
-        lsr: d ? healthRatePct(d.lsr_late, d.lsr_shipped) : null,
-        cr: d ? healthRatePct(d.cr_cancelled, d.cr_orders) : null,
-        vtr: d ? healthRatePct(d.vtr_scanned, d.vtr_labels) : null,
+        odr: d ? countedRate(d.odr_defects, d.odr_orders) : null,
+        lsr: d ? countedRate(d.lsr_late, d.lsr_shipped) : null,
+        cr: d ? countedRate(d.cr_cancelled, d.cr_orders) : null,
+        vtr: d ? countedRate(d.vtr_scanned, d.vtr_labels) : null,
         case: c ? caseView(c) : null,
         openAppealId: appealOf.get(s.id) ?? null,
       };

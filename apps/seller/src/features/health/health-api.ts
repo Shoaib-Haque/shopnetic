@@ -68,7 +68,7 @@ export async function uploadAppealFile(file: File): Promise<string> {
     headers: { 'content-type': file.type },
     body: file,
   });
-  if (!put.ok) throw new HealthApiError('UPLOAD_FAILED', put.status);
+  if (!put.ok) throw await failOf(put);
   return env.data.data.fileKey;
 }
 

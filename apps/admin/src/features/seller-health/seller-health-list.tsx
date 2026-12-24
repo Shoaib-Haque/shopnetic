@@ -56,6 +56,11 @@ const CASE_TONE: Record<string, StatusTone> = {
 };
 
 type Action = 'suspend' | 'keep_watching' | 'restore';
+/** Words for the action: "restore" on a warning has no hidden offers, so it reads "End warning". */
+type ActionCopy = Action | 'end_warning';
+
+const copyOf = (action: Action, row: AdminSellerHealthRow): ActionCopy =>
+  action === 'restore' && row.case?.status === 'warning' ? 'end_warning' : action;
 
 function pct(v: number | null, locale: string): string {
   return v === null
@@ -121,24 +126,15 @@ export function SellerHealthList({
     const c = row.case;
     if (!c) return null;
     try {
-      const d = await sellerHealthCaseAction(c.id, {
+      await sellerHealthCaseAction(c.id, {
         action,
         reason,
         expectedUpdatedAt: c.updatedAt,
       });
-      list.setItems((prev) =>
-        prev.map((r) =>
-          r.sellerId === row.sellerId
-            ? {
-                ...r,
-                case: d.case,
-                sellerStatus: action === 'suspend' ? 'suspended' : r.sellerStatus,
-              }
-            : r,
-        ),
-      );
-      notify.saved(t(`toast.${action}`, { name: row.name }));
+      notify.saved(t(`toast.${copyOf(action, row)}`, { name: row.name }));
       setPending(null);
+      // Reload so the row leaves a tab it no longer belongs to and the counts are right.
+      list.retry();
       return null;
     } catch (err) {
       const key = sellerHealthErrorKey(err);
@@ -226,7 +222,7 @@ export function SellerHealthList({
                 <tr key={r.sellerId} data-testid={`health-row-${r.sellerId}`}>
                   <td className="px-4 py-3">
                     <Link
-                      href={`/${locale}/${basePath}/sellers?target=${encodeURIComponent(r.sellerId)}`}
+                      href={`/${locale}/${basePath}/sellers?target=${encodeURIComponent(r.sellerId)}&open=inspect`}
                       className="font-medium hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     >
                       {r.name}
@@ -276,7 +272,7 @@ export function SellerHealthList({
                             variant="outline"
                             onClick={() => setPending({ row: r, action: 'restore' })}
                           >
-                            {t('actions.restore')}
+                            {t(`actions.${copyOf('restore', r)}`)}
                           </Button>
                         )}
                         <Button
@@ -307,10 +303,14 @@ export function SellerHealthList({
 
       <ReasonDialog
         open={pending !== null}
-        title={pending ? t(`dialogs.${pending.action}.title`, { name: pending.row.name }) : ''}
-        description={pending ? t(`dialogs.${pending.action}.description`) : ''}
+        title={
+          pending
+            ? t(`dialogs.${copyOf(pending.action, pending.row)}.title`, { name: pending.row.name })
+            : ''
+        }
+        description={pending ? t(`dialogs.${copyOf(pending.action, pending.row)}.description`) : ''}
         label={t('dialog.reason')}
-        confirmLabel={pending ? t(`actions.${pending.action}`) : ''}
+        confirmLabel={pending ? t(`actions.${copyOf(pending.action, pending.row)}`) : ''}
         min={SELLER_HEALTH_REASON_MIN}
         max={SELLER_HEALTH_REASON_MAX}
         danger={pending?.action === 'suspend'}

@@ -30,6 +30,7 @@ import {
   MEDIA_VIDEO_MAX_DURATION_SECONDS,
   MEDIA_VIDEO_MAX_DIMENSION,
   requestUploadUrlSchema,
+  SELLER_APPEAL_FILE_MAX_BYTES,
   type GeneratePosterCandidatesRequest,
   type PosterCandidatesResponse,
   type RequestUploadUrlRequest,
@@ -42,6 +43,7 @@ import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { ok } from '../common/envelope.js';
 import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
+import { APPEAL_STORAGE_PREFIX, sniffAppealFile } from '../seller/appeal-file.js';
 import { StorageService, isSafeDownloadName } from './storage.service.js';
 import { validateAndProcessMessageAttachment } from './message-attachment.js';
 import { validateCampaignBannerBuffer } from './campaign-banner.js';
@@ -145,6 +147,22 @@ export class StorageController {
       if (fileBuffer.length > BULK_IMPORT_MAX_FILE_BYTES) {
         throw new AppError('IMPORT_FILE_TOO_LARGE', 413, {
           detail: `CSV file exceeds the 5MB limit (${BULK_IMPORT_MAX_FILE_BYTES} bytes)`,
+        });
+      }
+      await this.storage.saveLocalFile(key, fileBuffer);
+      return { status: 'ok' };
+    }
+
+    // plan/53 SD-T14: seller appeal proof (private): PDF, JPEG or PNG up to 10 MB, kept as sent.
+    if (key.startsWith(APPEAL_STORAGE_PREFIX)) {
+      if (fileBuffer.length > SELLER_APPEAL_FILE_MAX_BYTES) {
+        throw new AppError('MEDIA_FILE_TOO_LARGE', 413, {
+          detail: 'Appeal file exceeds the 10MB limit',
+        });
+      }
+      if (!sniffAppealFile(fileBuffer)) {
+        throw new AppError('MEDIA_TYPE_INVALID', 415, {
+          detail: 'Appeal file must be a PDF, JPEG or PNG',
         });
       }
       await this.storage.saveLocalFile(key, fileBuffer);
