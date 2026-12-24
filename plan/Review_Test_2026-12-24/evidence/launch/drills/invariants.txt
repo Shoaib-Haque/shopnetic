@@ -1,0 +1,21 @@
+orders placed in window: 451
+parcels in window without payment authorization: 0
+authorizations not authorized (status, n): authorized=451
+checkout sessions by status in window: placed=451
+placed sessions without order: 0
+ERROR:  invalid input value for enum inventory."StockReservationStatus": "active"
+LINE 1: ...(*) from inventory.stock_reservation where status='active' a...
+                                                             ^
+active holds past expiry: 
+reservations by status in window: committed=451
+unsent cart.outbox: 0
+unsent catalog.outbox: 0
+unsent identity.outbox: 0
+unsent inventory.outbox: 0
+unsent orders.outbox: 0
+unsent review.outbox: 0
+unsent seller.outbox: 0
+test item stock (on_hand, reserved): 95918 0
+redis keys: 1006 | job schedulers: 0 | failed jobs: 251
+mailpit total 902 | same subject+recipient more than once: 0
+top subjects: [('New order', 451), ('Order Confirmation —', 451)]

@@ -251,6 +251,96 @@ To finish the soak: rebuild the copy as in section 3, **start a search indexer t
 `soak-users.json` (300 buyers with address ids), `soak-slugs.txt` and `apex-offers.txt`, then run
 `soak.js` with `DUR=60m` alongside `soak-sampler.sh`.
 
+
+### 4.13 Backend soak, full run (soak3, 2026-12-24 09:35–10:36 UTC, `evidence/launch/soak3/`)
+
+The same shape as section 4.12, on a fresh copy with a search indexer running. This copy was started with `env -i` after the mistake described in section 6.
+
+| Measure                          | 6 min → 60 min          | Reading                                                                  |
+| -------------------------------- | ----------------------- | ------------------------------------------------------------------------ |
+| Purchases                        | 3,600 placed, 0 failed  | exactly 1 per second                                                     |
+| Requests                         | 273,843                 | p50 9 ms, p95 60 ms, p99 94 ms, max 220 ms; 0 dropped                    |
+| Live events (300 sockets)        | 2,080,460               | all delivered                                                            |
+| 4xx                              | 195                     | all expected `STOCK_INSUFFICIENT` (−1 on an empty item)                  |
+| API RSS                          | 596 → 623 MB (332 after the load) | flat after warm-up, no leak                                    |
+| Workers RSS                      | 216 → 337 MB            | flat, apart from one step of +120 MB at 10:23 during the 2,825-reminder burst (RV-138) |
+| Realtime RSS                     | 104 → 115 MB            | flat                                                                     |
+| Postgres connections             | 62 → 62                 | flat                                                                     |
+| BullMQ waiting / failed          | 0 / 0 throughout        | the indexer kept up                                                      |
+| Unsent outbox rows               | 0–8                     | the relay kept up                                                        |
+| Redis keys / memory              | 965 → 5,346 / 6 → 18 MB | completed jobs kept on purpose (RV-139)                                  |
+| Open checkouts / active holds    | 0–1 / 0                 | no leftovers                                                             |
+
+
+### 4.14 Big-data speed test (2026-12-24 10:40–11:20 UTC, `evidence/launch/bigdata/`, scripts in `scripts/claude/bigdata/`)
+
+**How the data was made.** On the load copy (`shopnetic_load_scratch`), with the copy workers stopped:
+
+- 200,000 buyer accounts (`lr-big-NNNNNN@shopnetic.test`, no password) with the buyer grant;
+- order trees cloned from the copy's own orders by SQL (`gen.py` reads the column list and writes `clone.sql`). Ids are mapped with `md5(old_id || ':' || k)::uuid`, all timestamps are shifted by one offset per order, and unique text keys get a suffix;
+- history over the past 363 days is cloned only from finished trees (delivered ×8, returned ×3, cancelled ×1), so the statuses stay consistent; the last 2 days hold about 11,000 open orders cloned from pending trees;
+- result: 2,014,717 orders, 2,185,801 parcels (sub-orders), 1,118,486 captures, 10 GB; 40 batches of about 18 s each.
+
+**Mistake caught:** the first worker start found 1.1 million paid parcels without invoices and began rendering PDFs (337 written into the shared uploads folder before it was stopped). Those 337 files were deleted using their keys (none existed in the dev DB). Then placeholder `orders.document` rows were added for the cloned parcels and refunds. **Lesson:** cloned paid orders need their side records (documents, ledger) too, or the backfill jobs start real work.
+
+**How it was timed.** `probe.sh` calls 25 API routes five times each with seeded test-account tokens on the copy, recording cold and warm median times. Background jobs were started by adding one job to each BullMQ queue, with `log_min_duration_statement = 200` set on the copy DB only; the Postgres log was then grouped by statement.
+
+| Area                              | Result at 2.01M orders                                      |
+| --------------------------------- | ----------------------------------------------------------- |
+| Admin orders list / status filter | 14 / 16 ms                                                  |
+| Admin orders search               | number 109 ms; email 1.8–3.0 s; no match 3.7 s (RV-140)     |
+| Admin buyers list / search        | 12 ms / 421 ms (RV-143)                                     |
+| Admin order / buyer detail        | 44 / 19 ms                                                  |
+| Seller order tabs (1.8M parcels)  | 45–52 ms; search 0.4–0.57 s                                 |
+| Buyer order history               | 15 ms                                                       |
+| Delivery queue, ledger, returns   | 21 / 24 / 10 ms                                             |
+| Document sweeper (every minute)   | 0.8–0.9 s, nothing to do (RV-141)                           |
+| Seller health (nightly)           | about 3 s                                                   |
+| Report rollup                     | 33 days in about 15 s (a year in 12 runs)                   |
+| Reco hourly / nightly             | 13.9 s / 26.8 s (RV-144)                                    |
+| Order deadline sweeper            | 36 s; 6,795 reminders and 5,485 marked late in one run (RV-138) |
+| Trigram index tried on the copy   | admin search 3.7 s → 0.12 s; email 1.8 s → 0.12 s; buyers 0.42 → 0.14 s |
+
+Also found: parallel `VACUUM` failed on the 64 MB `/dev/shm` (RV-142); `vacuum (analyze, parallel 0)` worked.
+
+
+### 4.15 Failure drills under load (2026-12-24 11:22–11:39 UTC, `evidence/launch/drills/`, scripts in `scripts/claude/drills/`)
+
+**Setup.** The copy got its **own** Redis (`lr-load-redis`, 6390, no persistence like review), Meilisearch (`lr-load-meili`, 7711) and Mailpit (no message cap), so a Redis restart or a search pause could not touch review. The copy env files were repointed, and review's Redis db 7 and the `lr_load_products` index were cleared. A storefront copy ran on 3020 (`next start` from review's build with `API_BASE_URL=http://127.0.0.1:4020`); `ss -tnp` showed it connecting only to 4020. Isolation was proven again with one cart write: copy 37 → 38, review unchanged at 37.
+
+**Run.** `drills-run.sh` ran the soak mix (section 4.13) for 16 minutes, the sampler (pointed at the copy Redis), and `browser-probe.sh`: every 15 s headless Chrome (`--dump-dom --virtual-time-budget=6000`) renders home, search, product and cart, and `vis.py` checks the **visible** text only for error wording. Matching on raw HTML gave false alarms, because the translation bundle in `<script>` tags contains "try again". The failures were injected two to three minutes apart:
+
+| Time     | Failure                             | What users / data saw                                                                                   |
+| -------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 11:24:43 | API `SIGKILL`, back after 30 s      | product and search pages showed "could not load … try again"; fine again at the next probe              |
+| 11:27:43 | workers `SIGKILL`, back after 60 s  | nothing visible; the outbox drained after the restart, no lost or duplicate emails                       |
+| 11:30:43 | Redis restart (all data lost)       | traffic fine; **every job scheduler gone**, no scheduled job ran again (RV-145)                         |
+| 11:32:44 | Meilisearch paused 60 s             | search page did not answer in 25 s (RV-147); on resume 251 index jobs failed with too many open files (RV-146) |
+| 11:35:44 | all 26 copy-DB connections cut      | 7 read requests returned 500, then fine (RV-148)                                                         |
+
+**Checks afterwards** (`drill-check.sh`, `evidence/launch/drills/invariants.txt`): 451 orders, all with an `authorized` hold; checkout sessions placed=451, none without an order; reservations committed=451; 0 unsent rows in all 7 outboxes; Mailpit 902 emails (451 "Order Confirmation" + 451 "New order"), no subject+recipient pair twice.
+
+**Harness caveat.** The API makes a new signing key at each start in dev (RV-149), so k6's tokens were rejected from 11:25 until it logged in again at 11:33. That accounts for most of k6's 479 failed purchases and 2,410 failed stock writes; they are not app failures. The next drill should log in again after an API restart, or the copy should use fixed keys.
+
+
+### 4.16 Two APIs and two workers, rolling restart (2026-12-24 11:43–11:53 UTC, `evidence/launch/multi/`)
+
+API A on 4020 and API B on 4021 shared one throwaway RS256 key pair (`openssl genpkey`, added as `JWT_PRIVATE_KEY` / `JWT_PUBLIC_KEY` to the copy env files only), plus two worker processes, one realtime and one indexer, all on the copy's own Redis. Two k6 runs of the soak mix (one per API, so twice the soak rate) ran for 10 minutes. `multi-run.sh` sent `SIGTERM` to API A at 3 min, API B at 5 min and workers A at 7 min, and started each again.
+
+| Check                                   | Result                                                               |
+| --------------------------------------- | -------------------------------------------------------------------- |
+| Orders / holds                          | 1,138 placed, all `authorized`; reservations committed=1,138, released=1 |
+| Sessions                                | placed=1,138, abandoned=1, none placed without an order               |
+| Outbox                                  | 0 unsent in all 7 schemas                                             |
+| Emails                                  | 0 subject+recipient pairs twice                                       |
+| Scheduled jobs                          | hold sweeper exactly 1 run per minute across both workers             |
+| Latency                                 | p95 57–59 ms, max 225–231 ms                                          |
+| Failed requests                         | 5% per run, all inside its API's restart window (RV-150)              |
+| API exit after `SIGTERM`                | 30 s or more under load; 36 ms idle                                   |
+| Workers exit after `SIGTERM`            | 1 s                                                                   |
+
+Not tested: zero downtime behind a real load balancer (none on this PC). The note for hosting: health-check-based routing and a drain shorter than the platform's kill timeout.
+
 ## 5. What could not be run on this PC
 
 - Production sizing: several API processes, Postgres on its own server, a CDN, a load balancer, autoscaling. The load generator was on the same PC.
@@ -277,5 +367,12 @@ To finish the soak: rebuild the copy as in section 3, **start a search indexer t
 - Return RT-261224-VJXJ6S, a wallet cash-out, dispute DISP-2026-4D04B3, a test brand, and one shipping zone edit.
 - An anonymized throwaway buyer; a password reset on service@.
 - **On the dev DB:** 36 migrations applied and 202 test accounts created (RV-19).
+
+**Copy wired to review's DB (Claude, 12-24 09:21–09:26 UTC):** the first soak3 copy was started from a shell that had already loaded review's `DATABASE_URL`, and `node --env-file` does not override a variable that is already set. So the copy API, workers and indexer used review's DB, while Redis db 7, Mailpit and the search index were still the copy's own. In review this created 300 `lr-soak3-*` buyers, 40 orders with fake-provider holds and 282 stock changes on 13 Apex offers, and restored the archived test item with 100k stock. The copy relay also took 40 cart outbox rows and review's events for that window. Cleanup, approved by the owner:
+  - the 40 orders deleted in one SQL transaction, together with their parcels, lines, holds, reservations, sessions, outbox rows and events (guard: every new order was ours; a dry run first);
+  - the 13 Apex stock rows restored to their earlier on-hand, safety stock and backorder values through review's API (all 13 verified);
+  - the test item set back to 5 units and archived through the API.
+
+  The 300 accounts and their audit rows stay, because deleting the accounts would mean deleting audit rows. Fix used from then on: start copies with `env -i PATH=… HOME=… node --env-file=…`, then prove one write lands in the copy before any load.
 
 **Power cut 12-24:** review's Redis is empty (sessions, queued jobs and schedules are gone) and the review apps need starting again.

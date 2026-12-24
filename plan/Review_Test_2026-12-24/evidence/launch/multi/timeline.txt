@@ -1,0 +1,13 @@
+11:43:30 start
+11:46:30 SIGTERM api pgid 835793
+11:47:01 api exited after 30s
+11:47:01 api A started
+11:49:01 SIGTERM api-b pgid 835795
+11:49:32 api-b exited after 30s
+11:49:32 api B started
+11:51:32 SIGTERM workers pgid 835797
+11:51:32 workers exited after 1s
+11:51:32 workers A started
+11:53:31 k6 a exit 0
+11:53:31 k6 b exit 0
+11:53:31 done

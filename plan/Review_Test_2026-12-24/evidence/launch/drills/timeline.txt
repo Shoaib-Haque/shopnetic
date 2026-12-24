@@ -1,0 +1,15 @@
+11:22:43 start
+11:24:43 D1 API down 30 s
+11:24:43 SIGKILL api pgid 668992
+11:25:13 D1 API restarted
+11:27:43 D2 workers down 60 s
+11:27:43 SIGKILL workers pgid 668994
+11:28:43 D2 workers restarted
+11:30:43 D3 Redis restart (data lost, no persistence)
+11:30:44 D3 Redis back
+11:32:44 D4 search paused 60 s
+11:33:44 D4 search back
+11:35:44 D5 all copy DB connections terminated
+26
+11:39:14 k6 exit 0
+11:39:14 done

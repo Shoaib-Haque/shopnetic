@@ -28,12 +28,14 @@ Shorthand:
    - `pg_dump -Fc` + `pg_restore` into a scratch DB, its own Redis db number, its own search index name and its own mail catcher;
    - fake payment, tax and carrier providers; a different port;
    - record each process group id, and stop by group id only.
-3. **Know what the copy still shares:** the Postgres server (the connection limit is server-wide), the search server's CPU, Redis **pub/sub channels (they ignore the db number)**, and the machine's CPU. Watch the shared stack while you test, and say so in the report.
-4. **Flip debug flags with a backup and a byte compare:** `cp .env .env.bak` → change → test → `cp .env.bak .env` → `cmp` → reload.
-5. **Never write secrets into scripts or reports.** Read passwords and keys from env at run time. Before committing any evidence, scan it for the seed password, `sk_`, `whsec_`, `eyJ…` (JWTs), DB URLs with passwords, `otpauth://`, cookies and real emails.
-6. **Use only seeded test accounts**, never the owner's real admin.
-7. **Keep evidence as text:** numbers, the commands, SQL results, and a sentence on what each screenshot showed. Screenshots are large and get lost; text survives in git.
-8. **Plan for the machine dying.** Write results to the project folder as you go, not only to `/tmp` (a reboot wipes it). A power cut in the middle of a soak lost the generator data but not the results, because the results were in the workspace.
+3. **Start copy processes with a clean environment:** `env -i PATH="$PATH" HOME="$HOME" node --env-file=copy.env dist/main.js`. `node --env-file` (and many dotenv loaders) never override a variable already set in the shell, so a shell that has loaded the real DB URL silently points the "copy" at the real database. **Prove isolation before any load:** do one write through the copy, then count it in the copy DB and check the real DB did not move.
+4. **Watch what fires on a timer under load:** per-item reminders and sweepers can turn N open records into N emails in one run. Count notifications per recipient after a soak.
+5. **Know what the copy still shares:** the Postgres server (the connection limit is server-wide), the search server's CPU, Redis **pub/sub channels (they ignore the db number)**, and the machine's CPU. Watch the shared stack while you test, and say so in the report.
+6. **Flip debug flags with a backup and a byte compare:** `cp .env .env.bak` → change → test → `cp .env.bak .env` → `cmp` → reload.
+7. **Never write secrets into scripts or reports.** Read passwords and keys from env at run time. Before committing any evidence, scan it for the seed password, `sk_`, `whsec_`, `eyJ…` (JWTs), DB URLs with passwords, `otpauth://`, cookies and real emails.
+8. **Use only seeded test accounts**, never the owner's real admin.
+9. **Keep evidence as text:** numbers, the commands, SQL results, and a sentence on what each screenshot showed. Screenshots are large and get lost; text survives in git.
+10. **Plan for the machine dying.** Write results to the project folder as you go, not only to `/tmp` (a reboot wipes it). A power cut in the middle of a soak lost the generator data but not the results, because the results were in the workspace.
 
 ## 2. Static and code review
 

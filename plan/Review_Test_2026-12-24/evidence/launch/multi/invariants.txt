@@ -1,0 +1,17 @@
+orders placed in window: 1138
+parcels in window without payment authorization: 0
+authorizations not authorized (status, n): authorized=1138
+checkout sessions by status in window: abandoned=1 placed=1138
+placed sessions without order: 0
+reservations by status in window: released=1 committed=1138
+unsent cart.outbox: 0
+unsent catalog.outbox: 0
+unsent identity.outbox: 0
+unsent inventory.outbox: 0
+unsent orders.outbox: 0
+unsent review.outbox: 0
+unsent seller.outbox: 0
+test item stock (on_hand, reserved): 94779 0
+redis keys: 2633 | job schedulers: 33 | failed jobs: 251
+mailpit total 3629 | same subject+recipient more than once: 0
+top subjects: [('New order', 1589), ('Order Confirmation —', 1589), ('Reminder: pack order', 451)]

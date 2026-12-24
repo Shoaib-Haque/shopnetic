@@ -1,0 +1,26 @@
+# 2.01M orders 2026-12-24T11:07:02Z
+admin    orders_list                        200 cold=   36ms warm_med=   14ms max=   36ms
+admin    orders_status_delivered            200 cold=   20ms warm_med=   16ms max=   20ms
+admin    orders_search_number               200 cold=  199ms warm_med=  109ms max=  199ms
+admin    orders_search_email                200 cold= 3039ms warm_med= 1839ms max= 3039ms
+admin    orders_search_miss                 200 cold= 3680ms warm_med= 3652ms max= 3680ms
+admin    buyers_list                        200 cold=   22ms warm_med=   12ms max=   36ms
+admin    buyers_search                      200 cold=  430ms warm_med=  421ms max=  443ms
+admin    buyer_detail                       200 cold=   56ms warm_med=   19ms max=   56ms
+admin    order_detail                       200 cold=   32ms warm_med=   44ms max=   72ms
+admin    returns_list                       200 cold=   44ms warm_med=   10ms max=   44ms
+admin    ledger                             200 cold=   62ms warm_med=   24ms max=   62ms
+admin    report_sales_365d                  200 cold=   36ms warm_med=   12ms max=   36ms
+admin    report_sellers_365d                200 cold=   20ms warm_med=    5ms max=   20ms
+admin    report_operations_30d              200 cold=   20ms warm_med=   15ms max=   22ms
+seller   seller_orders_to_confirm           200 cold=   78ms warm_med=   48ms max=   78ms
+seller   seller_orders_to_pack              200 cold=   56ms warm_med=   45ms max=   56ms
+seller   seller_orders_delivered            200 cold=   53ms warm_med=   52ms max=   53ms
+seller   seller_orders_cancelled            200 cold=   52ms warm_med=   48ms max=   55ms
+seller   seller_orders_returned             200 cold=   50ms warm_med=   48ms max=   51ms
+seller   seller_orders_search               200 cold=  574ms warm_med=  398ms max=  574ms
+seller   seller_report_sales                200 cold=   13ms warm_med=   20ms max=   28ms
+seller   seller_report_products             200 cold=   29ms warm_med=    8ms max=   29ms
+seller   seller_health                      200 cold=    6ms warm_med=    9ms max=   15ms
+buyer    my_orders                          200 cold=   27ms warm_med=   15ms max=   27ms
+delivery delivery_parcels                   200 cold=   29ms warm_med=   21ms max=   29ms
