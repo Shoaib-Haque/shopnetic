@@ -175,7 +175,8 @@ export async function fetchSellerBySlug(
     `shop ${slug}`,
     `${serverEnv.API_BASE_URL}/catalog/v1/sellers/${encodeURIComponent(slug)}?${qs.toString()}`,
     sellerEnvelopeSchema,
-    { revalidate: 300, tags: [`seller:${slug}`] },
+    // plan/53 SD2: 60 s like the product page, so policy changes and staff hides show soon.
+    { revalidate: 60, tags: [`seller:${slug}`] },
     { neverOlder: true },
   );
 }

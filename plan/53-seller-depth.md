@@ -157,7 +157,7 @@ added by the owner.
   time, warranty, the platform return rule and, under it, the seller's return note and own text.
   The product page buy box gets a Warranty row and the return note under the platform return rule
   (physical items only), plus a "Shop policies" link. A shop with no saved policy shows nothing
-  new. Platform rules always come first; the seller text is labelled as the seller's.
+  new. Shop and product page caches are 1 minute, so changes and hides show within about a minute. Platform rules always come first; the seller text is labelled as the seller's.
 - SD-T23 (SD2) Routes: seller `GET` / `PUT /seller/v1/me/policy` (approved owners; SD5 puts it
   behind `seller:policies:manage`); admin `GET /admin/v1/sellers/:id/policy`,
   `POST /admin/v1/sellers/:id/policy/hide` and `/show`. Order lines do not keep the policy
@@ -251,3 +251,4 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - 2026-12-24 — SD1-fix checked on review: PDF and fake PDF, plural warning, End warning, staff-only reason, "—" under 10 parcels, list reload, shop-name link, appeal reject path pass; PNG kept as sent checked by unit test only.
 - 2026-12-24 — SD2 built (not yet checked on review): migration `20270127100000_seller_shop_policy`, versioned `seller.shop_policy`, seller "Shop policies" card in Shop settings, policy handling time as the new-offer default, shop page section and product page warranty / return note / link, admin seller window card with Hide text / Show again (`content:moderate`), contact-detail screening; SD-T18 to SD-T23. Handling time 1–5 days as SD-P7 (offers still allow 0). Tests: contracts, service integration on a scratch DB, seller card, storefront section and buy box, admin card. Groups C and R-C added.
 - 2026-12-24 — SD2 checked on review. Pass: C1, C2 (no-change save writes no version), C3, C6, C7 (double click, one request), C8 (new offer starts at 4 days), C9, C10 (digital: no warranty or note), C11, C13, and Show again. C5: the API refuses an email with 422 on `policy.ownText`, but the seller form showed the general "Could not save" toast; the form read `fields` and the envelope uses `errors`. Fixed in main (SD2-fix), recheck pending. C12: the product page drops hidden text within its 1-minute cache; the shop page keeps the old version for up to 5 minutes plus one stale load (page cache `seller:<slug>`, nothing clears it; shop profile edits behave the same). Seen again: first Shop settings load after an idle tab failed (sweep LV-10). Not run: C4, R-C1 to R-C3.
+- 2026-12-24 — SD2-fix: shop page cache lowered from 5 minutes to 1 minute (owner), same as the product page; a policy change or staff hide reaches the shop page within about a minute.
