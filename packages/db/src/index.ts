@@ -24,6 +24,7 @@ export type {
   Account,
   ShippingZone,
   ShippingLabel,
+  ShopPolicy,
   CashHandin,
   Credential,
   EmailVerification,

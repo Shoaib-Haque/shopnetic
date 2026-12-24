@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { cookies } from 'next/headers';
-import type { Offer, Warehouse } from '@shopnetic/contracts';
+import { shopPolicyResponseSchema, type Offer, type Warehouse } from '@shopnetic/contracts';
 import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { callSellerApi } from '@/features/seller-api/bridge';
@@ -38,13 +38,28 @@ export default async function OffersPage({ params, searchParams }: OffersPagePro
   let initialOffers: Offer[] = [];
   let warehouses: Warehouse[] = [];
   let initialNextCursor: string | undefined;
+  let defaultHandlingDays: number | undefined;
 
   if (token) {
-    const [offersRes, warehousesRes] = await Promise.all([
+    const [offersRes, warehousesRes, policyRes] = await Promise.all([
       // Same list as the "All Offers" tab (the API default is active only), so ?digital= finds an offer under review.
       callSellerApi('/offers?status=all', { method: 'GET', accessToken: token }),
       callSellerApi('/warehouses', { method: 'GET', accessToken: token }),
+      callSellerApi('/me/policy', { method: 'GET', accessToken: token }),
     ]);
+    // plan/53 SD-T21: new offers start at the policy's handling time.
+    const policyBody: unknown = policyRes.body;
+    const policy = shopPolicyResponseSchema.safeParse(
+      policyRes.status === 200 &&
+        typeof policyBody === 'object' &&
+        policyBody !== null &&
+        'data' in policyBody
+        ? policyBody.data
+        : null,
+    );
+    if (policy.success && policy.data.policy) {
+      defaultHandlingDays = policy.data.policy.handlingDays;
+    }
 
     if (
       offersRes.status === 200 &&
@@ -79,6 +94,7 @@ export default async function OffersPage({ params, searchParams }: OffersPagePro
         locale={locale}
         digitalAllowed={Boolean(seller.digitalAllowedAt)}
         openDigitalOfferId={openDigitalOfferId}
+        defaultHandlingDays={defaultHandlingDays}
       />
     </div>
   );

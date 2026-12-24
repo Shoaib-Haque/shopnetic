@@ -25,6 +25,7 @@ import {
 } from '@/features/catalog/listing/params';
 import { ShopFallbackGrid } from '@/features/shop/components/shop-fallback-grid';
 import { ShopHeader } from '@/features/shop/components/shop-header';
+import { ShopPolicies } from '@/features/shop/components/shop-policies';
 import { storeLd } from '@/features/shop/shop-ld';
 import { JsonLd, breadcrumbListLd } from '@/lib/json-ld';
 
@@ -145,6 +146,7 @@ export default async function ShopPage({ params, searchParams }: Props) {
             }
           />
         </Suspense>
+        {shop.policy ? <ShopPolicies policy={shop.policy} locale={locale} /> : null}
       </Container>
     </main>
   );

@@ -377,6 +377,8 @@ export const ErrorCode = {
   SELLER_APPEAL_NOT_ALLOWED: 'SELLER_APPEAL_NOT_ALLOWED',
   /** plan/53 SD-D9: an appeal for this action was already sent (one per action). */
   SELLER_APPEAL_ALREADY_SENT: 'SELLER_APPEAL_ALREADY_SENT',
+  /** plan/53 SD-T18: the shop policy changed since the form was opened. */
+  SHOP_POLICY_STALE: 'SHOP_POLICY_STALE',
   /** plan/53 SD-P4: an appeal file is missing, too big or not a PDF, JPG or PNG. */
   SELLER_APPEAL_FILE_INVALID: 'SELLER_APPEAL_FILE_INVALID',
   /** plan/53 SD1: the health case is closed or the action does not fit its step. */

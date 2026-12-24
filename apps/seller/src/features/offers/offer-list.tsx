@@ -61,6 +61,8 @@ export interface OfferListProps {
   digitalAllowed?: boolean;
   /** `?digital=<offerId>` (from the refused-file notice) opens that offer's files or keys. */
   openDigitalOfferId?: string | undefined;
+  /** plan/53 SD-T21: handling time of the shop policy, the default for new offers. */
+  defaultHandlingDays?: number | undefined;
 }
 
 /** The offer whose files or keys window is open. */
@@ -90,6 +92,7 @@ export function OfferList({
   onProposeNewProduct,
   digitalAllowed = false,
   openDigitalOfferId,
+  defaultHandlingDays,
 }: OfferListProps) {
   const t = useTranslations('offers');
   const [digitalTarget, setDigitalTarget] = useState<DigitalTarget | null>(null);
@@ -781,6 +784,7 @@ export function OfferList({
         selectedVariant={selectedVariant}
         warehouses={warehouses}
         onSaved={handleOfferSaved}
+        {...(defaultHandlingDays !== undefined ? { defaultHandlingDays } : {})}
       />
 
       {/* Stock Adjust Modal */}

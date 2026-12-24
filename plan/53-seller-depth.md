@@ -1,6 +1,6 @@
 # 53 — Seller depth (health, enforcement, sub-accounts, policies, traffic, digests)
 
-Status: **Draft 2026-12-24.** Owner decisions SD-D1 to SD-D10 taken 2026-12-24; proposals SD-P1 to SD-P12 accepted 2026-12-24 when the owner said "start". SD0 and SD1 built and checked on review 2026-12-24 (rows open: see change log); SD1-fix built (not yet checked on review).
+Status: **Draft 2026-12-24.** Owner decisions SD-D1 to SD-D10 taken 2026-12-24; proposals SD-P1 to SD-P12 accepted 2026-12-24 when the owner said "start". SD0 and SD1 built and checked on review 2026-12-24 (rows open: see change log); SD1-fix checked on review 2026-12-24. SD2 (shop policies) built (not yet checked on review).
 Roadmap: `21` Phase 2b #7. Builds on `05` sections 7, 8, 11.1, 11.5; `30` reports; `43` seller
 management; `03` RBAC; `52` view and search capture.
 
@@ -135,6 +135,33 @@ added by the owner.
   `POST /admin/v1/seller-appeals/:id/decide`, `POST /payments/payouts/sellers/:id/pay-while-suspended`
   and `stop-pay-while-suspended`. Read `seller:health:read` (Service Admin up), act
   `seller:health:manage` (Admin up).
+- SD-T18 (SD2) Table `seller.shop_policy`: one row per version (`version` 1, 2, …, unique per
+  seller); the highest version is the one in force. Saving writes a new version; a save that
+  changes nothing writes none. Fields: `handling_days` 1–5, `warranty_kind` none / months /
+  manufacturer with `warranty_months` 1–36 (months only), `return_note` up to 500 characters,
+  `own_text` up to 2,000, `created_by`. Stale write: the request sends `expectedVersion` (0 when
+  there is none yet); a mismatch is 409 `SHOP_POLICY_STALE`.
+- SD-T19 (SD2) Return note and own text are plain text (line breaks kept, no links or markup) and
+  go through the same contact-detail screening as messages (`screenUserText`): an email, phone,
+  link or handle is 422 `CONTACT_DETAILS_NOT_ALLOWED` naming the field. Blank text is stored as
+  null.
+- SD-T20 (SD2) Staff hide: "Hide policy text" in the admin seller window hides the return note and
+  own text of the version in force (reason 5–500 characters, audited); "Show again" undoes it. The
+  structured fields stay visible. The seller sees "Shopnetic hid your text: <reason>" on the form;
+  saving a new version shows the new text again. Read with `seller:approve` (the seller window),
+  hide and show with `content:moderate`.
+- SD-T21 (SD2) Handling time is the default for new offers: the seller offer form starts at the
+  policy value. Existing offers and CSV rows keep their own value; the buyer's delivery date still
+  comes from each offer.
+- SD-T22 (SD2) Display: the shop page has a "Shop policies" section (`#policies`) with handling
+  time, warranty, the platform return rule and, under it, the seller's return note and own text.
+  The product page buy box gets a Warranty row and the return note under the platform return rule
+  (physical items only), plus a "Shop policies" link. A shop with no saved policy shows nothing
+  new. Platform rules always come first; the seller text is labelled as the seller's.
+- SD-T23 (SD2) Routes: seller `GET` / `PUT /seller/v1/me/policy` (approved owners; SD5 puts it
+  behind `seller:policies:manage`); admin `GET /admin/v1/sellers/:id/policy`,
+  `POST /admin/v1/sellers/:id/policy/hide` and `/show`. Order lines do not keep the policy
+  version (later change if disputes need it).
 
 ## 6. Batches (draft)
 
@@ -184,6 +211,22 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - B12 Payouts card of a suspended seller: "Release held payout" (reason) makes the seller eligible again apart from other holds; the card shows "Paid while suspended: <reason>"; "Hold payouts again" takes it back; suspending again resets it.
 - B13 Notification preferences (seller): the five new rows appear; warning, offers hidden and appeal answer emails cannot be turned off.
 
+### Group C — Shop policies (SD2)
+
+- C1 Seller Shop settings: a "Shop policies" card under Business address. No policy yet: handling "Ships within 1 day", warranty "No seller warranty", empty texts, no version line.
+- C2 Save handling 3 days, warranty "Seller warranty (months)" 12, a return note and policy text: toast "Shop policies saved"; "Version 1, in force since <date>". Saving again with no change keeps Version 1; any change makes Version 2.
+- C3 Warranty months: empty, 0, 37 or "abc" shows "Enter a whole number of months from 1 to 36." and nothing is sent. Choosing another warranty kind hides the months box.
+- C4 Counters "N / 500 characters" and "N / 2000 characters"; typing stops at the limit.
+- C5 An email, phone number, link or social handle in the return note or the policy text: the field turns red with "Remove emails, phone numbers, links and social handles…"; the other field stays normal; nothing is saved.
+- C6 Two tabs: save in one, then save in the other: red box "Your shop policies were changed in another window. Reload and try again." with Reload; Reload shows the newer version.
+- C7 Save button shows a spinner and is disabled while saving; a double click saves once (one new version).
+- C8 New offer (My Offers → add offer): handling days starts at the policy value; editing an existing offer keeps its own value.
+- C9 Storefront shop page: a "Shop policies" section under the products (`#policies`): "Usually ships within N days", warranty, Shopnetic's return rule first, then "Note from the seller:" and "More from the seller" with line breaks kept. A shop with no policy shows no section.
+- C10 Product page buy box of that seller (physical item): Warranty row, "Note from the seller: …" under the return rule, "Shop policies" link to the shop section. Digital item: no warranty row and no note. Another seller with no policy: nothing new.
+- C11 Admin seller window: "Shop policies" card above Payouts with version, handling and warranty, return note and policy text. "Hide text" needs a reason of 5+ characters; after hiding: "Text hidden" badge, "Hidden from buyers: <reason>", "Show again". Audit log shows `seller.policy_text_hidden` / `seller.policy_text_shown` with the reason, and `seller.policy_updated` for seller saves.
+- C12 After hiding: the shop page and product page no longer show the note and text (handling and warranty stay); the seller's form shows "Shopnetic hid your return note and policy text from buyers: <reason>…". A new seller save shows the new text to buyers again.
+- C13 Stale staff action: the seller saves while the admin window is open; "Hide text" then shows "The seller changed the policy in the meantime. The card was reloaded." in the dialog.
+
 ### Loading, Error & Network Resiliency
 
 - R-A1 Delay (`x-debug-delay` / `DEV_RESPONSE_DELAY_MS`) on `/seller/v1/health`: the seller page is server-rendered (waits); "Refresh" shows a spinner and is disabled; a double click sends one request.
@@ -194,6 +237,9 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - R-B2 Fault 500 on the appeal: "Something went wrong on our side. Please try again."; text and files stay in the form. Offline: "You seem to be offline…".
 - R-B3 Admin Seller health and Appeals with delay: skeleton rows; tab or sort change resets to skeleton at once (no stale rows); 500: list error with "Try again"; offline in the reason dialog: "You're offline. Check your connection." and the dialog stays open.
 - R-B4 Stale write: two staff on the same case; the second gets "Someone changed this in the meantime. The list was reloaded."
+- R-C1 Fault 500 on `GET /seller/v1/me/policy` at first load: the card shows "We couldn't load your shop policies. Please try again." with "Try again"; the rest of Shop settings works.
+- R-C2 Fault 500 on save: toast "Could not save your shop policies. Please try again."; the typed values stay. Offline: "You appear to be offline…".
+- R-C3 Admin card with delay: skeleton lines; 500: "Couldn't load the shop policies." with "Try again"; offline in the hide dialog: "You're offline. Check your connection." and the dialog stays open.
 
 ## 8. Change log
 
@@ -202,3 +248,5 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - 2026-12-24 — SD1 built (not yet checked on review): migration `20270126110000_seller_health_ladder`, ladder in the `seller-health` job, offers hidden and brought back with Buy Box, five seller notices, appeals with private files, admin "Seller health" and "Appeals" pages, case card in the seller window, "Release held payout"; permissions `seller:health:read` and `seller:health:manage`; SD-T10 to SD-T17 (SD-T14 differs from SD-P4: no virus scan). Tests: ladder integration and case service integration on a scratch DB, dispatch, HTTP guards, payout allowance, seller standing panel, admin pages.
 - 2026-12-24 — SD0 + SD1 checked on review. Pass: A1–A3, A5–A9 (A8 suspended only), B1, B3, B5–B13 (B10 accept paths only), R-B3, R-B4. Failed: B4 PDF proof (local storage sent `appeal/` keys to the product-image check, 415). Not run: A4 on its own, B2 (no seller near a limit), B4 over 10 MB and over 5 files, B10 reject, R-A1 to R-A4, R-B1, R-B2 (seller BFF does not pass debug headers; need `.env` flags).
 - 2026-12-24 — SD1-fix built (not yet checked on review): local storage has its own `appeal/` branch (PDF, JPEG, PNG up to 10 MB, kept as sent, same check as the API); upload refused by storage shows the file words; suspended box says only staff end a suspension; warning and hidden-offers text agree with one or several metrics ("A and B are over their limits"), health emails use "Over the limit: …" and no "1 offers"; admin "End warning" on a warning case; list reloads after an action (tabs and counts); rates under 10 parcels show "—" in the admin list; shop name opens that seller's window (`?target=…&open=inspect`); "Release held payout" reason marked staff-only. Note: review's v1 email templates were seeded before this change and keep the old words until edited in the template CMS.
+- 2026-12-24 — SD1-fix checked on review: PDF and fake PDF, plural warning, End warning, staff-only reason, "—" under 10 parcels, list reload, shop-name link, appeal reject path pass; PNG kept as sent checked by unit test only.
+- 2026-12-24 — SD2 built (not yet checked on review): migration `20270127100000_seller_shop_policy`, versioned `seller.shop_policy`, seller "Shop policies" card in Shop settings, policy handling time as the new-offer default, shop page section and product page warranty / return note / link, admin seller window card with Hide text / Show again (`content:moderate`), contact-detail screening; SD-T18 to SD-T23. Handling time 1–5 days as SD-P7 (offers still allow 0). Tests: contracts, service integration on a scratch DB, seller card, storefront section and buy box, admin card. Groups C and R-C added.

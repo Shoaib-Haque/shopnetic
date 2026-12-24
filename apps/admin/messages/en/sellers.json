@@ -271,6 +271,36 @@
         "accept": "Appeal of {name} accepted",
         "reject": "Appeal of {name} rejected"
       }
+    },
+    "shopPolicy": {
+      "title": "Shop policies",
+      "none": "The seller has not saved any shop policies.",
+      "version": "Version {version}, in force since {date}",
+      "handling": "{days, plural, one {Ships within # day} other {Ships within # days}}",
+      "warranty": {
+        "none": "No seller warranty",
+        "manufacturer": "Manufacturer warranty",
+        "months": "Seller warranty"
+      },
+      "warrantyMonths": "{months, plural, one {# month seller warranty} other {# months seller warranty}}",
+      "returnNote": "Return note",
+      "ownText": "Policy text",
+      "empty": "—",
+      "hiddenBadge": "Text hidden",
+      "hiddenReason": "Hidden from buyers: {reason}",
+      "hide": "Hide text",
+      "show": "Show again",
+      "hideTitle": "Hide the policy text of {name}?",
+      "hideDescription": "Buyers stop seeing the return note and policy text. Handling time and warranty stay visible. The seller sees your reason.",
+      "reasonLabel": "Reason (the seller sees it; kept in the audit log)",
+      "hiddenToast": "Policy text of {name} hidden",
+      "shownToast": "Policy text of {name} visible again",
+      "stale": "The seller changed the policy in the meantime. The card was reloaded.",
+      "forbidden": "You don't have permission to do this.",
+      "actionFailed": "Something went wrong. Please try again.",
+      "loadFailed": "Couldn't load the shop policies.",
+      "offline": "You're offline. Check your connection.",
+      "retry": "Try again"
     }
   },
   "kyc": {

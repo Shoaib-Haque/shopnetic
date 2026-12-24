@@ -37,6 +37,7 @@ import {
   resolveCategoryChangedMindReturnable,
   type CategoryReturnableNode,
 } from './returnable.js';
+import { loadStorefrontShopPolicies } from '../seller/shop-policy.service.js';
 
 interface ShopProductDbRow {
   product_id: string;
@@ -298,6 +299,8 @@ export class StorefrontService {
       include: { shop: true },
     });
     const sellerMap = new Map(sellers.map((s) => [s.id, s]));
+    // plan/53 SD-T22: each seller's policy in force for the buy box.
+    const policyMap = await loadStorefrontShopPolicies(this.prisma, sellerIds);
 
     // Fetch buybox entries for variants
     const buyboxes = await this.prisma.buybox.findMany({
@@ -404,6 +407,7 @@ export class StorefrontService {
           sellerRatingAvg: Number(seller?.ratingAvg ?? 0),
           sellerRatingCount: seller?.ratingCount ?? 0,
           sellerReplyBucket: seller?.replyBucket ?? null,
+          sellerPolicy: policyMap.get(o.sellerId) ?? null,
           variantId: o.variantId,
           priceMinor: Number(o.priceMinor),
           salePriceMinor: activeSale != null ? Number(activeSale) : null,
@@ -693,6 +697,7 @@ export class StorefrontService {
       ratingAvg: Number(seller.ratingAvg),
       ratingCount: seller.ratingCount,
       replyBucket: seller.replyBucket ?? null,
+      policy: (await loadStorefrontShopPolicies(this.prisma, [seller.id])).get(seller.id) ?? null,
       country: seller.country,
       createdAt: shop.createdAt.toISOString(),
       productCount: totalCount,

@@ -2287,5 +2287,42 @@
         "server": "Something went wrong on our side. Please try again."
       }
     }
+  },
+  "shopPolicy": {
+    "title": "Shop policies",
+    "subtitle": "Shown to buyers on your shop page and on your product pages.",
+    "version": "Version {version}, in force since {date}",
+    "handlingDays": "Handling time",
+    "handlingHint": "New offers start with this handling time. Existing offers keep their own.",
+    "handlingOption": "{days, plural, one {Ships within # day} other {Ships within # days}}",
+    "warranty": "Warranty",
+    "warrantyKinds": {
+      "none": "No seller warranty",
+      "months": "Seller warranty (months)",
+      "manufacturer": "Manufacturer warranty"
+    },
+    "warrantyMonths": "Warranty length in months",
+    "warrantyMonthsHint": "1 to {max} months",
+    "platformRule": "Shopnetic's return and refund rules always apply and are shown first. Your return note is shown under them; it cannot take any buyer right away.",
+    "returnNote": "Return note (optional)",
+    "returnNotePlaceholder": "For example: please keep the original box.",
+    "ownText": "More about your shop's policies (optional)",
+    "ownTextPlaceholder": "For example: how you pack orders, or what your warranty covers.",
+    "counter": "{count} / {max} characters",
+    "textHidden": "Shopnetic hid your return note and policy text from buyers: {reason}. Save new text to show it again.",
+    "save": "Save policies",
+    "saving": "Saving…",
+    "saved": "Shop policies saved",
+    "conflict": "Your shop policies were changed in another window. Reload and try again.",
+    "reload": "Reload",
+    "loadFailed": "We couldn't load your shop policies. Please try again.",
+    "tryAgain": "Try again",
+    "saveFailed": "Could not save your shop policies. Please try again.",
+    "offline": "You appear to be offline. Check your connection and try again.",
+    "err": {
+      "monthsInvalid": "Enter a whole number of months from 1 to 36.",
+      "contactDetails": "Remove emails, phone numbers, links and social handles. Buyers contact you through Shopnetic messages.",
+      "tooLong": "This text is too long."
+    }
   }
 }

@@ -32,6 +32,7 @@ import { SellerPayoutsSection } from '@/features/payouts/seller-payouts-section'
 import { DigitalSellingCard } from '@/features/digital/digital-selling-card';
 import { getSeller, getSellerCatalogHealth, updateSellerStatus } from './api';
 import { SellerAccountHealthSection } from './seller-account-health-section';
+import { SellerShopPolicySection } from './seller-shop-policy-section';
 
 export const SELLER_STATUS_TONE: Record<SellerStatus, StatusTone> = {
   draft: 'neutral',
@@ -509,6 +510,14 @@ export function SellerInspectModal({
               sellerId={currentSeller.id}
               locale={locale}
               basePath={basePath}
+            />
+          ) : null}
+
+          {/* Section 2.45: Shop policies (plan/53 SD2) */}
+          {open ? (
+            <SellerShopPolicySection
+              sellerId={currentSeller.id}
+              sellerName={currentSeller.shop?.displayName || currentSeller.legalName}
             />
           ) : null}
 

@@ -450,13 +450,43 @@ export function PdpBuyBox() {
                 <ShieldCheck className="size-4" aria-hidden="true" />
                 {t('returnsLabel')}
               </dt>
-              <dd data-testid="pdp-return-rule">
-                {isDigital
-                  ? t('digital.refund', { days: DIGITAL_REFUND_DAYS })
-                  : offer.changedMindReturnable !== false
-                    ? t('returnsWindow', { days: product?.returnWindowDays ?? 14 })
-                    : t('returnsFaultyOnly')}
+              <dd className="space-y-1">
+                <p data-testid="pdp-return-rule">
+                  {isDigital
+                    ? t('digital.refund', { days: DIGITAL_REFUND_DAYS })
+                    : offer.changedMindReturnable !== false
+                      ? t('returnsWindow', { days: product?.returnWindowDays ?? 14 })
+                      : t('returnsFaultyOnly')}
+                </p>
+                {/* plan/53 SD-T22: the seller's note always comes after the platform rule. */}
+                {!isDigital && offer.sellerPolicy?.returnNote ? (
+                  <p
+                    className="whitespace-pre-line text-caption text-muted-foreground"
+                    data-testid="pdp-seller-return-note"
+                  >
+                    {t('sellerReturnNote', { note: offer.sellerPolicy.returnNote })}
+                  </p>
+                ) : null}
+                {offer.sellerPolicy && offer.sellerSlug ? (
+                  <Link
+                    href={`/${locale}/shop/${offer.sellerSlug}#policies`}
+                    className="text-caption text-primary hover:underline"
+                    data-testid="pdp-shop-policies-link"
+                  >
+                    {t('shopPolicies')}
+                  </Link>
+                ) : null}
               </dd>
+              {!isDigital && offer.sellerPolicy && offer.sellerPolicy.warrantyKind !== 'none' ? (
+                <>
+                  <dt className="text-muted-foreground">{t('warrantyLabel')}</dt>
+                  <dd data-testid="pdp-warranty">
+                    {offer.sellerPolicy.warrantyKind === 'months'
+                      ? t('warrantyMonths', { months: offer.sellerPolicy.warrantyMonths ?? 0 })
+                      : t('warranty.manufacturer')}
+                  </dd>
+                </>
+              ) : null}
             </dl>
           </>
         ) : (

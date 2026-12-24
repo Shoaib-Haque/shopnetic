@@ -12,9 +12,9 @@ not features and are left out of the totals.
 | Shipped | 136 |
 | Shipped (partial) | 18 |
 | Built, review pending | 6 |
-| Building | 2 |
+| Building | 3 |
 | Planned, scheduled | 0 |
-| Planned, unscheduled | 39 |
+| Planned, unscheduled | 38 |
 | Flagged gap | 29 |
 | Deferred | 15 |
 | **Features (total)** | **245** |
@@ -144,13 +144,13 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Tiered commission & platform fee engine | Flagged gap | `05` section 11.6 | Flat default rate plus a per-seller override is built (rate saved on each sub-order, `42` OL-D15). Tiers and a fee engine are not. |
 | Factory-to-doorline provenance & certifications module | Flagged gap | `05` section 11.7 / `38` section 3.7 | |
 | Consolidation-hub cross-docking manifests for sellers | Flagged gap | `05` section 11.8 / `38` section 3.5 | **Hold — Q37**. |
-| Shop policies (shipping/returns/cancellation/warranty) | Planned, unscheduled | `05` section 2 | **Before launch: `21` Phase 2b #7.** |
+| Shop policies (shipping/returns/cancellation/warranty) | Building | `53` SD2, `05` section 2 | **Before launch: `21` Phase 2b #7.** Built 2026-12-24 (not yet checked on review): handling time, warranty, return note, own text; versioned; shop and product pages; staff can hide the text. |
 | Team members / sub-users (seller-scoped staff) | Planned, unscheduled | `05` section 2 (Phase 3) | Same gap as "staff sub-accounts" above, listed twice in the doc. **Before launch: `21` Phase 2b #7.** |
 | Seller order fulfilment (accept/pack/ship/partial-ship/cancel/RMA) | Shipped | `05` section 4 / `42` / `50` | Confirm, pack and cancel (`42` OL-3) and returns (`47`, 2026-12-14) are shipped; delivery is by platform staff (OL-4). Partial ship: `50` SH3, passed on review 2026-12-17. |
 | Seller-scoped promotions/coupons within platform rules | Shipped | `05` section 5 / `34` | Verified on review (C1). Seller `/coupons` UI built in C1b (own shop coupons, co-funded accept/stop, order earnings). |
 | Seller finance (balance, ledger view, fees, payout schedule, statements) | Shipped | `05` section 6 / `42` | Balance, ledger entries, payouts tab, next payout, reserve and monthly PDF + CSV statements passed on review 2026-12-07/08 (`45` P2–P5). Test mode. |
 | Seller analytics & insights (sales, traffic, quality metrics) | Shipped (partial) | `05` section 7 | Sales reports are shipped (`30`). Traffic and quality metrics are not built. **Before launch: `21` Phase 2b #7.** |
-| Account standing & enforcement ladder (warning→suppression→suspension) | Building | `53` SD1 / `05` section 8 | `53` SD1 built and checked on review 2026-12-24; SD1-fix (appeal PDF upload, copy) built, not yet checked: warning, offers hidden after 14 days, suspension suggested after 28, staff suspend, offers back after 7 good days, one appeal per action, admin Seller health and Appeals pages, payout release while suspended. **Before launch: `21` Phase 2b #7.** |
+| Account standing & enforcement ladder (warning→suppression→suspension) | Building | `53` SD1 / `05` section 8 | `53` SD1 built and checked on review 2026-12-24; SD1-fix (appeal PDF upload, copy) checked on review 2026-12-24: warning, offers hidden after 14 days, suspension suggested after 28, staff suspend, offers back after 7 good days, one appeal per action, admin Seller health and Appeals pages, payout release while suspended. **Before launch: `21` Phase 2b #7.** |
 | Seller support (reply SLA, canned responses, tickets, dispute console) | Shipped (partial) | `05` section 9 | Replies to buyers with reply speed, reminder and saved replies are shipped (`48`). Seller side of disputes is built, review pending (`35`). Tickets with platform support are not built (Phase 3). |
 | Seller notifications catalog | Shipped (partial) | `05` section 10 | Orders, returns, messages, payouts, disputes and campaigns notify the seller, with a preferences page. Low stock, policy change and health score notices are not built. |
 
@@ -682,3 +682,4 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 - 2026-12-14 — `48` Messaging row Planned, unscheduled → Planned, scheduled (next phase, as `48` section 7 says). Done unchanged: 120/245.
 - 2026-12-14 — `47` RT5 checked on review: not passed; fixes made in main, recheck pending. No status or count changes.
 - 2026-12-24 — `53` SD0 + SD1 checked on review (appeal PDF upload failed; SD1-fix built). Rows unchanged, still Building; 136/245.
+- 2026-12-24 — `53` SD1-fix checked on review (ladder row text). SD2 built: Shop policies row Planned, unscheduled → Building (Planned, unscheduled 39 → 38, Building 2 → 3). Done unchanged at 136/245.

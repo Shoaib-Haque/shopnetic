@@ -1,4 +1,4 @@
-export type TextScreeningContext = 'review' | 'qa' | 'message';
+export type TextScreeningContext = 'review' | 'qa' | 'message' | 'policy';
 
 export type TextScreeningReason = 'url' | 'email' | 'phone' | 'handle' | 'prohibited_word';
 

@@ -140,7 +140,14 @@
         "within_few_hours": "Usually replies within a few hours",
         "within_day": "Usually replies within a day",
         "over_day": "Usually replies in more than a day"
-      }
+      },
+      "warrantyLabel": "Warranty",
+      "warranty": {
+        "manufacturer": "Manufacturer warranty"
+      },
+      "warrantyMonths": "{months, plural, one {# month seller warranty} other {# months seller warranty}}",
+      "sellerReturnNote": "Note from the seller: {note}",
+      "shopPolicies": "Shop policies"
     },
     "messaging": {
       "messageSeller": "Message seller",
@@ -175,6 +182,23 @@
         "within_few_hours": "Usually replies within a few hours",
         "within_day": "Usually replies within a day",
         "over_day": "Usually replies in more than a day"
+      },
+      "policies": {
+        "title": "Shop policies",
+        "handlingLabel": "Shipping",
+        "handling": "{days, plural, one {Usually ships within # day} other {Usually ships within # days}}",
+        "warrantyLabel": "Warranty",
+        "warranty": {
+          "none": "No seller warranty",
+          "manufacturer": "Manufacturer warranty",
+          "months": "Seller warranty"
+        },
+        "warrantyMonths": "{months, plural, one {# month seller warranty} other {# months seller warranty}}",
+        "returnsLabel": "Returns",
+        "platformReturns": "Shopnetic's return rules apply to every order: each product page shows its return window, and faulty or wrong items can always be returned.",
+        "sellerNote": "Note from the seller:",
+        "ownTextTitle": "More from the seller",
+        "updated": "Policies updated {date}"
       }
     },
     "home": {
@@ -204,7 +228,6 @@
       "instantDownload": "Instant download",
       "licenceKey": "Licence key",
       "dealSoldOut": "Sold out at deal price",
-      "dealClaimed": "{pct}% claimed",
       "dealClaimed": "{pct}% claimed"
     },
     "listing": {

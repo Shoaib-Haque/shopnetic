@@ -97,6 +97,7 @@ function variant(
         isSellerVerified: false,
         sellerRatingAvg: 0,
         sellerRatingCount: 0,
+        sellerPolicy: null,
         variantId: id,
         priceMinor: 100,
         salePriceMinor: null,

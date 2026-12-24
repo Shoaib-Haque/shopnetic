@@ -193,6 +193,31 @@ describe('PdpBuyBox', () => {
     expect(gone).not.toContain('12.12 Sale');
   });
 
+  it('plan/53 SD-T22: warranty row, seller return note after the platform rule, policies link', () => {
+    const offer = regularPriceVariant.offers[0]!;
+    expect(render(regularPriceVariant)).not.toContain('pdp-warranty');
+    const html = render({
+      ...regularPriceVariant,
+      offers: [
+        {
+          ...offer,
+          sellerPolicy: {
+            handlingDays: 2,
+            warrantyKind: 'months',
+            warrantyMonths: 12,
+            returnNote: 'Keep the box.',
+            ownText: null,
+            since: '2026-12-24T00:00:00.000Z',
+          },
+        },
+      ],
+    });
+    expect(html).toContain('12 months seller warranty');
+    expect(html).toContain('Note from the seller: Keep the box.');
+    expect(html.indexOf('14-day returns')).toBeLessThan(html.indexOf('Note from the seller'));
+    expect(html).toContain('href="/en/shop/apex-sellers#policies"');
+  });
+
   it('does not render sale ends line when saleEndsAt is null', () => {
     const html = render(regularPriceVariant);
     expect(html).not.toContain('Sale ends');

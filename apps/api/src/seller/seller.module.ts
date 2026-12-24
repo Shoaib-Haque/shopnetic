@@ -23,6 +23,8 @@ import {
   SellerHealthController,
 } from './seller-health.controller.js';
 import { SellerHealthCaseService } from './seller-health-case.service.js';
+import { ShopPolicyService } from './shop-policy.service.js';
+import { AdminShopPolicyController, SellerShopPolicyController } from './shop-policy.controller.js';
 
 @Module({
   imports: [
@@ -46,6 +48,8 @@ import { SellerHealthCaseService } from './seller-health-case.service.js';
     AdminSellerHealthController,
     AdminSellerHealthListController,
     AdminSellerAppealsController,
+    SellerShopPolicyController,
+    AdminShopPolicyController,
   ],
   providers: [
     SellerService,
@@ -53,7 +57,8 @@ import { SellerHealthCaseService } from './seller-health-case.service.js';
     KycService,
     SellerHealthService,
     SellerHealthCaseService,
+    ShopPolicyService,
   ],
-  exports: [SellerService, SellerPayoutsService, KycService],
+  exports: [SellerService, SellerPayoutsService, KycService, ShopPolicyService],
 })
 export class SellerModule {}

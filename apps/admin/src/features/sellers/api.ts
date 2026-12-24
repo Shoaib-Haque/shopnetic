@@ -2,6 +2,8 @@
 
 import {
   adminSellerHealthDetailSchema,
+  shopPolicyResponseSchema,
+  type ShopPolicy,
   type AdminCatalogHealthResponse,
   type CatalogHealthSummary,
   type KycDocument,
@@ -133,4 +135,27 @@ export function reviewKycDocument(
 
 export function getKycDocumentViewUrl(documentId: string): Promise<{ viewUrl: string }> {
   return adminApi<{ viewUrl: string }>(`/kyc/documents/${documentId}/view-url`);
+}
+
+/** plan/53 SD2 (SD-T20, SD-T23): the seller's shop policy in force; null when none saved. */
+export async function getSellerShopPolicy(sellerId: string): Promise<ShopPolicy | null> {
+  const raw = await adminApi<unknown>(`/sellers/${encodeURIComponent(sellerId)}/policy`);
+  const parsed = shopPolicyResponseSchema.safeParse(raw);
+  if (!parsed.success) throw new AdminApiError('INVALID_RESPONSE', 0);
+  return parsed.data.policy;
+}
+
+/** Hide (with a reason) or show again the seller's policy text. */
+export async function setSellerShopPolicyText(
+  sellerId: string,
+  hide: boolean,
+  body: { expectedVersion: number; reason?: string },
+): Promise<ShopPolicy | null> {
+  const raw = await adminApi<unknown>(
+    `/sellers/${encodeURIComponent(sellerId)}/policy/${hide ? 'hide' : 'show'}`,
+    { method: 'POST', body },
+  );
+  const parsed = shopPolicyResponseSchema.safeParse(raw);
+  if (!parsed.success) throw new AdminApiError('INVALID_RESPONSE', 0);
+  return parsed.data.policy;
 }

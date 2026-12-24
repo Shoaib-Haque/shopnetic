@@ -1134,6 +1134,7 @@ model Seller {
   deletedAt              DateTime?          @map("deleted_at") @db.Timestamptz(6)
 
   shop            Shop?
+  shopPolicies    ShopPolicy[]
   kycDocuments    KycDocument[]
   shippingPolicy  ShippingPolicy?
   messageThreads  MessageThread[]
@@ -1286,6 +1287,38 @@ model SellerAppeal {
   @@unique([sellerId, kind, actionRef], map: "appeal_seller_kind_action_key")
   @@index([status, createdAt], map: "appeal_status_created_idx")
   @@map("appeal")
+  @@schema("seller")
+}
+
+/// plan/53 SD2 (SD-T18): one row per policy version; the highest version is in force.
+model ShopPolicy {
+  id               String             @id @default(uuid(7)) @db.Uuid
+  sellerId         String             @map("seller_id") @db.Uuid
+  version          Int
+  handlingDays     Int                @map("handling_days") @db.SmallInt
+  warrantyKind     ShopPolicyWarranty @default(none) @map("warranty_kind")
+  warrantyMonths   Int?               @map("warranty_months") @db.SmallInt
+  returnNote       String?            @map("return_note") @db.VarChar(500)
+  ownText          String?            @map("own_text") @db.VarChar(2000)
+  /// SD-T20: staff hid the return note and own text of this version.
+  textHiddenAt     DateTime?          @map("text_hidden_at") @db.Timestamptz(6)
+  textHiddenBy     String?            @map("text_hidden_by") @db.Uuid
+  textHiddenReason String?            @map("text_hidden_reason") @db.VarChar(500)
+  createdBy        String             @map("created_by") @db.Uuid
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@unique([sellerId, version], map: "shop_policy_seller_version_key")
+  @@map("shop_policy")
+  @@schema("seller")
+}
+
+enum ShopPolicyWarranty {
+  none
+  months
+  manufacturer
+
   @@schema("seller")
 }
 

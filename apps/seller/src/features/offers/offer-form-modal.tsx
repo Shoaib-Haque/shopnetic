@@ -59,6 +59,8 @@ export interface OfferFormModalProps {
   selectedVariant?: CatalogSearchResultVariant | null;
   warehouses: Warehouse[];
   onSaved: (saved: Offer) => void;
+  /** plan/53 SD-T21: a new offer starts at the shop policy's handling time (1 when none). */
+  defaultHandlingDays?: number;
 }
 
 const CONDITIONS: OfferCondition[] = [
@@ -188,6 +190,7 @@ export function OfferFormModal({
   selectedVariant,
   warehouses,
   onSaved,
+  defaultHandlingDays = 1,
 }: OfferFormModalProps) {
   const t = useTranslations('offers');
   const isEdit = Boolean(offer);
@@ -208,7 +211,7 @@ export function OfferFormModal({
     compareAt: offer?.compareAtMinor ? minorToDecimal(offer.compareAtMinor, offer.currency) : '',
     condition: offer?.condition ?? 'new',
     conditionNotes: offer?.conditionNotes ?? '',
-    handlingDays: String(offer?.handlingDays ?? 1),
+    handlingDays: String(offer?.handlingDays ?? defaultHandlingDays),
     changedMindReturnable: offer?.changedMindReturnable ?? true,
     minQty: String(offer?.minQty ?? 1),
     maxQty: offer?.maxQty ? String(offer.maxQty) : '',
@@ -256,7 +259,7 @@ export function OfferFormModal({
           : '',
         condition: offer?.condition ?? 'new',
         conditionNotes: offer?.conditionNotes ?? '',
-        handlingDays: String(offer?.handlingDays ?? 1),
+        handlingDays: String(offer?.handlingDays ?? defaultHandlingDays),
         changedMindReturnable: offer?.changedMindReturnable ?? true,
         minQty: String(offer?.minQty ?? 1),
         maxQty: offer?.maxQty ? String(offer.maxQty) : '',

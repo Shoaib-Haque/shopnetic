@@ -3,6 +3,7 @@ import { localizedTextSchema, mediaVariantsSchema } from './catalog.js';
 import { productDescriptionDocSchema } from './catalog-description.js';
 import { productKindSchema } from './digital.js';
 import { sellerReplyBucketSchema } from './messaging.js';
+import { storefrontShopPolicySchema } from './shop-policy.js';
 
 export const storefrontProductOfferSchema = z.object({
   id: z.string().uuid(),
@@ -14,6 +15,8 @@ export const storefrontProductOfferSchema = z.object({
   sellerRatingAvg: z.number().min(0).max(5).default(0),
   sellerRatingCount: z.number().int().nonnegative().default(0),
   sellerReplyBucket: sellerReplyBucketSchema.nullable().optional(),
+  /** plan/53 SD-T22: the seller's policy in force (null when none saved). */
+  sellerPolicy: storefrontShopPolicySchema.nullable().optional(),
   variantId: z.string().uuid(),
   priceMinor: z.number().int().nonnegative(),
   salePriceMinor: z.number().int().nonnegative().nullable().default(null),
@@ -196,6 +199,8 @@ export const storefrontSellerProfileSchema = z.object({
   ratingAvg: z.number().min(0).max(5).default(0),
   ratingCount: z.number().int().nonnegative().default(0),
   replyBucket: sellerReplyBucketSchema.nullable().optional(),
+  /** plan/53 SD-T22: shop policies section (null when none saved). */
+  policy: storefrontShopPolicySchema.nullable().optional(),
   country: z.string().default('US'),
   /** ISO timestamp the shop opened ("Selling since"). */
   createdAt: z.string(),
