@@ -91,6 +91,12 @@ import {
   SELLER_RATING_SCHEDULER_ID,
   refreshSellerRatings,
 } from './sellers/seller-rating-job.js';
+import {
+  SELLER_HEALTH_PATTERN,
+  SELLER_HEALTH_QUEUE_NAME,
+  SELLER_HEALTH_SCHEDULER_ID,
+  refreshSellerHealth,
+} from './sellers/seller-health-job.js';
 import { isOrderNoticeEvent, noticeLinks, orderNotices } from './orders/order-notices.js';
 import { processDomainEventJob } from './outbox/domain-event-processor.js';
 import { createLiveEventPublisher } from './outbox/live-event-publisher.js';
@@ -1445,6 +1451,28 @@ function main(): void {
     },
   );
 
+  // plan/53 SD0: nightly seller account health (ODR, LSR, CR, VTR counts per seller).
+  const sellerHealthQueue = new Queue(SELLER_HEALTH_QUEUE_NAME, { connection });
+  const sellerHealthWorker = new Worker(
+    SELLER_HEALTH_QUEUE_NAME,
+    async () => {
+      const r = await refreshSellerHealth({ prisma });
+      log.info(r, 'seller health refresh done');
+    },
+    { connection, concurrency: 1 },
+  );
+  sellerHealthWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'seller health worker failed'),
+  );
+  void sellerHealthQueue.upsertJobScheduler(
+    SELLER_HEALTH_SCHEDULER_ID,
+    { pattern: SELLER_HEALTH_PATTERN, tz: 'UTC' },
+    {
+      name: 'daily',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
   // plan/30 RP1: daily report rollups + backfill + ledger check (every 15 minutes).
   const reportRollupQueue = new Queue(REPORT_ROLLUP_QUEUE_NAME, { connection });
   const reportRollupWorker = new Worker(
@@ -1680,6 +1708,8 @@ function main(): void {
       buyerDeletionQueue.close(),
       sellerRatingWorker.close(),
       sellerRatingQueue.close(),
+      sellerHealthWorker.close(),
+      sellerHealthQueue.close(),
       reportRollupWorker.close(),
       reportRollupQueue.close(),
       messagingReplyStatsWorker.close(),

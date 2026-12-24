@@ -112,7 +112,33 @@
     "empty": "No sellers found.",
     "emptyFilter": "No sellers match the selected filter.",
     "loadError": "Couldn’t load the seller list.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "accountHealth": {
+      "title": "Account health",
+      "level": {
+        "good": "Good",
+        "at_risk": "At risk",
+        "poor": "Poor",
+        "not_enough": "Not enough orders"
+      },
+      "metric": {
+        "odr": "Order defects",
+        "lsr": "Late shipments",
+        "cr": "Seller cancels",
+        "vtr": "Valid tracking"
+      },
+      "counts": "{num} of {den} · {kind, select, min {at least} other {at most}} {limit} · {days} days",
+      "returnRate": "Return rate (30 days, shown only): {rate} · {num} returns of {den} delivered",
+      "asOf": "Last checked {date, date, medium}",
+      "firstRun": "Not checked yet. The first check runs tonight.",
+      "chart": "Health over the last 90 days",
+      "retry": "Try again",
+      "errors": {
+        "failed": "Couldn't load account health.",
+        "offline": "You're offline. Check your connection.",
+        "forbidden": "You don't have access to account health."
+      }
+    }
   },
   "kyc": {
     "title": "KYC Review Queue",

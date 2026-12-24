@@ -1139,6 +1139,7 @@ model Seller {
   savedReplies    MessagingSavedReply[]
 
   campaignEntries CampaignEntry[]
+  healthDays      SellerHealthDay[]
 
   @@index([status])
   @@index([deletedAt])
@@ -1150,6 +1151,43 @@ enum SellerType {
   individual
   business
 
+  @@schema("seller")
+}
+
+/// plan/53 SD-P2: account health level (worst metric).
+enum SellerHealthLevel {
+  good
+  at_risk
+  poor
+  not_enough
+
+  @@schema("seller")
+}
+
+/// plan/53 SD0: nightly per-seller health counts (SD-T3). Windows: ODR 60 days by placement,
+/// LSR 30 days by hand-over, CR 7 days by placement, VTR labels bought 30 days before the last
+/// 48 h, returns 30 days. Kept 400 days.
+model SellerHealthDay {
+  sellerId        String            @map("seller_id") @db.Uuid
+  day             DateTime          @db.Date
+  level           SellerHealthLevel
+  odrDefects      Int               @map("odr_defects")
+  odrOrders       Int               @map("odr_orders")
+  lsrLate         Int               @map("lsr_late")
+  lsrShipped      Int               @map("lsr_shipped")
+  crCancelled     Int               @map("cr_cancelled")
+  crOrders        Int               @map("cr_orders")
+  vtrScanned      Int               @map("vtr_scanned")
+  vtrLabels       Int               @map("vtr_labels")
+  returnRequests  Int               @map("return_requests")
+  returnDelivered Int               @map("return_delivered")
+  computedAt      DateTime          @default(now()) @map("computed_at") @db.Timestamptz(6)
+
+  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@id([sellerId, day])
+  @@index([day, level], map: "health_day_day_level_idx")
+  @@map("health_day")
   @@schema("seller")
 }
 

@@ -13,6 +13,7 @@ export * from './inventory.js';
 export * from './bulk-import.js';
 export * from './csv.js';
 export * from './catalog-health.js';
+export * from './seller-health.js';
 export * from './kyc.js';
 export * from './search.js';
 export * from './pricing.js';

@@ -31,6 +31,7 @@ import { AdminApiError } from '@/features/admin-api/client';
 import { SellerPayoutsSection } from '@/features/payouts/seller-payouts-section';
 import { DigitalSellingCard } from '@/features/digital/digital-selling-card';
 import { getSeller, getSellerCatalogHealth, updateSellerStatus } from './api';
+import { SellerAccountHealthSection } from './seller-account-health-section';
 
 export const SELLER_STATUS_TONE: Record<SellerStatus, StatusTone> = {
   draft: 'neutral',
@@ -501,6 +502,9 @@ export function SellerInspectModal({
               </div>
             </div>
           </div>
+
+          {/* Section 2.4: Account health (plan/53 SD0) */}
+          {open ? <SellerAccountHealthSection sellerId={currentSeller.id} locale={locale} /> : null}
 
           {/* Section 2.5: Payouts (plan/45 PO-T26) */}
           {open ? (

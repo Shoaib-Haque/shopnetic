@@ -15,6 +15,8 @@ vi.mock('./api', () => ({
   getSeller: vi.fn(),
   updateSellerStatus: vi.fn(),
   getSellerCatalogHealth: vi.fn().mockResolvedValue(null),
+  // plan/53 SD0 card: kept loading; it has its own test.
+  getSellerAccountHealth: vi.fn(() => new Promise(() => {})),
 }));
 
 const mockedGetSeller = vi.mocked(getSeller);

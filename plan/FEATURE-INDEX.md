@@ -2,7 +2,7 @@
 
 Status: hand-maintained; full check 2026-12-02 against the code and the review stack; stale open rows updated 2026-12-16 from the plan docs and review results
 
-## Progress (counted 2026-12-23, recommendations v1 Shipped)
+## Progress (counted 2026-12-24, seller depth SD0 building)
 
 Only **Shipped** counts as done (built, and passed on the review stack). Decision rows (Open decision, HOLD, Decided) are
 not features and are left out of the totals.
@@ -12,10 +12,10 @@ not features and are left out of the totals.
 | Shipped | 136 |
 | Shipped (partial) | 18 |
 | Built, review pending | 6 |
-| Building | 0 |
+| Building | 1 |
 | Planned, scheduled | 0 |
 | Planned, unscheduled | 40 |
-| Flagged gap | 30 |
+| Flagged gap | 29 |
 | Deferred | 15 |
 | **Features (total)** | **245** |
 | Decision rows (not counted) | 19 |
@@ -137,7 +137,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Bulk CSV offers/products import & export (dry-run, async job, per-row report) | Shipped | `05` section 1 / Phase2a | Live-verified end-to-end (seller + admin UI) 2026-11-13 after a route-mismatch fix; Buy-Box recalculates correctly on import. |
 | Catalog Health & Buy-Box Standing analytics dashboard | Shipped | `05` section 1 / Phase2b | Live-verified 2026-11-13; offer-status-mix counts (incl. `under_review`/`suppressed`) and win-rate math confirmed to reconcile against DB. |
 | KYC document upload pipeline (gov ID, business reg, tax ID; signed URLs; review loop) | Shipped | `05` section 1 / Phase2c | Live-verified full round trip (upload→pending→reject w/ reason→reupload) 2026-11-13; preview renders both PDF and image documents correctly. |
-| Seller Health/Performance metrics engine (ODR, LSR, CR) | Flagged gap | `05` section 11.1 | Orders exist now; needs shipped and delivered orders (`42`). **Before launch: `21` Phase 2b #7.** |
+| Seller Health/Performance metrics engine (ODR, LSR, CR) | Building | `53` SD0 / `05` section 11.1 | `53` SD0 built 2026-12-24 (not yet checked on review): nightly ODR, LSR, CR and VTR counts per seller, seller "Account health" page, admin card. Ladder in SD1. **Before launch: `21` Phase 2b #7.** |
 | Multi-dimensional sales reporting suite for sellers | Shipped (partial) | `05` section 11.2 | Seller reports by day, product and category with charts, date ranges and CSV are shipped (`30`, 2026-12-10). Conversion rate and PDF export are not built. **Before launch: `21` Phase 2b #7.** |
 | Automated payout & rolling reserves | Shipped | `05` section 11.4 / `45` | Planned in `45` (2026-12-07): weekly Stripe transfers, $10 minimum, admin-set reserve per seller, owed money from next payouts, COD by transfer or paid outside Stripe, payout terms, monthly PDF + CSV statements; batches P0–P5. P1 built 2026-12-07 (tables, ledger journals, reserve at release + hourly reserve release, eligibility rules, permissions). P2 built 2026-12-07 (weekly run + catch-up + `payout:run` CLI, transfer reversal / bank change / bank payout failed webhooks, payout reconciliation, payout sent notifications). P3 built 2026-12-07 (admin `Payments → Payouts` runs and payouts tabs, Retry failed, Super Admin pause switch, seller window Payouts section with hold / reserve / payment outside Stripe, seller notices), checked on review. P4 built 2026-12-07 (seller `/balance`: reserve and owed cards, next payout or reasons, Payouts tab, payout terms banner and accept), checked on review. P5 built 2026-12-07 (monthly PDF + CSV statements: job on the 1st, `seller:statements` CLI, seller Statements tab, admin seller window list), checked on review 2026-12-08. All batches P0–P5 built and checked on review; Shipped 2026-12-08 (P0–P5). Live mode not switched on; cross-border live-mode check is launch work. |
 | Seller staff sub-accounts (scoped RBAC: packer/clerk/accountant) | Flagged gap | `05` section 11.5 | One Account : one Seller today. **Before launch: `21` Phase 2b #7.** |
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-24 — `53` Seller depth SD0 built: health metrics row Flagged gap → Building (Flagged gap 30 → 29, Building 0 → 1). Done unchanged at 136/245 = 55.5 % (launch 59.1 %).
 - 2026-12-23 — `52` Recommendations v1 Shipped: Building → Shipped (Building 1 → 0, Shipped 135 → 136). Done 136/245 = 55.5 % (launch 59.1 %). RC0–RC5 and fixes RC-T48, RC-T66, RC-T75, RC-T81, RC-T88 checked on review; by-hand rows in `Manual_UI_tests.txt` section 31.
 - 2026-12-23 — `52` RC0 built: recommendations Planned, scheduled → Building (1 → 0, Building 0 → 1). Done unchanged 135/245 = 55.1 % (launch 58.7 %).
 - 2026-12-23 — `52` Recommendations v1 planned: Planned, unscheduled → Planned, scheduled (41 → 40, 0 → 1). Done unchanged 135/245 = 55.1 % (launch 58.7 %).

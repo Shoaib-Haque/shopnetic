@@ -15,6 +15,8 @@ import { SellerCatalogController } from './seller-catalog.controller.js';
 import { SellerKycController } from './seller-kyc.controller.js';
 import { SellerPayoutsController } from './seller-payouts.controller.js';
 import { AdminKycController } from './admin-kyc.controller.js';
+import { SellerHealthService } from './seller-health.service.js';
+import { AdminSellerHealthController, SellerHealthController } from './seller-health.controller.js';
 
 @Module({
   imports: [
@@ -34,8 +36,10 @@ import { AdminKycController } from './admin-kyc.controller.js';
     SellerKycController,
     SellerPayoutsController,
     AdminKycController,
+    SellerHealthController,
+    AdminSellerHealthController,
   ],
-  providers: [SellerService, SellerPayoutsService, KycService],
+  providers: [SellerService, SellerPayoutsService, KycService, SellerHealthService],
   exports: [SellerService, SellerPayoutsService, KycService],
 })
 export class SellerModule {}

@@ -60,7 +60,9 @@ describe('seller nav rules', () => {
     ]);
 
     const ordersOnly = visibleSellerNav({ isApproved: false, showOrders: true });
+    // plan/53 SD0: Account health stays for suspended and offboarding sellers.
     expect(ordersOnly.flatMap((s) => s.items.map((i) => i.key))).toEqual([
+      'health',
       'orders',
       'messages',
       'returns',

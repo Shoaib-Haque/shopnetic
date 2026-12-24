@@ -1,4 +1,5 @@
 import {
+  Activity,
   BarChart3,
   Building2,
   ClipboardList,
@@ -41,7 +42,11 @@ export interface SellerNavSection {
 export const SELLER_NAV_SECTIONS: SellerNavSection[] = [
   {
     key: 'overview',
-    items: [{ key: 'dashboard', path: '/dashboard', icon: LayoutDashboard, audience: 'approved' }],
+    items: [
+      { key: 'dashboard', path: '/dashboard', icon: LayoutDashboard, audience: 'approved' },
+      // plan/53 SD0: suspended sellers keep it (they need it to appeal).
+      { key: 'health', path: '/health', icon: Activity, audience: 'orders' },
+    ],
   },
   {
     key: 'sales',

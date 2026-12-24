@@ -253,7 +253,8 @@
       "notifications": "Notifications",
       "bogoDeals": "Buy X get Y",
       "volumePrices": "Volume prices",
-      "campaigns": "Campaigns"
+      "campaigns": "Campaigns",
+      "health": "Account health"
     },
     "shell": {
       "openMenu": "Open menu",
@@ -2163,6 +2164,73 @@
       "prev": "Previous",
       "next": "Next",
       "returnsNote": "Cancelled parcels are removed; customer returns are not deducted here."
+    }
+  },
+  "health": {
+    "title": "Account health",
+    "subtitle": "How buyers experience your shop. Shopnetic checks these numbers every night.",
+    "overall": "Overall",
+    "overallHint": {
+      "good": "All counted numbers are within the limits.",
+      "at_risk": "At least one number is close to its limit. Act now to keep it in.",
+      "poor": "At least one number is over its limit. Fix it to keep selling without limits.",
+      "not_enough": "Not enough orders yet to judge your shop."
+    },
+    "level": {
+      "good": "Good",
+      "at_risk": "At risk",
+      "poor": "Poor",
+      "not_enough": "Not enough orders yet"
+    },
+    "asOf": "Last checked {date, date, medium}",
+    "firstRun": "Your first check runs tonight.",
+    "refresh": "Refresh",
+    "retry": "Try again",
+    "metricsTitle": "Numbers that count",
+    "minOrders": "A number counts once it has at least {count} parcels in its period.",
+    "limitMax": "Limit: at most {limit} · last {days} days",
+    "limitMin": "Limit: at least {limit} · last {days} days",
+    "metrics": {
+      "odr": {
+        "name": "Order defect rate",
+        "counts": "{num} of {den} parcels had a problem",
+        "what": "Parcels with a 1 or 2 star review, a buyer dispute or a chargeback."
+      },
+      "lsr": {
+        "name": "Late shipment rate",
+        "counts": "{num} of {den} parcels handed over late",
+        "what": "Parcels handed over after their ship-by date."
+      },
+      "cr": {
+        "name": "Cancellation rate",
+        "counts": "{num} of {den} parcels cancelled by you",
+        "what": "Parcels you cancelled, or that were cancelled because they were not sent in time."
+      },
+      "vtr": {
+        "name": "Valid tracking rate",
+        "counts": "{num} of {den} carrier labels scanned in time",
+        "what": "Carrier labels with a first scan within 48 hours of buying the label."
+      }
+    },
+    "infoTitle": "For your information",
+    "infoHint": "These do not count toward your health, but buyers see them.",
+    "returnRate": "Return rate (30 days)",
+    "returnCounts": "{num} returns · {den} parcels delivered",
+    "rating": "Seller rating",
+    "ratingCount": "{count, plural, =0 {No verified reviews yet} one {# verified review} other {# verified reviews}}",
+    "replyTime": "Reply time",
+    "reply": {
+      "within_1h": "Within an hour",
+      "within_few_hours": "Within a few hours",
+      "within_day": "Within a day",
+      "over_day": "More than a day",
+      "none": "Not enough messages yet"
+    },
+    "chartTitle": "Last 90 days",
+    "chartEmpty": "No history yet.",
+    "errors": {
+      "server": "We couldn't load your account health. Please try again.",
+      "offline": "You're offline. Check your connection and try again."
     }
   }
 }
