@@ -82,7 +82,7 @@ describe('ShopPolicyCard (plan/53 SD2)', () => {
       json: async () => ({
         error: {
           code: 'CONTACT_DETAILS_NOT_ALLOWED',
-          fields: [{ field: 'policy.ownText', rule: 'contact_details', message: 'x' }],
+          errors: [{ field: 'policy.ownText', rule: 'contact_details', message: 'x' }],
         },
       }),
     });

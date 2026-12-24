@@ -19,13 +19,14 @@ export class ShopPolicyApiError extends Error {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
-/** `fields[].field` of a 422 `CONTACT_DETAILS_NOT_ALLOWED` (plan/53 SD-T19). */
+/** `errors[].field` of a 422 `CONTACT_DETAILS_NOT_ALLOWED` (plan/53 SD-T19). */
 function contactFieldsOf(body: unknown): ContactField[] {
   if (!isRecord(body) || !isRecord(body['error'])) return [];
   const err = body['error'];
-  if (err['code'] !== 'CONTACT_DETAILS_NOT_ALLOWED' || !Array.isArray(err['fields'])) return [];
+  // The RFC-9457 envelope lists field issues under `errors` (plan/08 section 4).
+  if (err['code'] !== 'CONTACT_DETAILS_NOT_ALLOWED' || !Array.isArray(err['errors'])) return [];
   const out: ContactField[] = [];
-  for (const f of err['fields']) {
+  for (const f of err['errors']) {
     if (!isRecord(f)) continue;
     if (f['field'] === 'policy.returnNote') out.push('returnNote');
     if (f['field'] === 'policy.ownText') out.push('ownText');
