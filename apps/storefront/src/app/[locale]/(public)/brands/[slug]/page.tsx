@@ -17,6 +17,7 @@ import {
 } from '@/features/catalog/listing/params';
 import { JsonLd, breadcrumbListLd, absoluteUrl } from '@/lib/json-ld';
 import { localized } from '@/lib/localized';
+import { linkPreview } from '@/lib/link-preview';
 import { isAislesEnabled } from '@/features/redesign/switch';
 import { AisleLead } from '@/features/redesign/components/aisle-lead';
 
@@ -66,12 +67,11 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     alternates: {
       canonical: listing.page > 1 ? `${canonicalPath}?page=${listing.page}` : canonicalPath,
     },
-    openGraph: {
+    ...linkPreview({
       title: t('brandMetaTitle', { name: displayName }),
       description: t('brandMetaDescription', { name: displayName }),
-      type: 'website',
-      ...(brand.logoUrl ? { images: [{ url: brand.logoUrl }] } : {}),
-    },
+      imageUrl: brand.logoUrl,
+    }),
   };
 }
 

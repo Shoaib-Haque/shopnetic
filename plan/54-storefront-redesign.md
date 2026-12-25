@@ -395,6 +395,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A26 | Cart, slide-over cart, checkout, confirmation, order page and order list with products of three departments | Each picture on its department's colour, the name written above the title; the list uses the department with most items |
 | A27 | Live flash sale with products of three departments, on home and on its own page; one deal sold out; products slow, then failing | Each tile in its department's colour with name, discount and claimed bar; the sold-out deal says so; tile skeletons, then "We couldn't load this campaign" with Try again |
 | A28 | Product page as a visitor with a ZIP code, without one, and signed in with an address | Rows for delivery, seller, condition, returns and payment next to the buy button; the day follows the ZIP or the address; without either, a link to sign in |
+| A29 | Browser tab, phone home screen, and a shared link of home, a department, a product, a shop without a logo | The bag icon; the preview shows the page's picture, or the shop's own when it has none |
 
 ### Group B: Buying
 
@@ -547,3 +548,7 @@ SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in 
 - 2026-12-25 — Trust block (SR-P13): the buy box gives visitors with a ZIP code the delivery day (before, they
   had to sign in) and says where card details go. The heart next to the product title has its full 40 px
   again and is visible in dark mode. Test A28 added.
+- 2026-12-25 — SR-P14, first part: browser and phone icons (today's logo, there were none), link previews with a
+  picture on every shared page (`linkPreview`, default `public/og/shopnetic.png`), and an error page inside the
+  header and footer for messages and returns. `global-error.tsx` and the outer `not-found.tsx` cannot read
+  the switch: they change with SR8. Test A29 added.

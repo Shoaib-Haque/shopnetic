@@ -22,6 +22,7 @@ import {
 import { HomeHeroCarousel } from '@/features/slots/home-hero-carousel';
 import { slotHref } from '@/features/slots/slot-picture';
 import { localized } from '@/lib/localized';
+import { linkPreview } from '@/lib/link-preview';
 import { ProductRail } from '@/features/catalog/components/product-rail';
 import { HomePersonalRails } from '@/features/reco/components/home-personal-rails';
 import { DepartmentTiles, fallbackTiles } from '@/features/home/components/department-tiles';
@@ -46,7 +47,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: t('metaTitle'),
     description: t('tagline'),
     alternates: { canonical: `/${safeLocale}` },
-    openGraph: { title: t('metaTitle'), description: t('tagline'), type: 'website' },
+    ...linkPreview({ title: t('metaTitle'), description: t('tagline') }),
   };
 }
 

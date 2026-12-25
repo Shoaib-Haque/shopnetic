@@ -45,6 +45,7 @@ import { productLd } from '@/features/catalog/pdp/product-ld';
 import { resolveGallery, resolveVariantParam } from '@/features/catalog/pdp/variant-model';
 import { JsonLd, breadcrumbListLd } from '@/lib/json-ld';
 import { localized } from '@/lib/localized';
+import { linkPreview } from '@/lib/link-preview';
 import { isAislesEnabled } from '@/features/redesign/switch';
 import { resolveAisleColor } from '@/features/redesign/aisle-palette';
 import { sizeKindOf } from '@/features/redesign/size-kind';
@@ -104,12 +105,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     description,
     // One canonical PDP per product; `?v=` deep links point back to it (plan/26 section 4.7).
     alternates: { canonical: `/${locale}/p/${slug}` },
-    openGraph: {
-      title: metaTitle,
-      description,
-      type: 'website',
-      ...(image ? { images: [{ url: image }] } : {}),
-    },
+    ...linkPreview({ title: metaTitle, description, imageUrl: image }),
   };
 }
 

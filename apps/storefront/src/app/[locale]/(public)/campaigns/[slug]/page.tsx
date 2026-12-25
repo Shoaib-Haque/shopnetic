@@ -16,6 +16,7 @@ import {
   campaignHref,
 } from '@/features/campaigns/campaign-landing';
 import { JsonLd, absoluteUrl } from '@/lib/json-ld';
+import { linkPreview } from '@/lib/link-preview';
 import { localized } from '@/lib/localized';
 import { isAislesEnabled } from '@/features/redesign/switch';
 import { AisleClock } from '@/features/redesign/components/aisle-clock';
@@ -62,12 +63,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: t('metaTitle', { name }),
     description,
     alternates: { canonical },
-    openGraph: {
+    ...linkPreview({
       title: t('metaTitle', { name }),
       description,
+      imageUrl: campaign.bannerUrl,
+      wide: true,
       url: canonical,
-      ...(campaign.bannerUrl ? { images: [{ url: campaign.bannerUrl }] } : {}),
-    },
+    }),
     ...(campaign.status === 'ended' ? { robots: { index: false, follow: true } } : {}),
   };
 }

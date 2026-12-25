@@ -28,6 +28,7 @@ import { ShopHeader } from '@/features/shop/components/shop-header';
 import { ShopPolicies } from '@/features/shop/components/shop-policies';
 import { storeLd } from '@/features/shop/shop-ld';
 import { JsonLd, breadcrumbListLd } from '@/lib/json-ld';
+import { linkPreview } from '@/lib/link-preview';
 import { isAislesEnabled } from '@/features/redesign/switch';
 
 interface Props {
@@ -78,12 +79,11 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     description,
     robots: { index: indexable, follow: true },
     alternates: { canonical: listing.page > 1 ? `${path}?page=${listing.page}` : path },
-    openGraph: {
+    ...linkPreview({
       title: t('metaTitle', { name: shop.storeName }),
       description,
-      type: 'website',
-      ...(shop.logoUrl ? { images: [{ url: shop.logoUrl }] } : {}),
-    },
+      imageUrl: shop.logoUrl,
+    }),
   };
 }
 
