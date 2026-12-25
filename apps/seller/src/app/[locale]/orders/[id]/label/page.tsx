@@ -8,6 +8,7 @@ import { orderEnvelopeSchema } from '@/features/orders/api';
 import { labelBoxes } from '@/features/orders/boxes';
 import { LabelLoader } from '@/features/orders/label-view';
 import { callSellerApi } from '@/features/seller-api/bridge';
+import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 
 /** One of several boxes; without it every packed box gets its label. */
@@ -28,6 +29,7 @@ export default async function LabelPage({ params, searchParams }: LabelPageProps
   if (!actor) redirect(`/${locale}/login?returnTo=/${locale}/orders/${id}/label`);
   if (!seller || !seller.shop) redirect(`/${locale}/onboarding`);
   if (!canSeeOrders(seller.status)) redirect(`/${locale}/onboarding/status`);
+  if (!canOpenArea(seller.access, 'orders')) redirect(`/${locale}/dashboard`);
 
   const token = (await cookies()).get(ACCESS_COOKIE)?.value;
   const res = token

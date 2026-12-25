@@ -290,6 +290,11 @@ export interface NotificationDispatchJob {
    * and Web Push TTL is capped by the seconds remaining. Does not affect bell or other notices.
    */
   pushExpiresAt?: string | undefined;
+  /**
+   * plan/53 SD-T45: the shop whose member gets this notice. Checked again when the job runs, so a
+   * removed member gets nothing.
+   */
+  memberOfSellerId?: string | undefined;
 }
 
 /**

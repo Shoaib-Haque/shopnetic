@@ -51,6 +51,7 @@ import {
   unblockBuyer,
   uploadSellerFileToSignedUrl,
 } from './messaging-api';
+import { useCanOpenArea } from '@/features/common/access/seller-access-provider';
 import { ReportMessagePanel } from './report-message-panel';
 import { SystemLine } from './system-line';
 
@@ -91,6 +92,7 @@ export interface SellerMessagesViewProps {
 
 export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesViewProps) {
   const t = useTranslations('messaging');
+  const canOpenArea = useCanOpenArea();
   const [tab, setTab] = useState<SellerThreadTab>('all');
   const [searchText, setSearchText] = useState('');
   const [q, setQ] = useState('');
@@ -879,13 +881,19 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
                       {activeThread?.otherPartyName ??
                         (msgError ? t('unavailableThread') : t('loadingThread'))}
                     </p>
-                    {activeThread?.orderNumber && activeThread.subOrderId ? (
+                    {activeThread?.orderNumber &&
+                    activeThread.subOrderId &&
+                    canOpenArea('orders') ? (
                       <Link
                         href={`/${locale}/orders/${encodeURIComponent(activeThread.subOrderId)}`}
                         className="text-xs font-medium text-primary hover:underline"
                       >
                         {t('orderLabel', { number: activeThread.orderNumber })}
                       </Link>
+                    ) : activeThread?.orderNumber ? (
+                      <p className="text-xs text-muted-foreground">
+                        {t('orderLabel', { number: activeThread.orderNumber })}
+                      </p>
                     ) : null}
                   </div>
                 </div>

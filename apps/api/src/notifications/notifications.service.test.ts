@@ -78,4 +78,19 @@ describe('NotificationsService', () => {
     count.mockResolvedValueOnce(0);
     expect(await svc.markRead(ACC, { all: true })).toEqual({ updated: 4, unreadCount: 0 });
   });
+
+  it('keeps the shop bell and the buyer bell apart (plan/53 SD-T45)', async () => {
+    const { prisma, findMany, count, updateMany } = makePrisma();
+    const svc = new NotificationsService(prisma);
+    const shopOnly = expect.objectContaining({
+      where: expect.objectContaining({ type: { startsWith: 'seller.' } }),
+    });
+    await svc.list(ACC, { limit: 20, audience: 'seller' });
+    await svc.unreadCount(ACC, 'seller');
+    await svc.markRead(ACC, { all: true, audience: 'seller' });
+    expect(findMany).toHaveBeenCalledWith(shopOnly);
+    expect(updateMany).toHaveBeenCalledWith(shopOnly);
+    expect(count).toHaveBeenCalledTimes(3);
+    for (const [arg] of count.mock.calls) expect(arg).toEqual(shopOnly);
+  });
 });

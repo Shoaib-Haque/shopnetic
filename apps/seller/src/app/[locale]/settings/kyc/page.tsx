@@ -3,6 +3,7 @@ import { setRequestLocale } from 'next-intl/server';
 import { cookies } from 'next/headers';
 import type { KycDocument, KycStatus } from '@shopnetic/contracts';
 import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
+import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { KycSettingsView } from '@/features/kyc/kyc-settings-view';
@@ -28,6 +29,7 @@ export default async function KycSettingsPage({ params }: KycSettingsPageProps) 
   if (seller.status !== 'approved') {
     redirect(`/${locale}/onboarding/status`);
   }
+  if (!canOpenArea(seller.access, 'kyc')) redirect(`/${locale}/dashboard`);
 
   let initialStatus: KycStatus = (seller.kycStatus as KycStatus) || 'unsubmitted';
   let initialDocuments: KycDocument[] = [];

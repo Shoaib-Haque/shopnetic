@@ -250,6 +250,11 @@ describe.skipIf(!scratch)('Shop team (integration, plan/53 SD5)', () => {
         [P.SELLER_POLICIES_MANAGE],
         (a) => new ShopPolicyService(db, none).ownSellerId(a),
       ],
+      [
+        'policy read (new offers start at its handling time)',
+        [P.SELLER_POLICIES_MANAGE, P.SELLER_CATALOG_MANAGE],
+        (a) => new ShopPolicyService(db, none).ownSellerId(a, P.SELLER_CATALOG_MANAGE),
+      ],
       ['health', [P.SELLER_ANALYTICS_READ], (a) => health.sellerIdOf(a)],
       ['appeal', [P.SHOP_MANAGE], (a) => health.sellerIdOf(a, P.SHOP_MANAGE)],
       ['shop settings', [P.SHOP_MANAGE], (a) => sellers.updateMyShop(a, {}, meta)],
@@ -439,16 +444,20 @@ describe.skipIf(!scratch)('Shop team (integration, plan/53 SD5)', () => {
     await at('identity.address_created', 'address');
     await at('orders.order_placed', 'order');
     await at('orders.suborder_cancelled', 'sub_order'); // their own parcel at another shop
-    await at('inventory.stock_updated', 'offer', new Date(Date.now() - 86_400_000));
-    await at('inventory.offer_created', 'offer');
+    await at('stock.update', 'stock', new Date(Date.now() - 86_400_000));
+    await at('offer.create', 'offer');
+    await at('warehouse.update', 'warehouse');
+    await at('inventory.bulk_import_queued', 'bulk_import');
     await team.removeMember(shop.ownerActor, m.memberId, meta);
-    await audit.record({ actorAccountId: m.id, action: 'inventory.warehouse_created' });
+    await audit.record({ actorAccountId: m.id, action: 'warehouse.create' });
     const { items } = await team.activity(shop.ownerActor, { limit: 50 });
     expect(items.map((i) => i.action).sort()).toEqual([
-      'inventory.offer_created',
+      'inventory.bulk_import_queued',
+      'offer.create',
       'seller.member_invited',
       'seller.member_joined',
       'seller.member_removed',
+      'warehouse.update',
     ]);
     // Hidden rows make a page shorter, never skipped or repeated.
     const paged: string[] = [];

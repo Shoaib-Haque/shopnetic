@@ -19,6 +19,7 @@ import { presetToRange } from '@/features/reports/format';
 import type { ReportLoadError, ReportTab } from '@/features/reports/reports-api';
 import { SellerReportsView } from '@/features/reports/seller-reports-view';
 import { callSellerApi } from '@/features/seller-api/bridge';
+import { canOpenArea, sellerCan } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 
 function firstStr(v: string | string[] | undefined): string | undefined {
@@ -44,10 +45,19 @@ export default async function SellerReportsPage({
   const { actor, seller } = await getSellerSession();
   if (!actor) redirect(`/${locale}/login?returnTo=/${locale}/reports`);
   if (!seller || seller.status !== 'approved') redirect(`/${locale}`);
+  if (!canOpenArea(seller.access, 'reports')) redirect(`/${locale}/dashboard`);
 
   const rawTab = firstStr(sp.tab);
-  const tab: ReportTab =
+  const wantedTab: ReportTab =
     rawTab === 'products' || rawTab === 'traffic' || rawTab === 'money' ? rawTab : 'sales';
+  // plan/53 SD-T46: the money tab needs finance, the others need reports.
+  const tab: ReportTab = !sellerCan(seller.access, 'seller:finance:read')
+    ? wantedTab === 'money'
+      ? 'sales'
+      : wantedTab
+    : !sellerCan(seller.access, 'seller.analytics:read')
+      ? 'money'
+      : wantedTab;
 
   const defaultRange = presetToRange('last30');
   const parsedRange = reportRangeQuerySchema.safeParse({

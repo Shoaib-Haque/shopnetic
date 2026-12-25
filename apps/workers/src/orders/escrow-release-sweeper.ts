@@ -4,6 +4,8 @@ import {
   escrowDaysFor,
   type PartKind,
   REALTIME_NOTIFICATION_CHANNEL,
+  SELLER_NOTICE_PERMISSION,
+  notificationTypePrefix,
   type NotificationPayload,
   type RealtimeNotificationPush,
 } from '@shopnetic/contracts';
@@ -16,6 +18,7 @@ import {
   releaseJournalAfterReturns,
   type PaymentLogger,
 } from '@shopnetic/payments';
+import { noticeMembers } from '../sellers/notice-members.js';
 import type { RedisPublisherLike } from './order-notifications.js';
 
 export const ESCROW_RELEASE_QUEUE_NAME = 'escrow-release';
@@ -198,7 +201,7 @@ export async function sweepEscrowRelease({
           where: { id: sub.sellerId },
           select: { accountId: true },
         });
-        if (!seller) return { push: null };
+        if (!seller) return { pushes: [] };
 
         const payload: NotificationPayload = {
           orderId: sub.orderId,
@@ -209,39 +212,48 @@ export async function sweepEscrowRelease({
           ),
           currency: sub.order.currency,
         };
-        const existingNotif = await tx.notification.findFirst({
-          where: {
-            accountId: seller.accountId,
-            eventId: `escrow_release:${sub.id}`,
-          },
-          select: { id: true },
-        });
-        if (existingNotif) return { push: null };
+        const members = await noticeMembers(
+          tx,
+          { sellerId: sub.sellerId },
+          SELLER_NOTICE_PERMISSION['seller.escrow_released'],
+        );
+        const pushes: RealtimeNotificationPush[] = [];
+        for (const accountId of [seller.accountId, ...members.map((m) => m.accountId)]) {
+          const existingNotif = await tx.notification.findFirst({
+            where: { accountId, eventId: `escrow_release:${sub.id}` },
+            select: { id: true },
+          });
+          if (existingNotif) continue;
 
-        const created = await tx.notification.create({
-          data: {
-            accountId: seller.accountId,
-            eventId: `escrow_release:${sub.id}`,
-            type: 'seller.escrow_released',
-            payload,
-          },
-        });
-        const unreadCount = await tx.notification.count({
-          where: { accountId: seller.accountId, readAt: null },
-        });
-        const push: RealtimeNotificationPush = {
-          accountId: seller.accountId,
-          audience: 'seller',
-          notification: {
-            id: created.id,
-            type: 'seller.escrow_released',
-            payload,
-            readAt: null,
-            createdAt: created.createdAt.toISOString(),
-          },
-          unreadCount,
-        };
-        return { push };
+          const created = await tx.notification.create({
+            data: {
+              accountId,
+              eventId: `escrow_release:${sub.id}`,
+              type: 'seller.escrow_released',
+              payload,
+            },
+          });
+          const unreadCount = await tx.notification.count({
+            where: {
+              accountId,
+              readAt: null,
+              type: { startsWith: notificationTypePrefix('seller') },
+            },
+          });
+          pushes.push({
+            accountId,
+            audience: 'seller',
+            notification: {
+              id: created.id,
+              type: 'seller.escrow_released',
+              payload,
+              readAt: null,
+              createdAt: created.createdAt.toISOString(),
+            },
+            unreadCount,
+          });
+        }
+        return { pushes };
       });
 
       if (!outcome) {
@@ -249,9 +261,9 @@ export async function sweepEscrowRelease({
         continue;
       }
       released++;
-      if (outcome.push && redisPub) {
+      for (const push of redisPub ? outcome.pushes : []) {
         try {
-          await redisPub.publish(REALTIME_NOTIFICATION_CHANNEL, JSON.stringify(outcome.push));
+          await redisPub?.publish(REALTIME_NOTIFICATION_CHANNEL, JSON.stringify(push));
         } catch (err: unknown) {
           logger.warn(
             { subOrderId: row.id, err: err instanceof Error ? err.message : String(err) },

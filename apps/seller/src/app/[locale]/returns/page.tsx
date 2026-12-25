@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { canSeeOrders } from '@/features/orders/access';
 import { SellerReturnsView } from '@/features/returns/seller-returns-view';
+import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,7 @@ export default async function SellerReturnsPage({ params, searchParams }: PagePr
   if (!actor) redirect(`/${locale}/login?returnTo=/${locale}/returns`);
   if (!seller || !seller.shop) redirect(`/${locale}/onboarding`);
   if (!canSeeOrders(seller.status)) redirect(`/${locale}/onboarding/status`);
+  if (!canOpenArea(seller.access, 'returns')) redirect(`/${locale}/dashboard`);
 
   // `?return=RT-…` opens that return (the links in Messages, plan/48 MS-D12).
   const openReturn = typeof query.return === 'string' ? query.return : undefined;

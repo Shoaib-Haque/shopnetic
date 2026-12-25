@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { canSeeOrders } from '@/features/orders/access';
 import { SellerMessagesView } from '@/features/messaging/seller-messages-view';
+import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +27,7 @@ export default async function SellerMessagesPage({ params, searchParams }: PageP
   if (!actor) redirect(`/${locale}/login?returnTo=/${locale}/messages`);
   if (!seller || !seller.shop) redirect(`/${locale}/onboarding`);
   if (!canSeeOrders(seller.status)) redirect(`/${locale}/onboarding/status`);
+  if (!canOpenArea(seller.access, 'messages')) redirect(`/${locale}/dashboard`);
 
   const { threadId } = await searchParams;
   return <SellerMessagesView locale={locale} initialThreadId={threadId} />;

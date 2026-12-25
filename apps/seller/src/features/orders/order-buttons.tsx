@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import type { SellerOrderSummary } from '@shopnetic/contracts';
 import { Button, buttonVariants, cn } from '@shopnetic/ui';
+import { useSellerCan } from '@/features/common/access/seller-access-provider';
 import type { OrderActions } from './use-order-actions';
 import { boxesComingBack, boxesNeedingLabel, boxesToPack, hasSeveralBoxes } from './boxes';
 import { useOnline } from './use-online';
@@ -22,6 +23,8 @@ export function OrderButtons({
   const t = useTranslations('orders');
   const locale = useLocale();
   const online = useOnline();
+  // plan/53 SD-T46: labels and split boxes need their own tick.
+  const canShip = useSellerCan()('seller:shipments:manage');
   const { status } = order;
   const blocked = actions.busyId !== null || !online;
   const busy = actions.busyId === order.id && actions.cancelling === null;
@@ -36,10 +39,11 @@ export function OrderButtons({
     ? toPack.length > (boxesBelow ? 1 : 0) && (needLabel.length === 0 || toPack.length === 1)
     : status === 'confirmed' && !order.boxes.some((b) => b.way === 'carrier');
   // On the list the label is got on the order page, where its form is.
-  const labelLink = !boxesBelow && needLabel.length > 0;
+  const labelLink = canShip && !boxesBelow && needLabel.length > 0;
   const canCancel = status === 'pending' || status === 'confirmed' || status === 'packed';
   // With several boxes each one has its own button below.
-  const splitBox = boxesBelow && !several ? order.boxes.find((b) => b.canSplit) : undefined;
+  const splitBox =
+    canShip && boxesBelow && !several ? order.boxes.find((b) => b.canSplit) : undefined;
   if (!canReceive && !canPack && !canCancel && !labelLink) return null;
 
   return (

@@ -2,8 +2,11 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@shopnetic/db';
 import {
   NOTIFICATION_EVENT_CATALOG,
+  memberGetsNotice,
+  memberPermissionsNow,
   notificationChannelSchema,
   notificationPayloadSchema,
+  notificationTypePrefix,
   notificationTypeSchema,
   type MarketingOptOutInput,
   type NotificationAudience,
@@ -27,6 +30,11 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { MailQueueService } from '../queue/mail-queue.service.js';
 import { renderNotificationTemplate } from './template-renderer.js';
 
+/** `where` part for one bell; without an audience everything counts. */
+function ofAudience(audience: NotificationAudience | undefined): Prisma.NotificationWhereInput {
+  return audience ? { type: { startsWith: notificationTypePrefix(audience) } } : {};
+}
+
 const ALL_CHANNELS: readonly NotificationChannelType[] = ['in_app', 'email', 'push', 'sms'];
 
 @Injectable()
@@ -42,6 +50,7 @@ export class NotificationsService {
   async list(accountId: string, query: NotificationListQuery): Promise<NotificationListResponse> {
     const where: Prisma.NotificationWhereInput = {
       accountId,
+      ...ofAudience(query.audience),
       ...(query.unreadOnly ? { readAt: null } : {}),
       ...(query.cursor ? { id: { lt: query.cursor } } : {}),
     };
@@ -51,7 +60,9 @@ export class NotificationsService {
         orderBy: { id: 'desc' },
         take: query.limit + 1,
       }),
-      this.prisma.notification.count({ where: { accountId, readAt: null } }),
+      this.prisma.notification.count({
+        where: { accountId, readAt: null, ...ofAudience(query.audience) },
+      }),
     ]);
 
     const hasMore = rows.length > query.limit;
@@ -76,9 +87,12 @@ export class NotificationsService {
     return { data, meta: { nextCursor, unreadCount } };
   }
 
-  async unreadCount(accountId: string): Promise<NotificationUnreadCount> {
+  async unreadCount(
+    accountId: string,
+    audience?: NotificationAudience,
+  ): Promise<NotificationUnreadCount> {
     const unreadCount = await this.prisma.notification.count({
-      where: { accountId, readAt: null },
+      where: { accountId, readAt: null, ...ofAudience(audience) },
     });
     return { unreadCount };
   }
@@ -90,6 +104,7 @@ export class NotificationsService {
     const where: Prisma.NotificationWhereInput = {
       accountId,
       readAt: null,
+      ...ofAudience(body.audience),
       ...(body.all ? {} : { id: { in: body.ids ?? [] } }),
     };
     const res = await this.prisma.notification.updateMany({
@@ -97,26 +112,30 @@ export class NotificationsService {
       data: { readAt: new Date() },
     });
     const unreadCount = await this.prisma.notification.count({
-      where: { accountId, readAt: null },
+      where: { accountId, readAt: null, ...ofAudience(body.audience) },
     });
     return { updated: res.count, unreadCount };
   }
 
   async getPreferences(accountId: string, audience?: NotificationAudience) {
-    const [saved, pushSubs] = await Promise.all([
+    const [saved, pushSubs, member] = await Promise.all([
       this.prisma.notificationPreference.findMany({ where: { accountId } }),
       this.prisma.pushSubscription.findMany({
         where: { accountId, revokedAt: null },
         select: { id: true, endpoint: true, createdAt: true },
         orderBy: { createdAt: 'desc' },
       }),
+      audience === 'seller' ? this.shopMember(accountId) : null,
     ]);
 
     const savedMap = new Map(saved.map((p) => [`${p.eventKey}:${p.channel}`, p]));
     const firstWithQuiet = saved.find((p) => p.quietHoursStart && p.quietHoursEnd);
 
     const visibleCatalog = NOTIFICATION_EVENT_CATALOG.filter(
-      (def) => !def.notSentYet && (!audience || def.audience === audience),
+      (def) =>
+        !def.notSentYet &&
+        (!audience || def.audience === audience) &&
+        (!member || memberGetsNotice(member, def.eventKey)),
     );
     const matrix = visibleCatalog.map((def) => ({
       eventKey: def.eventKey,
@@ -151,6 +170,17 @@ export class NotificationsService {
         createdAt: s.createdAt.toISOString(),
       })),
     };
+  }
+
+  /** plan/53 SD-T45: a member's settings list only the notices they get; null for an owner. */
+  private async shopMember(accountId: string) {
+    const row = await this.prisma.sellerMember.findFirst({
+      where: { accountId, removedAt: null },
+      select: { role: true, permissions: true, seller: { select: { status: true } } },
+    });
+    return row
+      ? { role: row.role, permissions: memberPermissionsNow(row.seller.status, row.permissions) }
+      : null;
   }
 
   async updatePreferences(

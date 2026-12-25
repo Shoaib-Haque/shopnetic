@@ -6,6 +6,7 @@ import { NotificationsService } from './notifications.service.js';
 
 describe('NotificationsService preferences & templates (Batch 16c)', () => {
   it('merges saved preferences with defaults, filters by audience, and computes marketingOptOut', async () => {
+    const memberFind = vi.fn().mockResolvedValue(null);
     const prisma = {
       notificationPreference: {
         findMany: vi.fn().mockResolvedValue([
@@ -25,6 +26,7 @@ describe('NotificationsService preferences & templates (Batch 16c)', () => {
       pushSubscription: {
         findMany: vi.fn().mockResolvedValue([]),
       },
+      sellerMember: { findFirst: memberFind },
     } as object as PrismaService;
 
     const svc = new NotificationsService(prisma);
@@ -45,6 +47,21 @@ describe('NotificationsService preferences & templates (Batch 16c)', () => {
     expect(sellerRes.catalog.every((c) => c.audience === 'seller')).toBe(true);
     expect(sellerRes.catalog.some((c) => c.eventKey === 'seller.order_new')).toBe(true);
     expect(sellerRes.catalog.some((c) => c.eventKey === 'buyer.order_confirmed')).toBe(false);
+
+    // plan/53 SD-T45: a member's settings list only the notices of their areas.
+    memberFind.mockResolvedValue({
+      role: 'finance',
+      permissions: ['seller:finance:read', 'seller.analytics:read'],
+      seller: { status: 'approved' },
+    });
+    const keys = (await svc.getPreferences('acc-1', 'seller')).catalog.map((c) => c.eventKey);
+    expect(keys).toContain('seller.payout_sent');
+    expect(keys).toContain('seller.health_warning');
+    expect(keys).not.toContain('seller.order_new');
+    expect(keys).not.toContain('seller.weekly_digest');
+    expect((await svc.getPreferences('acc-1', 'buyer')).catalog.length).toBe(
+      buyerRes.catalog.length,
+    );
   });
 
   it('versions notification templates, records audit entry, and enqueues test emails', async () => {

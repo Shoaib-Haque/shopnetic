@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import type { SellerOrderBox, SellerOrderDetail } from '@shopnetic/contracts';
 import { Button, StatusBadge, type StatusTone } from '@shopnetic/ui';
 import { Package } from 'lucide-react';
+import { useSellerCan } from '@/features/common/access/seller-access-provider';
 import { boxesToPack, hasSeveralBoxes, isBoxRefunded } from './boxes';
 import { CarrierLabelPanel } from './carrier-label';
 import { LocalTime } from './local-time';
@@ -33,6 +34,7 @@ export function OrderBoxes({
 }) {
   const t = useTranslations('orders');
   const online = useOnline();
+  const canShip = useSellerCan()('seller:shipments:manage');
   if (!hasSeveralBoxes(order)) return null;
   const blocked = actions.busyId !== null || !online;
   const toPack = new Set(boxesToPack(order).map((b) => b.id));
@@ -101,7 +103,7 @@ export function OrderBoxes({
                   {t('actions.packBox', { no: box.boxNo })}
                 </Button>
               ) : null}
-              {box.canSplit ? (
+              {box.canSplit && canShip ? (
                 <Button
                   variant="outline"
                   onClick={() => actions.askSplit({ order, box })}

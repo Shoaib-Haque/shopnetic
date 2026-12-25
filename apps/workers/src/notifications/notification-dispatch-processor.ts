@@ -7,12 +7,15 @@ import {
   REALTIME_NOTIFICATION_CHANNEL,
   findNotificationEventDef,
   isAnonymizedEmail,
+  notificationTypePrefix,
   parentEventKey,
+  sellerNoticePermission,
   type NotificationChannelType,
   type RealtimeNotificationPush,
 } from '@shopnetic/contracts';
 import type { NotificationDispatchJob } from '@shopnetic/events';
 import type { Logger } from '@shopnetic/observability';
+import { noticeMembers } from '../sellers/notice-members.js';
 import type { SmsProvider } from './sms-provider.js';
 
 export interface NotificationDispatchQueueLike {
@@ -161,6 +164,46 @@ function stripSensitiveFields(payload: Record<string, unknown>): Record<string, 
   return clean;
 }
 
+/**
+ * plan/53 SD-T45: a shop notice to the owner also goes to the members who work in that area. Each
+ * member gets an own job, so one address that fails does not hold up the others.
+ */
+async function queueForMembers(
+  deps: NotificationDispatchDeps,
+  data: NotificationDispatchJob,
+): Promise<void> {
+  const permission = sellerNoticePermission(data.eventKey);
+  if (!permission || !deps.dispatchQueue) return;
+  const { emailTo: _ownerAddress, accountIds, ...rest } = data;
+  for (const ownerAccountId of accountIds) {
+    for (const m of await noticeMembers(deps.prisma, { ownerAccountId }, permission)) {
+      if (accountIds.includes(m.accountId)) continue;
+      // Own event id: a member who bought from the shop also gets the buyer's notice of the event.
+      const eventId = `${data.eventId}_member`;
+      await deps.dispatchQueue.add(
+        'dispatch',
+        { ...rest, eventId, accountIds: [m.accountId], memberOfSellerId: m.sellerId },
+        {
+          jobId: `${eventId}_${m.accountId}_${data.eventKey}`.replace(/:/g, '_'),
+          removeOnComplete: 500,
+        },
+      );
+    }
+  }
+}
+
+/** Still a member with that area, now that the notice goes out? */
+async function memberStillGetsIt(
+  deps: NotificationDispatchDeps,
+  sellerId: string,
+  memberAccountId: string | undefined,
+  eventKey: string,
+): Promise<boolean> {
+  const permission = sellerNoticePermission(eventKey);
+  if (!permission || !memberAccountId) return false;
+  return (await noticeMembers(deps.prisma, { sellerId, memberAccountId }, permission)).length > 0;
+}
+
 function isUniqueViolation(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 }
@@ -174,7 +217,8 @@ export function processNotificationDispatchJob(
 
   return async (job) => {
     const now = deps.now ? deps.now() : new Date();
-    const { eventId, eventKey, accountIds, payload, correlationId, emailTo } = job.data;
+    const { eventId, eventKey, accountIds, payload, correlationId, emailTo, memberOfSellerId } =
+      job.data;
     const def = findNotificationEventDef(eventKey);
     const prefEventKey = def?.eventKey ?? parentEventKey(eventKey);
     const channelsToEvaluate: readonly NotificationChannelType[] = def?.channels ?? [
@@ -198,6 +242,12 @@ export function processNotificationDispatchJob(
               select: { number: true, pdfKey: true },
             });
       });
+
+    if (memberOfSellerId) {
+      if (!(await memberStillGetsIt(deps, memberOfSellerId, accountIds[0], eventKey))) return;
+    } else if (job.name !== 'dispatch-deferred') {
+      await queueForMembers(deps, job.data);
+    }
 
     for (const accountId of accountIds) {
       const account = await deps.prisma.account.findUnique({
@@ -309,6 +359,7 @@ export function processNotificationDispatchJob(
                 accountIds: [accountId],
                 payload,
                 correlationId,
+                ...(memberOfSellerId ? { memberOfSellerId } : {}),
                 // The later push must still know when it is too late (plan/49 CM-T38).
                 ...(job.data.pushExpiresAt ? { pushExpiresAt: job.data.pushExpiresAt } : {}),
               },
@@ -412,6 +463,7 @@ export function processNotificationDispatchJob(
                         _onlyChannel: 'email',
                       },
                       correlationId,
+                      ...(memberOfSellerId ? { memberOfSellerId } : {}),
                       ...(emailTo !== undefined ? { emailTo } : {}),
                     },
                     {
@@ -545,7 +597,11 @@ export function processNotificationDispatchJob(
             if (createdRow && deps.redisPub && def) {
               try {
                 const unreadCount = await deps.prisma.notification.count({
-                  where: { accountId, readAt: null },
+                  where: {
+                    accountId,
+                    readAt: null,
+                    type: { startsWith: notificationTypePrefix(def.audience) },
+                  },
                 });
                 const pushMsg: RealtimeNotificationPush = {
                   accountId,

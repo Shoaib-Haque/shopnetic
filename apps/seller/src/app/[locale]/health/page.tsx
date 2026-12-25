@@ -11,6 +11,7 @@ import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
 import { HealthView } from '@/features/health/health-view';
 import { StandingPanel } from '@/features/health/standing-panel';
 import { callSellerApi } from '@/features/seller-api/bridge';
+import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 
 /** Statuses that can read their health (plan/53 SD0: suspended sellers need it to appeal). */
@@ -27,6 +28,7 @@ export default async function SellerHealthPage({
   const { actor, seller } = await getSellerSession();
   if (!actor) redirect(`/${locale}/login?returnTo=/${locale}/health`);
   if (!seller || !HEALTH_STATUSES.has(seller.status)) redirect(`/${locale}`);
+  if (!canOpenArea(seller.access, 'health')) redirect(`/${locale}/dashboard`);
 
   let initial: SellerHealth | null = null;
   let standing: SellerHealthStanding | null = null;

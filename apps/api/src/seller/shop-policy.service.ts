@@ -91,8 +91,8 @@ export class ShopPolicyService {
     private readonly audit: AuditService,
   ) {}
 
-  /** The actor's approved shop; a member needs `seller:policies:manage`. */
-  async ownSellerId(actor: Actor): Promise<string> {
+  /** The actor's approved shop; a member needs `seller:policies:manage`, or one of `readers`. */
+  async ownSellerId(actor: Actor, ...readers: Permission[]): Promise<string> {
     const seller = await this.prisma.seller.findUnique({
       where: ownSellerWhere(actor),
       select: { id: true, status: true, deletedAt: true },
@@ -102,7 +102,7 @@ export class ShopPolicyService {
         detail: 'Seller is not approved or not found',
       });
     }
-    assertMemberCan(actor, seller.id, Permission.SELLER_POLICIES_MANAGE);
+    assertMemberCan(actor, seller.id, Permission.SELLER_POLICIES_MANAGE, ...readers);
     return seller.id;
   }
 

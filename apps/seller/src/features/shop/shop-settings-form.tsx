@@ -6,6 +6,7 @@ import Link from 'next/link';
 import type { Shop } from '@shopnetic/contracts';
 import { Button, buttonVariants, Input, Field, Switch, Spinner, notify } from '@shopnetic/ui';
 import { Palmtree, AlertTriangle, ArrowLeft, RefreshCw } from 'lucide-react';
+import { useSellerCan } from '@/features/common/access/seller-access-provider';
 
 interface ShopSettingsFormProps {
   initialShop: Shop;
@@ -14,6 +15,7 @@ interface ShopSettingsFormProps {
 
 export function ShopSettingsForm({ initialShop, locale }: ShopSettingsFormProps) {
   const t = useTranslations('shop');
+  const can = useSellerCan();
 
   const [shop, setShop] = useState<Shop>(initialShop);
   const [displayName, setDisplayName] = useState(initialShop.displayName);
@@ -153,12 +155,14 @@ export function ShopSettingsForm({ initialShop, locale }: ShopSettingsFormProps)
           <span className="pb-2 text-sm font-medium text-foreground border-b-2 border-primary">
             Store Profile
           </span>
-          <Link
-            href={`/${locale}/settings/kyc`}
-            className="pb-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors border-b-2 border-transparent"
-          >
-            Identity & KYC Verification
-          </Link>
+          {can('owner') ? (
+            <Link
+              href={`/${locale}/settings/kyc`}
+              className="pb-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors border-b-2 border-transparent"
+            >
+              Identity & KYC Verification
+            </Link>
+          ) : null}
         </div>
       </div>
 

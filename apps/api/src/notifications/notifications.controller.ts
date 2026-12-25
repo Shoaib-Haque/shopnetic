@@ -73,8 +73,10 @@ export class NotificationsController {
   async unreadCount(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
+    @Query('audience') audienceRaw?: unknown,
   ): Promise<{ data: NotificationUnreadCount; meta: { requestId: string } }> {
-    return ok(req, await this.notifications.unreadCount(actor.accountId));
+    const audience = notificationAudienceSchema.optional().parse(audienceRaw);
+    return ok(req, await this.notifications.unreadCount(actor.accountId, audience));
   }
 
   @Post('read')

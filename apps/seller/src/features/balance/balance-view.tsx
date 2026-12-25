@@ -13,6 +13,7 @@ import {
   type SellerStripePayouts,
 } from '@shopnetic/contracts';
 import { Button, Skeleton, StatusBadge } from '@shopnetic/ui';
+import { useCanOpenArea, useSellerCan } from '@/features/common/access/seller-access-provider';
 import { getPayoutOverview, payoutErrorOf, type PayoutLoadError } from './payout-api';
 import { PayoutList } from './payout-list';
 import { PayoutOverview } from './payout-overview';
@@ -36,6 +37,9 @@ export function BalanceView({
   openTerms?: boolean;
 }) {
   const t = useTranslations('balance');
+  const canOpenArea = useCanOpenArea();
+  // plan/53 SD-T46: Stripe and the payout terms are the owner's.
+  const isOwner = useSellerCan()('owner');
   const [tab, setTab] = useState<BalanceTab>('all');
   const bucket: SellerBalanceBucket = tab === 'payouts' || tab === 'statements' ? 'all' : tab;
   const [overview, setOverview] = useState<SellerPayoutOverview | null>(null);
@@ -123,7 +127,7 @@ export function BalanceView({
     if (tab !== 'payouts' && tab !== 'statements') void load(bucket);
   }, [tab, bucket, load]);
 
-  const termsPending = overview?.terms ? !overview.terms.accepted : false;
+  const termsPending = isOwner && overview?.terms ? !overview.terms.accepted : false;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
@@ -132,11 +136,13 @@ export function BalanceView({
         <p className="mt-1 text-sm text-muted-foreground">{t('subtitle')}</p>
       </div>
 
-      <StripePayoutsCard
-        locale={locale}
-        initialPayouts={initialPayouts}
-        {...(sellerCountry ? { country: sellerCountry } : {})}
-      />
+      {isOwner ? (
+        <StripePayoutsCard
+          locale={locale}
+          initialPayouts={initialPayouts}
+          {...(sellerCountry ? { country: sellerCountry } : {})}
+        />
+      ) : null}
 
       {termsPending ? (
         <div
@@ -155,7 +161,7 @@ export function BalanceView({
         <PayoutOverview
           overview={overview}
           locale={locale}
-          onOpenTerms={() => setTermsOpen(true)}
+          onOpenTerms={isOwner ? () => setTermsOpen(true) : null}
         />
       ) : overviewError ? (
         <div className="space-y-3 rounded-lg border p-6 text-center text-sm text-muted-foreground">
@@ -262,7 +268,7 @@ export function BalanceView({
                         {' · '}
                       </>
                     ) : null}
-                    {e.returnInfo ? (
+                    {e.returnInfo && canOpenArea('returns') ? (
                       <Link
                         href={`/${locale}/returns`}
                         className="underline underline-offset-2 hover:text-foreground"
@@ -271,15 +277,17 @@ export function BalanceView({
                           ? t('order', { number: e.orderNumber })
                           : e.returnInfo.returnNumber}
                       </Link>
-                    ) : e.orderNumber ? (
+                    ) : e.orderNumber && !e.returnInfo && canOpenArea('orders') ? (
                       <Link
                         href={`/${locale}/orders/${e.refId}`}
                         className="underline underline-offset-2 hover:text-foreground"
                       >
                         {t('order', { number: e.orderNumber })}
                       </Link>
+                    ) : e.orderNumber ? (
+                      t('order', { number: e.orderNumber })
                     ) : (
-                      e.refId
+                      (e.returnInfo?.returnNumber ?? e.refId)
                     )}
                     {' · '}
                     {new Date(e.createdAt).toLocaleString(locale)}
@@ -316,12 +324,14 @@ export function BalanceView({
         </div>
       )}
 
-      <PayoutTermsDialog
-        open={termsOpen}
-        locale={locale}
-        onClose={() => setTermsOpen(false)}
-        onAccepted={() => void loadOverview()}
-      />
+      {isOwner ? (
+        <PayoutTermsDialog
+          open={termsOpen}
+          locale={locale}
+          onClose={() => setTermsOpen(false)}
+          onAccepted={() => void loadOverview()}
+        />
+      ) : null}
     </div>
   );
 }

@@ -21,6 +21,7 @@ import {
   type RangeValidationError,
   type ReportPreset,
 } from './format';
+import { useSellerCan } from '@/features/common/access/seller-access-provider';
 import { ReportCsvButton } from './report-csv-button';
 import { ReportTiles } from './report-tiles';
 import {
@@ -98,6 +99,10 @@ export function SellerReportsView({
   downloadCsv = downloadSellerReportCsv,
 }: SellerReportsViewProps) {
   const t = useTranslations('reports');
+  const can = useSellerCan();
+  const tabs = (['sales', 'products', 'traffic', 'money'] as const).filter((tabKey) =>
+    can(tabKey === 'money' ? 'seller:finance:read' : 'seller.analytics:read'),
+  );
 
   const [tab, setTab] = useState<ReportTab>(initialTab);
   const [from, setFrom] = useState(initialFrom);
@@ -370,7 +375,7 @@ export function SellerReportsView({
         aria-label={t('title')}
         className="flex flex-wrap items-center gap-2 border-b pb-2"
       >
-        {(['sales', 'products', 'traffic', 'money'] as const).map((tabKey) => (
+        {tabs.map((tabKey) => (
           <button
             key={tabKey}
             type="button"

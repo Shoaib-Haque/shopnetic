@@ -1,6 +1,6 @@
 # 53 — Seller depth (health, enforcement, sub-accounts, policies, traffic, digests)
 
-Status: **Draft 2026-12-24.** Owner decisions SD-D1 to SD-D10 taken 2026-12-24; proposals SD-P1 to SD-P12 accepted 2026-12-24 when the owner said "start". SD0 and SD1 built and checked on review 2026-12-24 (rows open: see change log); SD1-fix checked on review 2026-12-24. SD2 (shop policies) and SD2-fix checked on review 2026-12-24. SD3 (traffic report) built 2026-12-25, checked on review 2026-12-25 except the 04:40 UTC run on its own schedule. SD4 (weekly digest, Excel) and SD5 (team backend) built 2026-12-25, checked on review the same day (rows open: see change log); the team pages come with SD6.
+Status: **Draft 2026-12-24.** Owner decisions SD-D1 to SD-D10 taken 2026-12-24; proposals SD-P1 to SD-P12 accepted 2026-12-24 when the owner said "start". SD0 and SD1 built and checked on review 2026-12-24 (rows open: see change log); SD1-fix checked on review 2026-12-24. SD2 (shop policies) and SD2-fix checked on review 2026-12-24. SD3 (traffic report) built 2026-12-25, checked on review 2026-12-25 except the 04:40 UTC run on its own schedule. SD4 (weekly digest, Excel) and SD5 (team backend) built 2026-12-25, checked on review the same day (rows open: see change log); SD6 (team pages, menus by access, notices for members) built 2026-12-25, not yet checked on review.
 Roadmap: `21` Phase 2b #7. Builds on `05` sections 7, 8, 11.1, 11.5; `30` reports; `43` seller
 management; `03` RBAC; `52` view and search capture.
 
@@ -259,12 +259,32 @@ added by the owner.
   while they were a member count. Hidden rows can make a page shorter than its limit.
 - SD-T44 (SD5, built) **Messages and notices.** Live chat updates and "typing" reach the owner and
   every member with the messages tick; a messaging limit on the owner also stops members. Invite and
-  removal are emails. Bell, push and order emails still go to the owner only until SD6 (SD-T45).
+  removal are emails. Bell, push and order emails for members: SD-T45.
 
-- SD-T45 (SD6, owner yes 2026-12-25, answers SD-Q11) **Notices for members.** Members also get the
+- SD-T45 (SD6, built; owner yes 2026-12-25, answers SD-Q11) **Notices for members.** Members also get the
   shop's bell, push and email notices for the areas they have ticked (new order: orders; new message:
   messages; payout: finance; and so on). Each member has their own notification settings. Notices
-  about owner-only matters (Stripe, KYC, team) stay with the owner. Not built yet; part of SD6.
+  about owner-only matters (Stripe, KYC, team) stay with the owner. One typed map in contracts says
+  which tick each seller event needs; a test fails when a new seller event is missing from it. Each
+  member gets a separate job, and access is checked again at send time (also after quiet hours). A
+  suspended or offboarding shop follows SD-T41; suspended, banned or deletion-set accounts get
+  nothing. The seller portal and the storefront bell each list and count only their own notices.
+  A member's settings show only their events; the Monday email only for a Manager with the reports tick.
+- SD-T46 (SD6, built) **Portal by access.** `features/common/access/seller-areas.ts` says which ticks
+  open each area; menu, pages and buttons all read it. No access data means the owner. A page outside
+  the ticks sends the person to the dashboard, also by direct address; bell links do the same.
+  Parts of a page a member may not use are neither shown nor loaded (Stripe and payout terms on
+  Balance, review tabs, chat polling, label and box buttons). The API stays the real guard.
+- SD-T47 (SD6, built) **Team page** `/[locale]/settings/team`, owner only: members, open invites,
+  invite, change access, send again, cancel, remove (asks first), activity with "Load more". While
+  the shop is suspended it only shows the team and removes people or invites. If the server cannot
+  read the team (expired access token), the page reads it itself.
+- SD-T48 (SD6, built) **Invite page** `/[locale]/team-invite?token=…`: sign-in on the same page, so
+  the token never goes into another address; the page sends no referrer, is not stored and not
+  indexed; "Create an account" opens the storefront (`STOREFRONT_URL`) without the token.
+- SD-T49 (SD6, fixes to SD5) Team activity missed offers, stock and warehouses (real action names are
+  `offer.*`, `stock.*`, `warehouse.*`); now listed. `GET /seller/v1/me/policy` is also readable with
+  the catalog tick (the offer form starts from the shop's handling time).
 
 ## 6. Batches (draft)
 
@@ -356,7 +376,7 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - E7 Monday email: a shop with a sale last week or open work gets one email with last week's sales against the week before, the to-do list, account health and links; a shop with neither gets none; a shop with the switch off gets none.
 - E8 Running the job twice in one week sends no second email.
 
-### Group F — Team access (SD5 backend; the team pages and menus are tested with SD6)
+### Group F — Team access (SD5 backend, SD6 pages)
 
 - F1 The owner still opens every seller page as before (orders, returns, messages, reviews, offers, proposals, warehouses, volume prices, coupons, tiers, deals, campaigns, reports, balance, health, settings).
 - F2 Invite by email: one email with the shop's name, the role and a link; a second invite to the same address makes the first link stop working.
@@ -365,6 +385,13 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - F5 A changed role works on the member's next click; a removed member loses the shop at once, gets an email and stays signed in as a buyer.
 - F6 Team activity shows who did what, without the member's own shopping.
 - F7 Monday email also reaches Managers; a new buyer message appears live for a member with the messages tick.
+- F8 Team page: invite form checks the email (empty, the owner's own); a double click sends one invite; the role fills the ticks, changing them shows "Own access"; "Send again" makes the old link stop working; "Cancel invite" and "Remove" ask first.
+- F9 Invite page: signed out (sign-in with the invited email filled in), right account (Accept → dashboard, no token in the address), wrong account, expired, used, invalid or missing link, account that already has a shop.
+- F10 Each of the five roles sees only its own menu; every other page by direct address goes to the dashboard; no refused (403) calls in the background. Order page: "Message buyer" only with the messages tick; label and box buttons only with the shipments tick.
+- F11 Two people change the same member: the second sees "Somebody changed this meanwhile…" with the fresh values and can save again.
+- F12 Suspended shop: the owner can view and remove, not invite or change; an orders member sees only Orders.
+- F13 A notice (bell, push, email) reaches the owner and the members with that tick, nobody else; the click opens the right page; buyer notices do not show in the seller bell.
+- F14 Team page, access dialog and invite page in dark mode and at 375 px width: no sideways scroll.
 
 ### Loading, Error & Network Resiliency
 
@@ -386,6 +413,9 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - R-E1 Delay on a report export: the clicked button shows a spinner, both buttons are disabled, a double click sends one request.
 - R-E2 Fault 500 on an export: the usual download error under the buttons; the report stays. Offline: "You appear to be offline…".
 - R-E3 Over 50,000 rows as Excel: "Too many rows for Excel. Download the CSV or pick a shorter period."; the CSV of the same range works.
+- R-F1 Delay on `/seller/v1/team`: activity skeleton; "Send invite" is disabled while sending; the invite page shows a skeleton until it loads.
+- R-F2 Fault 500: team page "Something went wrong. Please try again." with "Try again" for team and activity; invite page "We could not open the invite" with "Try again"; both work after the fault is gone. A failed action keeps the page as it was.
+- R-F3 Offline on remove or accept: "You are offline. Check your connection and try again."; the dialog or button stays for another try.
 
 ## 8. Change log
 
@@ -406,3 +436,4 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - 2026-12-25 — SD5 built (not yet checked on review): migration `20270129100000_seller_team`, four seller permissions, member access read per request, one acting-seller lookup on every seller route, team and invite routes, team activity, invite and removal emails, Managers in the Monday email, members' own visits left out of traffic, live chat for members; SD-T37 to SD-T44, UI tests Group F, SD-Q11 opened. Tests on scratch databases: 24 seller areas × 12 ticks plus the owner, invites, limits under parallel requests, suspension, removal. Checked on main with a scratch database: F1 in Chrome; F2 to F6 over the live API (roles orders and finance; no team pages yet). Not run live: F7. The invite link opens a page that comes with SD6, so do not send real invites before it.
 - 2026-12-25 — SD-Q11 answered by the owner: yes, members get notices for their own areas, built with SD6 (SD-T45).
 - 2026-12-25 — Checked on review (commit `75cdf9b8`). **SD3:** the `seller-traffic` job run by hand through the review worker filled the past days; the Traffic tab shows them. Open: the 04:40 UTC run on its own schedule (the apps were off at that time). **SD4:** E1 and E3 (offers) through the API, same number of rows in CSV and Excel; E2 pass after the review statement files were rebuilt (the files were gone from the disk since 2026-12-08, so PDF and CSV failed too); E4 only the admin Sales tab; E5, E6 pass; E7 pass by a hand-started job (4 emails, one to a Manager; not looked at: a shop with neither sales nor open work); E8 pass. Open: E3 campaign results (the test shop has no campaign), the rest of E4, the Monday run on its schedule. **SD5:** F1 pass (19 pages, Stripe on); F2 pass except the second invite to the same address; F3 pass for the wrong account (shop owner and member of another shop: automated tests only); F4 pass (five roles × 21 areas, API); F5, F7 pass; F6 pass for team actions. Seen for SD6: a member's menu still shows every area, and the Balance page calls Stripe status for a Manager (403). Seen for the fix list: a statement whose file is gone answers 500 instead of a clear message.
+- 2026-12-25 — SD6 built (not yet checked on review), no migration: notices for members, menus and pages by access, team page, invite page; SD-T45 to SD-T49, F8 to F14, R-F1 to R-F3. Checked in Chrome on main with a scratch database: F1, F4, F8 to F12, F14, R-F1 to R-F3 pass; F13 bell only (one notice written by hand; the sending to members is covered by integration tests). Not run live: a real push or email to a member, the label and box buttons (no carrier zone in the test data), F7. Wait for the review check before sending real invites.

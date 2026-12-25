@@ -26,6 +26,7 @@ import {
   notify,
 } from '@shopnetic/ui';
 import { ExternalLink, Truck } from 'lucide-react';
+import { useSellerCan } from '@/features/common/access/seller-access-provider';
 import { OrdersApiError, boxLabelLink } from './api';
 import { isLabelInProgress } from './boxes';
 import { orderErrorKey } from './error-copy';
@@ -365,13 +366,15 @@ export function CarrierLabelPanel({
   const t = useTranslations('orders.labels');
   const locale = useLocale();
   const online = useOnline();
+  const canShip = useSellerCan()('seller:shipments:manage');
   const { opening, openFile } = useLabelFile(() => boxLabelLink(order.id, box.id));
   const blocked = actions.busyId !== null || !online;
   const label = box.label;
   const target = { order, box };
   const named = order.boxes.length > 1;
 
-  const canGet = box.status === 'waiting' && order.status !== 'pending' && !isLabelInProgress(box);
+  const canGet =
+    canShip && box.status === 'waiting' && order.status !== 'pending' && !isLabelInProgress(box);
 
   return (
     <div
@@ -435,7 +438,7 @@ export function CarrierLabelPanel({
             {label?.status === 'failed' ? t('tryAgain') : t('get')}
           </Button>
         ) : null}
-        {label?.status === 'bought' && label.hasFile ? (
+        {canShip && label?.status === 'bought' && label.hasFile ? (
           <Button
             variant="outline"
             onClick={() => void openFile()}
@@ -450,7 +453,7 @@ export function CarrierLabelPanel({
         {label?.status === 'bought' && !label.hasFile ? (
           <p className="text-muted-foreground">{t('fileComing')}</p>
         ) : null}
-        {label?.status === 'bought' && box.status === 'packed' ? (
+        {canShip && label?.status === 'bought' && box.status === 'packed' ? (
           <Button
             variant="outline"
             onClick={() => actions.askVoid(target)}

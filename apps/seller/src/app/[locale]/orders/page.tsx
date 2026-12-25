@@ -8,6 +8,7 @@ import { canSeeOrders } from '@/features/orders/access';
 import { parseOrdersPage } from '@/features/orders/api';
 import { OrdersView } from '@/features/orders/orders-view';
 import { callSellerApi } from '@/features/seller-api/bridge';
+import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 
 interface OrdersPageProps {
@@ -25,6 +26,7 @@ export default async function OrdersPage({ params, searchParams }: OrdersPagePro
   if (!actor) redirect(`/${locale}/login?returnTo=/${locale}/orders`);
   if (!seller || !seller.shop) redirect(`/${locale}/onboarding`);
   if (!canSeeOrders(seller.status)) redirect(`/${locale}/onboarding/status`);
+  if (!canOpenArea(seller.access, 'orders')) redirect(`/${locale}/dashboard`);
 
   const { tab, q } = await searchParams;
   const parsed = sellerOrdersListQuerySchema.safeParse({ tab, q });

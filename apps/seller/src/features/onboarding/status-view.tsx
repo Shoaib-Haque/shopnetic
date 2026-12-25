@@ -6,6 +6,8 @@ import type { SellerWithShop } from '@shopnetic/contracts';
 import { StatusBadge, buttonVariants } from '@shopnetic/ui';
 import { Clock, XCircle, CheckCircle, ShieldAlert, Store, ArrowRight, Mail } from 'lucide-react';
 
+import { useCanOpenArea } from '@/features/common/access/seller-access-provider';
+
 interface StatusViewProps {
   seller: SellerWithShop;
   locale: string;
@@ -13,6 +15,7 @@ interface StatusViewProps {
 
 export function StatusView({ seller, locale }: StatusViewProps) {
   const t = useTranslations('onboarding');
+  const canOpenArea = useCanOpenArea();
 
   const formattedDate = new Date(seller.updatedAt).toLocaleDateString(locale, {
     year: 'numeric',
@@ -161,12 +164,14 @@ export function StatusView({ seller, locale }: StatusViewProps) {
           <p className="text-sm text-muted-foreground">{t('suspendedDescription')}</p>
           <p className="text-sm text-muted-foreground">{t('suspendedOrders')}</p>
         </div>
-        <Link
-          href={`/${locale}/orders`}
-          className={buttonVariants({ variant: 'primary', size: 'md' })}
-        >
-          {t('openOrders')}
-        </Link>
+        {canOpenArea('orders') ? (
+          <Link
+            href={`/${locale}/orders`}
+            className={buttonVariants({ variant: 'primary', size: 'md' })}
+          >
+            {t('openOrders')}
+          </Link>
+        ) : null}
         <a
           href="mailto:compliance@shopnetic.com"
           className={buttonVariants({ variant: 'outline', size: 'md' })}

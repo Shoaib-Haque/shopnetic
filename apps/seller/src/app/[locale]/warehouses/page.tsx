@@ -3,6 +3,7 @@ import { setRequestLocale } from 'next-intl/server';
 import { cookies } from 'next/headers';
 import type { Warehouse } from '@shopnetic/contracts';
 import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
+import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { WarehouseList } from '@/features/warehouses/warehouse-list';
@@ -28,6 +29,7 @@ export default async function WarehousesPage({ params }: WarehousesPageProps) {
   if (seller.status !== 'approved') {
     redirect(`/${locale}/onboarding/status`);
   }
+  if (!canOpenArea(seller.access, 'warehouses')) redirect(`/${locale}/dashboard`);
 
   const jar = await cookies();
   const token = jar.get(ACCESS_COOKIE)?.value ?? '';

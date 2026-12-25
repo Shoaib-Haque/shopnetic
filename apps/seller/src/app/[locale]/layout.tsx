@@ -5,6 +5,7 @@ import { setRequestLocale } from 'next-intl/server';
 import { Toaster } from '@shopnetic/ui';
 import { routing } from '@/i18n/routing';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
+import { SellerAccessProvider } from '@/features/common/access/seller-access-provider';
 import { SellerShell } from '@/features/common/shell/seller-shell';
 import { PublicHeader } from '@/features/common/shell/public-header';
 import { OfflineIndicator } from '@/features/common/offline-indicator';
@@ -31,9 +32,11 @@ export default async function LocaleLayout({
       <body className="min-h-screen bg-background font-sans antialiased text-foreground">
         <NextIntlClientProvider>
           {actor ? (
-            <SellerShell actor={actor} seller={seller} locale={locale}>
-              {children}
-            </SellerShell>
+            <SellerAccessProvider access={seller?.access}>
+              <SellerShell actor={actor} seller={seller} locale={locale}>
+                {children}
+              </SellerShell>
+            </SellerAccessProvider>
           ) : (
             <div className="relative flex min-h-screen flex-col">
               <PublicHeader locale={locale} />

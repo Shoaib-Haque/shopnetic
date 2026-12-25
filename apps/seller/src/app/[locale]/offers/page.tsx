@@ -3,6 +3,7 @@ import { setRequestLocale } from 'next-intl/server';
 import { cookies } from 'next/headers';
 import { shopPolicyResponseSchema, type Offer, type Warehouse } from '@shopnetic/contracts';
 import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
+import { canOpenArea, sellerCan } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { OfferList } from '@/features/offers/offer-list';
@@ -32,6 +33,7 @@ export default async function OffersPage({ params, searchParams }: OffersPagePro
   if (seller.status !== 'approved') {
     redirect(`/${locale}/onboarding/status`);
   }
+  if (!canOpenArea(seller.access, 'offers')) redirect(`/${locale}/dashboard`);
 
   const jar = await cookies();
   const token = jar.get(ACCESS_COOKIE)?.value ?? '';
@@ -45,12 +47,15 @@ export default async function OffersPage({ params, searchParams }: OffersPagePro
       // Same list as the "All Offers" tab (the API default is active only), so ?digital= finds an offer under review.
       callSellerApi('/offers?status=all', { method: 'GET', accessToken: token }),
       callSellerApi('/warehouses', { method: 'GET', accessToken: token }),
-      callSellerApi('/me/policy', { method: 'GET', accessToken: token }),
+      // Only the offer form needs it, and that is for catalog people.
+      sellerCan(seller.access, 'seller:catalog:manage')
+        ? callSellerApi('/me/policy', { method: 'GET', accessToken: token })
+        : null,
     ]);
     // plan/53 SD-T21: new offers start at the policy's handling time.
-    const policyBody: unknown = policyRes.body;
+    const policyBody: unknown = policyRes?.body;
     const policy = shopPolicyResponseSchema.safeParse(
-      policyRes.status === 200 &&
+      policyRes?.status === 200 &&
         typeof policyBody === 'object' &&
         policyBody !== null &&
         'data' in policyBody

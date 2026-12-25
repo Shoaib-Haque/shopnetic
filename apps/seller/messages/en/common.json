@@ -254,7 +254,8 @@
       "bogoDeals": "Buy X get Y",
       "volumePrices": "Volume prices",
       "campaigns": "Campaigns",
-      "health": "Account health"
+      "health": "Account health",
+      "team": "Team"
     },
     "shell": {
       "openMenu": "Open menu",
@@ -280,7 +281,8 @@
     "signingIn": "Signing in...",
     "invalidCredentials": "Invalid email or password",
     "loginError": "Unable to sign in. Please check your credentials.",
-    "networkError": "Network error. Please try again."
+    "networkError": "Network error. Please try again.",
+    "emailNotVerified": "Confirm your email address first: open the link we sent you when you created the account."
   },
   "onboarding": {
     "step1Nav": "Legal Entity",
@@ -2367,6 +2369,246 @@
       "monthsInvalid": "Enter a whole number of months from 1 to 36.",
       "contactDetails": "Remove emails, phone numbers, links and social handles. Buyers contact you through Shopnetic messages.",
       "tooLong": "This text is too long."
+    }
+  },
+  "team": {
+    "title": "Team",
+    "subtitle": "Let other people work in your shop with their own sign-in. Payout details, identity papers and this page stay with you.",
+    "suspendedNote": "Your shop is not active right now. You can remove people, but not invite anybody or change their access.",
+    "yourRole": "Your role in this shop: {role}",
+    "members": "Members",
+    "owner": "Owner",
+    "count": "{used} of {max} places used",
+    "noMembers": "Nobody else works in your shop yet.",
+    "openInvites": "Open invites",
+    "joined": "Joined {date}",
+    "expiresOn": "The link works until {date}",
+    "expiredOn": "The link stopped working on {date}",
+    "expired": "Expired",
+    "changedAccess": "Own access",
+    "role": "Role",
+    "access": "What this person may do",
+    "accessHint": "The role fills these in; change them if you need to.",
+    "accessRequired": "Choose at least one.",
+    "cancel": "Cancel",
+    "keep": "Go back",
+    "close": "Close",
+    "retry": "Try again",
+    "loading": "Loading",
+    "roles": {
+      "manager": "Manager",
+      "orders": "Orders",
+      "catalog": "Catalog",
+      "finance": "Finance",
+      "support": "Support"
+    },
+    "roleHints": {
+      "manager": "Everything except payout details, identity papers and the team.",
+      "orders": "Orders, carrier labels and returns.",
+      "catalog": "Offers, stock, warehouses and digital goods.",
+      "finance": "Balance, payouts, statements and reports.",
+      "support": "Messages, reviews, questions and returns."
+    },
+    "permissions": {
+      "seller_order_fulfil": "Orders",
+      "seller_shipments_manage": "Carrier labels and split boxes",
+      "seller_returns_manage": "Returns and disputes",
+      "seller_messages_reply": "Messages, reviews and questions",
+      "seller_catalog_manage": "Offers, stock and warehouses",
+      "seller_digital_manage": "Digital goods",
+      "coupon_seller_manage": "Coupons and deals",
+      "seller_campaigns_join": "Campaigns",
+      "seller_analytics_read": "Reports and account health",
+      "seller_finance_read": "Balance, payouts and money report",
+      "seller_policies_manage": "Shop policies",
+      "shop_manage": "Shop profile and address"
+    },
+    "invite": {
+      "open": "Invite a person",
+      "title": "Invite a person",
+      "body": "We email them a link. It works for {days} days.",
+      "email": "Email address",
+      "emailInvalid": "Enter a valid email address.",
+      "submit": "Send invite",
+      "done": "Invite sent to {email}.",
+      "resend": "Send again",
+      "resendNamed": "Send the invite to {email} again"
+    },
+    "edit": {
+      "open": "Change access",
+      "openNamed": "Change access of {email}",
+      "title": "Change access",
+      "body": "{email} sees the change the next time they open a page.",
+      "submit": "Save",
+      "done": "Access of {email} saved."
+    },
+    "remove": {
+      "open": "Remove",
+      "openNamed": "Remove {email}",
+      "title": "Remove this person?",
+      "body": "{email} loses access to your shop right away. We tell them by email. You can invite them again later.",
+      "confirm": "Remove",
+      "done": "{email} was removed."
+    },
+    "cancelInvite": {
+      "open": "Cancel invite",
+      "openNamed": "Cancel the invite for {email}",
+      "title": "Cancel this invite?",
+      "body": "The link we sent to {email} stops working.",
+      "confirm": "Cancel invite",
+      "done": "Invite cancelled."
+    },
+    "activity": {
+      "title": "Team activity",
+      "hint": "What you and your team did in the shop.",
+      "empty": "Nothing here yet.",
+      "loadMore": "Load more",
+      "other": "Other change in the shop",
+      "byOwner": "{email} (owner)",
+      "viewOrder": "Open order",
+      "actions": {
+        "seller": {
+          "created": "Opened the shop",
+          "create": "Opened the shop",
+          "status_change": "Shop status changed",
+          "status_changed": "Shop status changed",
+          "shop_update": "Changed the shop profile",
+          "business_address_update": "Changed the business address",
+          "kyc_document_submitted": "Sent an identity document",
+          "policy_updated": "Changed the shop policies",
+          "order_settings_updated": "Changed the order settings",
+          "appeal_sent": "Sent an appeal",
+          "member_invited": "Invited a person to the team",
+          "member_invite_resent": "Sent an invite again",
+          "member_invite_cancelled": "Cancelled an invite",
+          "member_joined": "Joined the team",
+          "member_updated": "Changed a member's role or access",
+          "member_removed": "Removed a member"
+        },
+        "offer": {
+          "create": "Added an offer",
+          "update": "Changed an offer",
+          "update_queued_for_review": "Changed an offer (sent to review)",
+          "delete": "Deleted an offer",
+          "restore": "Restored an offer"
+        },
+        "stock": {
+          "update": "Changed stock"
+        },
+        "warehouse": {
+          "create": "Added a warehouse",
+          "update": "Changed a warehouse",
+          "delete": "Deleted a warehouse"
+        },
+        "inventory": {
+          "bulk_import_queued": "Started a file import of offers"
+        },
+        "catalog": {
+          "product_created": "Proposed a product",
+          "product_updated": "Changed a product",
+          "product_options_changed": "Changed product options",
+          "product_resubmitted": "Sent a product to review again",
+          "product_kind_changed": "Changed a product type",
+          "product_deleted": "Deleted a product",
+          "variant_created": "Added a product variant",
+          "variant_updated": "Changed a product variant",
+          "variant_deleted": "Deleted a product variant",
+          "media_created": "Added a product photo or video",
+          "media_updated": "Changed a product photo or video",
+          "media_deleted": "Deleted a product photo or video",
+          "media_reordered": "Reordered product photos",
+          "draft_created": "Suggested a product change",
+          "draft_updated": "Changed a suggested product change",
+          "draft_cancelled": "Withdrew a suggested product change"
+        },
+        "coupons": {
+          "coupon_created": "Created a coupon",
+          "coupon_updated": "Changed a coupon",
+          "coupon_paused": "Paused a coupon",
+          "coupon_resumed": "Resumed a coupon",
+          "spend_tier_created": "Created a spend tier",
+          "spend_tier_updated": "Changed a spend tier",
+          "spend_tier_paused": "Paused a spend tier",
+          "spend_tier_resumed": "Resumed a spend tier",
+          "bogo_deal_created": "Created a buy X get Y deal",
+          "bogo_deal_updated": "Changed a buy X get Y deal",
+          "bogo_deal_paused": "Paused a buy X get Y deal",
+          "bogo_deal_resumed": "Resumed a buy X get Y deal",
+          "volume_price_created": "Created a volume price",
+          "volume_price_updated": "Changed a volume price",
+          "volume_price_paused": "Paused a volume price",
+          "volume_price_resumed": "Resumed a volume price",
+          "coupon_accepted": "Accepted a shared coupon",
+          "coupon_stopped": "Stopped a shared coupon",
+          "volume_price_deleted": "Deleted a volume price",
+          "volume_price_restored": "Restored a volume price"
+        },
+        "campaign": {
+          "entry_removed": "Took an offer out of a campaign"
+        },
+        "orders": {
+          "suborder_confirmed": "Confirmed an order",
+          "suborder_packed": "Packed an order",
+          "suborder_cancelled": "Cancelled an order",
+          "suborder_returning": "An order is coming back",
+          "suborder_returned": "Took an undelivered order back",
+          "box_cancelled": "Cancelled a box",
+          "box_split": "Split a box"
+        },
+        "returns": {
+          "cancelled": "Cancelled a return"
+        }
+      }
+    },
+    "errors": {
+      "offline": "You are offline. Check your connection and try again.",
+      "generic": "Something went wrong. Please try again.",
+      "changed": "Somebody changed this meanwhile. Check the values below and save again.",
+      "full": "All places are used. Remove a person or cancel an invite first.",
+      "alreadyMember": "This person is already in your team.",
+      "gone": "This person or invite is no longer in your team.",
+      "email": "This email address cannot be invited. Your own address does not need an invite.",
+      "notApproved": "Your shop is not active, so you cannot give access right now.",
+      "rateLimited": "Too many tries. Please wait a while and try again.",
+      "signedOut": "You are signed out. Sign in and try again."
+    },
+    "invitePage": {
+      "metaTitle": "Team invite — Shopnetic Seller",
+      "title": "Join {shop}",
+      "body": "You are invited to work in this shop. Your role: {role}. The invite is for {email}.",
+      "expires": "The invite works until {date}.",
+      "accept": "Accept invite",
+      "joined": "You are now in the team of {shop}.",
+      "noAccount": "No Shopnetic account yet? Create one with {email}, confirm the address, then open the link from the invite email again.",
+      "createAccount": "Create an account",
+      "openPortal": "Open the seller portal",
+      "signOut": "Sign out and use the other account",
+      "signOutFailed": "Could not sign out. Please try again.",
+      "signOutOffline": "You are offline. Check your connection and try again.",
+      "invalid": {
+        "title": "This invite does not work",
+        "body": "It was cancelled or replaced by a newer one, or the link is not complete. Use the link from the newest email, or ask the shop owner for a new invite."
+      },
+      "expired": {
+        "title": "This invite has expired",
+        "body": "Ask the shop owner to send it again."
+      },
+      "accepted": {
+        "title": "This invite was already used",
+        "body": "If it was you, open the seller portal."
+      },
+      "hasShop": {
+        "title": "This account already has a shop",
+        "body": "An account can work in one shop only. Ask the owner to invite another email address of yours."
+      },
+      "wrongAccount": {
+        "title": "This invite is for another account",
+        "body": "It was sent to {email}, but you are signed in as {current}."
+      },
+      "unavailable": {
+        "title": "We could not open the invite",
+        "body": "Check your connection and try again."
+      }
     }
   }
 }

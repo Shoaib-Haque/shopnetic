@@ -7,5 +7,9 @@ Seller panel. Next.js (App Router). Readable route paths (`/dashboard`,
 pnpm --filter @shopnetic/seller dev     # http://localhost:3001
 ```
 
-Skeleton: one localized landing page. Auth + shop/catalog/order tools land in
-Phase 2 (`plan/21`).
+Access: the owner sees everything, a shop member only the areas of their ticks
+(`src/features/common/access/seller-areas.ts`, `plan/53` SD-T46). A new page or
+menu item needs its area there.
+
+`STOREFRONT_URL` (default `http://localhost:3000`) is where the invite page sends
+people who have no account yet.

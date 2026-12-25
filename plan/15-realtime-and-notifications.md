@@ -23,7 +23,7 @@ hashing at the LB, JWT auth on connect (+ periodic re-auth), namespaces + rooms.
 | Namespace | Rooms | Events pushed |
 |-----------|-------|---------------|
 | `/buyer` | `user:{id}` (order updates go to the buyer's own room; `order:{id}` rooms were removed 2026-11-26) | order/sub-order status change, shipment tracking event, refund update, price-drop on wishlist item, new message, notification-inbox badge |
-| `/seller` | `seller:{id}` (account id; a shop member has their own room and gets chat events only, `53` SD-T44) | new sub-order, cancellation, return request, payout sent, low-stock alert, new message, dispute update, health-score change |
+| `/seller` | `seller:{id}` (account id; a shop member has their own room and gets chat events and their own notices, `53` SD-T44, SD-T45) | new sub-order, cancellation, return request, payout sent, low-stock alert, new message, dispute update, health-score change |
 | `/admin` | `staff:{id}`, `queue:{name}` | new report / moderation item, dispute assigned, queue depth, system alerts |
 | `/catalog` (optional, public) | `product:{id}` | live stock "only N left", price change on an open PDP, buy-box change |
 
@@ -96,6 +96,7 @@ committed outbox row
         ▼
   domain-event-processor (apps/workers)
    - builds 1 NotificationDispatchJob per recipient accountId (jobId = {eventId}_{accountId})
+   - seller events: the dispatch processor adds one job per shop member with the needed tick (`53` SD-T45)
    - enqueues onto QueueName.NOTIFICATION_DISPATCH (staff-only order:manage mails stay direct on mailQueue)
         │
         ▼
@@ -228,3 +229,4 @@ realtime reconnect reconciliation.
 - 2026-11-26 — Socket sign-in changed to short tickets (Claude, verification fix batch 3): the BFF socket-token routes returned the access token to page JavaScript (staff included). Now a 60 s `realtime` ticket per namespace, admin queue rooms by permission, renew within 5 minutes or the socket is closed. `AuthGuard` now records the session id like `StaffAuthGuard`. `order:{id}` rooms and their API ownership call removed (no client used them).
 - 2026-12-11 — `plan/47` RT3: added `buyer.return_refunded` (transactional, email locked, in-app + email with the credit note attached), sent on `PAYMENT_REFUNDED` events that carry a `returnId`. Review pending.
 - 2026-12-14 — `plan/47` RT4: `buyer.wallet_cashout_paid` and `buyer.wallet_cashout_cancelled` (in-app + locked email, no push); `buyer.payment_refunded` and `buyer.return_refunded` gain case keys `.wallet` and `.split` (refund wording by where the money went); admin room `queue:wallet` (`wallet:manage`) gets `system.alert` kind `wallet.cashout_requested` with link `/payments/wallet-cashouts?target=<id>`. Review pending.
+- 2026-12-25 — `plan/53` SD6: seller notices also reach shop members with the needed tick (own preferences, checked again at send time); notification list, unread count and mark-all-read take an optional `audience` (`buyer` / `seller`), so each app shows only its own. Review pending.

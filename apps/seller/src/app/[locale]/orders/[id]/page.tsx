@@ -6,6 +6,7 @@ import { canSeeOrders } from '@/features/orders/access';
 import { orderEnvelopeSchema } from '@/features/orders/api';
 import { OrderLoader } from '@/features/orders/order-loader';
 import { callSellerApi } from '@/features/seller-api/bridge';
+import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 
 interface OrderPageProps {
@@ -20,6 +21,7 @@ export default async function OrderPage({ params }: OrderPageProps) {
   if (!actor) redirect(`/${locale}/login?returnTo=/${locale}/orders/${id}`);
   if (!seller || !seller.shop) redirect(`/${locale}/onboarding`);
   if (!canSeeOrders(seller.status)) redirect(`/${locale}/onboarding/status`);
+  if (!canOpenArea(seller.access, 'orders')) redirect(`/${locale}/dashboard`);
 
   const token = (await cookies()).get(ACCESS_COOKIE)?.value;
   const res = token

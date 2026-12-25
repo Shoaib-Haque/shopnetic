@@ -33,6 +33,9 @@ const OPEN_INVITE = { acceptedAt: null, cancelledAt: null } as const;
 /** Shop work only: a member is also a buyer, and their own shopping is not the owner's business. */
 const SHOP_ACTION_PREFIXES = [
   'seller.',
+  'offer.',
+  'stock.',
+  'warehouse.',
   'inventory.',
   'catalog.',
   'coupons.',

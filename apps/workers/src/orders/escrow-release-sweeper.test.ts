@@ -30,6 +30,7 @@ const SUB_2 = '0193a000-0000-7000-8000-000000000002';
 const ORD_1 = '0193a000-0000-7000-8000-000000000010';
 const SELLER_1 = '0193a000-0000-7000-8000-000000000020';
 const ACC_1 = '0193a000-0000-7000-8000-000000000030';
+const MEMBER_1 = '0193a000-0000-7000-8000-0000000000e1';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -81,6 +82,14 @@ describe('sweepEscrowRelease', () => {
     });
     const txNotifCount = vi.fn().mockResolvedValue(2);
 
+    const txMemberFind = vi.fn().mockResolvedValue([
+      {
+        accountId: MEMBER_1,
+        sellerId: SELLER_1,
+        permissions: ['seller:finance:read'],
+        seller: { status: 'approved' },
+      },
+    ]);
     const tx: Partial<Prisma.TransactionClient> = {
       $queryRaw: vi.fn().mockResolvedValue([]) as Prisma.TransactionClient['$queryRaw'],
       subOrder: { findUnique: txSubFind } as Partial<
@@ -89,6 +98,12 @@ describe('sweepEscrowRelease', () => {
       cashCollection: { findUnique: txCashFind } as Partial<
         Prisma.TransactionClient['cashCollection']
       > as Prisma.TransactionClient['cashCollection'],
+      sellerMember: { findMany: txMemberFind } as Partial<
+        Prisma.TransactionClient['sellerMember']
+      > as Prisma.TransactionClient['sellerMember'],
+      account: { findMany: vi.fn().mockResolvedValue([{ id: MEMBER_1 }]) } as Partial<
+        Prisma.TransactionClient['account']
+      > as Prisma.TransactionClient['account'],
       seller: { findUnique: txSellerFind } as Partial<
         Prisma.TransactionClient['seller']
       > as Prisma.TransactionClient['seller'],
@@ -146,6 +161,11 @@ describe('sweepEscrowRelease', () => {
         payload: expect.objectContaining({ orderNumber: 'SN-1', amountMinor: 1800 }),
       }),
     });
+    // plan/53 SD-T45: a member with the finance tick gets the bell row too.
+    expect(txNotifCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({ accountId: MEMBER_1, type: 'seller.escrow_released' }),
+    });
+    expect(publish).toHaveBeenCalledTimes(2);
     expect(publish).toHaveBeenCalledWith(
       REALTIME_NOTIFICATION_CHANNEL,
       expect.stringContaining('"seller.escrow_released"'),
@@ -177,6 +197,9 @@ describe('sweepEscrowRelease', () => {
       subOrder: { findUnique: txSubFind } as Partial<
         Prisma.TransactionClient['subOrder']
       > as Prisma.TransactionClient['subOrder'],
+      sellerMember: { findMany: vi.fn().mockResolvedValue([]) } as Partial<
+        Prisma.TransactionClient['sellerMember']
+      > as Prisma.TransactionClient['sellerMember'],
       seller: { findUnique: vi.fn().mockResolvedValue({ accountId: ACC_1 }) } as Partial<
         Prisma.TransactionClient['seller']
       > as Prisma.TransactionClient['seller'],

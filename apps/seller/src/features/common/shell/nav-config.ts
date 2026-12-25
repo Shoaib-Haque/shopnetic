@@ -17,16 +17,19 @@ import {
   ShieldCheck,
   BellRing,
   Ticket,
+  Users,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import type { SellerAccess } from '@shopnetic/contracts';
+import { canOpenArea, type SellerArea } from '../access/seller-areas';
 
 /** Who sees an item: `approved` = approved sellers only, `orders` = anyone who may see orders. */
 export type NavAudience = 'approved' | 'orders';
 
 export interface SellerNavItem {
-  /** Message key under `common.nav`. */
-  key: string;
+  /** Message key under `common.nav`; also names what a member needs to open it. */
+  key: SellerArea;
   /** Path after `/<locale>`. */
   path: string;
   icon: LucideIcon;
@@ -82,6 +85,8 @@ export const SELLER_NAV_SECTIONS: SellerNavSection[] = [
     items: [
       { key: 'shop', path: '/settings/shop', icon: Settings, audience: 'approved' },
       { key: 'kyc', path: '/settings/kyc', icon: ShieldCheck, audience: 'approved' },
+      // plan/53 SD6: a suspended owner can still see the team and remove people.
+      { key: 'team', path: '/settings/team', icon: Users, audience: 'orders' },
       {
         key: 'notifications',
         path: '/settings/notifications',
@@ -96,11 +101,15 @@ export const SELLER_NAV_SECTIONS: SellerNavSection[] = [
 export function visibleSellerNav(access: {
   isApproved: boolean;
   showOrders: boolean;
+  /** Missing = the owner. */
+  member?: SellerAccess | undefined;
 }): SellerNavSection[] {
   return SELLER_NAV_SECTIONS.map((section) => ({
     ...section,
-    items: section.items.filter((item) =>
-      item.audience === 'approved' ? access.isApproved : access.showOrders,
+    items: section.items.filter(
+      (item) =>
+        (item.audience === 'approved' ? access.isApproved : access.showOrders) &&
+        canOpenArea(access.member, item.key),
     ),
   })).filter((section) => section.items.length > 0);
 }

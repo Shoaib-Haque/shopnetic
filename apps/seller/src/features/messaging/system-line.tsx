@@ -1,10 +1,12 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { STAFF_WARNING_KINDS, systemLineKey, type MessageView } from '@shopnetic/contracts';
+import { useCanOpenArea } from '@/features/common/access/seller-access-provider';
 
 /** A line no person wrote: a return update (plan/48 MS-D12) or a staff warning (MS-T9). */
 export function SystemLine({ message, locale }: { message: MessageView; locale: string }) {
   const t = useTranslations('messaging');
+  const canOpenArea = useCanOpenArea();
   const key = systemLineKey(message.systemKind);
   const isWarning = key === STAFF_WARNING_KINDS.buyer || key === STAFF_WARNING_KINDS.seller;
   return (
@@ -29,7 +31,7 @@ export function SystemLine({ message, locale }: { message: MessageView; locale: 
           })}
         </p>
       ))}
-      {message.returnRef ? (
+      {message.returnRef && canOpenArea('returns') ? (
         <Link
           href={`/${locale}/returns?return=${encodeURIComponent(message.returnRef.returnNumber)}`}
           className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"

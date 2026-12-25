@@ -7,13 +7,11 @@ import {
   type Grant,
   type ScopeType,
 } from '@shopnetic/auth';
-import { SELLER_MEMBER_PERMISSIONS } from '@shopnetic/contracts';
+import { memberPermissionsNow } from '@shopnetic/contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { hasSellerGrant, isBuyerBlocked } from './buyer-gate.js';
 
 const KNOWN_PERMISSIONS = new Set<string>(PERMISSIONS);
-/** Only these can come from a member row, whatever it holds (SD-D3: the rest is the owner's). */
-const MEMBER_KEYS = new Set<string>(SELLER_MEMBER_PERMISSIONS);
 /** The catalog tick covers the older, narrower keys the offer, stock and proposal services check. */
 const IMPLIED: Partial<Record<Permission, readonly Permission[]>> = {
   [Permission.SELLER_CATALOG_MANAGE]: [
@@ -22,12 +20,6 @@ const IMPLIED: Partial<Record<Permission, readonly Permission[]>> = {
     Permission.PRODUCT_PROPOSE,
   ],
 };
-const KEPT_WHILE_SUSPENDED = new Set<Permission>([
-  Permission.SELLER_ORDER_FULFIL,
-  Permission.SELLER_SHIPMENTS_MANAGE,
-  Permission.SELLER_FINANCE_READ,
-  Permission.SELLER_ANALYTICS_READ,
-]);
 
 /**
  * Assembles the `Actor` for an account: its grants, each with the role's
@@ -92,11 +84,9 @@ export class ActorService {
     if (!row || row.seller.deletedAt !== null) return null;
     const { status } = row.seller;
     if (status !== 'approved' && status !== 'suspended' && status !== 'offboarding') return null;
-    const ticked = row.permissions.filter((key): key is Permission => MEMBER_KEYS.has(key));
-    const permissions =
-      status === 'approved'
-        ? ticked.flatMap((p) => [p, ...(IMPLIED[p] ?? [])])
-        : ticked.filter((p) => KEPT_WHILE_SUSPENDED.has(p));
+    const permissions = memberPermissionsNow(status, row.permissions)
+      .filter((key): key is typeof key & Permission => KNOWN_PERMISSIONS.has(key))
+      .flatMap((p) => [p, ...(status === 'approved' ? (IMPLIED[p] ?? []) : [])]);
     return {
       role: SELLER_MEMBER_GRANT_ROLE,
       scopeType: 'seller',

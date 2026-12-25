@@ -1,8 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
-import type { SellerWithShop, SessionUser } from '@shopnetic/contracts';
+import {
+  SELLER_MEMBER_ROLE_PRESETS,
+  memberPermissionsNow,
+  type SellerMemberRole,
+  type SellerWithShop,
+  type SessionUser,
+} from '@shopnetic/contracts';
 import { renderSeller } from '@/test/render';
-import { activeNavPath, visibleSellerNav } from './nav-config';
+import { SELLER_NAV_SECTIONS, activeNavPath, visibleSellerNav } from './nav-config';
 import { SellerShell } from './seller-shell';
 
 const pathnameMock = vi.fn(() => '/en/settings/shop');
@@ -66,9 +72,36 @@ describe('seller nav rules', () => {
       'orders',
       'messages',
       'returns',
+      // plan/53 SD6: a suspended owner can still remove people.
+      'team',
     ]);
 
     expect(visibleSellerNav({ isApproved: false, showOrders: false })).toEqual([]);
+  });
+
+  it('a member sees only the pages of their permissions, never identity papers or the team', () => {
+    const keys = (role: SellerMemberRole, isApproved = true) =>
+      visibleSellerNav({
+        isApproved,
+        showOrders: true,
+        member: {
+          role,
+          permissions: memberPermissionsNow(
+            isApproved ? 'approved' : 'suspended',
+            SELLER_MEMBER_ROLE_PRESETS[role],
+          ),
+        },
+      }).flatMap((s) => s.items.map((i) => i.key));
+    const everybody = ['dashboard', 'notifications'];
+    const only = (role: SellerMemberRole) => keys(role).filter((k) => !everybody.includes(k));
+    expect(only('orders')).toEqual(['orders', 'returns', 'reviews']);
+    expect(only('support')).toEqual(['messages', 'returns', 'reviews', 'shop']);
+    expect(only('finance')).toEqual(['health', 'reports', 'balance']);
+    expect(only('catalog')).toEqual(['offers', 'proposals', 'warehouses', 'volumePrices']);
+    const all = SELLER_NAV_SECTIONS.flatMap((s) => s.items.map((i) => i.key));
+    expect(keys('manager')).toEqual(all.filter((k) => k !== 'kyc' && k !== 'team'));
+    expect(keys('support', false)).toEqual([]);
+    expect(keys('orders', false)).toEqual(['orders']);
   });
 
   it('marks the longest matching path active', () => {

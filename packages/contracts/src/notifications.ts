@@ -129,6 +129,18 @@ export const notificationItemSchema = z.object({
 });
 export type NotificationItem = z.infer<typeof notificationItemSchema>;
 
+/**
+ * Which bell: the marketplace (`buyer`) or the seller portal (`seller`). A shop member is also a
+ * buyer with the same account, so each bell shows and counts only its own notices (plan/53 SD-T45).
+ */
+export const notificationAudienceSchema = z.enum(['buyer', 'seller']);
+export type NotificationAudience = z.infer<typeof notificationAudienceSchema>;
+
+/** Every type starts with its audience: `buyer.` or `seller.`. */
+export function notificationTypePrefix(audience: NotificationAudience): string {
+  return `${audience}.`;
+}
+
 export const notificationListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
   cursor: z.string().uuid().optional(),
@@ -136,6 +148,7 @@ export const notificationListQuerySchema = z.object({
     .union([z.literal('true'), z.literal('false'), z.boolean()])
     .transform((v) => v === true || v === 'true')
     .optional(),
+  audience: notificationAudienceSchema.optional(),
 });
 export type NotificationListQuery = z.infer<typeof notificationListQuerySchema>;
 
@@ -157,6 +170,7 @@ export const notificationReadRequestSchema = z
   .object({
     ids: z.array(z.string().uuid()).min(1).max(100).optional(),
     all: z.boolean().optional(),
+    audience: notificationAudienceSchema.optional(),
   })
   .refine((v) => v.all === true || (v.ids !== undefined && v.ids.length > 0), {
     message: 'Either all=true or non-empty ids is required',
@@ -279,9 +293,6 @@ export type RealtimeGatewayEvent = z.infer<typeof realtimeGatewayEventSchema>;
 
 export const notificationChannelSchema = z.enum(['in_app', 'email', 'push', 'sms']);
 export type NotificationChannelType = z.infer<typeof notificationChannelSchema>;
-
-export const notificationAudienceSchema = z.enum(['buyer', 'seller']);
-export type NotificationAudience = z.infer<typeof notificationAudienceSchema>;
 
 export const notificationCategorySchema = z.enum(['transactional', 'marketing']);
 export type NotificationCategory = z.infer<typeof notificationCategorySchema>;

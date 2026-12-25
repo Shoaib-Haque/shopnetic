@@ -27,7 +27,8 @@ export function PayoutOverview({
 }: {
   overview: SellerPayoutOverview;
   locale: string;
-  onOpenTerms: () => void;
+  /** Null for a member: only the owner accepts the terms. */
+  onOpenTerms: (() => void) | null;
 }) {
   const t = useTranslations('balance');
   const money = (minor: number) => formatMoney(minor, overview.currency, locale);
@@ -126,7 +127,7 @@ export function PayoutOverview({
               {overview.reasons.map((r) => (
                 <li key={r} className="break-words">
                   {reasonText(r)}
-                  {r === 'terms_not_accepted' ? (
+                  {r === 'terms_not_accepted' && onOpenTerms ? (
                     <Button
                       type="button"
                       size="sm"

@@ -40,6 +40,7 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { minorToDecimal, offerStatusSchema } from '@shopnetic/contracts';
+import { useSellerCan } from '@/features/common/access/seller-access-provider';
 import { fetchMyOffers, removeOffer, updateOffer, exportOffersCsv, SellerApiError } from './api';
 import { CatalogSearchDialog } from './catalog-search-dialog';
 import { OfferFormModal } from './offer-form-modal';
@@ -96,6 +97,10 @@ export function OfferList({
   defaultHandlingDays,
 }: OfferListProps) {
   const t = useTranslations('offers');
+  const can = useSellerCan();
+  // plan/53 SD-T46: a digital-only member manages files and keys, not the offers themselves.
+  const canEdit = can('seller:catalog:manage');
+  const canDigital = can('seller:digital:manage');
   const [digitalTarget, setDigitalTarget] = useState<DigitalTarget | null>(null);
   const openedDigitalRef = useRef(false);
 
@@ -133,7 +138,7 @@ export function OfferList({
   const isFiltered = Boolean(searchQuery.trim() || statusFilter !== 'all');
 
   useEffect(() => {
-    if (!openDigitalOfferId || openedDigitalRef.current) return;
+    if (!openDigitalOfferId || !canDigital || openedDigitalRef.current) return;
     openedDigitalRef.current = true;
     const listed = initialOffers.find((o) => o.id === openDigitalOfferId);
     if (listed) {
@@ -158,7 +163,7 @@ export function OfferList({
       cancelled = true;
       openedDigitalRef.current = false;
     };
-  }, [openDigitalOfferId, initialOffers]);
+  }, [openDigitalOfferId, initialOffers, canDigital]);
 
   /** The files or keys window changed the offer's status: show it in the row. */
   const applyDigitalStatus = (
@@ -369,60 +374,62 @@ export function OfferList({
           <p className="text-sm text-muted-foreground mt-1">{t('subtitle')}</p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {(['csv', 'xlsx'] as const).map((format) => (
+        {canEdit ? (
+          <div className="flex items-center gap-2 shrink-0">
+            {(['csv', 'xlsx'] as const).map((format) => (
+              <Button
+                key={format}
+                type="button"
+                variant="outline"
+                disabled={isExporting !== null}
+                onClick={async () => {
+                  setIsExporting(format);
+                  try {
+                    const blob = await exportOffersCsv({
+                      format,
+                      ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.setAttribute('download', `offers-${statusFilter}-${Date.now()}.${format}`);
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(url);
+                  } catch (err) {
+                    notify.error(err instanceof Error ? err.message : 'Could not export offers');
+                  } finally {
+                    setIsExporting(null);
+                  }
+                }}
+                className="gap-2"
+              >
+                <Download className="h-4 w-4" />
+                <span>
+                  {isExporting === format
+                    ? t('actions.exporting')
+                    : t(format === 'csv' ? 'actions.exportOffers' : 'actions.exportOffersExcel')}
+                </span>
+              </Button>
+            ))}
+
             <Button
-              key={format}
               type="button"
               variant="outline"
-              disabled={isExporting !== null}
-              onClick={async () => {
-                setIsExporting(format);
-                try {
-                  const blob = await exportOffersCsv({
-                    format,
-                    ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
-                  });
-                  const url = URL.createObjectURL(blob);
-                  const link = document.createElement('a');
-                  link.href = url;
-                  link.setAttribute('download', `offers-${statusFilter}-${Date.now()}.${format}`);
-                  document.body.appendChild(link);
-                  link.click();
-                  document.body.removeChild(link);
-                  URL.revokeObjectURL(url);
-                } catch (err) {
-                  notify.error(err instanceof Error ? err.message : 'Could not export offers');
-                } finally {
-                  setIsExporting(null);
-                }
-              }}
+              onClick={() => setBulkImportOpen(true)}
               className="gap-2"
             >
-              <Download className="h-4 w-4" />
-              <span>
-                {isExporting === format
-                  ? t('actions.exporting')
-                  : t(format === 'csv' ? 'actions.exportOffers' : 'actions.exportOffersExcel')}
-              </span>
+              <UploadCloud className="h-4 w-4" />
+              <span>{t('actions.importOffers')}</span>
             </Button>
-          ))}
 
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setBulkImportOpen(true)}
-            className="gap-2"
-          >
-            <UploadCloud className="h-4 w-4" />
-            <span>{t('actions.importOffers')}</span>
-          </Button>
-
-          <Button onClick={handleOpenCatalogSearch} className="gap-2">
-            <Plus className="h-4 w-4" />
-            <span>{t('actions.addOffer')}</span>
-          </Button>
-        </div>
+            <Button onClick={handleOpenCatalogSearch} className="gap-2">
+              <Plus className="h-4 w-4" />
+              <span>{t('actions.addOffer')}</span>
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {/* Controls: Tabs & Search */}
@@ -493,12 +500,12 @@ export function OfferList({
             >
               {t('clearFilters')}
             </Button>
-          ) : (
+          ) : canEdit ? (
             <Button onClick={handleOpenCatalogSearch} variant="outline" className="gap-2">
               <Plus className="h-4 w-4" />
               <span>{t('actions.addOffer')}</span>
             </Button>
-          )}
+          ) : null}
         </div>
       ) : (
         <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
@@ -608,7 +615,7 @@ export function OfferList({
                               <Award className="h-3 w-3" />
                               <span>{t('buyboxWinning')}</span>
                             </StatusBadge>
-                          ) : (
+                          ) : canEdit ? (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -617,7 +624,7 @@ export function OfferList({
                             >
                               <span>{t('viewStanding')}</span>
                             </Button>
-                          )}
+                          ) : null}
                         </div>
                       </td>
 
@@ -645,48 +652,52 @@ export function OfferList({
                       <td className="px-4 py-3.5 text-right">
                         <div className="flex items-center justify-end gap-1">
                           {/* Quick Pause / Resume */}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleTogglePause(off)}
-                            title={
-                              off.status === 'paused' ? t('actions.resume') : t('actions.pause')
-                            }
-                            className="h-7 w-7 p-0"
-                          >
-                            {off.status === 'paused' ? (
-                              <Play className="h-3.5 w-3.5 text-emerald-600" />
-                            ) : (
-                              <Pause className="h-3.5 w-3.5 text-muted-foreground" />
-                            )}
-                          </Button>
+                          {canEdit ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleTogglePause(off)}
+                              title={
+                                off.status === 'paused' ? t('actions.resume') : t('actions.pause')
+                              }
+                              className="h-7 w-7 p-0"
+                            >
+                              {off.status === 'paused' ? (
+                                <Play className="h-3.5 w-3.5 text-emerald-600" />
+                              ) : (
+                                <Pause className="h-3.5 w-3.5 text-muted-foreground" />
+                              )}
+                            </Button>
+                          ) : null}
 
                           {/* Adjust Stock, or files / keys for a digital offer */}
                           {off.productKind === 'digital_file' ||
                           off.productKind === 'digital_key' ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setDigitalTarget(digitalTargetOf(off))}
-                              title={
-                                off.productKind === 'digital_file'
-                                  ? t('digital.files.open')
-                                  : t('digital.keys.open')
-                              }
-                              aria-label={
-                                off.productKind === 'digital_file'
-                                  ? t('digital.files.open')
-                                  : t('digital.keys.open')
-                              }
-                              className="h-7 w-7 p-0"
-                            >
-                              {off.productKind === 'digital_file' ? (
-                                <FileText className="h-3.5 w-3.5" />
-                              ) : (
-                                <KeyRound className="h-3.5 w-3.5" />
-                              )}
-                            </Button>
-                          ) : (
+                            canDigital ? (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setDigitalTarget(digitalTargetOf(off))}
+                                title={
+                                  off.productKind === 'digital_file'
+                                    ? t('digital.files.open')
+                                    : t('digital.keys.open')
+                                }
+                                aria-label={
+                                  off.productKind === 'digital_file'
+                                    ? t('digital.files.open')
+                                    : t('digital.keys.open')
+                                }
+                                className="h-7 w-7 p-0"
+                              >
+                                {off.productKind === 'digital_file' ? (
+                                  <FileText className="h-3.5 w-3.5" />
+                                ) : (
+                                  <KeyRound className="h-3.5 w-3.5" />
+                                )}
+                              </Button>
+                            ) : null
+                          ) : !canEdit ? null : (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -698,27 +709,31 @@ export function OfferList({
                             </Button>
                           )}
 
-                          {/* Edit Offer */}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleEditOffer(off)}
-                            title={t('actions.edit')}
-                            className="h-7 w-7 p-0"
-                          >
-                            <Edit className="h-3.5 w-3.5" />
-                          </Button>
+                          {canEdit ? (
+                            <>
+                              {/* Edit Offer */}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleEditOffer(off)}
+                                title={t('actions.edit')}
+                                className="h-7 w-7 p-0"
+                              >
+                                <Edit className="h-3.5 w-3.5" />
+                              </Button>
 
-                          {/* Delete Offer */}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setDeletingOffer(off)}
-                            title={t('actions.delete')}
-                            className="h-7 w-7 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                              {/* Delete Offer */}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setDeletingOffer(off)}
+                                title={t('actions.delete')}
+                                className="h-7 w-7 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </>
+                          ) : null}
                         </div>
                       </td>
                     </tr>

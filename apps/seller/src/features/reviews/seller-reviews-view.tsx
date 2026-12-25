@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AlertCircle, HelpCircle, MessageSquare, Star } from 'lucide-react';
 import { Button, Input, Skeleton, StatusBadge, Surface, notify } from '@shopnetic/ui';
+import { useSellerCan } from '@/features/common/access/seller-access-provider';
 
 interface SellerReviewRow {
   id: string;
@@ -46,7 +47,12 @@ interface SellerDisputeRow {
 
 export function SellerReviewsView({ locale }: { locale: string }) {
   const t = useTranslations('sellerReviews');
-  const [tab, setTab] = useState<'reviews' | 'questions' | 'disputes'>('reviews');
+  const can = useSellerCan();
+  // plan/53 SD-T46: reviews and questions need messages, disputes need returns.
+  const tabs = (['reviews', 'questions', 'disputes'] as const).filter((name) =>
+    can(name === 'disputes' ? 'seller:returns:manage' : 'seller:messages:reply'),
+  );
+  const [tab, setTab] = useState(tabs[0] ?? 'reviews');
   const [reviews, setReviews] = useState<SellerReviewRow[]>([]);
   const [questions, setQuestions] = useState<SellerQuestionRow[]>([]);
   const [disputes, setDisputes] = useState<SellerDisputeRow[]>([]);
@@ -232,30 +238,17 @@ export function SellerReviewsView({ locale }: { locale: string }) {
       </div>
 
       <nav className="flex flex-wrap gap-2" aria-label={t('title')}>
-        <Button
-          type="button"
-          variant={tab === 'reviews' ? 'primary' : 'outline'}
-          className="min-h-11"
-          onClick={() => setTab('reviews')}
-        >
-          {t('tabs.reviews')}
-        </Button>
-        <Button
-          type="button"
-          variant={tab === 'questions' ? 'primary' : 'outline'}
-          className="min-h-11"
-          onClick={() => setTab('questions')}
-        >
-          {t('tabs.questions')}
-        </Button>
-        <Button
-          type="button"
-          variant={tab === 'disputes' ? 'primary' : 'outline'}
-          className="min-h-11"
-          onClick={() => setTab('disputes')}
-        >
-          {t('tabs.disputes')}
-        </Button>
+        {tabs.map((name) => (
+          <Button
+            key={name}
+            type="button"
+            variant={tab === name ? 'primary' : 'outline'}
+            className="min-h-11"
+            onClick={() => setTab(name)}
+          >
+            {t(`tabs.${name}`)}
+          </Button>
+        ))}
       </nav>
 
       {loading ? (

@@ -9,6 +9,7 @@ import { SellerProductMedia } from '@/components/product-media';
 import { ArrowLeft, MessageSquare } from 'lucide-react';
 import { Button, Spinner, notify } from '@shopnetic/ui';
 import { startSellerOrderThread } from '@/features/messaging/messaging-api';
+import { useSellerCan } from '@/features/common/access/seller-access-provider';
 import { LocalTime } from './local-time';
 import { OrderButtons } from './order-buttons';
 import { useDealRewardText } from '@/features/bogo-deals/seller-bogo-deals-view';
@@ -41,6 +42,7 @@ export function OrderDetailView({
   const earns =
     order.status !== 'cancelled' && order.status !== 'returning' && order.status !== 'returned';
   const money = (minor: number) => formatMoney(minor, 'USD', locale);
+  const can = useSellerCan();
   const dealRewardText = useDealRewardText(locale);
 
   // plan/50 SH-T40: while the bank or the carrier has not answered, the page asks again by itself.
@@ -95,31 +97,33 @@ export function OrderDetailView({
           <SingleBoxLabel order={order} actions={actions} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11"
-            disabled={messagingBuyer}
-            onClick={() => {
-              if (messagingBuyer) return;
-              setMessagingBuyer(true);
-              void startSellerOrderThread(order.id)
-                .then((thread) => {
-                  router.push(`/${locale}/messages?threadId=${encodeURIComponent(thread.id)}`);
-                })
-                .catch(() => {
-                  notify.error(t('messageBuyerError'));
-                  setMessagingBuyer(false);
-                });
-            }}
-          >
-            {messagingBuyer ? (
-              <Spinner className="mr-1.5 h-4 w-4" />
-            ) : (
-              <MessageSquare className="mr-1.5 h-4 w-4" aria-hidden />
-            )}
-            {t('messageBuyer')}
-          </Button>
+          {can('seller:messages:reply') ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              disabled={messagingBuyer}
+              onClick={() => {
+                if (messagingBuyer) return;
+                setMessagingBuyer(true);
+                void startSellerOrderThread(order.id)
+                  .then((thread) => {
+                    router.push(`/${locale}/messages?threadId=${encodeURIComponent(thread.id)}`);
+                  })
+                  .catch(() => {
+                    notify.error(t('messageBuyerError'));
+                    setMessagingBuyer(false);
+                  });
+              }}
+            >
+              {messagingBuyer ? (
+                <Spinner className="mr-1.5 h-4 w-4" />
+              ) : (
+                <MessageSquare className="mr-1.5 h-4 w-4" aria-hidden />
+              )}
+              {t('messageBuyer')}
+            </Button>
+          ) : null}
           <OrderButtons order={order} actions={actions} boxesBelow />
         </div>
       </div>

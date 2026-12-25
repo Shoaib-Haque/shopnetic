@@ -16,27 +16,10 @@ import {
   type NotificationItem,
 } from '@shopnetic/contracts';
 import { Button, Popover, PopoverContent, PopoverTrigger, Skeleton, notify } from '@shopnetic/ui';
+import { useCanOpenArea } from '@/features/common/access/seller-access-provider';
+import { noticeTarget } from './notice-target';
 
 const POLL_INTERVAL_MS = 30_000;
-
-/** Payout notifications open `/balance`, order ones the order (plan/45 PO-T24). */
-const PAYOUT_TYPES: ReadonlySet<NotificationItem['type']> = new Set([
-  'seller.payout_sent',
-  'seller.bank_payout_failed',
-  'seller.payout_held',
-  'seller.payout_hold_released',
-  'seller.payout_reserve_changed',
-  'seller.payout_outside_recorded',
-]);
-
-/** plan/53 SD1: account health notices open `/health`. */
-const HEALTH_TYPES: ReadonlySet<NotificationItem['type']> = new Set([
-  'seller.health_at_risk',
-  'seller.health_warning',
-  'seller.health_offers_hidden',
-  'seller.health_offers_restored',
-  'seller.appeal_decided',
-]);
 
 function messageFor(
   item: NotificationItem,
@@ -144,6 +127,7 @@ function messageFor(
 export function SellerNotificationBell({ locale }: { locale: string }) {
   const t = useTranslations('notifications');
   const router = useRouter();
+  const canOpenArea = useCanOpenArea();
   const [open, setOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [items, setItems] = useState<NotificationItem[]>([]);
@@ -303,29 +287,8 @@ export function SellerNotificationBell({ locale }: { locale: string }) {
       });
     }
     setOpen(false);
-    const target =
-      item.type === 'seller.message_new' || item.type === 'seller.message_unanswered'
-        ? item.payload.threadId
-          ? `/${locale}/messages?threadId=${encodeURIComponent(item.payload.threadId)}`
-          : `/${locale}/messages`
-        : PAYOUT_TYPES.has(item.type)
-          ? `/${locale}/balance`
-          : HEALTH_TYPES.has(item.type)
-            ? `/${locale}/health`
-            : item.type === 'seller.digital_file_refused' || item.type === 'seller.digital_low_keys'
-              ? item.payload.offerId
-                ? `/${locale}/offers?digital=${encodeURIComponent(item.payload.offerId)}`
-                : `/${locale}/offers`
-              : item.type === 'seller.campaign_update'
-                ? item.payload.campaignId
-                  ? `/${locale}/campaigns/${item.payload.campaignId}`
-                  : `/${locale}/campaigns`
-                : item.payload.returnNumber
-                  ? `/${locale}/returns?return=${encodeURIComponent(item.payload.returnNumber)}`
-                  : item.payload.subOrderId
-                    ? `/${locale}/orders/${item.payload.subOrderId}`
-                    : `/${locale}/orders`;
-    router.push(target);
+    const target = noticeTarget(item, canOpenArea);
+    if (target) router.push(`/${locale}${target}`);
   };
 
   const badge = formatBadgeCount(unreadCount);

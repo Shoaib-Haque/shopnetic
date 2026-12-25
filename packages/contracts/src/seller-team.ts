@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { parentEventKey, type NotificationType } from './notifications.js';
+import type { SellerStatus } from './seller.js';
 
 /** plan/53 SD5: shop team (sub-accounts). */
 
@@ -42,6 +44,84 @@ export const SELLER_MEMBER_ROLE_PRESETS: Record<
   finance: ['seller:finance:read', 'seller.analytics:read'],
   support: ['seller:messages:reply', 'seller:returns:manage'],
 };
+
+/** A suspended or leaving shop keeps only what its owner keeps too (plan/42 section 10). */
+const KEPT_WHILE_SUSPENDED: ReadonlySet<SellerMemberPermission> = new Set<SellerMemberPermission>([
+  'seller.order:fulfil',
+  'seller:shipments:manage',
+  'seller:finance:read',
+  'seller.analytics:read',
+]);
+
+/** What a member may do right now: their ticks, cut down by the shop's status (SD-T41). */
+export function memberPermissionsNow(
+  status: SellerStatus,
+  ticked: readonly string[],
+): SellerMemberPermission[] {
+  const known = SELLER_MEMBER_PERMISSIONS.filter((p) => ticked.includes(p));
+  if (status === 'approved') return known;
+  if (status !== 'suspended' && status !== 'offboarding') return [];
+  return known.filter((p) => KEPT_WHILE_SUSPENDED.has(p));
+}
+
+type SellerNoticeType = Extract<NotificationType, `seller.${string}`>;
+
+/** plan/53 SD-T45: the tick a member needs to get a shop notice. A new seller notice must be added. */
+export const SELLER_NOTICE_PERMISSION: Record<SellerNoticeType, SellerMemberPermission> = {
+  'seller.order_new': 'seller.order:fulfil',
+  'seller.order_cancelled': 'seller.order:fulfil',
+  'seller.parcel_returning': 'seller.order:fulfil',
+  'seller.carrier_no_scan': 'seller.order:fulfil',
+  'seller.carrier_problem': 'seller.order:fulfil',
+  'seller.payment_declined': 'seller.order:fulfil',
+  'seller.ship_by_reminder': 'seller.order:fulfil',
+  'seller.hold_expiring': 'seller.order:fulfil',
+  'seller.escrow_released': 'seller:finance:read',
+  'seller.payout_sent': 'seller:finance:read',
+  'seller.bank_payout_failed': 'seller:finance:read',
+  'seller.payout_held': 'seller:finance:read',
+  'seller.payout_hold_released': 'seller:finance:read',
+  'seller.payout_reserve_changed': 'seller:finance:read',
+  'seller.payout_outside_recorded': 'seller:finance:read',
+  'seller.health_at_risk': 'seller.analytics:read',
+  'seller.health_warning': 'seller.analytics:read',
+  'seller.health_offers_hidden': 'seller.analytics:read',
+  'seller.health_offers_restored': 'seller.analytics:read',
+  'seller.appeal_decided': 'shop:manage',
+  'seller.dispute_opened': 'seller:returns:manage',
+  'seller.return_coming': 'seller:returns:manage',
+  'seller.return_arrived': 'seller:returns:manage',
+  'seller.return_inspect_reminder': 'seller:returns:manage',
+  'seller.return_escalated': 'seller:returns:manage',
+  'seller.return_escalation_decided': 'seller:returns:manage',
+  'seller.return_send_back_no_scan': 'seller:returns:manage',
+  'seller.message_new': 'seller:messages:reply',
+  'seller.message_unanswered': 'seller:messages:reply',
+  'seller.campaign_update': 'seller:campaigns:join',
+  'seller.digital_file_refused': 'seller:digital:manage',
+  'seller.digital_sold': 'seller:digital:manage',
+  'seller.digital_low_keys': 'seller:digital:manage',
+};
+
+const NOTICE_PERMISSIONS: Readonly<Record<string, SellerMemberPermission>> =
+  SELLER_NOTICE_PERMISSION;
+
+/** Null for buyer events and the weekly email, whose job picks its own receivers (SD-P9). */
+export function sellerNoticePermission(eventKey: string): SellerMemberPermission | null {
+  return NOTICE_PERMISSIONS[parentEventKey(eventKey)] ?? null;
+}
+
+/** Does this member get the notice? Used for their notification settings. */
+export function memberGetsNotice(
+  member: { role: SellerMemberRole; permissions: readonly SellerMemberPermission[] },
+  eventKey: string,
+): boolean {
+  if (eventKey === 'seller.weekly_digest') {
+    return member.role === 'manager' && member.permissions.includes('seller.analytics:read');
+  }
+  const needed = sellerNoticePermission(eventKey);
+  return needed !== null && member.permissions.includes(needed);
+}
 
 const permissionTicksSchema = z
   .array(sellerMemberPermissionSchema)

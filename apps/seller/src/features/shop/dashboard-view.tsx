@@ -25,6 +25,9 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 
+import { useCanOpenArea, useSellerCan } from '@/features/common/access/seller-access-provider';
+import { visibleSellerNav } from '@/features/common/shell/nav-config';
+
 interface DashboardViewProps {
   seller: SellerWithShop;
   locale: string;
@@ -50,6 +53,12 @@ export function DashboardView({
   const t = useTranslations('shop');
   const tReports = useTranslations('reports');
   const tAddr = useTranslations('businessAddress');
+  const tCommon = useTranslations('common');
+  const tTeam = useTranslations('team');
+  const can = useSellerCan();
+  const canOpenArea = useCanOpenArea();
+  const isOwner = can('owner');
+  const canAnalytics = can('seller.analytics:read');
   const shop = seller.shop;
 
   const isVacationActive =
@@ -78,17 +87,24 @@ export function DashboardView({
             {t('sellerId')}: <span className="font-mono text-xs">{seller.id}</span> •{' '}
             {t('shopSlug')}: <span className="font-mono text-xs">{shop?.slug}</span>
           </p>
+          {seller.access && seller.access.role !== 'owner' ? (
+            <p className="text-sm text-muted-foreground" data-testid="dashboard-member-role">
+              {tTeam('yourRole', { role: tTeam(`roles.${seller.access.role}`) })}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex items-center gap-3">
-          <Link
-            href={`/${locale}/settings/shop`}
-            data-testid="link-shop-settings"
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
-          >
-            <Settings className="h-4 w-4 mr-2" />
-            <span>{t('shopSettings')}</span>
-          </Link>
+          {canOpenArea('shop') ? (
+            <Link
+              href={`/${locale}/settings/shop`}
+              data-testid="link-shop-settings"
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              <Settings className="h-4 w-4 mr-2" />
+              <span>{t('shopSettings')}</span>
+            </Link>
+          ) : null}
         </div>
       </div>
 
@@ -145,7 +161,7 @@ export function DashboardView({
       ) : null}
 
       {/* plan/46 INV-T4: invoices use the default warehouse until the business address is set */}
-      {!seller.businessAddress ? (
+      {!seller.businessAddress && can('shop:manage') ? (
         <div
           role="status"
           data-testid="business-address-banner"
@@ -163,57 +179,67 @@ export function DashboardView({
 
       {/* Stats Overview */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
-          <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
-            <span>{t('metricOrders')}</span>
-            <ShoppingBag className="h-4 w-4 text-primary" />
+        {canOpenArea('orders') ? (
+          <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
+            <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
+              <span>{t('metricOrders')}</span>
+              <ShoppingBag className="h-4 w-4 text-primary" />
+            </div>
+            <div className="text-2xl font-bold text-foreground">{openOrdersCount ?? '—'}</div>
+            <p className="text-xs text-muted-foreground">{t('metricOrdersHint')}</p>
           </div>
-          <div className="text-2xl font-bold text-foreground">{openOrdersCount ?? '—'}</div>
-          <p className="text-xs text-muted-foreground">{t('metricOrdersHint')}</p>
-        </div>
+        ) : null}
 
-        <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
-          <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
-            <span>{t('metricListings')}</span>
-            <Package className="h-4 w-4 text-primary" />
+        {canOpenArea('offers') ? (
+          <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
+            <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
+              <span>{t('metricListings')}</span>
+              <Package className="h-4 w-4 text-primary" />
+            </div>
+            <div className="text-2xl font-bold text-foreground">{activeListingsCount ?? 0}</div>
+            <p className="text-xs text-muted-foreground">{t('metricListingsHint')}</p>
           </div>
-          <div className="text-2xl font-bold text-foreground">{activeListingsCount ?? 0}</div>
-          <p className="text-xs text-muted-foreground">{t('metricListingsHint')}</p>
-        </div>
+        ) : null}
 
-        <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
-          <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
-            <span>{t('metricRevenue')}</span>
-            <TrendingUp className="h-4 w-4 text-primary" />
+        {canAnalytics ? (
+          <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
+            <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
+              <span>{t('metricRevenue')}</span>
+              <TrendingUp className="h-4 w-4 text-primary" />
+            </div>
+            <div className="text-2xl font-bold text-foreground">$0.00</div>
+            <p className="text-xs text-muted-foreground">{t('metricRevenueHint')}</p>
           </div>
-          <div className="text-2xl font-bold text-foreground">$0.00</div>
-          <p className="text-xs text-muted-foreground">{t('metricRevenueHint')}</p>
-        </div>
+        ) : null}
 
-        <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
-          <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
-            <span>{t('metricStanding')}</span>
-            <Store className="h-4 w-4 text-emerald-600" />
+        {canAnalytics ? (
+          <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
+            <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
+              <span>{t('metricStanding')}</span>
+              <Store className="h-4 w-4 text-emerald-600" />
+            </div>
+            <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+              {t('metricStandingGood')}
+            </div>
+            <p className="text-xs text-muted-foreground">{t('metricStandingHint')}</p>
           </div>
-          <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-            {t('metricStandingGood')}
-          </div>
-          <p className="text-xs text-muted-foreground">{t('metricStandingHint')}</p>
-        </div>
+        ) : null}
 
-        <div
-          className="rounded-xl border bg-card p-5 shadow-sm space-y-2"
-          data-testid="dashboard-reply-speed-card"
-        >
-          <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
-            <span>{t('metricReplySpeed')}</span>
+        {can(['seller:messages:reply', 'seller.analytics:read']) ? (
+          <div
+            className="rounded-xl border bg-card p-5 shadow-sm space-y-2"
+            data-testid="dashboard-reply-speed-card"
+          >
+            <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
+              <span>{t('metricReplySpeed')}</span>
+            </div>
+            <div className="text-base font-semibold text-foreground">
+              {seller.replyBucket
+                ? t(`replyBuckets.${seller.replyBucket}`)
+                : t('replyBucketNotEnough')}
+            </div>
           </div>
-          <div className="text-base font-semibold text-foreground">
-            {seller.replyBucket
-              ? t(`replyBuckets.${seller.replyBucket}`)
-              : t('replyBucketNotEnough')}
-          </div>
-        </div>
+        ) : null}
       </div>
 
       {/* Last 30 Days Sales Snapshot (plan/30 RP2) */}
@@ -306,36 +332,38 @@ export function DashboardView({
             </div>
 
             {/* KYC & Identity Status */}
-            <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
-              <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
-                <span>{t('kycTitle')}</span>
-                <ShieldCheck className="h-4 w-4 text-primary" />
-              </div>
-              <div className="flex items-center gap-2 pt-1">
-                <StatusBadge
-                  tone={
-                    catalogHealth.accountSignals.kycStatus === 'verified'
-                      ? 'success'
+            {isOwner ? (
+              <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
+                <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
+                  <span>{t('kycTitle')}</span>
+                  <ShieldCheck className="h-4 w-4 text-primary" />
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <StatusBadge
+                    tone={
+                      catalogHealth.accountSignals.kycStatus === 'verified'
+                        ? 'success'
+                        : catalogHealth.accountSignals.kycStatus === 'pending'
+                          ? 'warning'
+                          : catalogHealth.accountSignals.kycStatus === 'rejected_resubmit_needed'
+                            ? 'danger'
+                            : 'neutral'
+                    }
+                  >
+                    {catalogHealth.accountSignals.kycStatus === 'verified'
+                      ? t('kycVerified')
                       : catalogHealth.accountSignals.kycStatus === 'pending'
-                        ? 'warning'
+                        ? t('kycPending')
                         : catalogHealth.accountSignals.kycStatus === 'rejected_resubmit_needed'
-                          ? 'danger'
-                          : 'neutral'
-                  }
-                >
-                  {catalogHealth.accountSignals.kycStatus === 'verified'
-                    ? t('kycVerified')
-                    : catalogHealth.accountSignals.kycStatus === 'pending'
-                      ? t('kycPending')
-                      : catalogHealth.accountSignals.kycStatus === 'rejected_resubmit_needed'
-                        ? t('kycRejected')
-                        : t('kycUnsubmitted')}
-                </StatusBadge>
+                          ? t('kycRejected')
+                          : t('kycUnsubmitted')}
+                  </StatusBadge>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Account Age: {catalogHealth.accountSignals.accountAgeDays} days
+                </p>
               </div>
-              <p className="text-xs text-muted-foreground">
-                Account Age: {catalogHealth.accountSignals.accountAgeDays} days
-              </p>
-            </div>
+            ) : null}
           </div>
         </div>
       )}
@@ -343,60 +371,81 @@ export function DashboardView({
       {/* Quick Launchpad */}
       <div className="rounded-xl border bg-card p-6 shadow-sm space-y-4">
         <h2 className="text-lg font-semibold tracking-tight">{t('quickActionsTitle')}</h2>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <Link
-            href={`/${locale}/offers`}
-            className="group block rounded-lg border p-4 hover:border-primary/50 hover:bg-muted/30 transition-all"
-          >
-            <div className="flex items-center justify-between font-medium text-foreground group-hover:text-primary">
-              <span className="flex items-center gap-2">
-                <Package className="h-4 w-4 text-muted-foreground group-hover:text-primary" />
-                {t('catalogOffers')}
-              </span>
-              <ExternalLink className="h-4 w-4 opacity-50 group-hover:opacity-100" />
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">{t('catalogOffersDesc')}</p>
-          </Link>
+        {isOwner ? (
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <Link
+              href={`/${locale}/offers`}
+              className="group block rounded-lg border p-4 hover:border-primary/50 hover:bg-muted/30 transition-all"
+            >
+              <div className="flex items-center justify-between font-medium text-foreground group-hover:text-primary">
+                <span className="flex items-center gap-2">
+                  <Package className="h-4 w-4 text-muted-foreground group-hover:text-primary" />
+                  {t('catalogOffers')}
+                </span>
+                <ExternalLink className="h-4 w-4 opacity-50 group-hover:opacity-100" />
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">{t('catalogOffersDesc')}</p>
+            </Link>
 
-          <Link
-            href={`/${locale}/warehouses`}
-            className="group block rounded-lg border p-4 hover:border-primary/50 hover:bg-muted/30 transition-all"
-          >
-            <div className="flex items-center justify-between font-medium text-foreground group-hover:text-primary">
-              <span className="flex items-center gap-2">
-                <Building2 className="h-4 w-4 text-muted-foreground group-hover:text-primary" />
-                Warehouses
-              </span>
-              <ExternalLink className="h-4 w-4 opacity-50 group-hover:opacity-100" />
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">Manage locations & stock dispatch</p>
-          </Link>
+            <Link
+              href={`/${locale}/warehouses`}
+              className="group block rounded-lg border p-4 hover:border-primary/50 hover:bg-muted/30 transition-all"
+            >
+              <div className="flex items-center justify-between font-medium text-foreground group-hover:text-primary">
+                <span className="flex items-center gap-2">
+                  <Building2 className="h-4 w-4 text-muted-foreground group-hover:text-primary" />
+                  Warehouses
+                </span>
+                <ExternalLink className="h-4 w-4 opacity-50 group-hover:opacity-100" />
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Manage locations & stock dispatch
+              </p>
+            </Link>
 
-          <Link
-            href={`/${locale}/settings/shop`}
-            className="group block rounded-lg border p-4 hover:border-primary/50 hover:bg-muted/30 transition-all"
-          >
-            <div className="flex items-center justify-between font-medium text-foreground group-hover:text-primary">
-              <span className="flex items-center gap-2">
-                <Settings className="h-4 w-4 text-muted-foreground group-hover:text-primary" />
-                {t('manageShopProfile')}
-              </span>
-              <ExternalLink className="h-4 w-4 opacity-50 group-hover:opacity-100" />
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">{t('manageShopProfileDesc')}</p>
-          </Link>
+            <Link
+              href={`/${locale}/settings/shop`}
+              className="group block rounded-lg border p-4 hover:border-primary/50 hover:bg-muted/30 transition-all"
+            >
+              <div className="flex items-center justify-between font-medium text-foreground group-hover:text-primary">
+                <span className="flex items-center gap-2">
+                  <Settings className="h-4 w-4 text-muted-foreground group-hover:text-primary" />
+                  {t('manageShopProfile')}
+                </span>
+                <ExternalLink className="h-4 w-4 opacity-50 group-hover:opacity-100" />
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">{t('manageShopProfileDesc')}</p>
+            </Link>
 
-          <Link
-            href={`/${locale}/orders`}
-            className="block rounded-lg border p-4 hover:bg-muted/50 transition-colors"
-          >
-            <div className="font-medium text-foreground flex items-center gap-2">
-              <ShoppingBag className="h-4 w-4 text-primary" />
-              <span>{t('orderFulfillment')}</span>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">{t('orderFulfillmentDesc')}</p>
-          </Link>
-        </div>
+            <Link
+              href={`/${locale}/orders`}
+              className="block rounded-lg border p-4 hover:bg-muted/50 transition-colors"
+            >
+              <div className="font-medium text-foreground flex items-center gap-2">
+                <ShoppingBag className="h-4 w-4 text-primary" />
+                <span>{t('orderFulfillment')}</span>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">{t('orderFulfillmentDesc')}</p>
+            </Link>
+          </div>
+        ) : (
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {visibleSellerNav({ isApproved: true, showOrders: true, member: seller.access })
+              .flatMap((section) => section.items)
+              .filter((item) => item.key !== 'dashboard')
+              .map(({ key, path, icon: Icon }) => (
+                <li key={key}>
+                  <Link
+                    href={`/${locale}${path}`}
+                    className="flex min-h-11 items-center gap-2 rounded-lg border p-3 text-sm font-medium text-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    <Icon className="h-4 w-4 text-muted-foreground" aria-hidden />
+                    {tCommon(`nav.${key}`)}
+                  </Link>
+                </li>
+              ))}
+          </ul>
+        )}
       </div>
     </div>
   );

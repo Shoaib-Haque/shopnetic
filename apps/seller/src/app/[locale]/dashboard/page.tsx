@@ -10,6 +10,7 @@ import {
 } from '@shopnetic/contracts';
 import { presetToRange } from '@/features/reports/format';
 import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
+import { canOpenArea, sellerCan } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { parseOrdersPage } from '@/features/orders/api';
@@ -37,6 +38,12 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
     redirect(`/${locale}/onboarding/status`);
   }
 
+  // plan/53 SD-T46: ask only for what this person may see.
+  const canOffers = canOpenArea(seller.access, 'offers');
+  const canOrders = canOpenArea(seller.access, 'orders');
+  const canAnalytics = sellerCan(seller.access, 'seller.analytics:read');
+  const isOwner = sellerCan(seller.access, 'owner');
+
   let activeListingsCount = 0;
   let openOrdersCount: number | null = null;
   let catalogHealth: CatalogHealthSummary | null = null;
@@ -52,21 +59,17 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
       granularity: 'day',
     }).toString();
 
+    const read = (allowed: boolean, path: string) =>
+      allowed ? callSellerApi(path, { method: 'GET', accessToken: token }) : null;
     const [offersRes, healthRes, ordersRes, payoutRes, reportsRes] = await Promise.all([
-      callSellerApi('/offers?status=active', {
-        method: 'GET',
-        accessToken: token,
-      }),
-      callSellerApi('/analytics/catalog-health', {
-        method: 'GET',
-        accessToken: token,
-      }),
-      callSellerApi('/orders?limit=1', { method: 'GET', accessToken: token }),
-      callSellerApi('/payouts/overview', { method: 'GET', accessToken: token }),
-      callSellerApi(`/reports/sales?${reportQs}`, { method: 'GET', accessToken: token }),
+      read(canOffers, '/offers?status=active'),
+      read(canAnalytics, '/analytics/catalog-health'),
+      read(canOrders, '/orders?limit=1'),
+      read(isOwner, '/payouts/overview'),
+      read(canAnalytics, `/reports/sales?${reportQs}`),
     ]);
 
-    if (reportsRes.status === 200) {
+    if (reportsRes?.status === 200) {
       const env = reportDataEnvelopeSchema.safeParse(reportsRes.body);
       const parsed = env.success ? sellerSalesReportSchema.safeParse(env.data.data) : null;
       if (parsed?.success) {
@@ -76,17 +79,17 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
     }
 
     // plan/45 PO-T29: banner until the current payout terms are accepted.
-    if (payoutRes.status === 200 && payoutRes.body && typeof payoutRes.body === 'object') {
+    if (payoutRes?.status === 200 && payoutRes.body && typeof payoutRes.body === 'object') {
       const parsed = sellerPayoutOverviewSchema.safeParse(
         (payoutRes.body as { data?: unknown }).data,
       );
       if (parsed.success && parsed.data.terms) payoutTermsPending = !parsed.data.terms.accepted;
     }
 
-    const orders = ordersRes.status === 200 ? parseOrdersPage(ordersRes.body) : null;
+    const orders = ordersRes?.status === 200 ? parseOrdersPage(ordersRes.body) : null;
     if (orders) openOrdersCount = orders.counts.to_confirm + orders.counts.to_pack;
 
-    if (offersRes.status === 200 && offersRes.body && typeof offersRes.body === 'object') {
+    if (offersRes?.status === 200 && offersRes.body && typeof offersRes.body === 'object') {
       const body = offersRes.body as { data?: unknown[]; meta?: { total?: number } };
       if (typeof body.meta?.total === 'number') {
         activeListingsCount = body.meta.total;
@@ -95,7 +98,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
       }
     }
 
-    if (healthRes.status === 200 && healthRes.body && typeof healthRes.body === 'object') {
+    if (healthRes?.status === 200 && healthRes.body && typeof healthRes.body === 'object') {
       const body = healthRes.body as { data?: CatalogHealthSummary };
       if (body.data) {
         catalogHealth = body.data;

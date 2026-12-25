@@ -48,7 +48,8 @@ export class SellerShopPolicyController {
     @Req() req: Request,
     @CurrentActor() actor: Actor,
   ): Promise<Envelope<ShopPolicyResponse>> {
-    const sellerId = await this.policies.ownSellerId(actor);
+    // The offer form starts at the policy's handling time (SD-T21).
+    const sellerId = await this.policies.ownSellerId(actor, Permission.SELLER_CATALOG_MANAGE);
     return ok(req, { policy: await this.policies.get(sellerId) });
   }
 

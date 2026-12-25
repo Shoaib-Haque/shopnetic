@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { ChevronDown, LogOut, Menu, PanelLeft, Store, X } from 'lucide-react';
-import { unsubscribeBrowserPush } from '@shopnetic/http-client';
 import type { SessionUser, SellerWithShop } from '@shopnetic/contracts';
 import {
   cn,
@@ -18,9 +17,11 @@ import {
   Spinner,
   notify,
 } from '@shopnetic/ui';
+import { signOutOfPortal } from '@/features/auth/sign-out';
 import { canSeeOrders } from '@/features/orders/access';
 import { SellerNotificationBell } from '@/features/notifications/seller-notification-bell';
 import { listSellerThreads } from '@/features/messaging/messaging-api';
+import { canOpenArea } from '../access/seller-areas';
 import { activeNavPath, visibleSellerNav, type SellerNavSection } from './nav-config';
 import { useSidebar } from './use-sidebar';
 
@@ -47,8 +48,9 @@ export function SellerShell({ actor, seller, locale, children }: SellerShellProp
   const isApproved = seller?.status === 'approved';
   // A closed account (also a refused application) has no menu entry.
   const showOrders = seller !== null && canSeeOrders(seller.status) && seller.status !== 'closed';
-  const sections = visibleSellerNav({ isApproved, showOrders });
+  const sections = visibleSellerNav({ isApproved, showOrders, member: seller?.access });
   const hasNav = sections.length > 0;
+  const showsMessages = sections.some((s) => s.items.some((i) => i.key === 'messages'));
 
   // Close the mobile drawer after navigating.
   useEffect(() => {
@@ -56,7 +58,7 @@ export function SellerShell({ actor, seller, locale, children }: SellerShellProp
   }, [pathname, setMobileOpen]);
 
   useEffect(() => {
-    if (!hasNav) {
+    if (!showsMessages) {
       setUnreadMessages(0);
       return;
     }
@@ -79,19 +81,13 @@ export function SellerShell({ actor, seller, locale, children }: SellerShellProp
       clearInterval(timer);
       window.removeEventListener('shopnetic:messages-updated', onMessagesUpdated);
     };
-  }, [hasNav]);
+  }, [showsMessages]);
 
   async function signOut(): Promise<void> {
     if (signingOut) return;
     setSigningOut(true);
     try {
-      const pushEndpoint = await unsubscribeBrowserPush();
-      const res = await fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(pushEndpoint ? { pushEndpoint } : {}),
-      });
-      if (!res.ok) throw new Error('logout failed');
+      await signOutOfPortal();
       router.push(`/${locale}/login`);
       router.refresh();
     } catch {
@@ -167,9 +163,11 @@ export function SellerShell({ actor, seller, locale, children }: SellerShellProp
               {isApproved && (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <Link href={`/${locale}/settings/shop`}>{t('nav.shop')}</Link>
-                  </DropdownMenuItem>
+                  {canOpenArea(seller?.access, 'shop') ? (
+                    <DropdownMenuItem asChild>
+                      <Link href={`/${locale}/settings/shop`}>{t('nav.shop')}</Link>
+                    </DropdownMenuItem>
+                  ) : null}
                   <DropdownMenuItem asChild>
                     <Link href={`/${locale}/settings/notifications`}>{t('nav.notifications')}</Link>
                   </DropdownMenuItem>

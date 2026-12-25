@@ -12,11 +12,14 @@ import { Store, AlertCircle } from 'lucide-react';
 interface LoginFormProps {
   locale: string;
   returnTo?: string | null;
+  /** plan/53 SD6: the invite page shows the form itself, with the invited address filled in. */
+  invitedEmail?: string;
 }
 
-export function LoginForm({ locale, returnTo }: LoginFormProps) {
+export function LoginForm({ locale, returnTo, invitedEmail }: LoginFormProps) {
   const t = useTranslations('auth');
   const router = useRouter();
+  const Heading = invitedEmail ? 'h2' : 'h1';
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +31,7 @@ export function LoginForm({ locale, returnTo }: LoginFormProps) {
   } = useForm<LoginRequest>({
     resolver: zodResolver(loginRequestSchema),
     mode: 'onTouched',
+    ...(invitedEmail ? { defaultValues: { email: invitedEmail } } : {}),
   });
 
   async function onSubmit(values: LoginRequest) {
@@ -46,7 +50,13 @@ export function LoginForm({ locale, returnTo }: LoginFormProps) {
       if (!res.ok) {
         const json = await res.json().catch(() => null);
         const code = json?.error?.code ?? 'UNAUTHENTICATED';
-        setError(code === 'INVALID_CREDENTIALS' ? t('invalidCredentials') : t('loginError'));
+        setError(
+          code === 'INVALID_CREDENTIALS'
+            ? t('invalidCredentials')
+            : code === 'EMAIL_NOT_VERIFIED'
+              ? t('emailNotVerified')
+              : t('loginError'),
+        );
         setIsSubmitting(false);
         return;
       }
@@ -71,7 +81,9 @@ export function LoginForm({ locale, returnTo }: LoginFormProps) {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
             <Store className="h-6 w-6" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('loginTitle')}</h1>
+          <Heading className="text-2xl font-bold tracking-tight text-foreground">
+            {t('loginTitle')}
+          </Heading>
           <p className="text-sm text-muted-foreground">{t('loginSubtitle')}</p>
         </div>
 
@@ -98,7 +110,7 @@ export function LoginForm({ locale, returnTo }: LoginFormProps) {
               data-testid="input-email"
               autoComplete="email"
               placeholder="seller@example.com"
-              autoFocus
+              autoFocus={!invitedEmail}
               {...register('email')}
             />
           </Field>

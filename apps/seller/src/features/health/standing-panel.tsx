@@ -11,6 +11,7 @@ import {
   type SellerHealthStanding,
 } from '@shopnetic/contracts';
 import { Button, Field, Spinner, StatusBadge, type StatusTone } from '@shopnetic/ui';
+import { useSellerCan } from '@/features/common/access/seller-access-provider';
 import { HealthApiError, healthErrorOf, sendSellerAppeal, uploadAppealFile } from './health-api';
 
 const ACCEPT = SELLER_APPEAL_CONTENT_TYPES.join(',');
@@ -173,6 +174,7 @@ function AppealForm({
  */
 export function StandingPanel({ initial }: { initial: SellerHealthStanding | null }) {
   const t = useTranslations('health');
+  const canAppeal = useSellerCan()('shop:manage');
   const format = useFormatter();
   const [standing, setStanding] = useState<SellerHealthStanding | null>(initial);
   if (!standing || (!standing.case && !standing.appeal)) return null;
@@ -241,7 +243,7 @@ export function StandingPanel({ initial }: { initial: SellerHealthStanding | nul
           ) : null}
         </div>
       ) : null}
-      {appealable ? <AppealForm kind={appealable} onSent={setStanding} /> : null}
+      {appealable && canAppeal ? <AppealForm kind={appealable} onSent={setStanding} /> : null}
     </section>
   );
 }

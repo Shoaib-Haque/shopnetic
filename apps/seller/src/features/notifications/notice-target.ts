@@ -1,0 +1,72 @@
+import { sellerNoticePermission, type NotificationItem } from '@shopnetic/contracts';
+import type { SellerArea } from '@/features/common/access/seller-areas';
+
+/** Where an area's notices lead when their own page is closed to this person. */
+const AREA_OF_PERMISSION: Partial<Record<string, SellerArea>> = {
+  'seller.order:fulfil': 'orders',
+  'seller:returns:manage': 'returns',
+  'seller:messages:reply': 'messages',
+  'seller:finance:read': 'balance',
+  'seller.analytics:read': 'health',
+  'shop:manage': 'health',
+  'seller:campaigns:join': 'campaigns',
+  'seller:digital:manage': 'offers',
+};
+
+const AREA_PATH: Partial<Record<SellerArea, string>> = {
+  orders: '/orders',
+  returns: '/returns',
+  messages: '/messages',
+  balance: '/balance',
+  health: '/health',
+  campaigns: '/campaigns',
+  offers: '/offers',
+  reviews: '/reviews',
+};
+
+/** The most exact page for a notice; null = it has none of its own. */
+function exactTarget({ type, payload }: NotificationItem): [SellerArea, string] | null {
+  const area = AREA_OF_PERMISSION[sellerNoticePermission(type) ?? ''];
+  switch (area) {
+    case 'messages':
+      return payload.threadId
+        ? ['messages', `/messages?threadId=${encodeURIComponent(payload.threadId)}`]
+        : null;
+    case 'campaigns':
+      return payload.campaignId ? ['campaigns', `/campaigns/${payload.campaignId}`] : null;
+    case 'health':
+      return null;
+    case 'balance':
+      // Money of one parcel opens that parcel; payouts open the balance (plan/45 PO-T24).
+      return type === 'seller.escrow_released' && payload.subOrderId
+        ? ['orders', `/orders/${payload.subOrderId}`]
+        : null;
+    case 'offers':
+      if (type === 'seller.digital_sold') {
+        return ['orders', payload.subOrderId ? `/orders/${payload.subOrderId}` : '/orders'];
+      }
+      return payload.offerId
+        ? ['offers', `/offers?digital=${encodeURIComponent(payload.offerId)}`]
+        : null;
+    default:
+      if (payload.returnNumber) {
+        return ['returns', `/returns?return=${encodeURIComponent(payload.returnNumber)}`];
+      }
+      return ['orders', payload.subOrderId ? `/orders/${payload.subOrderId}` : '/orders'];
+  }
+}
+
+/** Path after `/<locale>` a bell row opens, or null when this person may open none (SD-T46). */
+export function noticeTarget(
+  item: NotificationItem,
+  canOpen: (area: SellerArea) => boolean,
+): string | null {
+  const exact = exactTarget(item);
+  if (exact && canOpen(exact[0])) return exact[1];
+  // Disputes are answered on the reviews page.
+  const area =
+    item.type === 'seller.dispute_opened'
+      ? 'reviews'
+      : (AREA_OF_PERMISSION[sellerNoticePermission(item.type) ?? ''] ?? 'orders');
+  return canOpen(area) ? (AREA_PATH[area] ?? null) : null;
+}

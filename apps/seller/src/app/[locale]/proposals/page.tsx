@@ -3,6 +3,7 @@ import { setRequestLocale } from 'next-intl/server';
 import { cookies } from 'next/headers';
 import type { Product } from '@shopnetic/contracts';
 import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
+import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { ProposalsView } from '@/features/proposals/proposals-view';
@@ -19,6 +20,7 @@ export default async function ProposalsPage({ params }: ProposalsPageProps) {
   if (!actor) redirect(`/${locale}/login?returnTo=/${locale}/proposals`);
   if (!seller || !seller.shop) redirect(`/${locale}/onboarding`);
   if (seller.status !== 'approved') redirect(`/${locale}/onboarding/status`);
+  if (!canOpenArea(seller.access, 'proposals')) redirect(`/${locale}/dashboard`);
 
   const jar = await cookies();
   const token = jar.get(ACCESS_COOKIE)?.value ?? '';
