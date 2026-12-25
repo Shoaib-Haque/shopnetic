@@ -112,7 +112,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
 | Buyer auth (register/verify/login/refresh/logout) | Shipped | `04` | |
-| Home / category browse / search / PDP (storefront pages) | Shipped | `04` | Plus brand pages, shop page, dark mode and the Phase 14.5 visual refresh (`40`). A full redesign (`54`) is built behind a switch, off by default; review check open. |
+| Home / category browse / search / PDP (storefront pages) | Shipped | `04` | Plus brand pages, shop page, dark mode and the Phase 14.5 visual refresh (`40`). A full redesign (`54`) is built behind a switch, off by default; review check open, and 15 dropped parts of the old look still have to come back (`54` section 7). |
 | Cart, checkout, order tracking | Shipped | `04` / `12` | Cart, checkout, order history and detail, statuses after placement with cancel and live updates (`42` OL-3 to OL-5). All passed on review. |
 | Wishlist / save-for-later + back-in-stock & price-drop alerts | Shipped (partial) | `04` / `29` | Save-for-later and cart price/stock alerts are built. Back-in-stock alerts are not. Wishlist is built behind the redesign switch (`54` SR4, 2026-12-25), review check open. |
 | Follow sellers | Planned, unscheduled | `04` | |

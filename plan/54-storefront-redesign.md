@@ -23,7 +23,8 @@ same yellow is on the Kitchen link, the Kitchen page, its tiles, its product pag
 
 Five things make the look. If one is dropped, check that the rest still holds together:
 
-1. **Colour per department**, edge to edge, tiles touching with no gaps.
+1. **Colour per department.** Big colour areas (aisles, department header, product stage, sale strip) run
+   edge to edge. Product grids and rows have side margins, small gaps and round corners (SR-D18).
 2. **Large product on the colour**, with its own soft shadow.
 3. **The price as a graphic**: big, bold, narrow digits with small raised cents.
 4. **One typeface in different widths** (Archivo): wide for headings, narrow for prices.
@@ -41,13 +42,14 @@ Saved in the repo, because `tmp/` is not in git and can be lost:
 
 | Page | What it shows |
 | --- | --- |
-| `index.html` | Aisles, flash sale strip, mixed-size tile grid, three shops, "Where you left off" |
-| `category.html?a=kitchen` | Department header, filters, sorting, tiles with add to cart |
-| `product.html?id=60` | Colour stage with zoom, seller choice, bought together, reviews, sticky buy bar |
+| `index.html` | Aisles, Shop by department, flash sale strip, staff row, Trending (mixed-size grid), Top deals, New arrivals, three shops, "Sell on Shopnetic", "Where you left off" |
+| `category.html?a=kitchen` | Path, department header, staff banner, best sellers, filter panel with department tree and counts, sorting, more products on scroll. `&s=Baking` shows a subcategory |
+| `search.html?q=apple` | Results with the same filters and a row of suggestions; `q=zzzz` shows "Popular right now"; `v=new`, `v=deals`, `v=trend`, `v=all` are the "View all" pages |
+| `product.html?id=60` | Path, colour stage with zoom, full-size picture viewer, product details, seller choice, bought together, reviews, sticky buy bar |
 | `cart.html` | One parcel per shop, summary |
 | `checkout.html` | Three steps that fold up, confirmation page |
 | `sale.html` | Large countdown, "claimed" bars |
-| Any page | `/` opens full-width search, cart drawer, dark mode |
+| Any page | "All departments" menu, phone menu (☰), `/` opens search with a department picker, cart drawer, dark mode |
 
 Checked in Chrome on 2026-12-25: add to cart, filters, sorting, search, size choice, seller choice,
 checkout to confirmation and dark mode work without script errors; no sideways scroll at 360, 768,
@@ -78,6 +80,8 @@ figures, delivery dates and "free returns for 30 days" in it are made up.
 | SR-D15 | **Rating filter ("4 stars and up"), sort by rating, and one viewer for all review photos** of a product (SR-T21). |
 | SR-D16 | **Size guide plus fit votes.** A size table next to the size buttons; reviews ask "runs small, true to size, runs large" and the PDP shows the result (SR-T22). |
 | SR-D17 | **Apple Pay and Google Pay: test first, then decide** (SR-T23). Until then cards only (`44` SP-D4). |
+| SR-D18 | **Margins: choice B (2026-12-25).** Big colour areas full width; product grids and rows with side margins, small gaps and round corners. |
+| SR-D19 | **Bring back what the redesign dropped (2026-12-25).** The 15 points in section 7 return in the new style, first in the mockup, then in code. |
 
 ## 4. Open questions for the owner
 
@@ -174,6 +178,33 @@ be settled before any public use.
 - **Account:** orders, tracking, returns, messages, points, wallet, downloads, notifications, privacy.
 - **Everywhere:** notification bell, skeletons, error and offline messages, long titles, long
   translations, zoom at 200 %, RM.
+
+### Dropped by the first build, found 2026-12-25 (SR-D19)
+
+Old and new look compared on review: home, category, search, product, brand and departments pages, at
+1440 and 390. **Cart, checkout and account are not compared yet.** None of these is built in the new
+look yet; the mockup shows all except point 13.
+
+| # | What is missing in the new look | Batch |
+| ---: | --- | --- |
+| 1 | "All" menu with every category. Now a large menu: departments in their colours with subcategories | SRR-1 |
+| 2 | Phone menu (☰): account, departments, shop links, help | SRR-1 |
+| 3 | Department picker in the search | SRR-1 |
+| 4 | Filter panel with department tree and counts; a "Filters" drawer on phones | SRR-2 |
+| 5 | Visible path (Home / Kitchen / Baking) on category pages | SRR-2 |
+| 6 | "Shop by department" on home, from the real categories (the five aisles are fixed in the code until SR-T11) | SRR-3 |
+| 7 | Trending, Top deals and New arrivals as own rows with "View all" | SRR-3 |
+| 8 | Title and link of the rows staff make in Slots | SRR-3 |
+| 9 | "Sell on Shopnetic" section | SRR-3 |
+| 10 | Staff category banner (`49`) and best sellers row (`52`) | SRR-2 |
+| 11 | Suggestions in search results and "Popular right now" (`52`) | SRR-2 |
+| 12 | More products on scroll, with page links kept for search engines | SRR-2 |
+| 13 | Recording a search (`52` RC-T3) and the `ItemList` data for search engines (`10`) | SRR-2 |
+| 14 | Full-size picture viewer and "Product details" | SRR-3 |
+| 15 | Footer: New arrivals, Today's deals, All products, account links, "Suggestions and your history", Back to top | SRR-3 |
+
+New with it: the current department is marked, and the department row hides on the way down and
+returns on the way up.
 
 ## 8. Technical notes (from the code, 2026-12-25)
 
@@ -289,6 +320,16 @@ be settled before any public use.
   Result and size of the work go to the owner.
 - **SR-T24 Clothes on a person.** Baymard advises to show clothing on a person, not only as a cutout.
   The photo tile (SR-P2) must look as good as the cutout tile for Style; SR0 checks it.
+- **SR-T25 Departments menu (SR-D19).** Built from the real category tree, never from a fixed list, with
+  all links in the HTML (SR-T7). It opens on click, and on mouse rest; Escape and a click outside close
+  it. The row stays visible while it has keyboard focus. Product counts per subcategory need a source
+  that does not slow the header (search facets, cached); without it the menu shows no counts.
+- **SR-T27 Keep in the top bar.** The mockup's top bar leaves out the notification bell, the wishlist
+  link with its count (SR-D11) and the "Deliver to" ZIP code (SR-D13). The app has all three: SRR-1
+  keeps them, and the ZIP code must also be reachable on phones (from the ☰ menu).
+- **SR-T26 Reuse.** `MobileNav`, `FacetPanel`, `ListingGridStream`, `SearchTracker`, `CategoryBanner`,
+  `SurfaceRails` and `ProductRail` exist and work; restyle them, do not write new ones. The mockup's
+  4.5 and 4.2 star filters are sample values: the store has "4 stars and up" (SR-T21).
 
 ## 9. Batches (draft)
 
@@ -298,6 +339,7 @@ be settled before any public use.
 | **SR0** Proof | Seed: large photo first, ordinary photos added (SR-T17); photo tile and PDP with ordinary photos in the mockup; hard cases (white item, red on orange, long title, no photo); speed measured on today's store; Apple Pay test (SR-T23) | Owner says the look holds with real photos. **If not, stop here.** |
 | **SR1** Foundations | Tokens (teal links, ink buttons), one spacing, type and motion scale (SR-T14), font, today's logo, department colour (SR-T3), buttons, price, both tiles, header, footer, search panel, the switch (SR-P8) | Admin and seller screenshots unchanged |
 | **SR2** Home and lists | Aisles, admin screen for them, campaign aisle (SR-T10, SR-T11), "All departments", filter design round, sale strip, tile grid, department, search, brand and shop pages, quick-add (SR-T4) | Filters, slots and rails all still there |
+| **SRR** Bring back (SR-D19) | **SRR-1** menus and search picker, **SRR-2** category and search, **SRR-3** home, product page and footer; margins of SR-D18 in each. Then compare cart, checkout and account | All 15 points of section 7 checked on review, tests A11 to A19 and E9 pass |
 | **SR3** Product page | Stage, zoom, options, seller choice, trust block (SR-P13), bought together, reviews, Q&A, sticky buy bar | Every product type in section 7 checked |
 | **SR4** Wishlist | Data, API, heart on tiles and PDP, wishlist page (SR-D11, SR-T12) | SR-Q9 and SR-Q10 answered; group D passes |
 | **SRS** Size help | Size tables with admin screen, fit question in reviews, both on the PDP (SR-T22). After SR3 | A size table and a fit result show on a shoe and a shirt, nothing on a lamp |
@@ -328,6 +370,15 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A8 | Campaign banner with only a wide picture; three banners at once | Shown as a strip under the aisles, nothing stretched |
 | A9 | Staff change an aisle's headline and products; then one product sells out | Home shows the change; a best seller takes the sold-out place |
 | A10 | "All departments" with more than five departments | Full list, each name and colour right |
+| A11 | Open "All departments" by click, mouse rest and keyboard; close with Escape and a click outside | All real departments and subcategories; focus returns to the button |
+| A12 | Staff add a department and a subcategory | Both show in the menu, the phone menu and on home |
+| A13 | Scroll down, then a little up | Department row hides, then returns; filters are never covered |
+| A14 | Phone: open the menu, open a department, pick a subcategory | Right page opens, the menu is closed |
+| A15 | Search "apple" with Tech picked | Results only from Tech; the picker's choice shows in the filters |
+| A16 | Category: tick a brand, in stock and a price; go back; clear all | Counts, chips and list match; the web address keeps the filters |
+| A17 | Search with no result | Message and "Popular right now" |
+| A18 | Product: open the full-size viewer, arrow keys, Escape | Right picture each time; focus returns to the page |
+| A19 | Top bar with the new menus, signed in and as a guest, 1440 and 390 | Bell (signed in), wishlist count and ZIP code are all there and work |
 
 ### Group B: Buying
 
@@ -382,11 +433,11 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | E6 | Offline or error 500, then press the heart | Message, heart goes back |
 | E7 | Slot or aisle request fails or takes over 2 s | Normal aisles, no gap at the top |
 | E8 | Error 500 or offline on the wishlist page | Message with "Try again", never "Your wishlist is empty" |
+| E9 | Error 500 or offline while more products load on scroll | Products stay, message with "Try again" |
 
 ## 11. Next step
 
-The owner says yes or no to the proposals SR-P1 and SR-P3 to SR-P19. SR0 only touches the mockup, so
-it can run at any time, even before SD3–SD6; SR1 waits for the fraud engine.
+The owner says when SRR starts. No app code for it is written yet.
 
 ## 12. Change log
 
@@ -431,3 +482,7 @@ it can run at any time, even before SD3–SD6; SR1 waits for the fraud engine.
   request, "From" price (SR-T12); rate limits on wishlist and ZIP estimate switched on; ZIP estimate finds
   the state from the ZIP code (SR-T19); names for the cart, quick-pick and size guide dialogs.
   Tests D4 to D7 and E8 added.
+- 2026-12-25 — Owner saw that the redesign dropped good parts of the old look, departments and categories
+  first. Both looks compared, 15 points found (section 7). Mockup updated with 14 of them (point 13
+  cannot be seen); owner chose margins B. SR-D18, SR-D19, SR-T25 to SR-T27, batch SRR, tests A11 to
+  A19 and E9 added. No app code changed.
