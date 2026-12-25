@@ -13,8 +13,9 @@ import { useZipEstimate } from '../use-zip-estimate';
 export function AisleCartZipBanner({ locale }: { locale: string }) {
   const t = useTranslations('cart.zip');
   const strong = (chunks: ReactNode) => <strong>{chunks}</strong>;
-  const { zip, estimate, failed } = useZipEstimate();
-  if (!zip) return null;
+  const { zip, fromAddress, estimate, failed } = useZipEstimate();
+  // With an address every parcel already shows its own cost and day.
+  if (!zip || fromAddress) return null;
 
   return (
     <div className="mt-4 inline-flex flex-wrap items-center gap-2 rounded-2xl bg-[var(--mist)] px-4 py-2.5 text-sm font-medium text-[var(--ink)]">

@@ -303,7 +303,8 @@ returns on the way up.
   the rest of the cart. Pages stay cached: the ZIP part loads on its own. SR1 header, SR3 PDP, SR5 cart.
   Built 2026-12-25: `GET /shipping/v1/estimate-by-zip`, 30 requests a minute per address. The state is
   worked out from the first three ZIP digits (`stateForZip`), so zones set by state count too.
-  Territories and military mail get "we do not deliver". Open: the signed-in buyer's address wins.
+  Territories and military mail get "we do not deliver". The signed-in buyer's default address wins:
+  header, PDP and cart use its ZIP, which is never written to the cookie.
 - **SR-T20 Tiles (SR-D14).** The search document needs the colour values (hex) and a second picture;
   one reindex together with SR-T3 and SR-T4. At most five dots, then "+3". The second picture loads
   only on hover or swipe, so the list does not get heavier. Built in SR2.
@@ -537,3 +538,5 @@ SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in 
 - 2026-12-25 — Campaign tiles: `AisleCampaignTile` on the flash row of home (all were kitchen yellow) and on the
   live campaign page (old cards until now); the API sends `department` per product. Scheduled, ended and
   failed campaign pages got a `<main>`. Test A27 added.
+- 2026-12-25 — Delivery ZIP: a signed-in buyer's default address wins over the ZIP on the device (SR-T19). No
+  shipping estimate on digital products or in an all-digital cart.

@@ -2,11 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { zipEstimateEnvelopeSchema, type ZipEstimate } from '@shopnetic/contracts';
-import { readStoredZip, ZIP_EVENT } from './components/aisle-zip-picker';
+import { useDeliveryZip, type DeliveryZip } from './delivery-zip';
 
-export interface ZipEstimateState {
-  /** Empty when the visitor gave none. */
-  zip: string;
+export interface ZipEstimateState extends DeliveryZip {
   /** `null` while it is being read, or when it failed. */
   estimate: ZipEstimate | null;
   failed: boolean;
@@ -14,17 +12,10 @@ export interface ZipEstimateState {
 
 const NONE = { estimate: null, failed: false };
 
-/** Delivery estimate for the visitor's stored ZIP code (plan/54 SR-T19). */
+/** Delivery estimate for the buyer's address or the visitor's ZIP code (plan/54 SR-T19). */
 export function useZipEstimate(): ZipEstimateState {
-  const [zip, setZip] = useState('');
-  const [result, setResult] = useState<Omit<ZipEstimateState, 'zip'>>(NONE);
-
-  useEffect(() => {
-    const sync = () => setZip(readStoredZip());
-    sync();
-    window.addEventListener(ZIP_EVENT, sync);
-    return () => window.removeEventListener(ZIP_EVENT, sync);
-  }, []);
+  const { zip, fromAddress } = useDeliveryZip();
+  const [result, setResult] = useState<Omit<ZipEstimateState, keyof DeliveryZip>>(NONE);
 
   useEffect(() => {
     setResult(NONE);
@@ -50,5 +41,5 @@ export function useZipEstimate(): ZipEstimateState {
     return () => ctrl.abort();
   }, [zip]);
 
-  return { zip, ...result };
+  return { zip, fromAddress, ...result };
 }

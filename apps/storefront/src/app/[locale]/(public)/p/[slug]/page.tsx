@@ -174,6 +174,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
     }
   }
 
+  const isDigital = product.kind === 'digital_file' || product.kind === 'digital_key';
   const aisles = await isAislesEnabled();
   if (aisles) {
     const aisleToken = resolveAisleColor({ categoryPath: product.categoryPath });
@@ -253,7 +254,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
               </div>
 
               <AislePdpPriceBar />
-              <AislePdpZipNote />
+              {isDigital ? null : <AislePdpZipNote />}
 
               {staleParam ? (
                 <p
@@ -274,7 +275,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
                 deals={publicDeals}
                 locale={locale}
                 isSalePrice={isSalePrice}
-                isDigital={product.kind === 'digital_file' || product.kind === 'digital_key'}
+                isDigital={isDigital}
               />
               <VolumePriceTable rule={volumePrice} />
               <div id="aisle-buy-anchor">
@@ -438,7 +439,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
                 deals={publicDeals}
                 locale={locale}
                 isSalePrice={isSalePrice}
-                isDigital={product.kind === 'digital_file' || product.kind === 'digital_key'}
+                isDigital={isDigital}
               />
               <VolumePriceTable rule={volumePrice} />
               <PdpBuyBox />

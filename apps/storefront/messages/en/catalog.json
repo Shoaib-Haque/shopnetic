@@ -482,7 +482,8 @@
         "estimate": "ZIP {zip}: est. {min}–{max} days · {fee} est. shipping",
         "notDelivered": "We do not deliver to ZIP {zip} yet.",
         "failed": "Shipping to ZIP {zip} is calculated at checkout.",
-        "checking": "Checking delivery to ZIP {zip}…"
+        "checking": "Checking delivery to ZIP {zip}…",
+        "fromAddress": "This is the ZIP code of your default address. You can choose another address at checkout."
       }
     }
   }

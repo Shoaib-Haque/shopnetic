@@ -544,7 +544,7 @@ export function CartView({ locale, aisles = false, banner = null }: CartViewProp
             {t('parcels', { count: parcelCount })}
           </p>
         ) : null}
-        {banner}
+        {parcelCount > 0 ? banner : null}
       </div>
 
       {/* Offline Status Warning Banner (P9: keep cart visible, show banner, disable mutations) */}
