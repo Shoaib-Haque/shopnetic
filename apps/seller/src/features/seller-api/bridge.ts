@@ -27,8 +27,9 @@ export async function callApiRoot(
     accept: 'application/json',
     authorization: `Bearer ${opts.accessToken}`,
   };
-  if (opts.body !== undefined && opts.contentType) {
-    headers['content-type'] = opts.contentType;
+  if (opts.body !== undefined) {
+    // The API reads a body only when its type is named.
+    headers['content-type'] = opts.contentType ?? 'application/json';
   }
 
   const init: RequestInit = { method: opts.method, headers, cache: 'no-store' };

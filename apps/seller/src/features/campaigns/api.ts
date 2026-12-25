@@ -8,6 +8,7 @@ import {
   type SellerCampaign,
   type SellerCampaignListQuery,
   type SellerCampaignResultsResponse,
+  type ExportFormat,
 } from '@shopnetic/contracts';
 
 /** plan/49 CM1 platform campaigns through the seller BFF. */
@@ -101,13 +102,20 @@ export async function getSellerCampaignResults(
   return sellerCampaignResultsResponseSchema.parse(raw.data);
 }
 
-export async function exportSellerCampaignResultsCsv(id: string, slug: string): Promise<void> {
+export async function exportSellerCampaignResultsCsv(
+  id: string,
+  slug: string,
+  format: ExportFormat = 'csv',
+): Promise<void> {
   let res: Response;
   try {
-    res = await fetch(`/api/seller/campaigns/${encodeURIComponent(id)}/results/export`, {
-      method: 'GET',
-      cache: 'no-store',
-    });
+    res = await fetch(
+      `/api/seller/campaigns/${encodeURIComponent(id)}/results/export?format=${format}`,
+      {
+        method: 'GET',
+        cache: 'no-store',
+      },
+    );
   } catch {
     throw new SellerCampaignError('OFFLINE');
   }
@@ -129,7 +137,7 @@ export async function exportSellerCampaignResultsCsv(id: string, slug: string): 
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `campaign-${slug}-results.csv`;
+  a.download = `campaign-${slug}-results.${format}`;
   document.body.appendChild(a);
   a.click();
   a.remove();

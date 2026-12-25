@@ -109,7 +109,7 @@ export function StatementList({
                 ) : null}
               </div>
               <div className="flex gap-2">
-                {(['pdf', 'csv'] as const).map((format) => (
+                {(['pdf', 'csv', 'xlsx'] as const).map((format) => (
                   <Button
                     key={format}
                     type="button"

@@ -25,6 +25,7 @@ import {
   type Variant,
   type Warehouse,
   formatMoney,
+  type ExportFormat,
 } from '@shopnetic/contracts';
 import {
   Button,
@@ -133,7 +134,7 @@ export function ProductOffersDialog({
   }>({ open: false, sellerId: '', sellerName: '' });
 
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
+  const [isExporting, setIsExporting] = useState<ExportFormat | null>(null);
 
   // Load all initial structure data for product (variants, offer counts, sellers, warehouses)
   const loadData = useCallback(
@@ -489,35 +490,44 @@ export function ProductOffersDialog({
 
               {!isReadOnly && (
                 <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={isExporting}
-                    onClick={async () => {
-                      setIsExporting(true);
-                      try {
-                        const csv = await exportAdminOffersCsv();
-                        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-                        const url = URL.createObjectURL(blob);
-                        const link = document.createElement('a');
-                        link.href = url;
-                        link.setAttribute('download', `admin-offers-${Date.now()}.csv`);
-                        document.body.appendChild(link);
-                        link.click();
-                        document.body.removeChild(link);
-                        URL.revokeObjectURL(url);
-                      } catch (err) {
-                        notify.error(err instanceof Error ? err.message : 'Export failed');
-                      } finally {
-                        setIsExporting(false);
-                      }
-                    }}
-                    className="w-full sm:w-auto gap-1.5"
-                  >
-                    <Download className="size-3.5" />
-                    <span>{isExporting ? 'Exporting…' : 'Export CSV'}</span>
-                  </Button>
+                  {(['csv', 'xlsx'] as const).map((format) => (
+                    <Button
+                      key={format}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isExporting !== null}
+                      onClick={async () => {
+                        setIsExporting(format);
+                        try {
+                          const blob = await exportAdminOffersCsv({
+                            format,
+                            ...(product ? { productId: product.id } : {}),
+                          });
+                          const url = URL.createObjectURL(blob);
+                          const link = document.createElement('a');
+                          link.href = url;
+                          link.setAttribute('download', `admin-offers-${Date.now()}.${format}`);
+                          document.body.appendChild(link);
+                          link.click();
+                          document.body.removeChild(link);
+                          URL.revokeObjectURL(url);
+                        } catch (err) {
+                          notify.error(err instanceof Error ? err.message : 'Export failed');
+                        } finally {
+                          setIsExporting(null);
+                        }
+                      }}
+                      className="w-full sm:w-auto gap-1.5"
+                    >
+                      <Download className="size-3.5" />
+                      <span>
+                        {isExporting === format
+                          ? t('products.offers.exporting')
+                          : t(`products.offers.export.${format}`)}
+                      </span>
+                    </Button>
+                  ))}
                   <Button
                     type="button"
                     variant="outline"

@@ -1,6 +1,6 @@
 # 53 — Seller depth (health, enforcement, sub-accounts, policies, traffic, digests)
 
-Status: **Draft 2026-12-24.** Owner decisions SD-D1 to SD-D10 taken 2026-12-24; proposals SD-P1 to SD-P12 accepted 2026-12-24 when the owner said "start". SD0 and SD1 built and checked on review 2026-12-24 (rows open: see change log); SD1-fix checked on review 2026-12-24. SD2 (shop policies) and SD2-fix checked on review 2026-12-24. SD3 (traffic report) built 2026-12-25, not yet checked on review.
+Status: **Draft 2026-12-24.** Owner decisions SD-D1 to SD-D10 taken 2026-12-24; proposals SD-P1 to SD-P12 accepted 2026-12-24 when the owner said "start". SD0 and SD1 built and checked on review 2026-12-24 (rows open: see change log); SD1-fix checked on review 2026-12-24. SD2 (shop policies) and SD2-fix checked on review 2026-12-24. SD3 (traffic report) built 2026-12-25, not yet checked on review. SD4 (weekly digest, Excel) built 2026-12-25, not yet checked on review.
 Roadmap: `21` Phase 2b #7. Builds on `05` sections 7, 8, 11.1, 11.5; `30` reports; `43` seller
 management; `03` RBAC; `52` view and search capture.
 
@@ -199,6 +199,27 @@ added by the owner.
 - SD-T32 (SD3, built) Changing tab or range in seller Reports updates the address with
   `history.replaceState`. `router.replace` did a full page load when offline and lost the page (all
   report tabs, found while building SD3).
+- SD-T33 (SD4, built) **Excel.** Every CSV download route also takes `format=xlsx`; the shared helper
+  `apps/api/src/common/table-export.ts` turns that route's own CSV into a workbook, so both files
+  always hold the same rows. Library: `write-excel-file` (MIT, owner OK 2026-12-25), in `apps/api`
+  only. A column becomes a number column only when every filled cell is a plain number and the
+  heading does not name an id, code or name; everything else stays text, never a formula. Limit
+  50,000 rows or 30 million characters: 422 `EXPORT_TOO_LARGE`, the CSV still works. Import
+  templates stay CSV, because the import reads only CSV.
+- SD-T34 (SD4, built) A monthly statement's Excel file is made from the stored CSV at each download
+  and saved beside it, so old and rebuilt statements work without a backfill.
+- SD-T35 (SD4, built) **Weekly digest.** Queue `seller-weekly-digest`, Mondays 09:00
+  America/New_York. "Last week" is the last full Monday to Sunday in UTC, the days the reports use.
+  Sent to approved shops with a paid parcel in that week or open work now: orders to confirm, orders
+  to pack, returns to inspect, disputes to answer, buyer messages waiting. Event
+  `seller.weekly_digest`: email only, on by default, switch in the seller's notification settings,
+  text editable by staff as a template. The event id holds the shop and the week, so a rerun sends
+  nothing twice. It goes to the shop's owner; Managers follow with SD5.
+- SD-T36 (SD4, built) Two older faults fixed on the way. (1) The seller portal sent notification
+  requests without a content type, so the API answered 422: saving preferences failed, and mark
+  read, marketing opt-out and push subscribe use the same call. (2) The admin offers export never
+  worked: `/offers/export` was read as an offer id, and no shop was sent. It now takes `productId`
+  (staff only) and gives that product's offers from every shop.
 
 ## 6. Batches (draft)
 
@@ -279,6 +300,17 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - D12 Open the last 90 days when counting started later: traffic tiles show "— vs prev", and the note names the first and last counted day.
 - D11 New shop with no traffic: tiles show 0, chart flat, table empty state "No product views in this period."
 
+### Group E — Excel downloads and weekly digest (SD4)
+
+- E1 Seller Reports: "Excel" next to the CSV button on Sales, Products, Traffic and Money. The file opens in Excel or LibreOffice, has the same rows as the CSV, a bold header that stays on screen, and amounts that add up as numbers.
+- E2 Seller statements (Balance page): "Excel" next to PDF and CSV; also works for a statement made before SD4.
+- E3 Seller offers export and campaign results: "Excel" gives the same rows as the CSV; SKU and barcode columns keep their leading zeros.
+- E4 Admin: "Excel" next to CSV on Reports (every tab), shipping costs, campaign results, seller statements and the product offers window (that product's offers from all shops, with a shop name column).
+- E5 The import template is still CSV only.
+- E6 Seller notification settings list "Weekly summary, Mondays (email only)", on by default, with an email switch only; the choice is kept after a reload.
+- E7 Monday email: a shop with a sale last week or open work gets one email with last week's sales against the week before, the to-do list, account health and links; a shop with neither gets none; a shop with the switch off gets none.
+- E8 Running the job twice in one week sends no second email.
+
 ### Loading, Error & Network Resiliency
 
 - R-A1 Delay (`x-debug-delay` / `DEV_RESPONSE_DELAY_MS`) on `/seller/v1/health`: the seller page is server-rendered (waits); "Refresh" shows a spinner and is disabled; a double click sends one request.
@@ -296,6 +328,9 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - R-D2 Fault 500 (envelope, malformed, empty): "We couldn't load your traffic report. Please try again." with "Try again"; other tabs still work.
 - R-D3 Offline on range change: "You appear to be offline. Check your connection and try again." with "Try again" in place of the numbers (same as the other tabs), the page itself stays; on export: the same text under the button.
 - R-D4 Fault 500 on `/seller/v1/reports/traffic/terms` only: the report stays; the terms box shows "We couldn't load the search terms. Please try again." with "Try again".
+- R-E1 Delay on a report export: the clicked button shows a spinner, both buttons are disabled, a double click sends one request.
+- R-E2 Fault 500 on an export: the usual download error under the buttons; the report stays. Offline: "You appear to be offline…".
+- R-E3 Over 50,000 rows as Excel: "Too many rows for Excel. Download the CSV or pick a shorter period."; the CSV of the same range works.
 
 ## 8. Change log
 
@@ -312,3 +347,4 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - 2026-12-24 — SD3 design: owner decisions SD-D11 to SD-D14 (unit session %, opt-outs respected, add-to-cart from the add event replacing SD-T5, units by paid date); SD-P13 (shared product pages) waiting for the owner; SD-T24 to SD-T29; UI tests Group D and R-D1 to R-D3. Not built.
 - 2026-12-24 — SD-P13 accepted by the owner: a product-page view counts for every seller with an active offer on that product that day; add-to-cart and units stay each seller's own.
 - 2026-12-25 — SD3 built (not yet checked on review): migration `20270128100000_seller_traffic`, nightly `seller-traffic` job, traffic, terms and CSV routes, "Traffic" tab; SD-T30 to SD-T32. Tests: job and report integration on a scratch DB, HTTP guards, seller tab. Clicked through in Chrome on main with a scratch DB and made-up traffic: D1, D2, D9, D10, D11, R-D1 to R-D3 pass (faults injected in the browser). Second round in main with real storefront visits on a scratch DB: D4 to D9, D12 and R-D4 pass (view times moved back one day so the nightly job could count them; D8 with two carts, one of them emptied again). Open: a run by the real 04:40 schedule on review.
+- 2026-12-25 — SD4 built (not yet checked on review): Excel next to every CSV download in both portals, `seller-weekly-digest` job, `seller.weekly_digest` email with a switch; SD-T33 to SD-T35; UI tests Group E and R-E1 to R-E3. No migration. Two older faults fixed (SD-T36). Checked in Chrome on main with a scratch DB: E1 to E4, E6 to E8, R-E1 to R-E3 pass; the workbooks were compared cell by cell with their CSV files for the seller reports and offers. The admin shipping costs button was off (no labels in the test data), so only its download address was checked. Email sent by the job function to the local test inbox. Not run: E5, a run by the real Monday schedule.

@@ -1,4 +1,4 @@
-import { effectiveTaxCodeSchema } from '@shopnetic/contracts';
+import { effectiveTaxCodeSchema, type ExportFormat } from '@shopnetic/contracts';
 import type {
   BulkImportJob,
   EffectiveTaxCode,
@@ -227,8 +227,10 @@ export async function downloadOfferImportTemplate(): Promise<string> {
 export async function exportOffersCsv(params?: {
   status?: string;
   warehouseId?: string;
-}): Promise<string> {
+  format?: ExportFormat;
+}): Promise<Blob> {
   const query = new URLSearchParams();
+  if (params?.format) query.set('format', params.format);
   if (params?.status) query.set('status', params.status);
   if (params?.warehouseId) query.set('warehouseId', params.warehouseId);
   const url = `/api/seller/offers/export${query.toString() ? `?${query.toString()}` : ''}`;
@@ -236,7 +238,7 @@ export async function exportOffersCsv(params?: {
   if (!res.ok) {
     throw new SellerApiError('EXPORT_ERROR', res.status, 'Failed to export offers');
   }
-  return res.text();
+  return res.blob();
 }
 
 export async function requestOfferImportUrl(

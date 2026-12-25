@@ -148,7 +148,7 @@ describe('ShippingCostsView (plan/50 SH-T83)', () => {
     expect((await screen.findAllByText(/Too many exports/)).length).toBeGreaterThan(0);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]![0])).toMatch(
-      /^\/api\/admin\/shipping\/costs\/export\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/,
+      /^\/api\/admin\/shipping\/costs\/export\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}&format=csv$/,
     );
   });
 });

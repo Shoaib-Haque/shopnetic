@@ -15,6 +15,7 @@ import {
   type CampaignStatus,
   type CampaignUpdateBody,
   type UploadUrlResponse,
+  type ExportFormat,
 } from '@shopnetic/contracts';
 import { AdminApiError, adminApi } from '@/features/admin-api/client';
 
@@ -86,8 +87,9 @@ export async function exportCampaignResultsCsv(
   id: string,
   slug: string,
   view: CampaignResultsView,
+  format: ExportFormat = 'csv',
 ): Promise<void> {
-  const qs = query({ view });
+  const qs = query({ view, format });
   let res: Response;
   try {
     res = await fetch(`/api/admin/campaigns/${encodeURIComponent(id)}/results/export${qs}`, {
@@ -115,7 +117,7 @@ export async function exportCampaignResultsCsv(
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `campaign-${slug}-${view === 'sellers' ? 'sellers' : 'offers'}.csv`;
+  a.download = `campaign-${slug}-${view === 'sellers' ? 'sellers' : 'offers'}.${format}`;
   document.body.appendChild(a);
   a.click();
   a.remove();

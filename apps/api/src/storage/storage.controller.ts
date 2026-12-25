@@ -50,6 +50,7 @@ import { validateCampaignBannerBuffer } from './campaign-banner.js';
 import { probeVideoStructure } from './video-probe.js';
 import { checkImageContentModeration } from './rekognition-moderation.js';
 import { createLogger } from '@shopnetic/observability';
+import { XLSX_MIME } from '../common/table-export.js';
 
 const log = createLogger({ service: 'storage-controller' });
 
@@ -355,6 +356,7 @@ export class StorageController {
       '.webp': 'image/webp',
       '.gif': 'image/gif',
       '.csv': 'text/csv',
+      '.xlsx': XLSX_MIME,
     };
     res.setHeader('Content-Type', mimeMap[ext] ?? 'application/octet-stream');
     // Shown with <img> by apps on another origin, like a signed S3 link; helmet would block that.

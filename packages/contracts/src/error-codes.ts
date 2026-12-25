@@ -15,6 +15,8 @@ export const ErrorCode = {
   CONFLICT: 'CONFLICT',
   RATE_LIMITED: 'RATE_LIMITED',
   INTERNAL: 'INTERNAL',
+  /** plan/53 SD4: too many rows for one Excel sheet download; CSV still works. */
+  EXPORT_TOO_LARGE: 'EXPORT_TOO_LARGE',
 
   // Auth / identity
   INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',

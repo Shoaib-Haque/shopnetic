@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
-import { Permission, type Actor } from '@shopnetic/auth';
+import { Permission, ROLE_PERMISSIONS, Role, type Actor } from '@shopnetic/auth';
 import { BULK_IMPORT_MAX_ROWS } from '@shopnetic/contracts';
 import { AuditService } from '../audit/audit.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -442,6 +443,26 @@ describe.skipIf(!hasDb)('BulkOfferService (integration)', () => {
       expect(csv).toContain('variantSku,productTitle,priceMinor,currency');
       expect(csv).toContain(publishedSku);
       expect(csv).toContain('4500');
+
+      // plan/53 SD4: staff get one product's offers from every shop, with the shop name.
+      const staff: Actor = {
+        accountId: randomUUID(),
+        plane: 'staff',
+        grants: [
+          {
+            role: Role.ADMIN,
+            scopeType: 'global',
+            scopeId: null,
+            permissions: ROLE_PERMISSIONS[Role.ADMIN],
+          },
+        ],
+      };
+      const query = { status: 'all' as const, productId: variant.productId };
+      const byProduct = await service.exportOffers(query, staff);
+      expect(byProduct).toContain('shopName,offerId,variantSku');
+      expect(byProduct).toContain(publishedSku);
+      // A seller's own productId is ignored: still only their shop, without the column.
+      expect(await service.exportOffers(query, sellerActor)).toBe(csv);
     });
   });
 });

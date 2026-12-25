@@ -251,6 +251,34 @@ describe('SellerReportsView & Dashboard tiles (plan/30 RP2)', () => {
     await waitFor(() => expect(btn.disabled).toBe(false));
   });
 
+  it('downloads Excel with the same range, and says when there are too many rows', async () => {
+    const downloadCsv = vi.fn().mockRejectedValue(new Error('EXPORT_TOO_LARGE'));
+    renderSeller(
+      <SellerReportsView
+        locale="en"
+        initialTab="sales"
+        initialFrom="2026-12-01"
+        initialTo="2026-12-04"
+        initialGranularity="day"
+        initialSales={sampleSales}
+        initialProducts={null}
+        initialMoney={null}
+        downloadCsv={downloadCsv}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('report-xlsx-button'));
+    expect(downloadCsv).toHaveBeenCalledWith({
+      tab: 'sales',
+      from: '2026-12-01',
+      to: '2026-12-04',
+      granularity: 'day',
+      format: 'xlsx',
+    });
+    expect((await screen.findByTestId('report-csv-error')).textContent).toBe(
+      'Too many rows for Excel. Download the CSV or pick a shorter period.',
+    );
+  });
+
   it('validates custom range inline without sending a request', () => {
     const fetchSales = vi.fn();
     renderSeller(

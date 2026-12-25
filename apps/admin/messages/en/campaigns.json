@@ -242,6 +242,7 @@
       "asOf": "As of {time}",
       "refresh": "Refresh",
       "exportCsv": "Download CSV",
+      "exportExcel": "Download Excel",
       "viewLabel": "Breakdown view",
       "views": {
         "entries": "By offer",
@@ -269,7 +270,7 @@
       },
       "empty": "No live offers in this campaign yet.",
       "loadError": "Could not load campaign results.",
-      "exportError": "Could not download the CSV file.",
+      "exportError": "Could not download the file.",
       "pageOf": "Page {page} of {total}",
       "prev": "Previous",
       "next": "Next",

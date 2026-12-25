@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Download } from 'lucide-react';
-import type { ReportGranularity } from '@shopnetic/contracts';
+import type { ExportFormat, ReportGranularity } from '@shopnetic/contracts';
 import { Button } from '@shopnetic/ui';
 import {
   downloadSellerReportCsv,
@@ -26,42 +26,57 @@ export function ReportCsvButton({
   download?: typeof downloadSellerReportCsv;
 }) {
   const t = useTranslations('reports');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<ReportLoadError | null>(null);
+  const [busy, setBusy] = useState<ExportFormat | null>(null);
+  const [error, setError] = useState<ReportLoadError | 'tooLarge' | null>(null);
   const busyRef = useRef(false);
 
-  const onClick = async () => {
+  const onClick = async (format: ExportFormat) => {
     if (busyRef.current) return;
     busyRef.current = true;
-    setBusy(true);
+    setBusy(format);
     setError(null);
     try {
-      await download({ tab, from, to, granularity });
+      await download({ tab, from, to, granularity, format });
     } catch (err: unknown) {
-      setError(reportErrorOf(err));
+      setError(
+        err instanceof Error && err.message === 'EXPORT_TOO_LARGE'
+          ? 'tooLarge'
+          : reportErrorOf(err),
+      );
     } finally {
       busyRef.current = false;
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        loading={busy}
-        disabled={busy}
-        onClick={() => void onClick()}
-        data-testid="report-csv-button"
-      >
-        <Download className="h-4 w-4 mr-1.5" aria-hidden="true" />
-        <span>{busy ? t('csv.downloading') : t('csv.download')}</span>
-      </Button>
+      <div className="flex flex-wrap justify-end gap-2">
+        {(['csv', 'xlsx'] as const).map((format) => (
+          <Button
+            key={format}
+            type="button"
+            variant="outline"
+            size="sm"
+            loading={busy === format}
+            disabled={busy !== null}
+            onClick={() => void onClick(format)}
+            data-testid={`report-${format}-button`}
+          >
+            <Download className="h-4 w-4 mr-1.5" aria-hidden="true" />
+            <span>
+              {busy === format
+                ? t('csv.downloading')
+                : t(format === 'csv' ? 'csv.download' : 'csv.downloadExcel')}
+            </span>
+          </Button>
+        ))}
+      </div>
       {error ? (
         <p role="alert" data-testid="report-csv-error" className="text-xs text-destructive">
-          {t(error === 'offline' ? 'offline' : 'csv.failed')}
+          {t(
+            error === 'offline' ? 'offline' : error === 'tooLarge' ? 'csv.tooLarge' : 'csv.failed',
+          )}
         </p>
       ) : null}
     </div>

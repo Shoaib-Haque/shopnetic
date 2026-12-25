@@ -32,10 +32,11 @@ import {
     forwardRef(() => CatalogModule),
   ],
   controllers: [
+    // Before AdminOfferController: its `:id` route would take `export` as an offer id.
+    AdminBulkOffersController,
     AdminOfferController,
     AdminWarehouseController,
     PublicCatalogOfferController,
-    AdminBulkOffersController,
     SellerBulkOffersController,
     AdminCatalogHealthController,
     SellerCatalogHealthController,

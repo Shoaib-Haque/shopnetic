@@ -14,6 +14,7 @@ import {
   type AdminSalesReport,
   type AdminSellersReport,
   type ReportGranularity,
+  type ExportFormat,
 } from '@shopnetic/contracts';
 import { adminApi, AdminApiError } from '@/features/admin-api/client';
 
@@ -231,14 +232,15 @@ export async function downloadAdminReportCsv(
     categoryId?: string;
     parentId?: string;
   },
+  format: ExportFormat = 'csv',
 ): Promise<void> {
   await downloadCsv(
-    `/api/admin/reports/${report}/export?${buildReportQueryString(params)}`,
-    `shopnetic-${report}-${params.from}-${params.to}.csv`,
+    `/api/admin/reports/${report}/export?${buildReportQueryString(params)}&format=${format}`,
+    `shopnetic-${report}-${params.from}-${params.to}.${format}`,
   );
 }
 
-/** Fetches a CSV through the BFF and saves it; a refusal throws `AdminApiError`. */
+/** Fetches a CSV or Excel file through the BFF and saves it; a refusal throws `AdminApiError`. */
 export async function downloadCsv(path: string, filename: string): Promise<void> {
   const res = await fetch(path, {
     method: 'GET',

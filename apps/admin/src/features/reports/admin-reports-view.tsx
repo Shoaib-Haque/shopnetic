@@ -12,6 +12,7 @@ import {
   type AdminSalesReport,
   type AdminSellersReport,
   type ReportGranularity,
+  type ExportFormat,
 } from '@shopnetic/contracts';
 import { AreaChart, BarChart, Button, Skeleton, StatusBadge, cn } from '@shopnetic/ui';
 import { AdminApiError } from '@/features/admin-api/client';
@@ -112,7 +113,7 @@ export function AdminReportsView({
   const [errorKind, setErrorKind] = useState<
     'offline' | 'generic' | 'seller_not_found' | 'category_not_found' | null
   >(null);
-  const [csvDownloading, setCsvDownloading] = useState(false);
+  const [csvDownloading, setCsvDownloading] = useState<ExportFormat | null>(null);
   const csvInFlightRef = useRef(false);
   const [csvError, setCsvError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -320,35 +321,44 @@ export function AdminReportsView({
     categoryFilter,
   ]);
 
-  const handleDownloadCsv = useCallback(async () => {
-    if (csvInFlightRef.current) return;
-    csvInFlightRef.current = true;
-    setCsvDownloading(true);
-    setCsvError(null);
-    try {
-      await downloadAdminReportCsv(tab, {
-        from,
-        to,
-        granularity,
-        ...(tab === 'sales' || tab === 'products'
-          ? {
-              ...(sellerFilter ? { sellerId: sellerFilter.id } : {}),
-              ...(categoryFilter ? { categoryId: categoryFilter.id } : {}),
-            }
-          : {}),
-        ...(tab === 'categories' && activeParentId ? { parentId: activeParentId } : {}),
-      });
-    } catch (err) {
-      if (err instanceof AdminApiError && err.status === 429) {
-        setCsvError(t('csv.rateLimited'));
-      } else {
-        setCsvError(t('csv.error'));
+  const handleDownload = useCallback(
+    async (format: ExportFormat) => {
+      if (csvInFlightRef.current) return;
+      csvInFlightRef.current = true;
+      setCsvDownloading(format);
+      setCsvError(null);
+      try {
+        await downloadAdminReportCsv(
+          tab,
+          {
+            from,
+            to,
+            granularity,
+            ...(tab === 'sales' || tab === 'products'
+              ? {
+                  ...(sellerFilter ? { sellerId: sellerFilter.id } : {}),
+                  ...(categoryFilter ? { categoryId: categoryFilter.id } : {}),
+                }
+              : {}),
+            ...(tab === 'categories' && activeParentId ? { parentId: activeParentId } : {}),
+          },
+          format,
+        );
+      } catch (err) {
+        if (err instanceof AdminApiError && err.status === 429) {
+          setCsvError(t('csv.rateLimited'));
+        } else if (err instanceof AdminApiError && err.code === 'EXPORT_TOO_LARGE') {
+          setCsvError(t('csv.tooLarge'));
+        } else {
+          setCsvError(t('csv.error'));
+        }
+      } finally {
+        csvInFlightRef.current = false;
+        setCsvDownloading(null);
       }
-    } finally {
-      csvInFlightRef.current = false;
-      setCsvDownloading(false);
-    }
-  }, [tab, from, to, granularity, sellerFilter, categoryFilter, activeParentId, t]);
+    },
+    [tab, from, to, granularity, sellerFilter, categoryFilter, activeParentId, t],
+  );
 
   const activeMeta = useMemo(() => {
     if (tab === 'sales') return salesData?.meta ?? null;
@@ -437,21 +447,26 @@ export function AdminReportsView({
               <StatusBadge tone="warning">{t('provisional')}</StatusBadge>
             </span>
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleDownloadCsv}
-            disabled={
-              csvDownloading ||
-              loading ||
-              errorKind === 'seller_not_found' ||
-              errorKind === 'category_not_found'
-            }
-            data-testid="reports-csv-button"
-          >
-            <Download className="mr-1.5 size-4" aria-hidden />
-            {csvDownloading ? t('csv.downloading') : t('csv.download')}
-          </Button>
+          {(['csv', 'xlsx'] as const).map((format) => (
+            <Button
+              key={format}
+              variant="outline"
+              size="sm"
+              onClick={() => void handleDownload(format)}
+              disabled={
+                csvDownloading !== null ||
+                loading ||
+                errorKind === 'seller_not_found' ||
+                errorKind === 'category_not_found'
+              }
+              data-testid={`reports-${format}-button`}
+            >
+              <Download className="mr-1.5 size-4" aria-hidden />
+              {csvDownloading === format
+                ? t('csv.downloading')
+                : t(format === 'csv' ? 'csv.download' : 'csv.downloadExcel')}
+            </Button>
+          ))}
         </div>
       </div>
 

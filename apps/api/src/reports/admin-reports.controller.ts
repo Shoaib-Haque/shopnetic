@@ -19,14 +19,8 @@ import { StaffAuthGuard } from '../auth/staff-auth.guard.js';
 import { ok } from '../common/envelope.js';
 import { RateLimit } from '../common/rate-limit.decorator.js';
 import { RateLimitGuard } from '../common/rate-limit.guard.js';
+import { exportFormatOf, sendTableExport } from '../common/table-export.js';
 import { AdminReportsService } from './admin-reports.service.js';
-
-function setCsvHeaders(res: Response, filename: string): void {
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-  res.setHeader('Cache-Control', 'no-store');
-  res.flushHeaders();
-}
 
 /** Admin Reporting & Analytics endpoints (plan/30 RP3). */
 @Controller('admin/v1/reports')
@@ -116,15 +110,17 @@ export class AdminReportsController {
     @Res() res: Response,
   ): Promise<void> {
     const query = adminSalesReportQuerySchema.parse(rawQuery);
-    setCsvHeaders(res, `shopnetic-sales-${query.from}-${query.to}.csv`);
-    await this.service.streamSalesCsv(
-      query,
-      { canReadFinance: can(actor, Permission.REPORT_FINANCE_READ) },
-      (chunk) => {
-        res.write(chunk);
-      },
+    await sendTableExport(
+      res,
+      `shopnetic-sales-${query.from}-${query.to}`,
+      exportFormatOf(rawQuery),
+      (sink) =>
+        this.service.streamSalesCsv(
+          query,
+          { canReadFinance: can(actor, Permission.REPORT_FINANCE_READ) },
+          sink,
+        ),
     );
-    res.end();
   }
 
   @Get('sellers/export')
@@ -137,15 +133,17 @@ export class AdminReportsController {
     @Res() res: Response,
   ): Promise<void> {
     const query = adminListReportQuerySchema.parse(rawQuery);
-    setCsvHeaders(res, `shopnetic-sellers-${query.from}-${query.to}.csv`);
-    await this.service.streamSellersCsv(
-      query,
-      { canReadFinance: can(actor, Permission.REPORT_FINANCE_READ) },
-      (chunk) => {
-        res.write(chunk);
-      },
+    await sendTableExport(
+      res,
+      `shopnetic-sellers-${query.from}-${query.to}`,
+      exportFormatOf(rawQuery),
+      (sink) =>
+        this.service.streamSellersCsv(
+          query,
+          { canReadFinance: can(actor, Permission.REPORT_FINANCE_READ) },
+          sink,
+        ),
     );
-    res.end();
   }
 
   @Get('categories/export')
@@ -154,11 +152,12 @@ export class AdminReportsController {
   @RateLimit({ name: 'admin-reports-export', limit: 10, windowSeconds: 60, keyBy: 'actor' })
   async exportCategories(@Query() rawQuery: unknown, @Res() res: Response): Promise<void> {
     const query = adminListReportQuerySchema.parse(rawQuery);
-    setCsvHeaders(res, `shopnetic-categories-${query.from}-${query.to}.csv`);
-    await this.service.streamCategoriesCsv(query, (chunk) => {
-      res.write(chunk);
-    });
-    res.end();
+    await sendTableExport(
+      res,
+      `shopnetic-categories-${query.from}-${query.to}`,
+      exportFormatOf(rawQuery),
+      (sink) => this.service.streamCategoriesCsv(query, sink),
+    );
   }
 
   @Get('products/export')
@@ -167,11 +166,12 @@ export class AdminReportsController {
   @RateLimit({ name: 'admin-reports-export', limit: 10, windowSeconds: 60, keyBy: 'actor' })
   async exportProducts(@Query() rawQuery: unknown, @Res() res: Response): Promise<void> {
     const query = adminListReportQuerySchema.parse(rawQuery);
-    setCsvHeaders(res, `shopnetic-products-${query.from}-${query.to}.csv`);
-    await this.service.streamProductsCsv(query, (chunk) => {
-      res.write(chunk);
-    });
-    res.end();
+    await sendTableExport(
+      res,
+      `shopnetic-products-${query.from}-${query.to}`,
+      exportFormatOf(rawQuery),
+      (sink) => this.service.streamProductsCsv(query, sink),
+    );
   }
 
   @Get('operations/export')
@@ -180,11 +180,12 @@ export class AdminReportsController {
   @RateLimit({ name: 'admin-reports-export', limit: 10, windowSeconds: 60, keyBy: 'actor' })
   async exportOperations(@Query() rawQuery: unknown, @Res() res: Response): Promise<void> {
     const query = reportRangeQuerySchema.parse(rawQuery);
-    setCsvHeaders(res, `shopnetic-operations-${query.from}-${query.to}.csv`);
-    await this.service.streamOperationsCsv(query, (chunk) => {
-      res.write(chunk);
-    });
-    res.end();
+    await sendTableExport(
+      res,
+      `shopnetic-operations-${query.from}-${query.to}`,
+      exportFormatOf(rawQuery),
+      (sink) => this.service.streamOperationsCsv(query, sink),
+    );
   }
 
   @Get('money/export')
@@ -193,10 +194,11 @@ export class AdminReportsController {
   @RateLimit({ name: 'admin-reports-export', limit: 10, windowSeconds: 60, keyBy: 'actor' })
   async exportMoney(@Query() rawQuery: unknown, @Res() res: Response): Promise<void> {
     const query = reportRangeQuerySchema.parse(rawQuery);
-    setCsvHeaders(res, `shopnetic-money-${query.from}-${query.to}.csv`);
-    await this.service.streamMoneyCsv(query, (chunk) => {
-      res.write(chunk);
-    });
-    res.end();
+    await sendTableExport(
+      res,
+      `shopnetic-money-${query.from}-${query.to}`,
+      exportFormatOf(rawQuery),
+      (sink) => this.service.streamMoneyCsv(query, sink),
+    );
   }
 }

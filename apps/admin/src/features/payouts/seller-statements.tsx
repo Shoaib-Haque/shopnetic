@@ -90,7 +90,7 @@ export function SellerStatements({
               >
                 <span className="font-medium">{monthName(s.month, locale)}</span>
                 <span className="flex gap-1.5">
-                  {(['pdf', 'csv'] as const).map((format) => (
+                  {(['pdf', 'csv', 'xlsx'] as const).map((format) => (
                     <Button
                       key={format}
                       type="button"

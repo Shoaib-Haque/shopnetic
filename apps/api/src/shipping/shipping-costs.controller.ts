@@ -14,6 +14,7 @@ import { RateLimit } from '../common/rate-limit.decorator.js';
 import { RateLimitGuard } from '../common/rate-limit.guard.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { ShippingCostsService } from './shipping-costs.service.js';
+import { exportFormatOf, sendTableExport } from '../common/table-export.js';
 
 const rangeQuery = new ZodBodyPipe(shippingCostsQuerySchema);
 
@@ -36,14 +37,18 @@ export class ShippingCostsController {
   @RequirePermission(Permission.SHIPPING_LABELS_READ)
   @UseGuards(RateLimitGuard)
   @RateLimit({ name: 'admin-reports-export', limit: 10, windowSeconds: 60, keyBy: 'actor' })
-  async export(@Query(rangeQuery) query: ShippingCostsQuery, @Res() res: Response): Promise<void> {
+  async export(
+    @Query(rangeQuery) query: ShippingCostsQuery,
+    @Query() rawQuery: unknown,
+    @Res() res: Response,
+  ): Promise<void> {
+    const format = exportFormatOf(rawQuery);
     const csv = await this.costs.csv(query);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="shopnetic-shipping-costs-${query.from}-${query.to}.csv"`,
+    await sendTableExport(
+      res,
+      `shopnetic-shipping-costs-${query.from}-${query.to}`,
+      format,
+      (sink) => sink(csv),
     );
-    res.setHeader('Cache-Control', 'no-store');
-    res.send(csv);
   }
 }

@@ -11,6 +11,7 @@ import {
   type SellerSalesReport,
   type SellerTrafficReport,
   type SellerTrafficTerms,
+  type ExportFormat,
 } from '@shopnetic/contracts';
 
 export type ReportTab = 'sales' | 'products' | 'traffic' | 'money';
@@ -146,16 +147,23 @@ export async function downloadSellerReportCsv(params: {
   from: string;
   to: string;
   granularity: ReportGranularity;
+  format?: ExportFormat;
 }): Promise<void> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     throw new TypeError('offline');
   }
-  const res = await fetch(`/api/seller/reports/${params.tab}/export?${buildQs(params)}`, {
-    cache: 'no-store',
-  });
+  const format = params.format ?? 'csv';
+  const res = await fetch(
+    `/api/seller/reports/${params.tab}/export?${buildQs(params)}&format=${format}`,
+    {
+      cache: 'no-store',
+    },
+  );
+  // 422 with a valid range means too many rows for a workbook (plan/53 SD-T33).
+  if (res.status === 422 && format === 'xlsx') throw new Error('EXPORT_TOO_LARGE');
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const blob = await res.blob();
-  const fallback = `shopnetic-${params.tab}-${params.from}-${params.to}.csv`;
+  const fallback = `shopnetic-${params.tab}-${params.from}-${params.to}.${format}`;
   const filename = parseFilename(res.headers.get('content-disposition'), fallback);
   triggerFileDownload(blob, filename);
 }

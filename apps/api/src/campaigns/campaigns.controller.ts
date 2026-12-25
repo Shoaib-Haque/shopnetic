@@ -61,6 +61,7 @@ import { StorageService } from '../storage/storage.service.js';
 import { CampaignEntriesService } from './campaign-entries.service.js';
 import { CampaignResultsService } from './campaign-results.service.js';
 import { CampaignsService } from './campaigns.service.js';
+import { exportFormatOf, sendTableExport } from '../common/table-export.js';
 
 const adminListQuery = new ZodBodyPipe(adminCampaignListQuerySchema);
 const adminResultsQuery = new ZodBodyPipe(adminCampaignResultsQuerySchema);
@@ -224,13 +225,12 @@ export class AdminCampaignsController {
   async exportResults(
     @Param('id', idPipe) id: string,
     @Query(adminResultsExportQuery) query: AdminCampaignResultsExportQuery,
+    @Query() rawQuery: unknown,
     @Res() res: Response,
   ): Promise<void> {
+    const format = exportFormatOf(rawQuery);
     const { filename, csv } = await this.results.exportCsvForAdmin(id, query.view);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.setHeader('Cache-Control', 'no-store');
-    res.send(csv);
+    await sendTableExport(res, filename.replace(/\.csv$/, ''), format, (sink) => sink(csv));
   }
 }
 
@@ -333,12 +333,11 @@ export class SellerCampaignsController {
   async exportResults(
     @CurrentActor() actor: Actor,
     @Param('id', idPipe) id: string,
+    @Query() rawQuery: unknown,
     @Res() res: Response,
   ): Promise<void> {
+    const format = exportFormatOf(rawQuery);
     const { filename, csv } = await this.results.exportCsvForSeller(actor, id);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.setHeader('Cache-Control', 'no-store');
-    res.send(csv);
+    await sendTableExport(res, filename.replace(/\.csv$/, ''), format, (sink) => sink(csv));
   }
 }

@@ -15,15 +15,9 @@ import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { ok } from '../common/envelope.js';
 import { RateLimit } from '../common/rate-limit.decorator.js';
 import { RateLimitGuard } from '../common/rate-limit.guard.js';
+import { exportFormatOf, sendTableExport } from '../common/table-export.js';
 import { SellerReportsService } from './seller-reports.service.js';
 import { SellerTrafficService } from './seller-traffic.service.js';
-
-function setCsvHeaders(res: Response, filename: string): void {
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-  res.setHeader('Cache-Control', 'no-store');
-  res.flushHeaders();
-}
 
 /** Seller Reporting & Analytics endpoints (plan/30 RP2). */
 @Controller('seller/v1/reports')
@@ -98,11 +92,12 @@ export class SellerReportsController {
   ): Promise<void> {
     const query = reportRangeQuerySchema.parse(rawQuery);
     const sellerId = await this.service.approvedSellerIdOf(actor);
-    setCsvHeaders(res, `shopnetic-traffic-${query.from}-${query.to}.csv`);
-    await this.trafficService.streamTrafficCsv(sellerId, query, (chunk) => {
-      res.write(chunk);
-    });
-    res.end();
+    await sendTableExport(
+      res,
+      `shopnetic-traffic-${query.from}-${query.to}`,
+      exportFormatOf(rawQuery),
+      (sink) => this.trafficService.streamTrafficCsv(sellerId, query, sink),
+    );
   }
 
   @Get('sales/export')
@@ -115,11 +110,12 @@ export class SellerReportsController {
   ): Promise<void> {
     const query = reportRangeQuerySchema.parse(rawQuery);
     const sellerId = await this.service.approvedSellerIdOf(actor);
-    setCsvHeaders(res, `shopnetic-sales-${query.from}-${query.to}.csv`);
-    await this.service.streamSalesCsv(sellerId, query, (chunk) => {
-      res.write(chunk);
-    });
-    res.end();
+    await sendTableExport(
+      res,
+      `shopnetic-sales-${query.from}-${query.to}`,
+      exportFormatOf(rawQuery),
+      (sink) => this.service.streamSalesCsv(sellerId, query, sink),
+    );
   }
 
   @Get('products/export')
@@ -132,11 +128,12 @@ export class SellerReportsController {
   ): Promise<void> {
     const query = reportRangeQuerySchema.parse(rawQuery);
     const sellerId = await this.service.approvedSellerIdOf(actor);
-    setCsvHeaders(res, `shopnetic-products-${query.from}-${query.to}.csv`);
-    await this.service.streamProductsCsv(sellerId, query, (chunk) => {
-      res.write(chunk);
-    });
-    res.end();
+    await sendTableExport(
+      res,
+      `shopnetic-products-${query.from}-${query.to}`,
+      exportFormatOf(rawQuery),
+      (sink) => this.service.streamProductsCsv(sellerId, query, sink),
+    );
   }
 
   @Get('money/export')
@@ -149,10 +146,11 @@ export class SellerReportsController {
   ): Promise<void> {
     const query = reportRangeQuerySchema.parse(rawQuery);
     const sellerId = await this.service.approvedSellerIdOf(actor);
-    setCsvHeaders(res, `shopnetic-money-${query.from}-${query.to}.csv`);
-    await this.service.streamMoneyCsv(sellerId, query, (chunk) => {
-      res.write(chunk);
-    });
-    res.end();
+    await sendTableExport(
+      res,
+      `shopnetic-money-${query.from}-${query.to}`,
+      exportFormatOf(rawQuery),
+      (sink) => this.service.streamMoneyCsv(sellerId, query, sink),
+    );
   }
 }

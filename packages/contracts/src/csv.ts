@@ -1,3 +1,10 @@
+import { z } from 'zod';
+
+/** plan/53 SD-D8: every download offers both; `format=xlsx` on the CSV address gives a workbook. */
+export const exportFormatSchema = z.enum(['csv', 'xlsx']);
+export type ExportFormat = z.infer<typeof exportFormatSchema>;
+export const exportFormatQuerySchema = z.object({ format: exportFormatSchema.default('csv') });
+
 /**
  * Lightweight, zero-dependency, RFC-4180 compliant CSV parser and serializer.
  * Supports quoted fields, escaped double quotes (""), multiline fields, and CRLF / LF line endings.

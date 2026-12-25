@@ -239,6 +239,7 @@
       "to": "To",
       "apply": "Apply",
       "csv": "Download CSV",
+      "xlsx": "Download Excel",
       "columns": {
         "zone": "Zone",
         "outboundFees": "Shipping fees",
@@ -261,7 +262,7 @@
         "offline": "You are offline. Check your connection and try again.",
         "failed": "Could not load the shipping costs. Please try again.",
         "csvOffline": "You are offline. The file was not downloaded.",
-        "csvFailed": "Could not download the CSV. Please try again.",
+        "csvFailed": "Could not download the file. Please try again.",
         "rateLimited": "Too many exports. Wait a minute and try again.",
         "order": "The first day must be on or before the last day.",
         "max": "Choose at most {max} days.",

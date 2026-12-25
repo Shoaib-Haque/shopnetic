@@ -33,6 +33,7 @@ import type {
   UploadUrlResponse,
   Variant,
   Warehouse,
+  ExportFormat,
 } from '@shopnetic/contracts';
 import { adminApi, AdminApiError } from '@/features/admin-api/client';
 
@@ -432,11 +433,15 @@ export async function downloadAdminOfferImportTemplate(sellerId?: string): Promi
 }
 
 export async function exportAdminOffersCsv(params?: {
+  productId?: string;
   sellerId?: string;
   status?: string;
   warehouseId?: string;
-}): Promise<string> {
+  format?: ExportFormat;
+}): Promise<Blob> {
   const query = new URLSearchParams();
+  if (params?.format) query.set('format', params.format);
+  if (params?.productId) query.set('productId', params.productId);
   if (params?.sellerId) query.set('sellerId', params.sellerId);
   if (params?.status) query.set('status', params.status);
   if (params?.warehouseId) query.set('warehouseId', params.warehouseId);
@@ -444,7 +449,7 @@ export async function exportAdminOffersCsv(params?: {
   if (!res.ok) {
     throw new AdminApiError('EXPORT_ERROR', res.status);
   }
-  return res.text();
+  return res.blob();
 }
 
 export function requestAdminOfferImportUrl(

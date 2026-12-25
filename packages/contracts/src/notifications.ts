@@ -751,6 +751,17 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     digestEligible: false,
     labelKey: 'events.sellerAppealDecided',
   },
+  // plan/53 SD4 (SD-D7): Monday email, never in the bell; the seller can turn it off.
+  {
+    eventKey: 'seller.weekly_digest',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['email'],
+    defaultChannels: ['email'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.sellerWeeklyDigest',
+  },
   {
     eventKey: 'seller.dispute_opened',
     audience: 'seller',
@@ -2601,6 +2612,14 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: null,
     bodyTemplate: 'Payment of {{amountText}} recorded outside Stripe (reference {{reference}}).',
+  },
+  {
+    eventKey: 'seller.weekly_digest',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your Shopnetic week: {{weekText}}',
+    bodyTemplate:
+      'Last week ({{weekText}})\n{{salesText}}\n\nTo do\n{{tasksText}}\n\nAccount health\n{{healthText}}\n\n{{dashboardLink}}\n\nTurn this email off: {{settingsLink}}\n',
   },
   {
     eventKey: 'seller.health_at_risk',

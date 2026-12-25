@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { SellerStatement, StatementDownload, StatementFormat } from '@shopnetic/contracts';
 import { statementMonthOf } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
+import { csvToXlsx, XLSX_MIME } from '../common/table-export.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 
@@ -56,10 +57,21 @@ export class SellerStatementsService {
     }
     const name = `shopnetic-statement-${statementMonthOf(row.month)}.${format}`;
     const url = await this.storage.createViewUrl(
-      format === 'pdf' ? row.pdfKey : row.csvKey,
+      format === 'pdf' ? row.pdfKey : format === 'csv' ? row.csvKey : await this.xlsx(row.csvKey),
       LINK_SECONDS,
       name,
     );
     return { url, expiresAt: new Date(now.getTime() + LINK_SECONDS * 1000).toISOString() };
+  }
+
+  /**
+   * plan/53 SD-T34: the workbook is made from the stored CSV at download time, so statements from
+   * before SD4 have one too, and a rebuilt statement never gives an old workbook.
+   */
+  private async xlsx(csvKey: string): Promise<string> {
+    const key = csvKey.replace(/\.csv$/, '.xlsx');
+    const csv = (await this.storage.readFileBuffer(csvKey)).toString('utf8');
+    await this.storage.saveFile(key, await csvToXlsx(csv), XLSX_MIME);
+    return key;
   }
 }

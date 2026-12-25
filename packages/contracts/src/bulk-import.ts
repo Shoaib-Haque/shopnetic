@@ -64,6 +64,8 @@ export type CommitImportResponse = z.infer<typeof commitImportResponseSchema>;
 
 export const bulkExportOffersQuerySchema = z.object({
   sellerId: z.string().uuid().optional(),
+  /** Staff only: this product's offers from every shop, in place of one shop's offers. */
+  productId: z.string().uuid().optional(),
   status: z.enum(['all', 'active', 'paused', 'out_of_stock']).default('all'),
 });
 export type BulkExportOffersQuery = z.infer<typeof bulkExportOffersQuerySchema>;

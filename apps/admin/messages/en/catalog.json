@@ -999,6 +999,11 @@
         "dialogTitle": "Offers & Stock",
         "dialogSubtitle": "Manage seller listings, pricing, promotional sales, and warehouse stock levels.",
         "dialogSubtitleArchived": "This product is archived. Offers and inventory are displayed in read-only mode.",
+        "exporting": "Exporting…",
+        "export": {
+          "csv": "Export CSV",
+          "xlsx": "Export Excel"
+        },
         "dialogSubtitlePending": "This product is awaiting review. Offers and inventory are displayed in read-only mode.",
         "variantTabAll": "All Variants",
         "singleVariant": "Single Variant",

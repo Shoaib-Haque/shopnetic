@@ -373,7 +373,7 @@ what's actually in each phase. One structural note:
 | Seller reports: dashboard tiles, Reports page (Sales, Products, Money), CSV | Shipped | `30` RP-D1 / RP2 | Previous period and last-year deltas, `@shopnetic/ui` charts, CSV on click, closing balances. Built 2026-12-10. |
 | Admin reports: dashboard, Reports page (Sales, Sellers, Categories, Products, Money), seller drill, CSV | Shipped | `30` RP-D1, RP-D4 / RP3 | Money tab, Commission, Platform net and all finance fields/columns need `report:finance:read` (checked live with a report:read-only role). Built 2026-12-10; RP3 + RP3-fix + RP3-fix2 passed on review 2026-12-10. |
 | Admin operations report (onboarding, KYC, disputes, reports, late parcels; right-now counts) | Shipped | `30` RP-D1 / RP3 | Built 2026-12-10. |
-| XLSX, async exports, scheduled email digests, traffic / funnel / cohorts | Planned, unscheduled | `30` sections 8, 9 | Later phases. **Before launch: `21` Phase 2b #7.** |
+| XLSX, async exports, scheduled email digests, traffic / funnel / cohorts | Planned, unscheduled | `30` sections 8, 9 | XLSX and the weekly seller email are built in `53` SD4, traffic in SD3 (review checks open); async exports, funnel and cohorts are later phases. **Before launch: `21` Phase 2b #7.** |
 
 ## 31 — Background jobs & queues
 
@@ -529,6 +529,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 ## Changelog
 
 - 2026-12-25 — `53` Seller depth SD3 (traffic report) built, review check open. No status changes; Done unchanged at 136/245 = 55.5 % (launch 59.1 %).
+- 2026-12-25 — `53` Seller depth SD4 (weekly email, Excel downloads) built, review check open. No status changes; Done unchanged at 136/245.
 - 2026-12-24 — `53` Seller depth SD1 built: enforcement ladder row Planned, unscheduled → Building (Planned, unscheduled 40 → 39, Building 1 → 2). Done unchanged at 136/245 = 55.5 % (launch 59.1 %).
 - 2026-12-24 — `53` Seller depth SD0 built: health metrics row Flagged gap → Building (Flagged gap 30 → 29, Building 0 → 1). Done unchanged at 136/245 = 55.5 % (launch 59.1 %).
 - 2026-12-23 — `52` Recommendations v1 Shipped: Building → Shipped (Building 1 → 0, Shipped 135 → 136). Done 136/245 = 55.5 % (launch 59.1 %). RC0–RC5 and fixes RC-T48, RC-T66, RC-T75, RC-T81, RC-T88 checked on review; by-hand rows in `Manual_UI_tests.txt` section 31.

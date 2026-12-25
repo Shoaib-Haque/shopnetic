@@ -103,6 +103,13 @@ import {
   SELLER_TRAFFIC_SCHEDULER_ID,
   refreshSellerTraffic,
 } from './sellers/seller-traffic-job.js';
+import {
+  SELLER_DIGEST_PATTERN,
+  SELLER_DIGEST_QUEUE_NAME,
+  SELLER_DIGEST_SCHEDULER_ID,
+  SELLER_DIGEST_TZ,
+  sendSellerWeeklyDigests,
+} from './sellers/seller-weekly-digest.js';
 import { runSellerHealthLadder } from './sellers/seller-health-ladder.js';
 import {
   buildSellerHealthDispatchJobs,
@@ -1515,6 +1522,41 @@ function main(): void {
     },
   );
 
+  // plan/53 SD4: Monday email to sellers with last week's sales, health and open tasks.
+  const sellerDigestQueue = new Queue(SELLER_DIGEST_QUEUE_NAME, { connection });
+  const sellerDigestWorker = new Worker(
+    SELLER_DIGEST_QUEUE_NAME,
+    async () => {
+      const r = await sendSellerWeeklyDigests({
+        prisma,
+        sellerWebUrl: env.SELLER_WEB_URL,
+        dispatch: (job) =>
+          notificationDispatchQueue.add('dispatch', job, {
+            jobId: job.eventId.replace(/:/g, '_'),
+            removeOnComplete: 500,
+          }),
+      });
+      log.info(r, 'seller weekly digest done');
+    },
+    { connection, concurrency: 1 },
+  );
+  sellerDigestWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'seller weekly digest worker failed'),
+  );
+  void sellerDigestQueue.upsertJobScheduler(
+    SELLER_DIGEST_SCHEDULER_ID,
+    { pattern: SELLER_DIGEST_PATTERN, tz: SELLER_DIGEST_TZ },
+    {
+      name: 'weekly',
+      opts: {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: { count: 50 },
+        removeOnFail: { count: 200 },
+      },
+    },
+  );
+
   // plan/30 RP1: daily report rollups + backfill + ledger check (every 15 minutes).
   const reportRollupQueue = new Queue(REPORT_ROLLUP_QUEUE_NAME, { connection });
   const reportRollupWorker = new Worker(
@@ -1754,6 +1796,8 @@ function main(): void {
       sellerHealthQueue.close(),
       sellerTrafficWorker.close(),
       sellerTrafficQueue.close(),
+      sellerDigestWorker.close(),
+      sellerDigestQueue.close(),
       reportRollupWorker.close(),
       reportRollupQueue.close(),
       messagingReplyStatsWorker.close(),

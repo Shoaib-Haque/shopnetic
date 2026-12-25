@@ -18,7 +18,7 @@ This phase is the plan/30 MVP: sales, orders, top products, refunds, money and o
 | RP-D5 | **Days are UTC** (same as payouts, statements, invoices). Weeks run Monday to Sunday. Every page says "Days in UTC". |
 | RP-D6 | **Charts with Tremor**, wrapped in `@shopnetic/ui` (apps never import Tremor directly, CODING-RULES D1). |
 | RP-D7 | **Compare with the previous period and the same period last year** on every tile. |
-| RP-D8 | **CSV on click, streamed**, range up to 366 days. No XLSX, no async export, no email digests in this phase. |
+| RP-D8 | **CSV on click, streamed**, range up to 366 days. No XLSX, no async export, no email digests in this phase. (XLSX and a weekly seller email came later: `53` SD4.) |
 | RP-D9 | **No buyer data** in any report or CSV: products, sellers, categories and counts only. |
 | RP-D10 | **USD only** for now: every rollup row carries `currency`; pages show USD. Multi-currency later. |
 

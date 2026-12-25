@@ -357,7 +357,7 @@ export const sellerStatementSchema = z.object({
 });
 export type SellerStatement = z.infer<typeof sellerStatementSchema>;
 
-export const statementFormatSchema = z.enum(['pdf', 'csv']);
+export const statementFormatSchema = z.enum(['pdf', 'csv', 'xlsx']);
 export type StatementFormat = z.infer<typeof statementFormatSchema>;
 
 export const statementDownloadQuerySchema = z.object({ format: statementFormatSchema });

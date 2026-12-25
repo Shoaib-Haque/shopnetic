@@ -541,6 +541,7 @@
       "addOffer": "Add Offer",
       "importOffers": "Import CSV",
       "exportOffers": "Export CSV",
+      "exportOffersExcel": "Export Excel",
       "exporting": "Exporting…",
       "pause": "Pause Offer",
       "resume": "Resume Offer",
@@ -1420,6 +1421,8 @@
       "csv": "CSV",
       "pdfLabel": "Download the PDF statement for {month}",
       "csvLabel": "Download the CSV statement for {month}",
+      "xlsx": "Excel",
+      "xlsxLabel": "Download the Excel statement for {month}",
       "rebuilt": "Made again on {date}",
       "downloadFailed": "Could not open the file. Try again."
     }
@@ -1515,7 +1518,8 @@
       "sellerHealthWarning": "Account health warning",
       "sellerHealthOffersHidden": "Offers hidden for account health",
       "sellerHealthOffersRestored": "Offers back after account health",
-      "sellerAppealDecided": "Appeal answered"
+      "sellerAppealDecided": "Appeal answered",
+      "sellerWeeklyDigest": "Weekly summary, Mondays (email only)"
     },
     "save": "Save preferences",
     "saved": "Notification preferences saved.",
@@ -2008,8 +2012,10 @@
     },
     "csv": {
       "download": "Download CSV",
+      "downloadExcel": "Download Excel",
+      "tooLarge": "Too many rows for Excel. Download the CSV or pick a shorter period.",
       "downloading": "Downloading…",
-      "failed": "Could not download CSV. Please try again."
+      "failed": "Could not download the file. Please try again."
     },
     "empty": "No sales in this period",
     "loadError": "Could not load report data. Please try again.",
@@ -2187,6 +2193,7 @@
       "asOf": "As of {time}",
       "refresh": "Refresh",
       "exportCsv": "Download CSV",
+      "exportExcel": "Download Excel",
       "tiles": {
         "sales": "Sales",
         "orders": "Orders",
@@ -2207,7 +2214,7 @@
       },
       "empty": "None of your offers have gone live in this campaign yet.",
       "loadError": "Could not load campaign results.",
-      "exportError": "Could not download the CSV file.",
+      "exportError": "Could not download the file.",
       "pageOf": "Page {page} of {total}",
       "prev": "Previous",
       "next": "Next",

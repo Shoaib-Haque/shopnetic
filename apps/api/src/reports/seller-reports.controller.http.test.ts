@@ -181,6 +181,21 @@ describe('SellerReportsController over HTTP (plan/30 RP2)', () => {
     }
   });
 
+  it('gives a workbook for format=xlsx and refuses other formats (plan/53 SD4)', async () => {
+    const auth = {
+      actor: { accountId: randomUUID(), plane: 'marketplace', grants: [] } satisfies Actor,
+      audience: STOREFRONT_AUDIENCE,
+    };
+    const url = '/seller/v1/reports/sales/export?from=2026-12-01&to=2026-12-04&format=';
+    const xlsx = await app.request('GET', `${url}xlsx`, auth);
+    expect(xlsx.status).toBe(200);
+    expect(xlsx.headers.get('content-type')).toContain('spreadsheetml.sheet');
+    expect(xlsx.headers.get('content-disposition')).toContain(
+      'shopnetic-sales-2026-12-01-2026-12-04.xlsx',
+    );
+    expect((await app.request('GET', `${url}pdf`, auth)).status).toBe(422);
+  });
+
   it('enforces 10/min rate limit on CSV export endpoints (11th returns 429)', async () => {
     const rateActor: Actor = { accountId: randomUUID(), plane: 'marketplace', grants: [] };
     const auth = { actor: rateActor, audience: STOREFRONT_AUDIENCE };

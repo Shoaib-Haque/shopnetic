@@ -7,6 +7,7 @@ import {
   formatMoney,
   type SellerCampaign,
   type SellerCampaignResultsResponse,
+  type ExportFormat,
 } from '@shopnetic/contracts';
 import { Button, Skeleton, notify } from '@shopnetic/ui';
 import {
@@ -36,7 +37,7 @@ export function SellerCampaignResults({ campaign, locale }: SellerCampaignResult
   const [refreshing, setRefreshing] = useState(false);
   const [notReady, setNotReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<ExportFormat | null>(null);
 
   const requestNo = useRef(0);
   const exportInFlight = useRef(false);
@@ -79,18 +80,18 @@ export function SellerCampaignResults({ campaign, locale }: SellerCampaignResult
     void load({ background: false });
   }, [load]);
 
-  async function handleExport(): Promise<void> {
+  async function handleExport(format: ExportFormat): Promise<void> {
     if (exportInFlight.current) return;
     exportInFlight.current = true;
-    setExporting(true);
+    setExporting(format);
     try {
-      await exportSellerCampaignResultsCsv(campaign.id, campaign.id);
+      await exportSellerCampaignResultsCsv(campaign.id, campaign.id, format);
     } catch (err) {
       const key = campaignErrorKey(err);
       notify.error(key === 'offline' ? tc('errors.offline') : t('exportError'));
     } finally {
       exportInFlight.current = false;
-      setExporting(false);
+      setExporting(null);
     }
   }
 
@@ -129,18 +130,21 @@ export function SellerCampaignResults({ campaign, locale }: SellerCampaignResult
             <span>{t('refresh')}</span>
           </Button>
 
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="min-h-10 gap-1.5"
-            loading={exporting}
-            disabled={loading || exporting || Boolean(error)}
-            onClick={() => void handleExport()}
-          >
-            {!exporting && <Download className="h-4 w-4" aria-hidden="true" />}
-            <span>{t('exportCsv')}</span>
-          </Button>
+          {(['csv', 'xlsx'] as const).map((format) => (
+            <Button
+              key={format}
+              type="button"
+              size="sm"
+              variant="outline"
+              className="min-h-10 gap-1.5"
+              loading={exporting === format}
+              disabled={loading || exporting !== null || Boolean(error)}
+              onClick={() => void handleExport(format)}
+            >
+              {exporting !== format && <Download className="h-4 w-4" aria-hidden="true" />}
+              <span>{t(format === 'csv' ? 'exportCsv' : 'exportExcel')}</span>
+            </Button>
+          ))}
         </div>
       </div>
 

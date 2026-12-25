@@ -203,7 +203,9 @@
       "pdf": "PDF",
       "csv": "CSV",
       "pdfLabel": "Download the PDF statement for {month}",
-      "csvLabel": "Download the CSV statement for {month}"
+      "csvLabel": "Download the CSV statement for {month}",
+      "xlsx": "Excel",
+      "xlsxLabel": "Download the Excel statement for {month}"
     }
   },
   "walletCashouts": {

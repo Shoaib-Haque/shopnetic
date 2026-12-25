@@ -34,6 +34,7 @@ import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { ok } from '../common/envelope.js';
 import { requestMeta as meta } from '../common/request-meta.js';
 import { AppError } from '../common/app-error.js';
+import { exportFormatOf, sendTableExport } from '../common/table-export.js';
 
 const dryRunBody = new ZodBodyPipe(dryRunImportRequestSchema);
 const commitBody = new ZodBodyPipe(commitImportRequestSchema);
@@ -126,15 +127,16 @@ export class AdminBulkOffersController {
     @CurrentActor() actor: Actor,
     @Query('sellerId') sellerId?: string,
     @Query('status') status?: string,
+    @Query('format') format?: string,
+    @Query('productId') productId?: string,
   ): Promise<void> {
     const raw: Record<string, unknown> = {};
     if (sellerId) raw.sellerId = sellerId;
+    if (productId) raw.productId = productId;
     if (status) raw.status = status;
     const parsed = bulkExportOffersQuerySchema.parse(raw);
     const csv = await this.bulkOffers.exportOffers(parsed, actor);
-    res.setHeader('Content-Type', 'text/csv');
-    res.setHeader('Content-Disposition', 'attachment; filename="offers-export.csv"');
-    res.send(csv);
+    await sendTableExport(res, 'offers-export', exportFormatOf({ format }), (sink) => sink(csv));
   }
 }
 
@@ -227,14 +229,13 @@ export class SellerBulkOffersController {
     @Res() res: Response,
     @CurrentActor() actor: Actor,
     @Query('status') status?: string,
+    @Query('format') format?: string,
   ): Promise<void> {
     const seller = await this.getApprovedSeller(actor);
     const raw: Record<string, unknown> = { sellerId: seller.id };
     if (status) raw.status = status;
     const parsed = bulkExportOffersQuerySchema.parse(raw);
     const csv = await this.bulkOffers.exportOffers(parsed, actor);
-    res.setHeader('Content-Type', 'text/csv');
-    res.setHeader('Content-Disposition', 'attachment; filename="my-offers.csv"');
-    res.send(csv);
+    await sendTableExport(res, 'my-offers', exportFormatOf({ format }), (sink) => sink(csv));
   }
 }

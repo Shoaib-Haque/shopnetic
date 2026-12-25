@@ -8,6 +8,7 @@ import {
   shippingCostsQuerySchema,
   shippingCostsReportSchema,
   type ShippingCostsReport,
+  type ExportFormat,
 } from '@shopnetic/contracts';
 import { Button, Field, Input, notify } from '@shopnetic/ui';
 import { PageHeader } from '@/components/crud/page-header';
@@ -39,7 +40,7 @@ export function ShippingCostsView() {
   const [rangeError, setRangeError] = useState<string | null>(null);
   const [report, setReport] = useState<ShippingCostsReport | null>(null);
   const [error, setError] = useState<'offline' | 'failed' | null>(null);
-  const [downloading, setDownloading] = useState(false);
+  const [downloading, setDownloading] = useState<ExportFormat | null>(null);
   const downloadingRef = useRef(false);
   const requestNo = useRef(0);
 
@@ -80,14 +81,14 @@ export function ShippingCostsView() {
     setRange({ ...draft });
   }
 
-  async function download() {
+  async function download(format: ExportFormat) {
     if (downloadingRef.current) return;
     downloadingRef.current = true;
-    setDownloading(true);
+    setDownloading(format);
     try {
       await downloadCsv(
-        `/api/admin/shipping/costs/export?${new URLSearchParams({ ...range })}`,
-        `shopnetic-shipping-costs-${range.from}-${range.to}.csv`,
+        `/api/admin/shipping/costs/export?${new URLSearchParams({ ...range, format })}`,
+        `shopnetic-shipping-costs-${range.from}-${range.to}.${format}`,
       );
     } catch (err: unknown) {
       const key = isOffline(err)
@@ -98,7 +99,7 @@ export function ShippingCostsView() {
       notify.error(t(`errors.${key}`), 5000);
     } finally {
       downloadingRef.current = false;
-      setDownloading(false);
+      setDownloading(null);
     }
   }
 
@@ -144,16 +145,19 @@ export function ShippingCostsView() {
             {t('apply')}
           </Button>
         </form>
-        <Button
-          variant="outline"
-          className="min-h-11 gap-1.5"
-          loading={downloading}
-          disabled={downloading || !report || report.rows.length === 0}
-          onClick={() => void download()}
-        >
-          <Download className="h-4 w-4" aria-hidden />
-          {t('csv')}
-        </Button>
+        {(['csv', 'xlsx'] as const).map((format) => (
+          <Button
+            key={format}
+            variant="outline"
+            className="min-h-11 gap-1.5"
+            loading={downloading === format}
+            disabled={downloading !== null || !report || report.rows.length === 0}
+            onClick={() => void download(format)}
+          >
+            <Download className="h-4 w-4" aria-hidden />
+            {t(format)}
+          </Button>
+        ))}
       </div>
       {rangeError ? (
         <p role="alert" className="text-sm text-destructive">

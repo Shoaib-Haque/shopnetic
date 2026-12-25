@@ -8,6 +8,7 @@ import type {
   Offer,
   StockLevel,
   Warehouse,
+  ExportFormat,
 } from '@shopnetic/contracts';
 import {
   Button,
@@ -127,7 +128,7 @@ export function OfferList({
   const [isDeleting, setIsDeleting] = useState(false);
   const [proposeProductOpen, setProposeProductOpen] = useState(false);
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
+  const [isExporting, setIsExporting] = useState<ExportFormat | null>(null);
 
   const isFiltered = Boolean(searchQuery.trim() || statusFilter !== 'all');
 
@@ -369,36 +370,43 @@ export function OfferList({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={isExporting}
-            onClick={async () => {
-              setIsExporting(true);
-              try {
-                const csv = await exportOffersCsv({
-                  ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
-                });
-                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.setAttribute('download', `offers-${statusFilter}-${Date.now()}.csv`);
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                URL.revokeObjectURL(url);
-              } catch (err) {
-                notify.error(err instanceof Error ? err.message : 'Could not export offers');
-              } finally {
-                setIsExporting(false);
-              }
-            }}
-            className="gap-2"
-          >
-            <Download className="h-4 w-4" />
-            <span>{isExporting ? t('actions.exporting') : t('actions.exportOffers')}</span>
-          </Button>
+          {(['csv', 'xlsx'] as const).map((format) => (
+            <Button
+              key={format}
+              type="button"
+              variant="outline"
+              disabled={isExporting !== null}
+              onClick={async () => {
+                setIsExporting(format);
+                try {
+                  const blob = await exportOffersCsv({
+                    format,
+                    ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
+                  });
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.setAttribute('download', `offers-${statusFilter}-${Date.now()}.${format}`);
+                  document.body.appendChild(link);
+                  link.click();
+                  document.body.removeChild(link);
+                  URL.revokeObjectURL(url);
+                } catch (err) {
+                  notify.error(err instanceof Error ? err.message : 'Could not export offers');
+                } finally {
+                  setIsExporting(null);
+                }
+              }}
+              className="gap-2"
+            >
+              <Download className="h-4 w-4" />
+              <span>
+                {isExporting === format
+                  ? t('actions.exporting')
+                  : t(format === 'csv' ? 'actions.exportOffers' : 'actions.exportOffersExcel')}
+              </span>
+            </Button>
+          ))}
 
           <Button
             type="button"

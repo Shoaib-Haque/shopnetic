@@ -1,3 +1,4 @@
+import type { Prisma } from '@shopnetic/db';
 import { Injectable, Logger } from '@nestjs/common';
 import {
   BULK_IMPORT_MAX_FILE_BYTES,
@@ -333,12 +334,25 @@ export class BulkOfferService {
   }
 
   async exportOffers(query: BulkExportOffersQuery, actor: Actor): Promise<string> {
-    const targetSellerId = await this.resolveTargetSellerId(actor, query.sellerId);
-    assertCan(actor, Permission.OFFER_MANAGE, { sellerId: targetSellerId });
+    // The admin product window: that product's offers from all shops, with the shop name.
+    const productId = actor.plane === 'staff' ? query.productId : undefined;
+    let scope: Prisma.OfferWhereInput;
+    if (productId) {
+      assertCan(actor, Permission.OFFER_MANAGE);
+      const own = await this.prisma.variant.findMany({
+        where: { productId },
+        select: { id: true },
+      });
+      scope = { variantId: { in: own.map((v) => v.id) } };
+    } else {
+      const targetSellerId = await this.resolveTargetSellerId(actor, query.sellerId);
+      assertCan(actor, Permission.OFFER_MANAGE, { sellerId: targetSellerId });
+      scope = { sellerId: targetSellerId };
+    }
 
     const offers = await this.prisma.offer.findMany({
       where: {
-        sellerId: targetSellerId,
+        ...scope,
         deletedAt: null,
         ...(query.status && query.status !== 'all' ? { status: query.status } : {}),
       },
@@ -354,8 +368,16 @@ export class BulkOfferService {
       include: { product: true },
     });
     const variantMap = new Map(variants.map((v) => [v.id, v]));
+    const shops = productId
+      ? await this.prisma.seller.findMany({
+          where: { id: { in: offers.map((o) => o.sellerId) } },
+          select: { id: true, legalName: true, shop: { select: { displayName: true } } },
+        })
+      : [];
+    const shopNames = new Map(shops.map((s) => [s.id, s.shop?.displayName ?? s.legalName ?? '']));
 
     const headers = [
+      ...(productId ? ['shopName'] : []),
       'offerId',
       'variantSku',
       'productTitle',
@@ -387,6 +409,7 @@ export class BulkOfferService {
       const warehouseStocks = o.stocks.map((s) => `${s.warehouse.name}:${s.onHand}`).join('; ');
 
       return [
+        ...(productId ? [shopNames.get(o.sellerId) ?? ''] : []),
         o.id,
         variant?.skuCode ?? '',
         productTitle,
