@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { usePdpSelection } from '@/features/catalog/pdp/pdp-selection';
 import {
   buyBoxOffer,
@@ -13,6 +14,7 @@ import { AislePrice } from './aisle-price';
  * (plan/54 SR3, SR-P16/SR-T15).
  */
 export function AislePdpPriceBar() {
+  const t = useTranslations('catalog.redesign.price');
   const { variant, locale } = usePdpSelection();
   const offer = variant ? buyBoxOffer(variant) : undefined;
   if (!offer) return null;
@@ -21,7 +23,7 @@ export function AislePdpPriceBar() {
   const compareAt = compareAtPriceMinor(offer);
 
   return (
-    <div className="flex flex-wrap items-end gap-4">
+    <div className="flex flex-wrap items-end gap-x-4 gap-y-1">
       <AislePrice
         amountMinor={current}
         currency={offer.currency}
@@ -29,6 +31,9 @@ export function AislePdpPriceBar() {
         locale={locale}
         size="xl"
       />
+      {offer.lowestIn30Days ? (
+        <p className="pb-1 text-sm font-semibold text-[var(--ink)]">{t('lowest30')}</p>
+      ) : null}
     </div>
   );
 }

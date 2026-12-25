@@ -417,7 +417,8 @@
         "style": "Style"
       },
       "price": {
-        "was": "Was"
+        "was": "Was",
+        "lowest30": "Lowest price in 30 days"
       },
       "clock": {
         "label": "Time remaining",

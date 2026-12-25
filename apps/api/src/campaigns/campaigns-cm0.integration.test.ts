@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   catchUpOfferPrice,
   lowestRecentPriceMinor,
+  offersAtLowestRecentPrice,
   Prisma,
   PrismaClient,
   recordOfferPrice,
@@ -142,6 +143,44 @@ describe.skipIf(!hasDb)('Campaigns CM0 foundation (integration)', () => {
         await change(tx, day(33), { priceMinor: 5000n, currency: 'EUR' });
         expect(await lowestRecentPriceMinor(tx, offerId, day(34))).toBe(5000n);
       }));
+
+    describe('"Lowest price in 30 days" on the product page (plan/54 SR-T15)', () => {
+      const isLowest = async (
+        tx: Prisma.TransactionClient,
+        at: Date,
+        priceMinor: bigint,
+        currency = 'USD',
+      ) =>
+        (await offersAtLowestRecentPrice(tx, [{ offerId, priceMinor, currency }], at)).size === 1;
+
+      it('shows after a real drop, and not at a higher price or in another currency', () =>
+        inTx(async (tx) => {
+          await start(tx);
+          await change(tx, day(35), { priceMinor: 1500n });
+          expect(await isLowest(tx, day(36), 1500n)).toBe(true);
+          expect(await isLowest(tx, day(36), 1600n)).toBe(false);
+          expect(await isLowest(tx, day(36), 1500n, 'EUR')).toBe(false);
+          // After 30 days at this price nothing was more expensive any more.
+          expect(await isLowest(tx, day(66), 1500n)).toBe(false);
+        }));
+
+      it('does not show when the price never changed, or was lower in those days', () =>
+        inTx(async (tx) => {
+          await start(tx);
+          expect(await isLowest(tx, day(40), 2000n)).toBe(false);
+          await change(tx, day(41), { priceMinor: 900n });
+          await change(tx, day(42), { priceMinor: 1500n });
+          expect(await isLowest(tx, day(43), 1500n)).toBe(false);
+        }));
+
+      it('needs 30 full days of history', () =>
+        inTx(async (tx) => {
+          await start(tx);
+          await change(tx, day(5), { priceMinor: 1500n });
+          expect(await isLowest(tx, day(10), 1500n)).toBe(false);
+          expect(await isLowest(tx, day(30), 1500n)).toBe(true);
+        }));
+    });
   });
 
   describe('campaign rules in the database', () => {

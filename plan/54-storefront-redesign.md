@@ -540,3 +540,6 @@ SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in 
   failed campaign pages got a `<main>`. Test A27 added.
 - 2026-12-25 — Delivery ZIP: a signed-in buyer's default address wins over the ZIP on the device (SR-T19). No
   shipping estimate on digital products or in an all-digital cart.
+- 2026-12-25 — "Lowest price in 30 days" next to the product price (SR-P16, SR-T15): `offersAtLowestRecentPrice` in
+  `packages/db`, sent per offer as `lowestIn30Days`. Buyers cannot pick another seller on the product page,
+  so the line belongs to the offer that wins the buy box. Test B7.

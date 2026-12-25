@@ -39,6 +39,8 @@ export const storefrontProductOfferSchema = z.object({
   conditionNotes: z.string().nullable().default(null),
   handlingDays: z.number().int().default(1),
   changedMindReturnable: z.boolean().optional(),
+  /** plan/54 SR-P16: the shown price is the lowest of the last 30 days, and it did cost more. */
+  lowestIn30Days: z.boolean().optional(),
   inStock: z.boolean().default(true),
   availableQuantity: z.number().int().nonnegative().default(0),
 });

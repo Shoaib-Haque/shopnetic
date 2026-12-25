@@ -23,7 +23,7 @@ import {
   type HomeDepartmentTilesResponse,
   type DepartmentTileSubCategory,
 } from '@shopnetic/contracts';
-import { Prisma, loadListedCampaignPrices } from '@shopnetic/db';
+import { Prisma, loadListedCampaignPrices, offersAtLowestRecentPrice } from '@shopnetic/db';
 
 /** Sub-category cells per department tile (2×2, plan/40 section 5.2). */
 const TILE_CELLS = 4;
@@ -376,6 +376,15 @@ export class StorefrontService {
       { offerIds: offers.map((o) => o.id) },
       { now },
     );
+    const lowestOffers = await offersAtLowestRecentPrice(
+      this.prisma,
+      offers.map((o) => ({
+        offerId: o.id,
+        priceMinor: listedPriceMinor(o, campaignPrices.get(o.id), now),
+        currency: o.currency,
+      })),
+      now,
+    );
     // plan/51 DG-T8: free keys of a key offer; a file offer is always available.
     const digitalUnits =
       product.kind === 'physical'
@@ -431,6 +440,7 @@ export class StorefrontService {
           changedMindReturnable: changedMindReturnable(categoryReturnableChain, {
             changedMindReturnable: o.changedMindReturnable,
           }),
+          lowestIn30Days: lowestOffers.has(o.id),
           inStock,
           availableQuantity: onHand,
         };

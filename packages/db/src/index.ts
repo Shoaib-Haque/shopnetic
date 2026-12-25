@@ -5,7 +5,9 @@ export {
   REFERENCE_PRICE_DAYS,
   catchUpOfferPrice,
   lowestRecentPriceMinor,
+  offersAtLowestRecentPrice,
   recordOfferPrice,
+  type ShownOfferPrice,
 } from './offer-price-history.js';
 export {
   loadCampaignPricingFacts,

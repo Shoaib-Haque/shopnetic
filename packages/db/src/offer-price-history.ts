@@ -60,6 +60,55 @@ export async function lowestRecentPriceMinor(
   return lowest;
 }
 
+export interface ShownOfferPrice {
+  offerId: string;
+  /** What the buyer sees now, campaign price included. */
+  priceMinor: bigint;
+  currency: string;
+}
+
+/**
+ * The offers whose shown price is the lowest of the last 30 days (plan/54 SR-P16, SR-T15). Only when
+ * that says something: the offer has 30 full days of history and did cost more within them. Reads
+ * only, so a sale edge counts from the sweeper's next run.
+ */
+export async function offersAtLowestRecentPrice(
+  db: Pick<Tx, 'offerPriceHistory' | 'campaignEntry'>,
+  shown: readonly ShownOfferPrice[],
+  now = new Date(),
+): Promise<Set<string>> {
+  const result = new Set<string>();
+  if (shown.length === 0) return result;
+  const since = new Date(now.getTime() - REFERENCE_PRICE_DAYS * DAY_MS);
+  const offerId = { in: shown.map((s) => s.offerId) };
+  const [history, campaigns] = await Promise.all([
+    db.offerPriceHistory.findMany({
+      where: { offerId, OR: [{ toAt: null }, { toAt: { gt: since } }] },
+      select: { offerId: true, priceMinor: true, currency: true, fromAt: true },
+    }),
+    db.campaignEntry.findMany({
+      where: {
+        offerId,
+        liveFrom: { not: null, lte: now },
+        OR: [{ liveTo: null }, { liveTo: { gt: since } }],
+      },
+      select: { offerId: true, campaignPriceMinor: true },
+    }),
+  ]);
+  for (const s of shown) {
+    const rows = history.filter((h) => h.offerId === s.offerId);
+    // Prices in another currency cannot be compared.
+    if (rows.some((h) => h.currency !== s.currency)) continue;
+    if (!rows.some((h) => h.fromAt <= since)) continue;
+    if (!rows.some((h) => h.priceMinor > s.priceMinor)) continue;
+    const wasLower =
+      rows.some((h) => h.priceMinor < s.priceMinor) ||
+      campaigns.some((c) => c.offerId === s.offerId && c.campaignPriceMinor < s.priceMinor);
+    if (!wasLower) result.add(s.offerId);
+  }
+  return result;
+}
+
 async function sync(tx: Tx, offerId: string, now: Date, withEdges: boolean): Promise<void> {
   await tx.$queryRaw`
     SELECT "id" FROM "inventory"."offer" WHERE "id" = ${offerId}::uuid FOR NO KEY UPDATE
