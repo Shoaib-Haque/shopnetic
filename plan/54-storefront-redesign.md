@@ -531,3 +531,5 @@ SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in 
 - 2026-12-25 — Fixed English texts of the redesign moved to messages (`catalog.redesign`, `catalog.home.panels`).
   The plus button and the quick-pick sheet now say when the visitor is offline, the ZIP field has a
   name and its error is announced.
+- 2026-12-25 — Size guide fix: the table is chosen from whole words of the category (`sizeKindOf`). Before,
+  "laptops" matched "top" and laptops, watches and bags offered a clothing table (test B12).
