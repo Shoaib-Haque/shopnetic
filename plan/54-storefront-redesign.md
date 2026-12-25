@@ -213,12 +213,21 @@ be settled before any public use.
 - **SR-T16 Quick-pick (SR-P17).** Load variants and offers when the sheet opens, not with the grid,
   and reuse the PDP's option picker. The product name stays a normal link, for search engines and for
   buyers without scripts.
+- **SR-T17 Test products (checked 2026-12-25).** The scale seed (`packages/db/prisma/seed/scale/`) can be
+  used as it is for the new look: all 408 photo files are cutouts, and a sample of 32 looks clean on
+  strong colours. Three points:
+  1. 194 of the 214 base products have one picture in two sizes, and the 300 px file is the main photo.
+     Large tiles would be blurry. Put the 1000 px file first (SR0).
+  2. There is no photo with a background. Add ordinary photos (white, grey, busy) that we may use, or
+     SR0 cannot test the photo tile.
+  3. The 5,000+ products reuse 214 base products, so each photo comes back about 24 times. Pick
+     different products for the aisles and for screenshots.
 
 ## 9. Batches (draft)
 
 | Batch | Contents | Done when |
 | --- | --- | --- |
-| **SR0** Proof | Photo tile and PDP with ordinary photos in the mockup; hard cases (white item, red on orange, long title, no photo); speed measured on today's store | Owner says the look holds with real photos. **If not, stop here.** |
+| **SR0** Proof | Seed: large photo first, ordinary photos added (SR-T17); photo tile and PDP with ordinary photos in the mockup; hard cases (white item, red on orange, long title, no photo); speed measured on today's store | Owner says the look holds with real photos. **If not, stop here.** |
 | **SR1** Foundations | Tokens (teal links, ink buttons), one spacing, type and motion scale (SR-T14), font, today's logo, department colour (SR-T3), buttons, price, both tiles, header, footer, search panel, the switch (SR-P8) | Admin and seller screenshots unchanged |
 | **SR2** Home and lists | Aisles, admin screen for them, campaign aisle (SR-T10, SR-T11), "All departments", filter design round, sale strip, tile grid, department, search, brand and shop pages, quick-add (SR-T4) | Filters, slots and rails all still there |
 | **SR3** Product page | Stage, zoom, options, seller choice, trust block (SR-P13), bought together, reviews, Q&A, sticky buy bar | Every product type in section 7 checked |
@@ -310,3 +319,5 @@ it can run at any time, even before SD3–SD6; SR1 waits for the fraud engine.
   the later batches moved up by one (background removal is now SR9).
 - 2026-12-25 — Ten ideas from Gemini checked: SR-P16 to SR-P19 proposed (SR-T15, SR-T16, B2, B7), four
   kept for after launch, three turned down with the reason (section 5).
+- 2026-12-25 — Scale seed photos checked for the new look (owner asked): SR-T17 added, SR0 starts with the
+  two seed changes.
