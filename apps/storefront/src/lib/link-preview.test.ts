@@ -12,6 +12,6 @@ describe('linkPreview (plan/54 SR-P14)', () => {
   it('falls back to a picture of the shop that exists', () => {
     const preview = linkPreview({ title: 'Fashion', imageUrl: null });
     expect(preview.openGraph?.images).toMatchObject([{ url: '/og/shopnetic.png' }]);
-    expect(existsSync(new URL('../../public/og/shopnetic.png', import.meta.url))).toBe(true);
+    expect(existsSync('public/og/shopnetic.png')).toBe(true);
   });
 });
