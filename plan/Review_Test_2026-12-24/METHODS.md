@@ -407,11 +407,13 @@ Attack rules that ran to the end: path traversal, remote file inclusion, externa
 
 What the alerts mean: missing frame, CSP and other headers (RV-43), `X-Powered-By` (RV-121), password in the address (RV-152, reproduced by hand in Chrome with scripts blocked). One medium alert is about a Mozilla video, not our site.
 
+**Two small scans afterwards (04:46–04:49 UTC, `small1-*` and `small2-*`).** 17 requests chosen by hand, with a watcher that stops the scan after 1 hour or below 40 GB free disk. About 1 minute each; the free disk did not move. They finished 35 rules that the big scan had not reached (a few had nothing to test on these pages), among them command, template, expression and NoSQL injection, server side request forgery, XPath, XSLT, CRLF, hidden, backup, `.env` and `.htaccess` files, cloud metadata, CORS and HTTP methods. Log4Shell and Text4Shell were skipped (they need an outside callback service). One High alert, "Source Code Disclosure - File Inclusion" on `/api/search/suggest?q=`, is a **false alarm**: ZAP searched for the word "suggest" and compared the answer with a random word. By hand, `suggest`, `route.ts` and `../../package.json` all return an empty suggestion list.
+
 **What went wrong:** the scan had no size limit and `-T` does not cap the attack part. Its session file reached 63 GB and filled the main disk (RV-155). A repeat should use one page per type, a time limit and a free-space stop.
 
 ## 5. What could not be run on this PC
 
-- The rest of the ZAP attack scan on the storefront, and any ZAP scan of the seller and admin pages (section 4.20).
+- ZAP on signed-in pages and on the seller and admin sites (section 4.20).
 - Production sizing: several API processes, Postgres on its own server, a CDN, a load balancer, autoscaling. The load generator was on the same PC.
 - Real Stripe at volume (the copy used the fake provider); real carrier; real SMTP at volume.
 - More than about 1–2k VUs of HTTP traffic, or a long storefront soak (blocked by RV-12).

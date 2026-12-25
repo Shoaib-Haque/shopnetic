@@ -1,0 +1,232 @@
+{
+ "env": {
+  "contexts": [
+   {
+    "name": "copy",
+    "urls": [
+     "http://localhost:3020"
+    ],
+    "includePaths": [
+     "http://localhost:3020.*"
+    ],
+    "excludePaths": [
+     "http://localhost:3020/_next/.*",
+     "http://localhost:3020/api/auth/(register|logout).*"
+    ]
+   }
+  ],
+  "parameters": {
+   "failOnError": false,
+   "progressToStdout": true
+  }
+ },
+ "jobs": [
+  {
+   "type": "requestor",
+   "requests": [
+    {
+     "url": "http://localhost:3020/en",
+     "method": "GET"
+    },
+    {
+     "url": "http://localhost:3020/en/c/electronics",
+     "method": "GET"
+    },
+    {
+     "url": "http://localhost:3020/en/search?q=shoes&sortBy=newest",
+     "method": "GET"
+    },
+    {
+     "url": "http://localhost:3020/en/p/classic-cotton-tee",
+     "method": "GET"
+    },
+    {
+     "url": "http://localhost:3020/en/brands",
+     "method": "GET"
+    },
+    {
+     "url": "http://localhost:3020/en/brands/nike",
+     "method": "GET"
+    },
+    {
+     "url": "http://localhost:3020/en/cart",
+     "method": "GET"
+    },
+    {
+     "url": "http://localhost:3020/en/login",
+     "method": "GET"
+    },
+    {
+     "url": "http://localhost:3020/en/register",
+     "method": "GET"
+    },
+    {
+     "url": "http://localhost:3020/en/campaigns/lr-test-flash",
+     "method": "GET"
+    },
+    {
+     "url": "http://localhost:3020/api/search?q=shoes",
+     "method": "GET"
+    },
+    {
+     "url": "http://localhost:3020/api/search/suggest?q=sho",
+     "method": "GET"
+    },
+    {
+     "url": "http://localhost:3020/api/cart",
+     "method": "GET"
+    },
+    {
+     "url": "http://localhost:3020/api/auth/session",
+     "method": "GET"
+    },
+    {
+     "url": "http://localhost:3020/api/reco/rails",
+     "method": "GET"
+    },
+    {
+     "url": "http://localhost:3020/api/auth/login",
+     "method": "POST",
+     "headers": [
+      "Content-Type:application/json",
+      "Origin:http://localhost:3020"
+     ],
+     "data": "{\"email\": \"nobody@example.test\", \"password\": \"FAKE-not-real-1\"}"
+    },
+    {
+     "url": "http://localhost:3020/api/cart/items",
+     "method": "POST",
+     "headers": [
+      "Content-Type:application/json",
+      "Origin:http://localhost:3020"
+     ],
+     "data": "{\"offerId\": \"00000000-0000-7000-8000-000000000000\", \"quantity\": 1}"
+    }
+   ]
+  },
+  {
+   "type": "passiveScan-wait",
+   "parameters": {
+    "maxDuration": 3
+   }
+  },
+  {
+   "type": "activeScan",
+   "name": "addon-rules",
+   "parameters": {
+    "context": "copy",
+    "maxScanDurationInMins": 30,
+    "maxRuleDurationInMins": 6,
+    "threadPerHost": 4,
+    "addQueryParam": false
+   },
+   "policyDefinition": {
+    "defaultStrength": "low",
+    "defaultThreshold": "off",
+    "rules": [
+     {
+      "id": 40046,
+      "strength": "medium",
+      "threshold": "medium"
+     },
+     {
+      "id": 40047,
+      "strength": "medium",
+      "threshold": "medium"
+     },
+     {
+      "id": 90025,
+      "strength": "medium",
+      "threshold": "medium"
+     },
+     {
+      "id": 40033,
+      "strength": "medium",
+      "threshold": "medium"
+     },
+     {
+      "id": 90039,
+      "strength": "medium",
+      "threshold": "medium"
+     },
+     {
+      "id": 41,
+      "strength": "medium",
+      "threshold": "medium"
+     },
+     {
+      "id": 42,
+      "strength": "medium",
+      "threshold": "medium"
+     },
+     {
+      "id": 43,
+      "strength": "medium",
+      "threshold": "medium"
+     },
+     {
+      "id": 10095,
+      "strength": "medium",
+      "threshold": "medium"
+     },
+     {
+      "id": 40040,
+      "strength": "medium",
+      "threshold": "medium"
+     },
+     {
+      "id": 40038,
+      "strength": "medium",
+      "threshold": "medium"
+     },
+     {
+      "id": 40013,
+      "strength": "medium",
+      "threshold": "medium"
+     },
+     {
+      "id": 20014,
+      "strength": "medium",
+      "threshold": "medium"
+     },
+     {
+      "id": 20012,
+      "strength": "medium",
+      "threshold": "medium"
+     },
+     {
+      "id": 10051,
+      "strength": "medium",
+      "threshold": "medium"
+     },
+     {
+      "id": 10058,
+      "strength": "medium",
+      "threshold": "medium"
+     },
+     {
+      "id": 90028,
+      "strength": "medium",
+      "threshold": "medium"
+     }
+    ]
+   }
+  },
+  {
+   "type": "report",
+   "parameters": {
+    "template": "traditional-json",
+    "reportDir": "/zap/wrk",
+    "reportFile": "small.json"
+   }
+  },
+  {
+   "type": "report",
+   "parameters": {
+    "template": "traditional-html",
+    "reportDir": "/zap/wrk",
+    "reportFile": "small.html"
+   }
+  }
+ ]
+}

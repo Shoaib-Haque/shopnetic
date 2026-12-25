@@ -1,0 +1,41 @@
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 63003   67.745018/s
+    checks_succeeded...: 100.00% 63003 out of 63003
+    checks_failed......: 0.00%   0 out of 63003
+
+    ✓ search_ok
+    ✓ browse_ok
+    ✓ write_ok
+
+    CUSTOM
+    orders_placed..................: 901    0.968815/s
+
+    HTTP
+    http_req_duration..............: med=7.73ms  p(95)=36.05ms p(99)=51.84ms  max=219.82ms
+      { expected_response:true }...: med=7.72ms  p(95)=36.05ms p(99)=51.84ms  max=219.82ms
+    http_req_failed................: 0.05%  39 out of 68489
+    http_reqs......................: 68489  73.643931/s
+
+    EXECUTION
+    iteration_duration.............: med=7.43ms  p(95)=36.22ms p(99)=168.53ms max=10m0s   
+    iterations.....................: 64204  69.036413/s
+    vus............................: 300    min=300         max=303
+    vus_max........................: 410    min=410         max=410
+
+    NETWORK
+    data_received..................: 811 MB 872 kB/s
+    data_sent......................: 16 MB  17 kB/s
+
+    WEBSOCKET
+    ws_connecting..................: med=31.27ms p(95)=96.56ms p(99)=102.28ms max=110.72ms
+    ws_events......................: 265200 285.160689/s
+    ws_msgs_received...............: 277200 298.063887/s
+    ws_msgs_sent...................: 12000  12.903199/s
+    ws_session_duration............: med=10m0s   p(95)=10m0s   p(99)=10m0s    max=10m0s   
+    ws_sessions....................: 600    0.64516/s
+
+
+

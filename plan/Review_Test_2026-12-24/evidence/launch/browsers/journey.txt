@@ -1,0 +1,32 @@
+firefox home ok 1004ms 
+firefox category ok 881ms 
+firefox search ok 776ms 
+firefox product ok 824ms 
+firefox add-to-cart ok 1637ms 
+firefox cart ok 778ms 
+firefox login ok 1131ms 
+firefox orders ok 924ms 
+firefox checkout ok 1764ms 
+firefox cart-signed-in ok 769ms 
+firefox offline-action FAIL 5090ms locator.click: Timeout 5000ms exceeded.
+firefox back-online ok 806ms 
+firefox header-focus ok 1060ms 
+firefox console-errors 0 
+firefox page-errors 0 
+firefox 5xx 0 
+webkit home ok 1150ms 
+webkit category ok 915ms 
+webkit search ok 796ms 
+webkit product ok 1038ms 
+webkit add-to-cart ok 1649ms 
+webkit cart ok 790ms 
+webkit login ok 1198ms 
+webkit orders ok 1037ms 
+webkit checkout ok 1846ms 
+webkit cart-signed-in ok 801ms 
+webkit offline-action FAIL 5125ms locator.click: Timeout 5000ms exceeded.
+webkit back-online ok 828ms 
+webkit header-focus ok 1198ms 
+webkit console-errors 0 
+webkit page-errors 0 
+webkit 5xx 0 

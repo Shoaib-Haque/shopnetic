@@ -1,0 +1,28 @@
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 18001   19.999952/s
+    checks_succeeded...: 100.00% 18001 out of 18001
+    checks_failed......: 0.00%   0 out of 18001
+
+    ✓ ok
+
+    HTTP
+    http_req_duration..............: med=62.46ms p(95)=79.31ms p(99)=93.93ms max=285.04ms
+      { expected_response:true }...: med=62.46ms p(95)=79.31ms p(99)=93.93ms max=285.04ms
+    http_req_failed................: 0.00%  0 out of 18001
+    http_reqs......................: 18001  19.999952/s
+
+    EXECUTION
+    iteration_duration.............: med=62.64ms p(95)=79.57ms p(99)=94.2ms  max=287.57ms
+    iterations.....................: 18001  19.999952/s
+    vus............................: 0      min=0          max=2 
+    vus_max........................: 40     min=40         max=40
+
+    NETWORK
+    data_received..................: 5.2 GB 5.7 MB/s
+    data_sent......................: 1.6 MB 1.8 kB/s
+
+
+
