@@ -1,0 +1,2058 @@
+{
+  "fetchedAt": "2026-12-25T02:28:31.045Z",
+  "count": 214,
+  "items": [
+    {
+      "title": "Essence Mascara Lash Princess",
+      "description": "The Essence Mascara Lash Princess is a popular mascara known for its volumizing and lengthening effects. Achieve dramatic lashes with this long-lasting and cruelty-free formula.",
+      "category": "beauty",
+      "brand": "Essence",
+      "priceMinor": 999,
+      "weightGrams": 400,
+      "files": [
+        "scale/essence-mascara-lash-princess-0-0.webp",
+        "scale/essence-mascara-lash-princess-0-1.webp"
+      ]
+    },
+    {
+      "title": "Eyeshadow Palette with Mirror",
+      "description": "The Eyeshadow Palette with Mirror offers a versatile range of eyeshadow shades for creating stunning eye looks. With a built-in mirror, it's convenient for on-the-go makeup application.",
+      "category": "beauty",
+      "brand": "Glamour Beauty",
+      "priceMinor": 1999,
+      "weightGrams": 900,
+      "files": [
+        "scale/eyeshadow-palette-with-mirror-1-0.webp",
+        "scale/eyeshadow-palette-with-mirror-1-1.webp"
+      ]
+    },
+    {
+      "title": "Powder Canister",
+      "description": "The Powder Canister is a finely milled setting powder designed to set makeup and control shine. With a lightweight and translucent formula, it provides a smooth and matte finish.",
+      "category": "beauty",
+      "brand": "Velvet Touch",
+      "priceMinor": 1499,
+      "weightGrams": 800,
+      "files": ["scale/powder-canister-2-0.webp", "scale/powder-canister-2-1.webp"]
+    },
+    {
+      "title": "Red Lipstick",
+      "description": "The Red Lipstick is a classic and bold choice for adding a pop of color to your lips. With a creamy and pigmented formula, it provides a vibrant and long-lasting finish.",
+      "category": "beauty",
+      "brand": "Chic Cosmetics",
+      "priceMinor": 1299,
+      "weightGrams": 100,
+      "files": ["scale/red-lipstick-3-0.webp", "scale/red-lipstick-3-1.webp"]
+    },
+    {
+      "title": "Red Nail Polish",
+      "description": "The Red Nail Polish offers a rich and glossy red hue for vibrant and polished nails. With a quick-drying formula, it provides a salon-quality finish at home.",
+      "category": "beauty",
+      "brand": "Nail Couture",
+      "priceMinor": 899,
+      "weightGrams": 800,
+      "files": ["scale/red-nail-polish-4-0.webp", "scale/red-nail-polish-4-1.webp"]
+    },
+    {
+      "title": "Calvin Klein CK One",
+      "description": "CK One by Calvin Klein is a classic unisex fragrance, known for its fresh and clean scent. It's a versatile fragrance suitable for everyday wear.",
+      "category": "fragrances",
+      "brand": "Calvin Klein",
+      "priceMinor": 4999,
+      "weightGrams": 700,
+      "files": ["scale/calvin-klein-ck-one-5-0.webp", "scale/calvin-klein-ck-one-5-1.webp"]
+    },
+    {
+      "title": "Chanel Coco Noir Eau De",
+      "description": "Coco Noir by Chanel is an elegant and mysterious fragrance, featuring notes of grapefruit, rose, and sandalwood. Perfect for evening occasions.",
+      "category": "fragrances",
+      "brand": "Chanel",
+      "priceMinor": 12999,
+      "weightGrams": 700,
+      "files": ["scale/chanel-coco-noir-eau-de-6-0.webp", "scale/chanel-coco-noir-eau-de-6-1.webp"]
+    },
+    {
+      "title": "Dior J'adore",
+      "description": "J'adore by Dior is a luxurious and floral fragrance, known for its blend of ylang-ylang, rose, and jasmine. It embodies femininity and sophistication.",
+      "category": "fragrances",
+      "brand": "Dior",
+      "priceMinor": 8999,
+      "weightGrams": 400,
+      "files": ["scale/dior-j-adore-7-0.webp", "scale/dior-j-adore-7-1.webp"]
+    },
+    {
+      "title": "Dolce Shine Eau de",
+      "description": "Dolce Shine by Dolce & Gabbana is a vibrant and fruity fragrance, featuring notes of mango, jasmine, and blonde woods. It's a joyful and youthful scent.",
+      "category": "fragrances",
+      "brand": "Dolce & Gabbana",
+      "priceMinor": 6999,
+      "weightGrams": 600,
+      "files": ["scale/dolce-shine-eau-de-8-0.webp", "scale/dolce-shine-eau-de-8-1.webp"]
+    },
+    {
+      "title": "Gucci Bloom Eau de",
+      "description": "Gucci Bloom by Gucci is a floral and captivating fragrance, with notes of tuberose, jasmine, and Rangoon creeper. It's a modern and romantic scent.",
+      "category": "fragrances",
+      "brand": "Gucci",
+      "priceMinor": 7999,
+      "weightGrams": 700,
+      "files": ["scale/gucci-bloom-eau-de-9-0.webp", "scale/gucci-bloom-eau-de-9-1.webp"]
+    },
+    {
+      "title": "Annibale Colombo Bed",
+      "description": "The Annibale Colombo Bed is a luxurious and elegant bed frame, crafted with high-quality materials for a comfortable and stylish bedroom.",
+      "category": "furniture",
+      "brand": "Annibale Colombo",
+      "priceMinor": 189999,
+      "weightGrams": 1000,
+      "files": ["scale/annibale-colombo-bed-10-0.webp", "scale/annibale-colombo-bed-10-1.webp"]
+    },
+    {
+      "title": "Annibale Colombo Sofa",
+      "description": "The Annibale Colombo Sofa is a sophisticated and comfortable seating option, featuring exquisite design and premium upholstery for your living room.",
+      "category": "furniture",
+      "brand": "Annibale Colombo",
+      "priceMinor": 249999,
+      "weightGrams": 600,
+      "files": ["scale/annibale-colombo-sofa-11-0.webp", "scale/annibale-colombo-sofa-11-1.webp"]
+    },
+    {
+      "title": "Bedside Table African Cherry",
+      "description": "The Bedside Table in African Cherry is a stylish and functional addition to your bedroom, providing convenient storage space and a touch of elegance.",
+      "category": "furniture",
+      "brand": "Furniture Co.",
+      "priceMinor": 29999,
+      "weightGrams": 200,
+      "files": [
+        "scale/bedside-table-african-cherry-12-0.webp",
+        "scale/bedside-table-african-cherry-12-1.webp"
+      ]
+    },
+    {
+      "title": "Knoll Saarinen Executive Conference Chair",
+      "description": "The Knoll Saarinen Executive Conference Chair is a modern and ergonomic chair, perfect for your office or conference room with its timeless design.",
+      "category": "furniture",
+      "brand": "Knoll",
+      "priceMinor": 49999,
+      "weightGrams": 1000,
+      "files": [
+        "scale/knoll-saarinen-executive-conference-chair-13-0.webp",
+        "scale/knoll-saarinen-executive-conference-chair-13-1.webp"
+      ]
+    },
+    {
+      "title": "Wooden Bathroom Sink With Mirror",
+      "description": "The Wooden Bathroom Sink with Mirror is a unique and stylish addition to your bathroom, featuring a wooden sink countertop and a matching mirror.",
+      "category": "furniture",
+      "brand": "Bath Trends",
+      "priceMinor": 79999,
+      "weightGrams": 1000,
+      "files": [
+        "scale/wooden-bathroom-sink-with-mirror-14-0.webp",
+        "scale/wooden-bathroom-sink-with-mirror-14-1.webp"
+      ]
+    },
+    {
+      "title": "Apple",
+      "description": "Fresh and crisp apples, perfect for snacking or incorporating into various recipes.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 199,
+      "weightGrams": 900,
+      "files": ["scale/apple-15-0.webp", "scale/apple-15-1.webp"]
+    },
+    {
+      "title": "Beef Steak",
+      "description": "High-quality beef steak, great for grilling or cooking to your preferred level of doneness.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 1299,
+      "weightGrams": 1000,
+      "files": ["scale/beef-steak-16-0.webp", "scale/beef-steak-16-1.webp"]
+    },
+    {
+      "title": "Cat Food",
+      "description": "Nutritious cat food formulated to meet the dietary needs of your feline friend.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 899,
+      "weightGrams": 1000,
+      "files": ["scale/cat-food-17-0.webp", "scale/cat-food-17-1.webp"]
+    },
+    {
+      "title": "Chicken Meat",
+      "description": "Fresh and tender chicken meat, suitable for various culinary preparations.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 999,
+      "weightGrams": 100,
+      "files": ["scale/chicken-meat-18-0.webp", "scale/chicken-meat-18-1.webp"]
+    },
+    {
+      "title": "Cooking Oil",
+      "description": "Versatile cooking oil suitable for frying, sautéing, and various culinary applications.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 499,
+      "weightGrams": 500,
+      "files": ["scale/cooking-oil-19-0.webp", "scale/cooking-oil-19-1.webp"]
+    },
+    {
+      "title": "Cucumber",
+      "description": "Crisp and hydrating cucumbers, ideal for salads, snacks, or as a refreshing side.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 199,
+      "weightGrams": 400,
+      "files": ["scale/cucumber-20-0.webp", "scale/cucumber-20-1.webp"]
+    },
+    {
+      "title": "Dog Food",
+      "description": "Specially formulated dog food designed to provide essential nutrients for your canine companion.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 1099,
+      "weightGrams": 1000,
+      "files": ["scale/dog-food-21-0.webp", "scale/dog-food-21-1.webp"]
+    },
+    {
+      "title": "Eggs",
+      "description": "Fresh eggs, a versatile ingredient for baking, cooking, or breakfast.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 299,
+      "weightGrams": 200,
+      "files": ["scale/eggs-22-0.webp", "scale/eggs-22-1.webp"]
+    },
+    {
+      "title": "Fish Steak",
+      "description": "Quality fish steak, suitable for grilling, baking, or pan-searing.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 1499,
+      "weightGrams": 600,
+      "files": ["scale/fish-steak-23-0.webp", "scale/fish-steak-23-1.webp"]
+    },
+    {
+      "title": "Green Bell Pepper",
+      "description": "Fresh and vibrant green bell pepper, perfect for adding color and flavor to your dishes.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 199,
+      "weightGrams": 200,
+      "files": ["scale/green-bell-pepper-24-0.webp", "scale/green-bell-pepper-24-1.webp"]
+    },
+    {
+      "title": "Green Chili Pepper",
+      "description": "Spicy green chili pepper, ideal for adding heat to your favorite recipes.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 199,
+      "weightGrams": 700,
+      "files": ["scale/green-chili-pepper-25-0.webp", "scale/green-chili-pepper-25-1.webp"]
+    },
+    {
+      "title": "Honey Jar",
+      "description": "Pure and natural honey in a convenient jar, perfect for sweetening beverages or drizzling over food.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 699,
+      "weightGrams": 200,
+      "files": ["scale/honey-jar-26-0.webp", "scale/honey-jar-26-1.webp"]
+    },
+    {
+      "title": "Ice Cream",
+      "description": "Creamy and delicious ice cream, available in various flavors for a delightful treat.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 549,
+      "weightGrams": 100,
+      "files": ["scale/ice-cream-27-0.webp", "scale/ice-cream-27-1.webp"]
+    },
+    {
+      "title": "Juice",
+      "description": "Refreshing fruit juice, packed with vitamins and great for staying hydrated.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 399,
+      "weightGrams": 100,
+      "files": ["scale/juice-28-0.webp", "scale/juice-28-1.webp"]
+    },
+    {
+      "title": "Kiwi",
+      "description": "Nutrient-rich kiwi, perfect for snacking or adding a tropical twist to your dishes.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 249,
+      "weightGrams": 500,
+      "files": ["scale/kiwi-29-0.webp", "scale/kiwi-29-1.webp"]
+    },
+    {
+      "title": "Lemon",
+      "description": "Zesty and tangy lemons, versatile for cooking, baking, or making refreshing beverages.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 199,
+      "weightGrams": 300,
+      "files": ["scale/lemon-30-0.webp", "scale/lemon-30-1.webp"]
+    },
+    {
+      "title": "Milk",
+      "description": "Fresh and nutritious milk, a staple for various recipes and daily consumption.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 349,
+      "weightGrams": 500,
+      "files": ["scale/milk-31-0.webp", "scale/milk-31-1.webp"]
+    },
+    {
+      "title": "Mulberry",
+      "description": "Sweet and juicy mulberries, perfect for snacking or adding to desserts and cereals.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 499,
+      "weightGrams": 500,
+      "files": ["scale/mulberry-32-0.webp", "scale/mulberry-32-1.webp"]
+    },
+    {
+      "title": "Nescafe Coffee",
+      "description": "Quality coffee from Nescafe, available in various blends for a rich and satisfying cup.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 799,
+      "weightGrams": 600,
+      "files": ["scale/nescafe-coffee-33-0.webp", "scale/nescafe-coffee-33-1.webp"]
+    },
+    {
+      "title": "Potatoes",
+      "description": "Versatile and starchy potatoes, great for roasting, mashing, or as a side dish.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 229,
+      "weightGrams": 900,
+      "files": ["scale/potatoes-34-0.webp", "scale/potatoes-34-1.webp"]
+    },
+    {
+      "title": "Protein Powder",
+      "description": "Nutrient-packed protein powder, ideal for supplementing your diet with essential proteins.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 1999,
+      "weightGrams": 900,
+      "files": ["scale/protein-powder-35-0.webp", "scale/protein-powder-35-1.webp"]
+    },
+    {
+      "title": "Red Onions",
+      "description": "Flavorful and aromatic red onions, perfect for adding depth to your savory dishes.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 199,
+      "weightGrams": 900,
+      "files": ["scale/red-onions-36-0.webp", "scale/red-onions-36-1.webp"]
+    },
+    {
+      "title": "Rice",
+      "description": "High-quality rice, a staple for various cuisines and a versatile base for many dishes.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 599,
+      "weightGrams": 500,
+      "files": ["scale/rice-37-0.webp", "scale/rice-37-1.webp"]
+    },
+    {
+      "title": "Soft Drinks",
+      "description": "Assorted soft drinks in various flavors, perfect for refreshing beverages.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 199,
+      "weightGrams": 900,
+      "files": ["scale/soft-drinks-38-0.webp", "scale/soft-drinks-38-1.webp"]
+    },
+    {
+      "title": "Strawberry",
+      "description": "Sweet and succulent strawberries, great for snacking, desserts, or blending into smoothies.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 399,
+      "weightGrams": 100,
+      "files": ["scale/strawberry-39-0.webp", "scale/strawberry-39-1.webp"]
+    },
+    {
+      "title": "Tissue Paper Box",
+      "description": "Convenient tissue paper box for everyday use, providing soft and absorbent tissues.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 249,
+      "weightGrams": 100,
+      "files": ["scale/tissue-paper-box-40-0.webp", "scale/tissue-paper-box-40-1.webp"]
+    },
+    {
+      "title": "Water",
+      "description": "Pure and refreshing bottled water, essential for staying hydrated throughout the day.",
+      "category": "groceries",
+      "brand": null,
+      "priceMinor": 199,
+      "weightGrams": 400,
+      "files": ["scale/water-41-0.webp", "scale/water-41-1.webp"]
+    },
+    {
+      "title": "Decoration Swing",
+      "description": "The Decoration Swing is a charming addition to your home decor. Crafted with intricate details, it adds a touch of elegance and whimsy to any room.",
+      "category": "home-decoration",
+      "brand": null,
+      "priceMinor": 5999,
+      "weightGrams": 400,
+      "files": ["scale/decoration-swing-42-0.webp", "scale/decoration-swing-42-1.webp"]
+    },
+    {
+      "title": "Family Tree Photo Frame",
+      "description": "The Family Tree Photo Frame is a sentimental and stylish way to display your cherished family memories. With multiple photo slots, it tells the story of your loved ones.",
+      "category": "home-decoration",
+      "brand": null,
+      "priceMinor": 2999,
+      "weightGrams": 100,
+      "files": [
+        "scale/family-tree-photo-frame-43-0.webp",
+        "scale/family-tree-photo-frame-43-1.webp"
+      ]
+    },
+    {
+      "title": "House Showpiece Plant",
+      "description": "The House Showpiece Plant is an artificial plant that brings a touch of nature to your home without the need for maintenance. It adds greenery and style to any space.",
+      "category": "home-decoration",
+      "brand": null,
+      "priceMinor": 3999,
+      "weightGrams": 800,
+      "files": ["scale/house-showpiece-plant-44-0.webp", "scale/house-showpiece-plant-44-1.webp"]
+    },
+    {
+      "title": "Plant Pot",
+      "description": "The Plant Pot is a stylish container for your favorite plants. With a sleek design, it complements your indoor or outdoor garden, adding a modern touch to your plant display.",
+      "category": "home-decoration",
+      "brand": null,
+      "priceMinor": 1499,
+      "weightGrams": 900,
+      "files": ["scale/plant-pot-45-0.webp", "scale/plant-pot-45-1.webp"]
+    },
+    {
+      "title": "Table Lamp",
+      "description": "The Table Lamp is a functional and decorative lighting solution for your living space. With a modern design, it provides both ambient and task lighting, enhancing the atmosphere.",
+      "category": "home-decoration",
+      "brand": null,
+      "priceMinor": 4999,
+      "weightGrams": 400,
+      "files": ["scale/table-lamp-46-0.webp", "scale/table-lamp-46-1.webp"]
+    },
+    {
+      "title": "Bamboo Spatula",
+      "description": "The Bamboo Spatula is a versatile kitchen tool made from eco-friendly bamboo. Ideal for flipping, stirring, and serving various dishes.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 799,
+      "weightGrams": 300,
+      "files": ["scale/bamboo-spatula-47-0.webp", "scale/bamboo-spatula-47-1.webp"]
+    },
+    {
+      "title": "Black Aluminium Cup",
+      "description": "The Black Aluminium Cup is a stylish and durable cup suitable for both hot and cold beverages. Its sleek black design adds a modern touch to your drinkware collection.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 599,
+      "weightGrams": 700,
+      "files": ["scale/black-aluminium-cup-48-0.webp", "scale/black-aluminium-cup-48-1.webp"]
+    },
+    {
+      "title": "Black Whisk",
+      "description": "The Black Whisk is a kitchen essential for whisking and beating ingredients. Its ergonomic handle and sleek design make it a practical and stylish tool.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 999,
+      "weightGrams": 100,
+      "files": ["scale/black-whisk-49-0.webp", "scale/black-whisk-49-1.webp"]
+    },
+    {
+      "title": "Boxed Blender",
+      "description": "The Boxed Blender is a powerful and compact blender perfect for smoothies, shakes, and more. Its convenient design and multiple functions make it a versatile kitchen appliance.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 3999,
+      "weightGrams": 100,
+      "files": ["scale/boxed-blender-50-0.webp", "scale/boxed-blender-50-1.webp"]
+    },
+    {
+      "title": "Carbon Steel Wok",
+      "description": "The Carbon Steel Wok is a versatile cooking pan suitable for stir-frying, sautéing, and deep frying. Its sturdy construction ensures even heat distribution for delicious meals.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 2999,
+      "weightGrams": 200,
+      "files": ["scale/carbon-steel-wok-51-0.webp", "scale/carbon-steel-wok-51-1.webp"]
+    },
+    {
+      "title": "Chopping Board",
+      "description": "The Chopping Board is an essential kitchen accessory for food preparation. Made from durable material, it provides a safe and hygienic surface for cutting and chopping.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 1299,
+      "weightGrams": 200,
+      "files": ["scale/chopping-board-52-0.webp", "scale/chopping-board-52-1.webp"]
+    },
+    {
+      "title": "Citrus Squeezer Yellow",
+      "description": "The Citrus Squeezer in Yellow is a handy tool for extracting juice from citrus fruits. Its vibrant color adds a cheerful touch to your kitchen gadgets.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 899,
+      "weightGrams": 200,
+      "files": ["scale/citrus-squeezer-yellow-53-0.webp", "scale/citrus-squeezer-yellow-53-1.webp"]
+    },
+    {
+      "title": "Egg Slicer",
+      "description": "The Egg Slicer is a convenient tool for slicing boiled eggs evenly. It's perfect for salads, sandwiches, and other dishes where sliced eggs are desired.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 699,
+      "weightGrams": 200,
+      "files": ["scale/egg-slicer-54-0.webp", "scale/egg-slicer-54-1.webp"]
+    },
+    {
+      "title": "Electric Stove",
+      "description": "The Electric Stove provides a portable and efficient cooking solution. Ideal for small kitchens or as an additional cooking surface for various culinary needs.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 4999,
+      "weightGrams": 500,
+      "files": ["scale/electric-stove-55-0.webp", "scale/electric-stove-55-1.webp"]
+    },
+    {
+      "title": "Fine Mesh Strainer",
+      "description": "The Fine Mesh Strainer is a versatile tool for straining liquids and sifting dry ingredients. Its fine mesh ensures efficient filtering for smooth cooking and baking.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 999,
+      "weightGrams": 900,
+      "files": ["scale/fine-mesh-strainer-56-0.webp", "scale/fine-mesh-strainer-56-1.webp"]
+    },
+    {
+      "title": "Fork",
+      "description": "The Fork is a classic utensil for various dining and serving purposes. Its durable and ergonomic design makes it a reliable choice for everyday use.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 399,
+      "weightGrams": 900,
+      "files": ["scale/fork-57-0.webp", "scale/fork-57-1.webp"]
+    },
+    {
+      "title": "Glass",
+      "description": "The Glass is a versatile and elegant drinking vessel suitable for a variety of beverages. Its clear design allows you to enjoy the colors and textures of your drinks.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 499,
+      "weightGrams": 1000,
+      "files": ["scale/glass-58-0.webp", "scale/glass-58-1.webp"]
+    },
+    {
+      "title": "Grater Black",
+      "description": "The Grater in Black is a handy kitchen tool for grating cheese, vegetables, and more. Its sleek design and sharp blades make food preparation efficient and easy.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 1099,
+      "weightGrams": 300,
+      "files": ["scale/grater-black-59-0.webp", "scale/grater-black-59-1.webp"]
+    },
+    {
+      "title": "Hand Blender",
+      "description": "The Hand Blender is a versatile kitchen appliance for blending, pureeing, and mixing. Its compact design and powerful motor make it a convenient tool for various recipes.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 3499,
+      "weightGrams": 500,
+      "files": ["scale/hand-blender-60-0.webp", "scale/hand-blender-60-1.webp"]
+    },
+    {
+      "title": "Ice Cube Tray",
+      "description": "The Ice Cube Tray is a practical accessory for making ice cubes in various shapes. Perfect for keeping your drinks cool and adding a fun element to your beverages.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 599,
+      "weightGrams": 300,
+      "files": ["scale/ice-cube-tray-61-0.webp", "scale/ice-cube-tray-61-1.webp"]
+    },
+    {
+      "title": "Kitchen Sieve",
+      "description": "The Kitchen Sieve is a versatile tool for sifting and straining dry and wet ingredients. Its fine mesh design ensures smooth results in your cooking and baking.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 799,
+      "weightGrams": 500,
+      "files": ["scale/kitchen-sieve-62-0.webp", "scale/kitchen-sieve-62-1.webp"]
+    },
+    {
+      "title": "Knife",
+      "description": "The Knife is an essential kitchen tool for chopping, slicing, and dicing. Its sharp blade and ergonomic handle make it a reliable choice for food preparation.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 1499,
+      "weightGrams": 300,
+      "files": ["scale/knife-63-0.webp", "scale/knife-63-1.webp"]
+    },
+    {
+      "title": "Lunch Box",
+      "description": "The Lunch Box is a convenient and portable container for packing and carrying your meals. With compartments for different foods, it's perfect for on-the-go dining.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 1299,
+      "weightGrams": 900,
+      "files": ["scale/lunch-box-64-0.webp", "scale/lunch-box-64-1.webp"]
+    },
+    {
+      "title": "Microwave Oven",
+      "description": "The Microwave Oven is a versatile kitchen appliance for quick and efficient cooking, reheating, and defrosting. Its compact size makes it suitable for various kitchen setups.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 8999,
+      "weightGrams": 900,
+      "files": ["scale/microwave-oven-65-0.webp", "scale/microwave-oven-65-1.webp"]
+    },
+    {
+      "title": "Mug Tree Stand",
+      "description": "The Mug Tree Stand is a stylish and space-saving solution for organizing your mugs. Keep your favorite mugs easily accessible and neatly displayed in your kitchen.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 1599,
+      "weightGrams": 300,
+      "files": ["scale/mug-tree-stand-66-0.webp", "scale/mug-tree-stand-66-1.webp"]
+    },
+    {
+      "title": "Pan",
+      "description": "The Pan is a versatile and essential cookware item for frying, sautéing, and cooking various dishes. Its non-stick coating ensures easy food release and cleanup.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 2499,
+      "weightGrams": 800,
+      "files": ["scale/pan-67-0.webp", "scale/pan-67-1.webp"]
+    },
+    {
+      "title": "Plate",
+      "description": "The Plate is a classic and essential dishware item for serving meals. Its durable and stylish design makes it suitable for everyday use or special occasions.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 399,
+      "weightGrams": 400,
+      "files": ["scale/plate-68-0.webp", "scale/plate-68-1.webp"]
+    },
+    {
+      "title": "Red Tongs",
+      "description": "The Red Tongs are versatile kitchen tongs suitable for various cooking and serving tasks. Their vibrant color adds a pop of excitement to your kitchen utensils.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 699,
+      "weightGrams": 700,
+      "files": ["scale/red-tongs-69-0.webp", "scale/red-tongs-69-1.webp"]
+    },
+    {
+      "title": "Silver Pot With Glass Cap",
+      "description": "The Silver Pot with Glass Cap is a stylish and functional cookware item for boiling, simmering, and preparing delicious meals. Its glass cap allows you to monitor cooking progress.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 3999,
+      "weightGrams": 700,
+      "files": [
+        "scale/silver-pot-with-glass-cap-70-0.webp",
+        "scale/silver-pot-with-glass-cap-70-1.webp"
+      ]
+    },
+    {
+      "title": "Slotted Turner",
+      "description": "The Slotted Turner is a kitchen utensil designed for flipping and turning food items. Its slotted design allows excess liquid to drain, making it ideal for frying and sautéing.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 899,
+      "weightGrams": 800,
+      "files": ["scale/slotted-turner-71-0.webp", "scale/slotted-turner-71-1.webp"]
+    },
+    {
+      "title": "Spice Rack",
+      "description": "The Spice Rack is a convenient organizer for your spices and seasonings. Keep your kitchen essentials within reach and neatly arranged with this stylish spice rack.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 1999,
+      "weightGrams": 700,
+      "files": ["scale/spice-rack-72-0.webp", "scale/spice-rack-72-1.webp"]
+    },
+    {
+      "title": "Spoon",
+      "description": "The Spoon is a versatile kitchen utensil for stirring, serving, and tasting. Its ergonomic design and durable construction make it an essential tool for every kitchen.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 499,
+      "weightGrams": 600,
+      "files": ["scale/spoon-73-0.webp", "scale/spoon-73-1.webp"]
+    },
+    {
+      "title": "Tray",
+      "description": "The Tray is a functional and decorative item for serving snacks, appetizers, or drinks. Its stylish design makes it a versatile accessory for entertaining guests.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 1699,
+      "weightGrams": 1000,
+      "files": ["scale/tray-74-0.webp", "scale/tray-74-1.webp"]
+    },
+    {
+      "title": "Wooden Rolling Pin",
+      "description": "The Wooden Rolling Pin is a classic kitchen tool for rolling out dough for baking. Its smooth surface and sturdy handles make it easy to achieve uniform thickness.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 1199,
+      "weightGrams": 700,
+      "files": ["scale/wooden-rolling-pin-75-0.webp", "scale/wooden-rolling-pin-75-1.webp"]
+    },
+    {
+      "title": "Yellow Peeler",
+      "description": "The Yellow Peeler is a handy tool for peeling fruits and vegetables with ease. Its bright yellow color adds a cheerful touch to your kitchen gadgets.",
+      "category": "kitchen-accessories",
+      "brand": null,
+      "priceMinor": 599,
+      "weightGrams": 700,
+      "files": ["scale/yellow-peeler-76-0.webp", "scale/yellow-peeler-76-1.webp"]
+    },
+    {
+      "title": "Apple MacBook Pro 14 Inch Space Grey",
+      "description": "The MacBook Pro 14 Inch in Space Grey is a powerful and sleek laptop, featuring Apple's M1 Pro chip for exceptional performance and a stunning Retina display.",
+      "category": "laptops",
+      "brand": "Apple",
+      "priceMinor": 199999,
+      "weightGrams": 900,
+      "files": [
+        "scale/apple-macbook-pro-14-inch-space-grey-77-0.webp",
+        "scale/apple-macbook-pro-14-inch-space-grey-77-1.webp"
+      ]
+    },
+    {
+      "title": "Asus Zenbook Pro Dual Screen Laptop",
+      "description": "The Asus Zenbook Pro Dual Screen Laptop is a high-performance device with dual screens, providing productivity and versatility for creative professionals.",
+      "category": "laptops",
+      "brand": "Asus",
+      "priceMinor": 179999,
+      "weightGrams": 900,
+      "files": [
+        "scale/asus-zenbook-pro-dual-screen-laptop-78-0.webp",
+        "scale/asus-zenbook-pro-dual-screen-laptop-78-1.webp"
+      ]
+    },
+    {
+      "title": "Huawei Matebook X Pro",
+      "description": "The Huawei Matebook X Pro is a slim and stylish laptop with a high-resolution touchscreen display, offering a premium experience for users on the go.",
+      "category": "laptops",
+      "brand": "Huawei",
+      "priceMinor": 139999,
+      "weightGrams": 900,
+      "files": ["scale/huawei-matebook-x-pro-79-0.webp", "scale/huawei-matebook-x-pro-79-1.webp"]
+    },
+    {
+      "title": "Lenovo Yoga 920",
+      "description": "The Lenovo Yoga 920 is a 2-in-1 convertible laptop with a flexible hinge, allowing you to use it as a laptop or tablet, offering versatility and portability.",
+      "category": "laptops",
+      "brand": "Lenovo",
+      "priceMinor": 109999,
+      "weightGrams": 900,
+      "files": ["scale/lenovo-yoga-920-80-0.webp", "scale/lenovo-yoga-920-80-1.webp"]
+    },
+    {
+      "title": "New DELL XPS 13 9300 Laptop",
+      "description": "The New DELL XPS 13 9300 Laptop is a compact and powerful device, featuring a virtually borderless InfinityEdge display and high-end performance for various tasks.",
+      "category": "laptops",
+      "brand": "Dell",
+      "priceMinor": 149999,
+      "weightGrams": 200,
+      "files": [
+        "scale/new-dell-xps-13-9300-laptop-81-0.webp",
+        "scale/new-dell-xps-13-9300-laptop-81-1.webp"
+      ]
+    },
+    {
+      "title": "Blue & Black Check Shirt",
+      "description": "The Blue & Black Check Shirt is a stylish and comfortable men's shirt featuring a classic check pattern. Made from high-quality fabric, it's suitable for both casual and semi-formal occasions.",
+      "category": "mens-shirts",
+      "brand": "Fashion Trends",
+      "priceMinor": 2999,
+      "weightGrams": 400,
+      "files": ["scale/blue-black-check-shirt-82-0.webp", "scale/blue-black-check-shirt-82-1.webp"]
+    },
+    {
+      "title": "Gigabyte Aorus Men Tshirt",
+      "description": "The Gigabyte Aorus Men Tshirt is a cool and casual shirt for gaming enthusiasts. With the Aorus logo and sleek design, it's perfect for expressing your gaming style.",
+      "category": "mens-shirts",
+      "brand": "Gigabyte",
+      "priceMinor": 2499,
+      "weightGrams": 400,
+      "files": [
+        "scale/gigabyte-aorus-men-tshirt-83-0.webp",
+        "scale/gigabyte-aorus-men-tshirt-83-1.webp"
+      ]
+    },
+    {
+      "title": "Man Plaid Shirt",
+      "description": "The Man Plaid Shirt is a timeless and versatile men's shirt with a classic plaid pattern. Its comfortable fit and casual style make it a wardrobe essential for various occasions.",
+      "category": "mens-shirts",
+      "brand": "Classic Wear",
+      "priceMinor": 3499,
+      "weightGrams": 300,
+      "files": ["scale/man-plaid-shirt-84-0.webp", "scale/man-plaid-shirt-84-1.webp"]
+    },
+    {
+      "title": "Man Short Sleeve Shirt",
+      "description": "The Man Short Sleeve Shirt is a breezy and stylish option for warm days. With a comfortable fit and short sleeves, it's perfect for a laid-back yet polished look.",
+      "category": "mens-shirts",
+      "brand": "Casual Comfort",
+      "priceMinor": 1999,
+      "weightGrams": 200,
+      "files": ["scale/man-short-sleeve-shirt-85-0.webp", "scale/man-short-sleeve-shirt-85-1.webp"]
+    },
+    {
+      "title": "Men Check Shirt",
+      "description": "The Men Check Shirt is a classic and versatile shirt featuring a stylish check pattern. Suitable for various occasions, it adds a smart and polished touch to your wardrobe.",
+      "category": "mens-shirts",
+      "brand": "Urban Chic",
+      "priceMinor": 2799,
+      "weightGrams": 1000,
+      "files": ["scale/men-check-shirt-86-0.webp", "scale/men-check-shirt-86-1.webp"]
+    },
+    {
+      "title": "Nike Air Jordan 1 Red And Black",
+      "description": "The Nike Air Jordan 1 in Red and Black is an iconic basketball sneaker known for its stylish design and high-performance features, making it a favorite among sneaker enthusiasts and athletes.",
+      "category": "mens-shoes",
+      "brand": "Nike",
+      "priceMinor": 14999,
+      "weightGrams": 300,
+      "files": [
+        "scale/nike-air-jordan-1-red-and-black-87-0.webp",
+        "scale/nike-air-jordan-1-red-and-black-87-1.webp"
+      ]
+    },
+    {
+      "title": "Nike Baseball Cleats",
+      "description": "Nike Baseball Cleats are designed for maximum traction and performance on the baseball field. They provide stability and support for players during games and practices.",
+      "category": "mens-shoes",
+      "brand": "Nike",
+      "priceMinor": 7999,
+      "weightGrams": 900,
+      "files": ["scale/nike-baseball-cleats-88-0.webp", "scale/nike-baseball-cleats-88-1.webp"]
+    },
+    {
+      "title": "Puma Future Rider Trainers",
+      "description": "The Puma Future Rider Trainers offer a blend of retro style and modern comfort. Perfect for casual wear, these trainers provide a fashionable and comfortable option for everyday use.",
+      "category": "mens-shoes",
+      "brand": "Puma",
+      "priceMinor": 8999,
+      "weightGrams": 600,
+      "files": [
+        "scale/puma-future-rider-trainers-89-0.webp",
+        "scale/puma-future-rider-trainers-89-1.webp"
+      ]
+    },
+    {
+      "title": "Sports Sneakers Off White & Red",
+      "description": "The Sports Sneakers in Off White and Red combine style and functionality, making them a fashionable choice for sports enthusiasts. The red and off-white color combination adds a bold and energetic touch.",
+      "category": "mens-shoes",
+      "brand": "Off White",
+      "priceMinor": 11999,
+      "weightGrams": 700,
+      "files": [
+        "scale/sports-sneakers-off-white-red-90-0.webp",
+        "scale/sports-sneakers-off-white-red-90-1.webp"
+      ]
+    },
+    {
+      "title": "Sports Sneakers Off White Red",
+      "description": "Another variant of the Sports Sneakers in Off White Red, featuring a unique design. These sneakers offer style and comfort for casual occasions.",
+      "category": "mens-shoes",
+      "brand": "Off White",
+      "priceMinor": 10999,
+      "weightGrams": 900,
+      "files": [
+        "scale/sports-sneakers-off-white-red-91-0.webp",
+        "scale/sports-sneakers-off-white-red-91-1.webp"
+      ]
+    },
+    {
+      "title": "Brown Leather Belt Watch",
+      "description": "The Brown Leather Belt Watch is a stylish timepiece with a classic design. Featuring a genuine leather strap and a sleek dial, it adds a touch of sophistication to your look.",
+      "category": "mens-watches",
+      "brand": "Fashion Timepieces",
+      "priceMinor": 8999,
+      "weightGrams": 1000,
+      "files": [
+        "scale/brown-leather-belt-watch-92-0.webp",
+        "scale/brown-leather-belt-watch-92-1.webp"
+      ]
+    },
+    {
+      "title": "Longines Master Collection",
+      "description": "The Longines Master Collection is an elegant and refined watch known for its precision and craftsmanship. With a timeless design, it's a symbol of luxury and sophistication.",
+      "category": "mens-watches",
+      "brand": "Longines",
+      "priceMinor": 149999,
+      "weightGrams": 400,
+      "files": [
+        "scale/longines-master-collection-93-0.webp",
+        "scale/longines-master-collection-93-1.webp"
+      ]
+    },
+    {
+      "title": "Rolex Cellini Date Black Dial",
+      "description": "The Rolex Cellini Date with Black Dial is a classic and prestigious watch. With a black dial and date complication, it exudes sophistication and is a symbol of Rolex's heritage.",
+      "category": "mens-watches",
+      "brand": "Rolex",
+      "priceMinor": 899999,
+      "weightGrams": 200,
+      "files": [
+        "scale/rolex-cellini-date-black-dial-94-0.webp",
+        "scale/rolex-cellini-date-black-dial-94-1.webp"
+      ]
+    },
+    {
+      "title": "Rolex Cellini Moonphase",
+      "description": "The Rolex Cellini Moonphase is a masterpiece of horology, featuring a moon phase complication and exquisite design. It reflects Rolex's commitment to precision and elegance.",
+      "category": "mens-watches",
+      "brand": "Rolex",
+      "priceMinor": 1299999,
+      "weightGrams": 200,
+      "files": [
+        "scale/rolex-cellini-moonphase-95-0.webp",
+        "scale/rolex-cellini-moonphase-95-1.webp"
+      ]
+    },
+    {
+      "title": "Rolex Datejust",
+      "description": "The Rolex Datejust is an iconic and versatile timepiece with a date window. Known for its timeless design and reliability, it's a symbol of Rolex's watchmaking excellence.",
+      "category": "mens-watches",
+      "brand": "Rolex",
+      "priceMinor": 1099999,
+      "weightGrams": 400,
+      "files": ["scale/rolex-datejust-96-0.webp", "scale/rolex-datejust-96-1.webp"]
+    },
+    {
+      "title": "Rolex Submariner Watch",
+      "description": "The Rolex Submariner is a legendary dive watch with a rich history. Known for its durability and water resistance, it's a symbol of adventure and exploration.",
+      "category": "mens-watches",
+      "brand": "Rolex",
+      "priceMinor": 1399999,
+      "weightGrams": 400,
+      "files": ["scale/rolex-submariner-watch-97-0.webp", "scale/rolex-submariner-watch-97-1.webp"]
+    },
+    {
+      "title": "Amazon Echo Plus",
+      "description": "The Amazon Echo Plus is a smart speaker with built-in Alexa voice control. It features premium sound quality and serves as a hub for controlling smart home devices.",
+      "category": "mobile-accessories",
+      "brand": "Amazon",
+      "priceMinor": 9999,
+      "weightGrams": 500,
+      "files": ["scale/amazon-echo-plus-98-0.webp", "scale/amazon-echo-plus-98-1.webp"]
+    },
+    {
+      "title": "Apple Airpods",
+      "description": "The Apple Airpods offer a seamless wireless audio experience. With easy pairing, high-quality sound, and Siri integration, they are perfect for on-the-go listening.",
+      "category": "mobile-accessories",
+      "brand": "Apple",
+      "priceMinor": 12999,
+      "weightGrams": 400,
+      "files": ["scale/apple-airpods-99-0.webp", "scale/apple-airpods-99-1.webp"]
+    },
+    {
+      "title": "Apple AirPods Max Silver",
+      "description": "The Apple AirPods Max in Silver are premium over-ear headphones with high-fidelity audio, adaptive EQ, and active noise cancellation. Experience immersive sound in style.",
+      "category": "mobile-accessories",
+      "brand": "Apple",
+      "priceMinor": 54999,
+      "weightGrams": 200,
+      "files": [
+        "scale/apple-airpods-max-silver-100-0.webp",
+        "scale/apple-airpods-max-silver-100-1.webp"
+      ]
+    },
+    {
+      "title": "Apple Airpower Wireless Charger",
+      "description": "The Apple AirPower Wireless Charger provides a convenient way to charge your compatible Apple devices wirelessly. Simply place your devices on the charging mat for effortless charging.",
+      "category": "mobile-accessories",
+      "brand": "Apple",
+      "priceMinor": 7999,
+      "weightGrams": 500,
+      "files": [
+        "scale/apple-airpower-wireless-charger-101-0.webp",
+        "scale/apple-airpower-wireless-charger-101-1.webp"
+      ]
+    },
+    {
+      "title": "Apple HomePod Mini Cosmic Grey",
+      "description": "The Apple HomePod Mini in Cosmic Grey is a compact smart speaker that delivers impressive audio and integrates seamlessly with the Apple ecosystem for a smart home experience.",
+      "category": "mobile-accessories",
+      "brand": "Apple",
+      "priceMinor": 9999,
+      "weightGrams": 1000,
+      "files": [
+        "scale/apple-homepod-mini-cosmic-grey-102-0.webp",
+        "scale/apple-homepod-mini-cosmic-grey-102-1.webp"
+      ]
+    },
+    {
+      "title": "Apple iPhone Charger",
+      "description": "The Apple iPhone Charger is a high-quality charger designed for fast and efficient charging of your iPhone. Ensure your device stays powered up and ready to go.",
+      "category": "mobile-accessories",
+      "brand": "Apple",
+      "priceMinor": 1999,
+      "weightGrams": 100,
+      "files": ["scale/apple-iphone-charger-103-0.webp", "scale/apple-iphone-charger-103-1.webp"]
+    },
+    {
+      "title": "Apple MagSafe Battery Pack",
+      "description": "The Apple MagSafe Battery Pack is a portable and convenient way to add extra battery life to your MagSafe-compatible iPhone. Attach it magnetically for a secure connection.",
+      "category": "mobile-accessories",
+      "brand": "Apple",
+      "priceMinor": 9999,
+      "weightGrams": 600,
+      "files": [
+        "scale/apple-magsafe-battery-pack-104-0.webp",
+        "scale/apple-magsafe-battery-pack-104-1.webp"
+      ]
+    },
+    {
+      "title": "Apple Watch Series 4 Gold",
+      "description": "The Apple Watch Series 4 in Gold is a stylish and advanced smartwatch with features like heart rate monitoring, fitness tracking, and a beautiful Retina display.",
+      "category": "mobile-accessories",
+      "brand": "Apple",
+      "priceMinor": 34999,
+      "weightGrams": 600,
+      "files": [
+        "scale/apple-watch-series-4-gold-105-0.webp",
+        "scale/apple-watch-series-4-gold-105-1.webp"
+      ]
+    },
+    {
+      "title": "Beats Flex Wireless Earphones",
+      "description": "The Beats Flex Wireless Earphones offer a comfortable and versatile audio experience. With magnetic earbuds and up to 12 hours of battery life, they are ideal for everyday use.",
+      "category": "mobile-accessories",
+      "brand": "Beats",
+      "priceMinor": 4999,
+      "weightGrams": 800,
+      "files": [
+        "scale/beats-flex-wireless-earphones-106-0.webp",
+        "scale/beats-flex-wireless-earphones-106-1.webp"
+      ]
+    },
+    {
+      "title": "iPhone 12 Silicone Case with MagSafe Plum",
+      "description": "The iPhone 12 Silicone Case with MagSafe in Plum is a stylish and protective case designed for the iPhone 12. It features MagSafe technology for easy attachment of accessories.",
+      "category": "mobile-accessories",
+      "brand": "Apple",
+      "priceMinor": 2999,
+      "weightGrams": 700,
+      "files": [
+        "scale/iphone-12-silicone-case-with-magsafe-plum-107-0.webp",
+        "scale/iphone-12-silicone-case-with-magsafe-plum-107-1.webp"
+      ]
+    },
+    {
+      "title": "Monopod",
+      "description": "The Monopod is a versatile camera accessory for stable and adjustable shooting. Perfect for capturing selfies, group photos, and videos with ease.",
+      "category": "mobile-accessories",
+      "brand": "TechGear",
+      "priceMinor": 1999,
+      "weightGrams": 1000,
+      "files": ["scale/monopod-108-0.webp", "scale/monopod-108-1.webp"]
+    },
+    {
+      "title": "Selfie Lamp with iPhone",
+      "description": "The Selfie Lamp with iPhone is a portable and adjustable LED light designed to enhance your selfies and video calls. Attach it to your iPhone for well-lit photos.",
+      "category": "mobile-accessories",
+      "brand": "GadgetMaster",
+      "priceMinor": 1499,
+      "weightGrams": 1000,
+      "files": [
+        "scale/selfie-lamp-with-iphone-109-0.webp",
+        "scale/selfie-lamp-with-iphone-109-1.webp"
+      ]
+    },
+    {
+      "title": "Selfie Stick Monopod",
+      "description": "The Selfie Stick Monopod is a extendable and foldable device for capturing the perfect selfie or group photo. Compatible with smartphones and cameras.",
+      "category": "mobile-accessories",
+      "brand": "SnapTech",
+      "priceMinor": 1299,
+      "weightGrams": 200,
+      "files": ["scale/selfie-stick-monopod-110-0.webp", "scale/selfie-stick-monopod-110-1.webp"]
+    },
+    {
+      "title": "TV Studio Camera Pedestal",
+      "description": "The TV Studio Camera Pedestal is a professional-grade camera support system for smooth and precise camera movements in a studio setting. Ideal for broadcast and production.",
+      "category": "mobile-accessories",
+      "brand": "ProVision",
+      "priceMinor": 49999,
+      "weightGrams": 400,
+      "files": [
+        "scale/tv-studio-camera-pedestal-111-0.webp",
+        "scale/tv-studio-camera-pedestal-111-1.webp"
+      ]
+    },
+    {
+      "title": "Generic Motorcycle",
+      "description": "The Generic Motorcycle is a versatile and reliable bike suitable for various riding preferences. With a balanced design, it provides a comfortable and efficient riding experience.",
+      "category": "motorcycle",
+      "brand": "Generic Motors",
+      "priceMinor": 399999,
+      "weightGrams": 800,
+      "files": ["scale/generic-motorcycle-112-0.webp", "scale/generic-motorcycle-112-1.webp"]
+    },
+    {
+      "title": "Kawasaki Z800",
+      "description": "The Kawasaki Z800 is a powerful and agile sportbike known for its striking design and performance. It's equipped with advanced features, making it a favorite among motorcycle enthusiasts.",
+      "category": "motorcycle",
+      "brand": "Kawasaki",
+      "priceMinor": 899999,
+      "weightGrams": 900,
+      "files": ["scale/kawasaki-z800-113-0.webp", "scale/kawasaki-z800-113-1.webp"]
+    },
+    {
+      "title": "MotoGP CI.H1",
+      "description": "The MotoGP CI.H1 is a high-performance motorcycle inspired by MotoGP racing technology. It offers cutting-edge features and precision engineering for an exhilarating riding experience.",
+      "category": "motorcycle",
+      "brand": "MotoGP",
+      "priceMinor": 1499999,
+      "weightGrams": 100,
+      "files": ["scale/motogp-ci-h1-114-0.webp", "scale/motogp-ci-h1-114-1.webp"]
+    },
+    {
+      "title": "Scooter Motorcycle",
+      "description": "The Scooter Motorcycle is a practical and fuel-efficient bike ideal for urban commuting. It features a step-through design and user-friendly controls for easy maneuverability.",
+      "category": "motorcycle",
+      "brand": "ScootMaster",
+      "priceMinor": 299999,
+      "weightGrams": 700,
+      "files": ["scale/scooter-motorcycle-115-0.webp", "scale/scooter-motorcycle-115-1.webp"]
+    },
+    {
+      "title": "Sportbike Motorcycle",
+      "description": "The Sportbike Motorcycle is designed for speed and agility, with a sleek and aerodynamic profile. It's suitable for riders looking for a dynamic and thrilling riding experience.",
+      "category": "motorcycle",
+      "brand": "SpeedMaster",
+      "priceMinor": 749999,
+      "weightGrams": 1000,
+      "files": ["scale/sportbike-motorcycle-116-0.webp", "scale/sportbike-motorcycle-116-1.webp"]
+    },
+    {
+      "title": "Attitude Super Leaves Hand Soap",
+      "description": "Attitude Super Leaves Hand Soap is a natural and nourishing hand soap enriched with the goodness of super leaves. It cleanses and moisturizes your hands, leaving them feeling fresh and soft.",
+      "category": "skin-care",
+      "brand": "Attitude",
+      "priceMinor": 899,
+      "weightGrams": 100,
+      "files": [
+        "scale/attitude-super-leaves-hand-soap-117-0.webp",
+        "scale/attitude-super-leaves-hand-soap-117-1.webp"
+      ]
+    },
+    {
+      "title": "Olay Ultra Moisture Shea Butter Body Wash",
+      "description": "Olay Ultra Moisture Shea Butter Body Wash is a luxurious body wash that hydrates and nourishes your skin with the moisturizing power of shea butter. Enjoy a rich lather and silky-smooth skin.",
+      "category": "skin-care",
+      "brand": "Olay",
+      "priceMinor": 1299,
+      "weightGrams": 400,
+      "files": [
+        "scale/olay-ultra-moisture-shea-butter-body-wash-118-0.webp",
+        "scale/olay-ultra-moisture-shea-butter-body-wash-118-1.webp"
+      ]
+    },
+    {
+      "title": "Vaseline Men Body and Face Lotion",
+      "description": "Vaseline Men Body and Face Lotion is a specially formulated lotion designed to provide long-lasting moisture to men's skin. It absorbs quickly and helps keep the skin hydrated and healthy.",
+      "category": "skin-care",
+      "brand": "Vaseline",
+      "priceMinor": 999,
+      "weightGrams": 400,
+      "files": [
+        "scale/vaseline-men-body-and-face-lotion-119-0.webp",
+        "scale/vaseline-men-body-and-face-lotion-119-1.webp"
+      ]
+    },
+    {
+      "title": "iPhone 5s",
+      "description": "The iPhone 5s is a classic smartphone known for its compact design and advanced features during its release. While it's an older model, it still provides a reliable user experience.",
+      "category": "smartphones",
+      "brand": "Apple",
+      "priceMinor": 19999,
+      "weightGrams": 200,
+      "files": ["scale/iphone-5s-120-0.webp", "scale/iphone-5s-120-1.webp"]
+    },
+    {
+      "title": "iPhone 6",
+      "description": "The iPhone 6 is a stylish and capable smartphone with a larger display and improved performance. It introduced new features and design elements, making it a popular choice in its time.",
+      "category": "smartphones",
+      "brand": "Apple",
+      "priceMinor": 29999,
+      "weightGrams": 700,
+      "files": ["scale/iphone-6-121-0.webp", "scale/iphone-6-121-1.webp"]
+    },
+    {
+      "title": "iPhone 13 Pro",
+      "description": "The iPhone 13 Pro is a cutting-edge smartphone with a powerful camera system, high-performance chip, and stunning display. It offers advanced features for users who demand top-notch technology.",
+      "category": "smartphones",
+      "brand": "Apple",
+      "priceMinor": 109999,
+      "weightGrams": 800,
+      "files": ["scale/iphone-13-pro-122-0.webp", "scale/iphone-13-pro-122-1.webp"]
+    },
+    {
+      "title": "iPhone X",
+      "description": "The iPhone X is a flagship smartphone featuring a bezel-less OLED display, facial recognition technology (Face ID), and impressive performance. It represents a milestone in iPhone design and innovation.",
+      "category": "smartphones",
+      "brand": "Apple",
+      "priceMinor": 89999,
+      "weightGrams": 100,
+      "files": ["scale/iphone-x-123-0.webp", "scale/iphone-x-123-1.webp"]
+    },
+    {
+      "title": "Oppo A57",
+      "description": "The Oppo A57 is a mid-range smartphone known for its sleek design and capable features. It offers a balance of performance and affordability, making it a popular choice.",
+      "category": "smartphones",
+      "brand": "Oppo",
+      "priceMinor": 24999,
+      "weightGrams": 500,
+      "files": ["scale/oppo-a57-124-0.webp", "scale/oppo-a57-124-1.webp"]
+    },
+    {
+      "title": "Oppo F19 Pro Plus",
+      "description": "The Oppo F19 Pro Plus is a feature-rich smartphone with a focus on camera capabilities. It boasts advanced photography features and a powerful performance for a premium user experience.",
+      "category": "smartphones",
+      "brand": "Oppo",
+      "priceMinor": 39999,
+      "weightGrams": 600,
+      "files": ["scale/oppo-f19-pro-plus-125-0.webp", "scale/oppo-f19-pro-plus-125-1.webp"]
+    },
+    {
+      "title": "Oppo K1",
+      "description": "The Oppo K1 series offers a range of smartphones with various features and specifications. Known for their stylish design and reliable performance, the Oppo K1 series caters to diverse user preferences.",
+      "category": "smartphones",
+      "brand": "Oppo",
+      "priceMinor": 29999,
+      "weightGrams": 500,
+      "files": ["scale/oppo-k1-126-0.webp", "scale/oppo-k1-126-1.webp"]
+    },
+    {
+      "title": "Realme C35",
+      "description": "The Realme C35 is a budget-friendly smartphone with a focus on providing essential features for everyday use. It offers a reliable performance and user-friendly experience.",
+      "category": "smartphones",
+      "brand": "Realme",
+      "priceMinor": 14999,
+      "weightGrams": 200,
+      "files": ["scale/realme-c35-127-0.webp", "scale/realme-c35-127-1.webp"]
+    },
+    {
+      "title": "Realme X",
+      "description": "The Realme X is a mid-range smartphone known for its sleek design and impressive display. It offers a good balance of performance and camera capabilities for users seeking a quality device.",
+      "category": "smartphones",
+      "brand": "Realme",
+      "priceMinor": 29999,
+      "weightGrams": 400,
+      "files": ["scale/realme-x-128-0.webp", "scale/realme-x-128-1.webp"]
+    },
+    {
+      "title": "Realme XT",
+      "description": "The Realme XT is a feature-rich smartphone with a focus on camera technology. It comes equipped with advanced camera sensors, delivering high-quality photos and videos for photography enthusiasts.",
+      "category": "smartphones",
+      "brand": "Realme",
+      "priceMinor": 34999,
+      "weightGrams": 300,
+      "files": ["scale/realme-xt-129-0.webp", "scale/realme-xt-129-1.webp"]
+    },
+    {
+      "title": "Samsung Galaxy S7",
+      "description": "The Samsung Galaxy S7 is a flagship smartphone known for its sleek design and advanced features. It features a high-resolution display, powerful camera, and robust performance.",
+      "category": "smartphones",
+      "brand": "Samsung",
+      "priceMinor": 29999,
+      "weightGrams": 1000,
+      "files": ["scale/samsung-galaxy-s7-130-0.webp", "scale/samsung-galaxy-s7-130-1.webp"]
+    },
+    {
+      "title": "Samsung Galaxy S8",
+      "description": "The Samsung Galaxy S8 is a premium smartphone with an Infinity Display, offering a stunning visual experience. It boasts advanced camera capabilities and cutting-edge technology.",
+      "category": "smartphones",
+      "brand": "Samsung",
+      "priceMinor": 49999,
+      "weightGrams": 600,
+      "files": ["scale/samsung-galaxy-s8-131-0.webp", "scale/samsung-galaxy-s8-131-1.webp"]
+    },
+    {
+      "title": "Samsung Galaxy S10",
+      "description": "The Samsung Galaxy S10 is a flagship device featuring a dynamic AMOLED display, versatile camera system, and powerful performance. It represents innovation and excellence in smartphone technology.",
+      "category": "smartphones",
+      "brand": "Samsung",
+      "priceMinor": 69999,
+      "weightGrams": 900,
+      "files": ["scale/samsung-galaxy-s10-132-0.webp", "scale/samsung-galaxy-s10-132-1.webp"]
+    },
+    {
+      "title": "Vivo S1",
+      "description": "The Vivo S1 is a stylish and mid-range smartphone offering a blend of design and performance. It features a vibrant display, capable camera system, and reliable functionality.",
+      "category": "smartphones",
+      "brand": "Vivo",
+      "priceMinor": 24999,
+      "weightGrams": 400,
+      "files": ["scale/vivo-s1-133-0.webp", "scale/vivo-s1-133-1.webp"]
+    },
+    {
+      "title": "Vivo V9",
+      "description": "The Vivo V9 is a smartphone known for its sleek design and emphasis on capturing high-quality selfies. It features a notch display, dual-camera setup, and a modern design.",
+      "category": "smartphones",
+      "brand": "Vivo",
+      "priceMinor": 29999,
+      "weightGrams": 400,
+      "files": ["scale/vivo-v9-134-0.webp", "scale/vivo-v9-134-1.webp"]
+    },
+    {
+      "title": "Vivo X21",
+      "description": "The Vivo X21 is a premium smartphone with a focus on cutting-edge technology. It features an in-display fingerprint sensor, a high-resolution display, and advanced camera capabilities.",
+      "category": "smartphones",
+      "brand": "Vivo",
+      "priceMinor": 49999,
+      "weightGrams": 1000,
+      "files": ["scale/vivo-x21-135-0.webp", "scale/vivo-x21-135-1.webp"]
+    },
+    {
+      "title": "American Football",
+      "description": "The American Football is a classic ball used in American football games. It is designed for throwing and catching, making it an essential piece of equipment for the sport.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 1999,
+      "weightGrams": 200,
+      "files": ["scale/american-football-136-0.webp", "scale/american-football-136-1.webp"]
+    },
+    {
+      "title": "Baseball Ball",
+      "description": "The Baseball Ball is a standard baseball used in baseball games. It features a durable leather cover and is designed for pitching, hitting, and fielding in the game of baseball.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 899,
+      "weightGrams": 500,
+      "files": ["scale/baseball-ball-137-0.webp", "scale/baseball-ball-137-1.webp"]
+    },
+    {
+      "title": "Baseball Glove",
+      "description": "The Baseball Glove is a protective glove worn by baseball players. It is designed to catch and field the baseball, providing players with comfort and control during the game.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 2499,
+      "weightGrams": 100,
+      "files": ["scale/baseball-glove-138-0.webp", "scale/baseball-glove-138-1.webp"]
+    },
+    {
+      "title": "Basketball",
+      "description": "The Basketball is a standard ball used in basketball games. It is designed for dribbling, shooting, and passing in the game of basketball, suitable for both indoor and outdoor play.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 1499,
+      "weightGrams": 700,
+      "files": ["scale/basketball-139-0.webp", "scale/basketball-139-1.webp"]
+    },
+    {
+      "title": "Basketball Rim",
+      "description": "The Basketball Rim is a sturdy hoop and net assembly mounted on a basketball backboard. It provides a target for shooting and scoring in the game of basketball.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 3999,
+      "weightGrams": 100,
+      "files": ["scale/basketball-rim-140-0.webp", "scale/basketball-rim-140-1.webp"]
+    },
+    {
+      "title": "Cricket Ball",
+      "description": "The Cricket Ball is a hard leather ball used in the sport of cricket. It is bowled and batted in the game, and its hardness and seam contribute to the dynamics of cricket play.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 1299,
+      "weightGrams": 700,
+      "files": ["scale/cricket-ball-141-0.webp", "scale/cricket-ball-141-1.webp"]
+    },
+    {
+      "title": "Cricket Bat",
+      "description": "The Cricket Bat is an essential piece of cricket equipment used by batsmen to hit the cricket ball. It is made of wood and comes in various sizes and designs.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 2999,
+      "weightGrams": 1000,
+      "files": ["scale/cricket-bat-142-0.webp", "scale/cricket-bat-142-1.webp"]
+    },
+    {
+      "title": "Cricket Helmet",
+      "description": "The Cricket Helmet is a protective headgear worn by cricket players, especially batsmen and wicketkeepers. It provides protection against fast bowling and bouncers.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 4499,
+      "weightGrams": 1000,
+      "files": ["scale/cricket-helmet-143-0.webp", "scale/cricket-helmet-143-1.webp"]
+    },
+    {
+      "title": "Cricket Wicket",
+      "description": "The Cricket Wicket is a set of three stumps and two bails, forming a wicket used in the sport of cricket. Batsmen aim to protect the wicket while scoring runs.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 2999,
+      "weightGrams": 500,
+      "files": ["scale/cricket-wicket-144-0.webp", "scale/cricket-wicket-144-1.webp"]
+    },
+    {
+      "title": "Feather Shuttlecock",
+      "description": "The Feather Shuttlecock is used in the sport of badminton. It features natural feathers and is designed for high-speed play, providing stability and accuracy during matches.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 599,
+      "weightGrams": 400,
+      "files": ["scale/feather-shuttlecock-145-0.webp", "scale/feather-shuttlecock-145-1.webp"]
+    },
+    {
+      "title": "Football",
+      "description": "The Football, also known as a soccer ball, is the standard ball used in the sport of football (soccer). It is designed for kicking and passing in the game.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 1799,
+      "weightGrams": 100,
+      "files": ["scale/football-146-0.webp", "scale/football-146-1.webp"]
+    },
+    {
+      "title": "Golf Ball",
+      "description": "The Golf Ball is a small ball used in the sport of golf. It features dimples on its surface, providing aerodynamic lift and distance when struck by a golf club.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 999,
+      "weightGrams": 300,
+      "files": ["scale/golf-ball-147-0.webp", "scale/golf-ball-147-1.webp"]
+    },
+    {
+      "title": "Iron Golf",
+      "description": "The Iron Golf is a type of golf club designed for various golf shots. It features a solid metal head and is used for approach shots, chipping, and other golfing techniques.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 4999,
+      "weightGrams": 200,
+      "files": ["scale/iron-golf-148-0.webp", "scale/iron-golf-148-1.webp"]
+    },
+    {
+      "title": "Metal Baseball Bat",
+      "description": "The Metal Baseball Bat is a durable and lightweight baseball bat made from metal alloys. It is commonly used in baseball games for hitting and batting practice.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 2999,
+      "weightGrams": 700,
+      "files": ["scale/metal-baseball-bat-149-0.webp", "scale/metal-baseball-bat-149-1.webp"]
+    },
+    {
+      "title": "Tennis Ball",
+      "description": "The Tennis Ball is a standard ball used in the sport of tennis. It is designed for bouncing and hitting with tennis rackets during matches or practice sessions.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 699,
+      "weightGrams": 300,
+      "files": ["scale/tennis-ball-150-0.webp", "scale/tennis-ball-150-1.webp"]
+    },
+    {
+      "title": "Tennis Racket",
+      "description": "The Tennis Racket is an essential piece of equipment used in the sport of tennis. It features a frame with strings and a grip, allowing players to hit the tennis ball.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 4999,
+      "weightGrams": 700,
+      "files": ["scale/tennis-racket-151-0.webp", "scale/tennis-racket-151-1.webp"]
+    },
+    {
+      "title": "Volleyball",
+      "description": "The Volleyball is a standard ball used in the sport of volleyball. It is designed for passing, setting, and spiking over the net during volleyball matches.",
+      "category": "sports-accessories",
+      "brand": null,
+      "priceMinor": 1199,
+      "weightGrams": 300,
+      "files": ["scale/volleyball-152-0.webp", "scale/volleyball-152-1.webp"]
+    },
+    {
+      "title": "Black Sun Glasses",
+      "description": "The Black Sun Glasses are a classic and stylish choice, featuring a sleek black frame and tinted lenses. They provide both UV protection and a fashionable look.",
+      "category": "sunglasses",
+      "brand": "Fashion Shades",
+      "priceMinor": 2999,
+      "weightGrams": 100,
+      "files": ["scale/black-sun-glasses-153-0.webp", "scale/black-sun-glasses-153-1.webp"]
+    },
+    {
+      "title": "Classic Sun Glasses",
+      "description": "The Classic Sun Glasses offer a timeless design with a neutral frame and UV-protected lenses. These sunglasses are versatile and suitable for various occasions.",
+      "category": "sunglasses",
+      "brand": "Fashion Shades",
+      "priceMinor": 2499,
+      "weightGrams": 800,
+      "files": ["scale/classic-sun-glasses-154-0.webp", "scale/classic-sun-glasses-154-1.webp"]
+    },
+    {
+      "title": "Green and Black Glasses",
+      "description": "The Green and Black Glasses feature a bold combination of green and black colors, adding a touch of vibrancy to your eyewear collection. They are both stylish and eye-catching.",
+      "category": "sunglasses",
+      "brand": "Fashion Shades",
+      "priceMinor": 3499,
+      "weightGrams": 700,
+      "files": [
+        "scale/green-and-black-glasses-155-0.webp",
+        "scale/green-and-black-glasses-155-1.webp"
+      ]
+    },
+    {
+      "title": "Party Glasses",
+      "description": "The Party Glasses are designed to add flair to your party outfit. With unique shapes or colorful frames, they're perfect for adding a playful touch to your look during celebrations.",
+      "category": "sunglasses",
+      "brand": "Fashion Fun",
+      "priceMinor": 1999,
+      "weightGrams": 900,
+      "files": ["scale/party-glasses-156-0.webp", "scale/party-glasses-156-1.webp"]
+    },
+    {
+      "title": "Sunglasses",
+      "description": "The Sunglasses offer a classic and simple design with a focus on functionality. These sunglasses provide essential UV protection while maintaining a timeless look.",
+      "category": "sunglasses",
+      "brand": "Fashion Shades",
+      "priceMinor": 2299,
+      "weightGrams": 100,
+      "files": ["scale/sunglasses-157-0.webp", "scale/sunglasses-157-1.webp"]
+    },
+    {
+      "title": "iPad Mini 2021 Starlight",
+      "description": "The iPad Mini 2021 in Starlight is a compact and powerful tablet from Apple. Featuring a stunning Retina display, powerful A-series chip, and a sleek design, it offers a premium tablet experience.",
+      "category": "tablets",
+      "brand": "Apple",
+      "priceMinor": 49999,
+      "weightGrams": 500,
+      "files": [
+        "scale/ipad-mini-2021-starlight-158-0.webp",
+        "scale/ipad-mini-2021-starlight-158-1.webp"
+      ]
+    },
+    {
+      "title": "Samsung Galaxy Tab S8 Plus Grey",
+      "description": "The Samsung Galaxy Tab S8 Plus in Grey is a high-performance Android tablet by Samsung. With a large AMOLED display, powerful processor, and S Pen support, it's ideal for productivity and entertainment.",
+      "category": "tablets",
+      "brand": "Samsung",
+      "priceMinor": 59999,
+      "weightGrams": 100,
+      "files": [
+        "scale/samsung-galaxy-tab-s8-plus-grey-159-0.webp",
+        "scale/samsung-galaxy-tab-s8-plus-grey-159-1.webp"
+      ]
+    },
+    {
+      "title": "Samsung Galaxy Tab White",
+      "description": "The Samsung Galaxy Tab in White is a sleek and versatile Android tablet. With a vibrant display, long-lasting battery, and a range of features, it offers a great user experience for various tasks.",
+      "category": "tablets",
+      "brand": "Samsung",
+      "priceMinor": 34999,
+      "weightGrams": 500,
+      "files": [
+        "scale/samsung-galaxy-tab-white-160-0.webp",
+        "scale/samsung-galaxy-tab-white-160-1.webp"
+      ]
+    },
+    {
+      "title": "Blue Frock",
+      "description": "The Blue Frock is a charming and stylish dress for various occasions. With a vibrant blue color and a comfortable design, it adds a touch of elegance to your wardrobe.",
+      "category": "tops",
+      "brand": null,
+      "priceMinor": 2999,
+      "weightGrams": 500,
+      "files": ["scale/blue-frock-161-0.webp", "scale/blue-frock-161-1.webp"]
+    },
+    {
+      "title": "Girl Summer Dress",
+      "description": "The Girl Summer Dress is a cute and breezy dress designed for warm weather. With playful patterns and lightweight fabric, it's perfect for keeping cool and stylish during the summer.",
+      "category": "tops",
+      "brand": null,
+      "priceMinor": 1999,
+      "weightGrams": 500,
+      "files": ["scale/girl-summer-dress-162-0.webp", "scale/girl-summer-dress-162-1.webp"]
+    },
+    {
+      "title": "Gray Dress",
+      "description": "The Gray Dress is a versatile and chic option for various occasions. With a neutral gray color, it can be dressed up or down, making it a wardrobe staple for any fashion-forward individual.",
+      "category": "tops",
+      "brand": null,
+      "priceMinor": 3499,
+      "weightGrams": 100,
+      "files": ["scale/gray-dress-163-0.webp", "scale/gray-dress-163-1.webp"]
+    },
+    {
+      "title": "Short Frock",
+      "description": "The Short Frock is a playful and trendy dress with a shorter length. Ideal for casual outings or special occasions, it combines style and comfort for a fashionable look.",
+      "category": "tops",
+      "brand": null,
+      "priceMinor": 2499,
+      "weightGrams": 1000,
+      "files": ["scale/short-frock-164-0.webp", "scale/short-frock-164-1.webp"]
+    },
+    {
+      "title": "Tartan Dress",
+      "description": "The Tartan Dress features a classic tartan pattern, bringing a timeless and sophisticated touch to your wardrobe. Perfect for fall and winter, it adds a hint of traditional charm.",
+      "category": "tops",
+      "brand": null,
+      "priceMinor": 3999,
+      "weightGrams": 800,
+      "files": ["scale/tartan-dress-165-0.webp", "scale/tartan-dress-165-1.webp"]
+    },
+    {
+      "title": "300 Touring",
+      "description": "The 300 Touring is a stylish and comfortable sedan, known for its luxurious features and smooth performance.",
+      "category": "vehicle",
+      "brand": "Chrysler",
+      "priceMinor": 2899999,
+      "weightGrams": 900,
+      "files": ["scale/300-touring-166-0.webp", "scale/300-touring-166-1.webp"]
+    },
+    {
+      "title": "Charger SXT RWD",
+      "description": "The Charger SXT RWD is a powerful and sporty rear-wheel-drive sedan, offering a blend of performance and practicality.",
+      "category": "vehicle",
+      "brand": "Dodge",
+      "priceMinor": 3299999,
+      "weightGrams": 600,
+      "files": ["scale/charger-sxt-rwd-167-0.webp", "scale/charger-sxt-rwd-167-1.webp"]
+    },
+    {
+      "title": "Dodge Hornet GT Plus",
+      "description": "The Dodge Hornet GT Plus is a compact and agile hatchback, perfect for urban driving with a touch of sportiness.",
+      "category": "vehicle",
+      "brand": "Dodge",
+      "priceMinor": 2499999,
+      "weightGrams": 800,
+      "files": ["scale/dodge-hornet-gt-plus-168-0.webp", "scale/dodge-hornet-gt-plus-168-1.webp"]
+    },
+    {
+      "title": "Durango SXT RWD",
+      "description": "The Durango SXT RWD is a spacious and versatile SUV, known for its strong performance and family-friendly features.",
+      "category": "vehicle",
+      "brand": "Dodge",
+      "priceMinor": 3699999,
+      "weightGrams": 100,
+      "files": ["scale/durango-sxt-rwd-169-0.webp", "scale/durango-sxt-rwd-169-1.webp"]
+    },
+    {
+      "title": "Pacifica Touring",
+      "description": "The Pacifica Touring is a stylish and well-equipped minivan, offering comfort and convenience for family journeys.",
+      "category": "vehicle",
+      "brand": "Chrysler",
+      "priceMinor": 3199999,
+      "weightGrams": 900,
+      "files": ["scale/pacifica-touring-170-0.webp", "scale/pacifica-touring-170-1.webp"]
+    },
+    {
+      "title": "Blue Women's Handbag",
+      "description": "The Blue Women's Handbag is a stylish and spacious accessory for everyday use. With a vibrant blue color and multiple compartments, it combines fashion and functionality.",
+      "category": "womens-bags",
+      "brand": "Fashionista",
+      "priceMinor": 4999,
+      "weightGrams": 700,
+      "files": ["scale/blue-women-s-handbag-171-0.webp", "scale/blue-women-s-handbag-171-1.webp"]
+    },
+    {
+      "title": "Heshe Women's Leather Bag",
+      "description": "The Heshe Women's Leather Bag is a luxurious and high-quality leather bag for the sophisticated woman. With a timeless design and durable craftsmanship, it's a versatile accessory.",
+      "category": "womens-bags",
+      "brand": "Heshe",
+      "priceMinor": 12999,
+      "weightGrams": 300,
+      "files": [
+        "scale/heshe-women-s-leather-bag-172-0.webp",
+        "scale/heshe-women-s-leather-bag-172-1.webp"
+      ]
+    },
+    {
+      "title": "Prada Women Bag",
+      "description": "The Prada Women Bag is an iconic designer bag that exudes elegance and luxury. Crafted with precision and featuring the Prada logo, it's a statement piece for fashion enthusiasts.",
+      "category": "womens-bags",
+      "brand": "Prada",
+      "priceMinor": 59999,
+      "weightGrams": 400,
+      "files": ["scale/prada-women-bag-173-0.webp", "scale/prada-women-bag-173-1.webp"]
+    },
+    {
+      "title": "White Faux Leather Backpack",
+      "description": "The White Faux Leather Backpack is a trendy and practical backpack for the modern woman. With a sleek white design and ample storage space, it's perfect for both casual and on-the-go styles.",
+      "category": "womens-bags",
+      "brand": "Urban Chic",
+      "priceMinor": 3999,
+      "weightGrams": 700,
+      "files": [
+        "scale/white-faux-leather-backpack-174-0.webp",
+        "scale/white-faux-leather-backpack-174-1.webp"
+      ]
+    },
+    {
+      "title": "Women Handbag Black",
+      "description": "The Women Handbag in Black is a classic and versatile accessory that complements various outfits. With a timeless black color and functional design, it's a must-have in every woman's wardrobe.",
+      "category": "womens-bags",
+      "brand": "Elegance Collection",
+      "priceMinor": 5999,
+      "weightGrams": 600,
+      "files": ["scale/women-handbag-black-175-0.webp", "scale/women-handbag-black-175-1.webp"]
+    },
+    {
+      "title": "Black Women's Gown",
+      "description": "The Black Women's Gown is an elegant and timeless evening gown. With a sleek black design, it's perfect for formal events and special occasions, exuding sophistication and style.",
+      "category": "womens-dresses",
+      "brand": null,
+      "priceMinor": 12999,
+      "weightGrams": 200,
+      "files": ["scale/black-women-s-gown-176-0.webp", "scale/black-women-s-gown-176-1.webp"]
+    },
+    {
+      "title": "Corset Leather With Skirt",
+      "description": "The Corset Leather With Skirt is a bold and edgy ensemble that combines a stylish corset with a matching skirt. Ideal for fashion-forward individuals, it makes a statement at any event.",
+      "category": "womens-dresses",
+      "brand": null,
+      "priceMinor": 8999,
+      "weightGrams": 100,
+      "files": [
+        "scale/corset-leather-with-skirt-177-0.webp",
+        "scale/corset-leather-with-skirt-177-1.webp"
+      ]
+    },
+    {
+      "title": "Corset With Black Skirt",
+      "description": "The Corset With Black Skirt is a chic and versatile outfit that pairs a fashionable corset with a classic black skirt. It offers a trendy and coordinated look for various occasions.",
+      "category": "womens-dresses",
+      "brand": null,
+      "priceMinor": 7999,
+      "weightGrams": 700,
+      "files": [
+        "scale/corset-with-black-skirt-178-0.webp",
+        "scale/corset-with-black-skirt-178-1.webp"
+      ]
+    },
+    {
+      "title": "Dress Pea",
+      "description": "The Dress Pea is a stylish and comfortable dress with a pea pattern. Perfect for casual outings, it adds a playful and fun element to your wardrobe, making it a great choice for day-to-day wear.",
+      "category": "womens-dresses",
+      "brand": null,
+      "priceMinor": 4999,
+      "weightGrams": 100,
+      "files": ["scale/dress-pea-179-0.webp", "scale/dress-pea-179-1.webp"]
+    },
+    {
+      "title": "Marni Red & Black Suit",
+      "description": "The Marni Red & Black Suit is a sophisticated and fashion-forward suit ensemble. With a combination of red and black tones, it showcases a modern design for a bold and confident look.",
+      "category": "womens-dresses",
+      "brand": null,
+      "priceMinor": 17999,
+      "weightGrams": 300,
+      "files": ["scale/marni-red-black-suit-180-0.webp", "scale/marni-red-black-suit-180-1.webp"]
+    },
+    {
+      "title": "Green Crystal Earring",
+      "description": "The Green Crystal Earring is a dazzling accessory that features a vibrant green crystal. With a classic design, it adds a touch of elegance to your ensemble, perfect for formal or special occasions.",
+      "category": "womens-jewellery",
+      "brand": null,
+      "priceMinor": 2999,
+      "weightGrams": 200,
+      "files": ["scale/green-crystal-earring-181-0.webp", "scale/green-crystal-earring-181-1.webp"]
+    },
+    {
+      "title": "Green Oval Earring",
+      "description": "The Green Oval Earring is a stylish and versatile accessory with a unique oval shape. Whether for casual or dressy occasions, its green hue and contemporary design make it a standout piece.",
+      "category": "womens-jewellery",
+      "brand": null,
+      "priceMinor": 2499,
+      "weightGrams": 1000,
+      "files": ["scale/green-oval-earring-182-0.webp", "scale/green-oval-earring-182-1.webp"]
+    },
+    {
+      "title": "Tropical Earring",
+      "description": "The Tropical Earring is a fun and playful accessory inspired by tropical elements. Featuring vibrant colors and a lively design, it's perfect for adding a touch of summer to your look.",
+      "category": "womens-jewellery",
+      "brand": null,
+      "priceMinor": 1999,
+      "weightGrams": 300,
+      "files": ["scale/tropical-earring-183-0.webp", "scale/tropical-earring-183-1.webp"]
+    },
+    {
+      "title": "Black & Brown Slipper",
+      "description": "The Black & Brown Slipper is a comfortable and stylish choice for casual wear. Featuring a blend of black and brown colors, it adds a touch of sophistication to your relaxation.",
+      "category": "womens-shoes",
+      "brand": "Comfort Trends",
+      "priceMinor": 1999,
+      "weightGrams": 500,
+      "files": ["scale/black-brown-slipper-184-0.webp", "scale/black-brown-slipper-184-1.webp"]
+    },
+    {
+      "title": "Calvin Klein Heel Shoes",
+      "description": "Calvin Klein Heel Shoes are elegant and sophisticated, designed for formal occasions. With a classic design and high-quality materials, they complement your stylish ensemble.",
+      "category": "womens-shoes",
+      "brand": "Calvin Klein",
+      "priceMinor": 7999,
+      "weightGrams": 600,
+      "files": [
+        "scale/calvin-klein-heel-shoes-185-0.webp",
+        "scale/calvin-klein-heel-shoes-185-1.webp"
+      ]
+    },
+    {
+      "title": "Golden Shoes Woman",
+      "description": "The Golden Shoes for Women are a glamorous choice for special occasions. Featuring a golden hue and stylish design, they add a touch of luxury to your outfit.",
+      "category": "womens-shoes",
+      "brand": "Fashion Diva",
+      "priceMinor": 4999,
+      "weightGrams": 400,
+      "files": ["scale/golden-shoes-woman-186-0.webp", "scale/golden-shoes-woman-186-1.webp"]
+    },
+    {
+      "title": "Pampi Shoes",
+      "description": "Pampi Shoes offer a blend of comfort and style for everyday use. With a versatile design, they are suitable for various casual occasions, providing a trendy and relaxed look.",
+      "category": "womens-shoes",
+      "brand": "Pampi",
+      "priceMinor": 2999,
+      "weightGrams": 700,
+      "files": ["scale/pampi-shoes-187-0.webp", "scale/pampi-shoes-187-1.webp"]
+    },
+    {
+      "title": "Red Shoes",
+      "description": "The Red Shoes make a bold statement with their vibrant red color. Whether for a party or a casual outing, these shoes add a pop of color and style to your wardrobe.",
+      "category": "womens-shoes",
+      "brand": "Fashion Express",
+      "priceMinor": 3499,
+      "weightGrams": 1000,
+      "files": ["scale/red-shoes-188-0.webp", "scale/red-shoes-188-1.webp"]
+    },
+    {
+      "title": "IWC Ingenieur Automatic Steel",
+      "description": "The IWC Ingenieur Automatic Steel watch is a durable and sophisticated timepiece. With a stainless steel case and automatic movement, it combines precision and style for watch enthusiasts.",
+      "category": "womens-watches",
+      "brand": "IWC",
+      "priceMinor": 499999,
+      "weightGrams": 300,
+      "files": [
+        "scale/iwc-ingenieur-automatic-steel-189-0.webp",
+        "scale/iwc-ingenieur-automatic-steel-189-1.webp"
+      ]
+    },
+    {
+      "title": "Rolex Cellini Moonphase",
+      "description": "The Rolex Cellini Moonphase watch is a masterpiece of horology. Featuring a moon phase complication, it showcases the craftsmanship and elegance that Rolex is renowned for.",
+      "category": "womens-watches",
+      "brand": "Rolex",
+      "priceMinor": 1599999,
+      "weightGrams": 1000,
+      "files": [
+        "scale/rolex-cellini-moonphase-190-0.webp",
+        "scale/rolex-cellini-moonphase-190-1.webp"
+      ]
+    },
+    {
+      "title": "Rolex Datejust Women",
+      "description": "The Rolex Datejust Women's watch is an iconic timepiece designed for women. With a timeless design and a date complication, it offers both elegance and functionality.",
+      "category": "womens-watches",
+      "brand": "Rolex",
+      "priceMinor": 1099999,
+      "weightGrams": 300,
+      "files": ["scale/rolex-datejust-women-191-0.webp", "scale/rolex-datejust-women-191-1.webp"]
+    },
+    {
+      "title": "Watch Gold for Women",
+      "description": "The Gold Women's Watch is a stunning accessory that combines luxury and style. Featuring a gold-plated case and a chic design, it adds a touch of glamour to any outfit.",
+      "category": "womens-watches",
+      "brand": "Fashion Gold",
+      "priceMinor": 79999,
+      "weightGrams": 100,
+      "files": ["scale/watch-gold-for-women-192-0.webp", "scale/watch-gold-for-women-192-1.webp"]
+    },
+    {
+      "title": "Women's Wrist Watch",
+      "description": "The Women's Wrist Watch is a versatile and fashionable timepiece for everyday wear. With a comfortable strap and a simple yet elegant design, it complements various styles.",
+      "category": "womens-watches",
+      "brand": "Fashion Co.",
+      "priceMinor": 12999,
+      "weightGrams": 100,
+      "files": ["scale/women-s-wrist-watch-193-0.webp", "scale/women-s-wrist-watch-193-1.webp"]
+    },
+    {
+      "title": "Fjallraven - Foldsack No. 1 Backpack, Fits 15 Laptops",
+      "description": "Your perfect pack for everyday use and walks in the forest. Stash your laptop (up to 15 inches) in the padded sleeve, your everyday",
+      "category": "men-s-clothing",
+      "brand": null,
+      "priceMinor": 10995,
+      "weightGrams": 500,
+      "files": ["scale/fjallraven-foldsack-no-1-backpack-fits-15-laptops-194-0.png"]
+    },
+    {
+      "title": "Mens Casual Premium Slim Fit T-Shirts ",
+      "description": "Slim-fitting style, contrast raglan long sleeve, three-button henley placket, light weight & soft fabric for breathable and comfortable wearing. And Solid stitched shirts with round neck made for durability and a great fit for casual fashion wear and diehard baseball fans. The Henley style round neckline includes a three-button placket.",
+      "category": "men-s-clothing",
+      "brand": null,
+      "priceMinor": 2230,
+      "weightGrams": 500,
+      "files": ["scale/mens-casual-premium-slim-fit-t-shirts-195-0.png"]
+    },
+    {
+      "title": "Mens Cotton Jacket",
+      "description": "great outerwear jackets for Spring/Autumn/Winter, suitable for many occasions, such as working, hiking, camping, mountain/rock climbing, cycling, traveling or other outdoors. Good gift choice for you or your family member. A warm hearted love to Father, husband or son in this thanksgiving or Christmas Day.",
+      "category": "men-s-clothing",
+      "brand": null,
+      "priceMinor": 5599,
+      "weightGrams": 500,
+      "files": ["scale/mens-cotton-jacket-196-0.png"]
+    },
+    {
+      "title": "Mens Casual Slim Fit",
+      "description": "The color could be slightly different between on the screen and in practice. / Please note that body builds vary by person, therefore, detailed size information should be reviewed below on the product description.",
+      "category": "men-s-clothing",
+      "brand": null,
+      "priceMinor": 1599,
+      "weightGrams": 500,
+      "files": ["scale/mens-casual-slim-fit-197-0.png"]
+    },
+    {
+      "title": "John Hardy Women's Legends Naga Gold & Silver Dragon Station Chain Bracelet",
+      "description": "From our Legends Collection, the Naga was inspired by the mythical water dragon that protects the ocean's pearl. Wear facing inward to be bestowed with love and abundance, or outward for protection.",
+      "category": "jewelery",
+      "brand": null,
+      "priceMinor": 69500,
+      "weightGrams": 500,
+      "files": ["scale/john-hardy-women-s-legends-naga-gold-silver-dragon-station-c-198-0.png"]
+    },
+    {
+      "title": "Solid Gold Petite Micropave ",
+      "description": "Satisfaction Guaranteed. Return or exchange any order within 30 days.Designed and sold by Hafeez Center in the United States. Satisfaction Guaranteed. Return or exchange any order within 30 days.",
+      "category": "jewelery",
+      "brand": null,
+      "priceMinor": 16800,
+      "weightGrams": 500,
+      "files": ["scale/solid-gold-petite-micropave-199-0.png"]
+    },
+    {
+      "title": "White Gold Plated Princess",
+      "description": "Classic Created Wedding Engagement Solitaire Diamond Promise Ring for Her. Gifts to spoil your love more for Engagement, Wedding, Anniversary, Valentine's Day...",
+      "category": "jewelery",
+      "brand": null,
+      "priceMinor": 999,
+      "weightGrams": 500,
+      "files": ["scale/white-gold-plated-princess-200-0.png"]
+    },
+    {
+      "title": "Pierced Owl Rose Gold Plated Stainless Steel Double",
+      "description": "Rose Gold Plated Double Flared Tunnel Plug Earrings. Made of 316L Stainless Steel",
+      "category": "jewelery",
+      "brand": null,
+      "priceMinor": 1099,
+      "weightGrams": 500,
+      "files": ["scale/pierced-owl-rose-gold-plated-stainless-steel-double-201-0.png"]
+    },
+    {
+      "title": "WD 2TB Elements Portable External Hard Drive - USB 3.0 ",
+      "description": "USB 3.0 and USB 2.0 Compatibility Fast data transfers Improve PC Performance High Capacity; Compatibility Formatted NTFS for Windows 10, Windows 8.1, Windows 7; Reformatting may be required for other operating systems; Compatibility may vary depending on user’s hardware configuration and operating system",
+      "category": "electronics",
+      "brand": null,
+      "priceMinor": 6400,
+      "weightGrams": 500,
+      "files": ["scale/wd-2tb-elements-portable-external-hard-drive-usb-3-0-202-0.png"]
+    },
+    {
+      "title": "SanDisk SSD PLUS 1TB Internal SSD - SATA III 6 Gb/s",
+      "description": "Easy upgrade for faster boot up, shutdown, application load and response (As compared to 5400 RPM SATA 2.5” hard drive; Based on published specifications and internal benchmarking tests using PCMark vantage scores) Boosts burst write performance, making it ideal for typical PC workloads The perfect balance of performance and reliability Read/write speeds of up to 535MB/s/450MB/s (Based on internal testing; Performance may vary depending upon drive capacity, host device, OS and application.)",
+      "category": "electronics",
+      "brand": null,
+      "priceMinor": 10900,
+      "weightGrams": 500,
+      "files": ["scale/sandisk-ssd-plus-1tb-internal-ssd-sata-iii-6-gb-s-203-0.png"]
+    },
+    {
+      "title": "Silicon Power 256GB SSD 3D NAND A55 SLC Cache Performance Boost SATA III 2.5",
+      "description": "3D NAND flash are applied to deliver high transfer speeds Remarkable transfer speeds that enable faster bootup and improved overall system performance. The advanced SLC Cache Technology allows performance boost and longer lifespan 7mm slim design suitable for Ultrabooks and Ultra-slim notebooks. Supports TRIM command, Garbage Collection technology, RAID, and ECC (Error Checking & Correction) to provide the optimized performance and enhanced reliability.",
+      "category": "electronics",
+      "brand": null,
+      "priceMinor": 10900,
+      "weightGrams": 500,
+      "files": ["scale/silicon-power-256gb-ssd-3d-nand-a55-slc-cache-performance-bo-204-0.png"]
+    },
+    {
+      "title": "WD 4TB Gaming Drive Works with Playstation 4 Portable External Hard Drive",
+      "description": "Expand your PS4 gaming experience, Play anywhere Fast and easy, setup Sleek design with high capacity, 3-year manufacturer's limited warranty",
+      "category": "electronics",
+      "brand": null,
+      "priceMinor": 11400,
+      "weightGrams": 500,
+      "files": ["scale/wd-4tb-gaming-drive-works-with-playstation-4-portable-extern-205-0.png"]
+    },
+    {
+      "title": "Acer SB220Q bi 21.5 inches Full HD (1920 x 1080) IPS Ultra-Thin",
+      "description": "21. 5 inches Full HD (1920 x 1080) widescreen IPS display And Radeon free Sync technology. No compatibility for VESA Mount Refresh Rate: 75Hz - Using HDMI port Zero-frame design | ultra-thin | 4ms response time | IPS panel Aspect ratio - 16: 9. Color Supported - 16. 7 million colors. Brightness - 250 nit Tilt angle -5 degree to 15 degree. Horizontal viewing angle-178 degree. Vertical viewing angle-178 degree 75 hertz",
+      "category": "electronics",
+      "brand": null,
+      "priceMinor": 59900,
+      "weightGrams": 500,
+      "files": ["scale/acer-sb220q-bi-21-5-inches-full-hd-1920-x-1080-ips-ultra-thi-206-0.png"]
+    },
+    {
+      "title": "Samsung 49-Inch CHG90 144Hz Curved Gaming Monitor (LC49HG90DMNXZA) – Super Ultrawide Screen QLED ",
+      "description": "49 INCH SUPER ULTRAWIDE 32:9 CURVED GAMING MONITOR with dual 27 inch screen side by side QUANTUM DOT (QLED) TECHNOLOGY, HDR support and factory calibration provides stunningly realistic and accurate color and contrast 144HZ HIGH REFRESH RATE and 1ms ultra fast response time work to eliminate motion blur, ghosting, and reduce input lag",
+      "category": "electronics",
+      "brand": null,
+      "priceMinor": 99999,
+      "weightGrams": 500,
+      "files": ["scale/samsung-49-inch-chg90-144hz-curved-gaming-monitor-lc49hg90dm-207-0.png"]
+    },
+    {
+      "title": "BIYLACLESEN Women's 3-in-1 Snowboard Jacket Winter Coats",
+      "description": "Note:The Jackets is US standard size, Please choose size as your usual wear Material: 100% Polyester; Detachable Liner Fabric: Warm Fleece. Detachable Functional Liner: Skin Friendly, Lightweigt and Warm.Stand Collar Liner jacket, keep you warm in cold weather. Zippered Pockets: 2 Zippered Hand Pockets, 2 Zippered Pockets on Chest (enough to keep cards or keys)and 1 Hidden Pocket Inside.Zippered Hand Pockets and Hidden Pocket keep your things secure. Humanized Design: Adjustable and Detachable Hood and Adjustable cuff to prevent the wind and water,for a comfortable fit. 3 in 1 Detachable Design provide more convenience, you can separate the coat and inner as needed, or wear it together. It is suitable for different season and help you adapt to different climates",
+      "category": "women-s-clothing",
+      "brand": null,
+      "priceMinor": 5699,
+      "weightGrams": 500,
+      "files": ["scale/biylaclesen-women-s-3-in-1-snowboard-jacket-winter-coats-208-0.png"]
+    },
+    {
+      "title": "Lock and Love Women's Removable Hooded Faux Leather Moto Biker Jacket",
+      "description": "100% POLYURETHANE(shell) 100% POLYESTER(lining) 75% POLYESTER 25% COTTON (SWEATER), Faux leather material for style and comfort / 2 pockets of front, 2-For-One Hooded denim style faux leather jacket, Button detail on waist / Detail stitching at sides, HAND WASH ONLY / DO NOT BLEACH / LINE DRY / DO NOT IRON",
+      "category": "women-s-clothing",
+      "brand": null,
+      "priceMinor": 2995,
+      "weightGrams": 500,
+      "files": ["scale/lock-and-love-women-s-removable-hooded-faux-leather-moto-bik-209-0.png"]
+    },
+    {
+      "title": "Rain Jacket Women Windbreaker Striped Climbing Raincoats",
+      "description": "Lightweight perfet for trip or casual wear---Long sleeve with hooded, adjustable drawstring waist design. Button and zipper front closure raincoat, fully stripes Lined and The Raincoat has 2 side pockets are a good size to hold all kinds of things, it covers the hips, and the hood is generous but doesn't overdo it.Attached Cotton Lined Hood with Adjustable Drawstrings give it a real styled look.",
+      "category": "women-s-clothing",
+      "brand": null,
+      "priceMinor": 3999,
+      "weightGrams": 500,
+      "files": ["scale/rain-jacket-women-windbreaker-striped-climbing-raincoats-210-0.png"]
+    },
+    {
+      "title": "MBJ Women's Solid Short Sleeve Boat Neck V ",
+      "description": "95% RAYON 5% SPANDEX, Made in USA or Imported, Do Not Bleach, Lightweight fabric with great stretch for comfort, Ribbed on sleeves and neckline / Double stitching on bottom hem",
+      "category": "women-s-clothing",
+      "brand": null,
+      "priceMinor": 985,
+      "weightGrams": 500,
+      "files": ["scale/mbj-women-s-solid-short-sleeve-boat-neck-v-211-0.png"]
+    },
+    {
+      "title": "Opna Women's Short Sleeve Moisture",
+      "description": "100% Polyester, Machine wash, 100% cationic polyester interlock, Machine Wash & Pre Shrunk for a Great Fit, Lightweight, roomy and highly breathable with moisture wicking fabric which helps to keep moisture away, Soft Lightweight Fabric with comfortable V-neck collar and a slimmer fit, delivers a sleek, more feminine silhouette and Added Comfort",
+      "category": "women-s-clothing",
+      "brand": null,
+      "priceMinor": 795,
+      "weightGrams": 500,
+      "files": ["scale/opna-women-s-short-sleeve-moisture-212-0.png"]
+    },
+    {
+      "title": "DANVOUY Womens T Shirt Casual Cotton Short",
+      "description": "95%Cotton,5%Spandex, Features: Casual, Short Sleeve, Letter Print,V-Neck,Fashion Tees, The fabric is soft and has some stretch., Occasion: Casual/Office/Beach/School/Home/Street. Season: Spring,Summer,Autumn,Winter.",
+      "category": "women-s-clothing",
+      "brand": null,
+      "priceMinor": 1299,
+      "weightGrams": 500,
+      "files": ["scale/danvouy-womens-t-shirt-casual-cotton-short-213-0.png"]
+    }
+  ]
+}
