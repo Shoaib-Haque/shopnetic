@@ -1,6 +1,6 @@
 # 54 — Storefront redesign ("aisles")
 
-Status: **Direction decided 2026-12-25, nothing built.** Owner decisions SR-D1 to SR-D7 are taken.
+Status: **Direction decided 2026-12-25, nothing built.** Owner decisions SR-D1 to SR-D11 are taken.
 The proposals in section 5 still need the owner's OK, except SR-P2 (accepted as part of SR-D5).
 Build starts after the fraud engine and before launch (SR-D4).
 Replaces the look defined in `40` (Phase 14.5) once built; `40` stays the record of today's look.
@@ -8,7 +8,7 @@ Related: `04` buyer features, `09` section 5 (design system), `10` (SEO, budgets
 targets), `26` (categories, media), `28` (loading), `49` (campaigns), `LAUNCH-READINESS` LR-13.
 
 Shorthand in this file: **SR-D** = owner decision, **SR-P** = Claude's proposal waiting for the
-owner's OK, **SR-Q** = open question, **SR-T** = technical note, **SR0…SR8** = build batches.
+owner's OK, **SR-Q** = open question, **SR-T** = technical note, **SR0…SR9** = build batches.
 **PDP** = product page. **Cutout** = product photo with a transparent background. **Aisle** = a
 top-level department with its own colour. **LCP** = time until the largest element is visible.
 **RM** = the browser's "reduce motion" setting.
@@ -69,6 +69,10 @@ figures, delivery dates and "free returns for 30 days" in it are made up.
 | SR-D5 | **Seller photos: both ways.** First the second tile style for photos with a background. Later automatic background removal, which the seller can refuse. |
 | SR-D6 | **Teal stays the brand colour** for links and focus on white; main buttons become dark ink. |
 | SR-D7 | **Today's logo stays.** The three-colour logo in the mockup is not used. |
+| SR-D8 | **A campaign banner takes over an aisle.** While it runs it is the first, open aisle in its own colour; when it ends, the normal department returns. |
+| SR-D9 | **Staff fill the aisles, with automatic backup.** Staff pick a headline and three products per aisle; if nothing is picked or an item sells out, best sellers fill in. |
+| SR-D10 | **Five aisles plus an "All departments" link.** Staff choose which five. |
+| SR-D11 | **A wishlist is built with the redesign** (heart on tiles and PDP, wishlist page). It was planned for after launch (`21` Phase 3); `40` D3 had left it out. |
 
 ## 4. Open questions for the owner
 
@@ -76,8 +80,10 @@ SR-Q1 to SR-Q6 were answered on 2026-12-25 (SR-D3 to SR-D7). Still open:
 
 | # | Question | When it is needed |
 | --- | --- | --- |
-| SR-Q7 | Which tool removes backgrounds: a paid service (cost per picture) or a model on our own server? | Before SR8 |
-| SR-Q8 | Is the removal on by default, with the seller able to turn it off per picture, or does the seller ask for it? | Before SR8 |
+| SR-Q7 | Which tool removes backgrounds: a paid service (cost per picture) or a model on our own server? | Before SR9 |
+| SR-Q8 | Is the removal on by default, with the seller able to turn it off per picture, or does the seller ask for it? | Before SR9 |
+| SR-Q9 | Wishlist: does it work for guests too, and are they asked to sign in later? | Before SR4 design |
+| SR-Q10 | Wishlist: are price-drop and back-in-stock alerts part of it (`29` describes them), or later? | Before SR4 design |
 
 ## 5. Proposals
 
@@ -90,9 +96,14 @@ SR-Q1 to SR-Q6 were answered on 2026-12-25 (SR-D3 to SR-D7). Still open:
 | SR-P5 | **Aisles are for pointer and touch.** They open on hover, click, tap and keyboard. They never move by themselves. |
 | SR-P6 | **Admin and seller portals do not change**, as in `40` rule 3. |
 | SR-P7 | **No new libraries.** `framer-motion` and `embla` are already in `@shopnetic/ui`. |
-| SR-P8 | **Build next to the old look behind a switch**, compare on review, and switch over when SR1–SR5 are all done, so buyers never see a mixed shop. |
+| SR-P8 | **Build next to the old look behind a switch**, compare on review, and switch over when SR1–SR7 are all done, so buyers never see a mixed shop. |
 | SR-P9 | **Speed is a pass condition**, not a later task (section 8). |
 | SR-P10 | **No page loses a feature.** Section 7 is the checklist. |
+| SR-P11 | **One banner in the aisles.** Today's home hero is a carousel of up to 5. The first live banner by position gets the aisle; the others show as a strip under the aisles. No carousel. |
+| SR-P12 | **Sellers see their tile before saving a photo**, in both tile styles, with three short photo tips. This is the one seller-portal change (exception to SR-P6). |
+| SR-P13 | **Trust block next to the buy button:** delivery date, return rule of this product, seller rating, safe payment. Real data only, nothing made up. |
+| SR-P14 | **Everything outside the pages follows the look:** emails, link preview pictures, browser icon, "not found" and error pages. PDFs stay as they are. |
+| SR-P15 | **Measure before and after:** add-to-cart rate, purchase rate, home-to-product clicks. The baseline is taken on the old look. |
 
 ## 6. Main risk: real sellers' photos
 
@@ -103,7 +114,7 @@ before anything is built**.
 | Way | Good | Bad |
 | --- | --- | --- |
 | Photo tile (**first**, SR1) | No cost, works for every photo, nothing can go wrong with the picture | Less striking |
-| Remove the background at upload (**later**, SR8) | Every product gets the full look | Cost or a heavy model; bad edges on hair, glass and white items; the seller must be able to refuse it |
+| Remove the background at upload (**later**, SR9) | Every product gets the full look | Cost or a heavy model; bad edges on hair, glass and white items; the seller must be able to refuse it |
 | Ask sellers for cutouts (not chosen) | Best quality | Many sellers cannot make them |
 
 For either, the upload job needs to store whether a picture is a cutout (it has transparent pixels
@@ -118,7 +129,8 @@ be settled before any public use.
 - **Products:** colour and size options with their own pictures, video, many pictures, out of stock,
   low stock, volume prices, digital goods and licence keys, public coupons, spend tiers and buy X get
   Y, compare table, Q&A, shop policies, reports.
-- **Lists:** full filters from search, pages, brand pages, shop pages, "Featured" slots, no results.
+- **Lists:** full filters from search (the mockup's four chips are only a sketch; filters get their own
+  design round in SR2), pages, brand pages, shop pages, "Featured" slots, no results.
 - **Cart and checkout:** saved for later, unavailable items, price and stock alerts, guest cart,
   promo codes, points, wallet, saved cards, 3-D Secure, cash on delivery, delivery zones.
 - **Account:** orders, tracking, returns, messages, points, wallet, downloads, notifications, privacy.
@@ -158,23 +170,43 @@ be settled before any public use.
 | Style | `#f8b5cb` | 10.0 | `#e9a3ba` | 8.3 | 5.1 / 4.6 |
 
   Text on an aisle colour is always ink. White (1.5–2.2) and the brand teal (2.7–4.1) both fail there.
-  The old price is ink at 72 %; raise it to at least 80 %, which also fixes Sport in dark mode.
+  In the mockup the old price is ink at 72 %. Raise it to at least 80 %, which also fixes Sport in dark
+  mode.
+- **SR-T10 Campaign aisle (SR-D8).** `promotion.slot_item` `home_hero` pictures are wide (at least
+  1200 × 375) and carry their own text, so they do not fit a tall aisle. A campaign aisle needs a
+  headline, a palette colour and a cutout or a tall picture. Without them the banner goes to the strip
+  under the aisles, so old banners keep working. Keep the rules of `49`: at most 60 seconds old, and a
+  failed or slow slot request shows the normal aisles.
+- **SR-T11 Aisle content (SR-D9, SR-D10).** New admin screen next to Slots: five positions, department,
+  headline (all languages), one main and two small products. Automatic backup comes from the hourly
+  best-seller lists (`52`), in-stock products with a cutout first.
+- **SR-T12 Wishlist (SR-D11).** Nothing is built: no table, API or page; `packages/contracts` and the
+  schema only mention the word. It needs its own section here (data, API, limits, deleted products,
+  account deletion) before SR4 starts.
+- **SR-T13 Measuring (SR-P15).** Product views, rail clicks and `cart.item_added` are logged already
+  (`52`, `53` SD-D13), views only for buyers with suggestions on. Before launch there are no real
+  buyers, so a true before/after comparison is only possible with test sessions. Say so in the report.
+- **SR-T14 One spacing scale.** The mockup's paddings were set by eye (names on sale tiles sit higher
+  than their neighbours). SR1 defines one scale for spacing, type and motion, and tiles align name,
+  price and button in rows.
+
 
 ## 9. Batches (draft)
 
 | Batch | Contents | Done when |
 | --- | --- | --- |
 | **SR0** Proof | Photo tile and PDP with ordinary photos in the mockup; hard cases (white item, red on orange, long title, no photo); speed measured on today's store | Owner says the look holds with real photos. **If not, stop here.** |
-| **SR1** Foundations | Tokens (teal links, ink buttons), font, today's logo, department colour (SR-T3), buttons, price, both tiles, header, footer, search panel, the switch (SR-P8) | Admin and seller screenshots unchanged |
-| **SR2** Home and lists | Aisles, sale strip, tile grid, department, search, brand and shop pages, quick-add (SR-T4) | Filters, slots and rails all still there |
-| **SR3** Product page | Stage, zoom, options, seller choice, bought together, reviews, Q&A, sticky buy bar | Every product type in section 7 checked |
-| **SR4** Cart and checkout | Drawer, cart by parcel, checkout, confirmation | Full test purchase per payment type |
-| **SR5** Campaigns | Flash sale and event pages, countdown, reminders | Before, during, after and sold out checked |
-| **SR6** Account | Orders, returns, messages, wallet, points, downloads, sign-in, empty and error pages | No page left in the old look |
-| **SR7** Switch over | Speed, screen reader, Firefox and Safari pass, then remove the old look and the switch | Section 10 passes on review |
-| **SR8** Background removal | Automatic removal at upload (SR-D5), preview for the seller, keep the original, seller can refuse | SR-Q7 and SR-Q8 answered; bad cutouts fall back to the photo tile |
+| **SR1** Foundations | Tokens (teal links, ink buttons), one spacing, type and motion scale (SR-T14), font, today's logo, department colour (SR-T3), buttons, price, both tiles, header, footer, search panel, the switch (SR-P8) | Admin and seller screenshots unchanged |
+| **SR2** Home and lists | Aisles, admin screen for them, campaign aisle (SR-T10, SR-T11), "All departments", filter design round, sale strip, tile grid, department, search, brand and shop pages, quick-add (SR-T4) | Filters, slots and rails all still there |
+| **SR3** Product page | Stage, zoom, options, seller choice, trust block (SR-P13), bought together, reviews, Q&A, sticky buy bar | Every product type in section 7 checked |
+| **SR4** Wishlist | Data, API, heart on tiles and PDP, wishlist page (SR-D11, SR-T12) | SR-Q9 and SR-Q10 answered; group D passes |
+| **SR5** Cart and checkout | Drawer, cart by parcel, checkout, confirmation | Full test purchase per payment type |
+| **SR6** Campaigns | Flash sale and event pages, countdown, reminders | Before, during, after and sold out checked |
+| **SR7** Account and the rest | Orders, returns, messages, wallet, points, downloads, sign-in, empty and error pages, emails, link previews, icon (SR-P14), seller tile preview (SR-P12) | No page left in the old look |
+| **SR8** Switch over | Speed, screen reader, Firefox and Safari pass, then remove the old look and the switch | Section 10 passes on review |
+| **SR9** Background removal | Automatic removal at upload (SR-D5), preview for the seller, keep the original, seller can refuse | SR-Q7 and SR-Q8 answered; bad cutouts fall back to the photo tile |
 
-SR1 to SR5 must be finished before the switch is turned on for buyers. SR8 does not hold up launch
+SR1 to SR7 must be finished before the switch is turned on for buyers. SR9 does not hold up launch
 unless the owner says so: the photo tile covers every product without it.
 
 ## 10. UI Tests Specification
@@ -191,6 +223,10 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A4 | Grid with cutouts and ordinary photos mixed | Same tile size, names and prices line up |
 | A5 | Product without a photo, 200-character title, price above $10,000 | Nothing overlaps or is cut off |
 | A6 | Switch System, Light, Dark | No flash; aisle colours and text stay readable |
+| A7 | Start a campaign with an aisle picture, then let it end | It becomes the first open aisle; the department returns within a minute |
+| A8 | Campaign banner with only a wide picture; three banners at once | Shown as a strip under the aisles, nothing stretched |
+| A9 | Staff change an aisle's headline and products; then one product sells out | Home shows the change; a best seller takes the sold-out place |
+| A10 | "All departments" with more than five departments | Full list, each name and colour right |
 
 ### Group B: Buying
 
@@ -214,24 +250,37 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | C5 | Lighthouse mobile: home, department, PDP | LCP 2.5 s or less, CLS 0.1 or less, JS not above the SR0 baseline |
 | C6 | Firefox and Safari, home to checkout | Same as Chrome |
 
-### Group D: Loading, error and network resiliency (always last)
+### Group D: Wishlist (exact rows after SR-Q9 and SR-Q10)
 
 | # | Test | Expected |
 | --- | --- | --- |
-| D1 | API delay 3 s on lists and PDP | Skeleton in the tile shape and aisle colour, no jump |
-| D2 | Double-click add and pay | One item, one order |
-| D3 | API error 500 on home, list and PDP | Message with "Try again", no blank page |
-| D4 | Offline, then add from a tile | Offline message, count goes back |
-| D5 | Product picture fails to load | Placeholder on the colour, name and price still shown |
+| D1 | Press the heart on a tile and on the PDP | Saved in both places, count right, second press removes it |
+| D2 | Wishlist page with a sold-out and a removed product | Clear label, no broken row |
+| D3 | Add to cart from the wishlist | Same rules as a tile (B1, B2) |
+
+### Group E: Loading, error and network resiliency (always last)
+
+| # | Test | Expected |
+| --- | --- | --- |
+| E1 | API delay 3 s on lists and PDP | Skeleton in the tile shape and aisle colour, no jump |
+| E2 | Double-click add and pay | One item, one order |
+| E3 | API error 500 on home, list and PDP | Message with "Try again", no blank page |
+| E4 | Offline, then add from a tile | Offline message, count goes back |
+| E5 | Product picture fails to load | Placeholder on the colour, name and price still shown |
+| E6 | Offline or error 500, then press the heart | Message, heart goes back |
+| E7 | Slot or aisle request fails or takes over 2 s | Normal aisles, no gap at the top |
 
 ## 11. Next step
 
-The owner says yes or no to the proposals SR-P1 and SR-P3 to SR-P10. SR0 only touches the mockup, so
+The owner says yes or no to the proposals SR-P1 and SR-P3 to SR-P15. SR0 only touches the mockup, so
 it can run at any time, even before SD3–SD6; SR1 waits for the fraud engine.
 
 ## 12. Change log
 
 - 2026-12-25 — Draft written from the mockup and the talk with the owner. Mockup saved in
   `plan/54-storefront-redesign/mockup/`. No status counts changed.
-- 2026-12-25 — Owner answered SR-Q1 to SR-Q6: SR-D3 to SR-D7 added, SR-P2 accepted, SR8 (background
-  removal) and SR-Q7, SR-Q8 added.
+- 2026-12-25 — Owner answered SR-Q1 to SR-Q6: SR-D3 to SR-D7 added, SR-P2 accepted, a background
+  removal batch and SR-Q7, SR-Q8 added.
+- 2026-12-25 — Owner decisions SR-D8 to SR-D11 (campaign aisle, staff-filled aisles, five plus link,
+  wishlist), proposals SR-P11 to SR-P15, SR-T10 to SR-T14, SR-Q9 and SR-Q10. Wishlist became SR4 and
+  the later batches moved up by one (background removal is now SR9).

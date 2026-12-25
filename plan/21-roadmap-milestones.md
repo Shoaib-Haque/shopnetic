@@ -130,7 +130,8 @@ Design notes that come with this order (each plan doc must follow them):
 | 7 | Seller depth | Health metrics (ODR, LSR, CR), warning → suppression → suspension ladder, staff sub-accounts with scoped roles, shop policies, traffic and conversion reports, scheduled digests, XLSX export | 5–7 | `30` reports, `43` seller management, `03` RBAC | Metric thresholds, sub-account roles |
 | 8 | Fraud | Rules engine, velocity checks, manual review hold at checkout, admin review queue, counterfeit / misinformation report queue | 3–4 | `35` fraud reports, `43` suspend / ban, `44` 3-D Secure | Which signals hold an order vs. only flag it |
 
-After #8 and before launch: the storefront redesign (`54`, batches SR0–SR7, owner 2026-12-25). Not
+After #8 and before launch: the storefront redesign (`54`, batches SR0–SR9, owner 2026-12-25), including
+a wishlist (SR-D11, moved from Phase 3). Not
 counted in the total below.
 
 Total about 32–42 batches (about 5–7 weeks at the 2026-12 pace), plus the planning of each and the
@@ -164,7 +165,7 @@ most regression risk and need the widest re-tests.
   merchandising slots, featured placement, budget tracking.
 - **Recommendations v1**: "bought together", "popular in category", recently
   viewed, back-in-stock / price-drop alerts.
-- **Wishlist / follow sellers / Q&A on PDP.**
+- **Follow sellers / Q&A on PDP.** (Wishlist moved before launch, `54` SR-D11.)
 - **Super Admin**: custom staff roles UI, global financial config, feature flag
   console, four-eyes approvals, break-glass, full audit search.
 - **Reserves & risk**: rolling reserves for new sellers, fraud rules engine,
