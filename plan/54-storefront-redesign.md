@@ -104,6 +104,23 @@ SR-Q1 to SR-Q6 were answered on 2026-12-25 (SR-D3 to SR-D7). Still open:
 | SR-P13 | **Trust block next to the buy button:** delivery date, return rule of this product, seller rating, safe payment. Real data only, nothing made up. |
 | SR-P14 | **Everything outside the pages follows the look:** emails, link preview pictures, browser icon, "not found" and error pages. PDFs stay as they are. |
 | SR-P15 | **Measure before and after:** add-to-cart rate, purchase rate, home-to-product clicks. The baseline is taken on the old look. |
+| SR-P16 | **"Lowest price in 30 days" on the PDP**, only when it is true. The price history exists (`49` CM-T3). Text only, no small chart: a chart needs explaining and most prices rarely change (SR-T15). |
+| SR-P17 | **Quick-pick sheet.** "Add" on a tile with several variants opens a small sheet (options, price, stock, seller, "Add to cart", "Full details") instead of the PDP, so the buyer keeps their place in the list. Replaces the last line of SR-T4 if accepted. |
+| SR-P18 | **Department colour on orders.** Parcel cards on the confirmation, order list and order page carry the colour of their main department, with its name written (SR-P4). |
+| SR-P19 | **Digital goods look different at a glance:** a ticket-shaped tile edge next to today's text badge. CSS only. |
+
+SR-P16 to SR-P19 come from a list of ten ideas by Gemini (2026-12-25), checked against this plan and
+the code. The rest:
+
+| Idea | Outcome |
+| --- | --- |
+| Cart hint "switch seller, get fewer parcels" | **After launch.** A strong idea for a shop with many sellers, but it must compare shipping, coupons, volume prices, stock and delivery date before it may promise a saving. Needs its own plan. |
+| Search that understands "red shoes under 50" | **After launch.** Start with the price limit only; colour and "gift" words guess wrong too easily. |
+| Compare tray for any three products | **After launch.** The PDP already has a compare table (`52`). |
+| Photo with price pins ("shop the scene") | **After launch.** Staff must make and maintain a photo per aisle. |
+| Letters that widen on hover | **No.** Changing letter width moves the text around it and works against the CLS limit (C5) and the steady tile grid (SR-T14). |
+| Aisles ordered per buyer | **No.** Staff choose the five aisles and their order (SR-D9, SR-D10); a home page per buyer also cannot be cached as one page. Personal rails exist (`52`). |
+| Phone vibration on taps | **No.** Not supported by Safari on iPhone, so most phone buyers in the US would never feel it. |
 
 ## 6. Main risk: real sellers' photos
 
@@ -189,7 +206,13 @@ be settled before any public use.
 - **SR-T14 One spacing scale.** The mockup's paddings were set by eye (names on sale tiles sit higher
   than their neighbours). SR1 defines one scale for spacing, type and motion, and tiles align name,
   price and button in rows.
-
+- **SR-T15 Lowest price (SR-P16).** `lowestRecentPriceMinor` in `packages/db` gives the lowest price
+  of one offer in 30 days, campaign prices included. Show the line only when the shown price is at or
+  below it, the offer has 30 full days of history and the price was higher at some time in those days.
+  It belongs to the offer, so it changes when the buyer picks another seller.
+- **SR-T16 Quick-pick (SR-P17).** Load variants and offers when the sheet opens, not with the grid,
+  and reuse the PDP's option picker. The product name stays a normal link, for search engines and for
+  buyers without scripts.
 
 ## 9. Batches (draft)
 
@@ -233,11 +256,12 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | # | Test | Expected |
 | --- | --- | --- |
 | B1 | Add from a tile, one variant | Count goes up, picture flies to the cart |
-| B2 | Add from a tile, several variants | PDP opens, nothing is added |
+| B2 | Add from a tile, several variants | PDP opens, nothing is added; with SR-P17: the sheet opens, nothing is added until an option is chosen, closing it keeps the scroll position |
 | B3 | PDP: pick another seller | Price, delivery and cart line follow that seller |
 | B4 | PDP: add without choosing a size | Clear message, nothing is added |
 | B5 | Cart with three shops | Three parcels, each with its own delivery date |
 | B6 | Buy as guest and as buyer with coupon, points and saved card | Order placed; totals match the old look |
+| B7 | "Lowest price in 30 days" (SR-P16): price just dropped; never changed; offer 10 days old; other seller picked | Shown only in the first case, and follows the picked seller |
 
 ### Group C: Accessibility and speed
 
@@ -272,7 +296,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 
 ## 11. Next step
 
-The owner says yes or no to the proposals SR-P1 and SR-P3 to SR-P15. SR0 only touches the mockup, so
+The owner says yes or no to the proposals SR-P1 and SR-P3 to SR-P19. SR0 only touches the mockup, so
 it can run at any time, even before SD3–SD6; SR1 waits for the fraud engine.
 
 ## 12. Change log
@@ -284,3 +308,5 @@ it can run at any time, even before SD3–SD6; SR1 waits for the fraud engine.
 - 2026-12-25 — Owner decisions SR-D8 to SR-D11 (campaign aisle, staff-filled aisles, five plus link,
   wishlist), proposals SR-P11 to SR-P15, SR-T10 to SR-T14, SR-Q9 and SR-Q10. Wishlist became SR4 and
   the later batches moved up by one (background removal is now SR9).
+- 2026-12-25 — Ten ideas from Gemini checked: SR-P16 to SR-P19 proposed (SR-T15, SR-T16, B2, B7), four
+  kept for after launch, three turned down with the reason (section 5).
