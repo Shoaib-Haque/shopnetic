@@ -397,6 +397,29 @@ describe.skipIf(!hasDb)('CartService (integration)', () => {
       expect(updated.subtotalMinor).toBe(40000);
     });
 
+    it('keeps the lines in the order they were added when a quantity changes', async () => {
+      const owner: CartOwner = { accountId: null, anonTokenHash: s('order-hash') };
+      await cartService.addItem(owner, { offerId: offer1Id, qty: 1 });
+      const added = await cartService.addItem(owner, { offerId: offer2Id, qty: 1 });
+      const second = added.groups.flatMap((g) => g.items).find((l) => l.offerId === offer2Id)!;
+      // The later row gets the earlier time, so the order the rows are stored in cannot pass.
+      await prisma.cartItem.update({
+        where: { id: second.id },
+        data: { createdAt: new Date(Date.now() - 60_000) },
+      });
+
+      const fresh = await cartService.getCart(owner);
+      const line = fresh.groups.flatMap((g) => g.items).find((l) => l.offerId === offer2Id)!;
+      const after = await cartService.updateItemQty(owner, line.id, {
+        qty: 2,
+        expectedUpdatedAt: line.updatedAt,
+      });
+      expect(after.groups.flatMap((g) => g.items.map((l) => [l.offerId, l.qty]))).toEqual([
+        [offer2Id, 2],
+        [offer1Id, 1],
+      ]);
+    });
+
     it('throws CONFLICT (409) when expectedUpdatedAt is stale', async () => {
       const owner: CartOwner = { accountId: buyerAccountId, anonTokenHash: null };
       const cart = await cartService.getCart(owner);

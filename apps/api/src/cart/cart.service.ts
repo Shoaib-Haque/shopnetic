@@ -79,7 +79,8 @@ export class CartService {
         ? { accountId: owner.accountId, status: 'active' }
         : { anonTokenHash: owner.anonTokenHash!, status: 'active' },
       include: {
-        items: true,
+        // In the order they were added; without this a line jumps to the end when its quantity changes.
+        items: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
         alerts: { where: { acknowledgedAt: null, resolvedAt: null } },
       },
     });

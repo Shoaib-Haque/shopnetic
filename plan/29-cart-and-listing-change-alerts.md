@@ -141,3 +141,4 @@ cart_item_alert(
 ## Changelog
 
 - 2026-08-31 — Initial draft.
+- 2026-12-25 — Fix: cart lines keep the order they were added in. Before, a line jumped to the end of its shop when its quantity changed, so a second click could change another product.
