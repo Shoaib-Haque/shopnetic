@@ -5,19 +5,21 @@ import {
   listedPriceMinor,
   docToPlainText,
   productDescriptionValueSchema,
+  resolveMediaUrl,
   type SearchDocument,
   type SearchSellerOffer,
   hasSellerRating,
 } from '@shopnetic/contracts';
 
 interface BuildDocumentOptions {
-  storagePublicBaseUrl?: string;
+  /** Public address of the media store, e.g. a CDN. */
+  storagePublicBaseUrl: string;
 }
 
 export async function buildSearchDocumentForVariant(
   prisma: PrismaClient,
   variantId: string,
-  options: BuildDocumentOptions = {},
+  options: BuildDocumentOptions,
 ): Promise<SearchDocument | null> {
   const variant = await prisma.variant.findUnique({
     where: { id: variantId },
@@ -204,14 +206,8 @@ export async function buildSearchDocumentForVariant(
   const media = images.find((m) => m.tags.length === 0) ?? images[0];
   const secondaryMedia = images.find((m) => m.id !== media?.id);
 
-  const storageBase = (options.storagePublicBaseUrl || 'http://localhost:4000/uploads').replace(
-    /\/$/,
-    '',
-  );
-  const resolveUrl = (fileKey: string | undefined): string | null => {
-    if (!fileKey) return null;
-    return fileKey.startsWith('http') ? fileKey : `${storageBase}/${fileKey.replace(/^\//, '')}`;
-  };
+  const resolveUrl = (fileKey: string | undefined): string | null =>
+    resolveMediaUrl(fileKey, options.storagePublicBaseUrl) || null;
   const primaryImageUrl = resolveUrl(media?.fileKey);
   const secondaryImageUrl = resolveUrl(secondaryMedia?.fileKey);
 

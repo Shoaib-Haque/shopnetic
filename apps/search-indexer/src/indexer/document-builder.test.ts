@@ -7,6 +7,8 @@ import {
   descriptionText,
 } from './document-builder.js';
 
+const OPTIONS = { storagePublicBaseUrl: 'https://cdn.example.test/media/' };
+
 describe('document-builder', () => {
   it('returns null if variant is not found', async () => {
     const mockPrisma = {
@@ -18,6 +20,7 @@ describe('document-builder', () => {
     const doc = await buildSearchDocumentForVariant(
       mockPrisma,
       '018f0000-0000-7000-8000-000000000001',
+      OPTIONS,
     );
     expect(doc).toBeNull();
   });
@@ -81,7 +84,7 @@ describe('document-builder', () => {
       $queryRawUnsafe: vi.fn().mockResolvedValue([{ slug: 'games' }]),
     } as object as PrismaClient;
 
-    const doc = await buildSearchDocumentForVariant(mockPrisma, variantId);
+    const doc = await buildSearchDocumentForVariant(mockPrisma, variantId, OPTIONS);
     expect(doc?.productKind).toBe('digital_key');
     expect(doc?.isDigital).toBe(true);
     expect(doc?.inStock).toBe(true);
@@ -201,6 +204,7 @@ describe('document-builder', () => {
     const doc = await buildSearchDocumentForVariant(
       mockPrisma,
       '018f0000-0000-7000-8000-000000000001',
+      OPTIONS,
     );
 
     expect(doc).not.toBeNull();
@@ -217,7 +221,7 @@ describe('document-builder', () => {
     expect(doc?.buyBoxWinningSellerName).toBe('TechStore');
     // plan/43 BM-D6: the buy box seller (seller-a) has enough ratings.
     expect(doc?.buyBoxSellerRatingAvg).toBe(4.25);
-    expect(doc?.primaryImageUrl).toBe('http://localhost:4000/uploads/products/case.png');
+    expect(doc?.primaryImageUrl).toBe('https://cdn.example.test/media/products/case.png');
     expect(doc?.sellerSlugs).toEqual(['apex', 'beta']);
     expect(doc?.inStockSellerSlugs).toEqual(['apex']);
     expect(doc?.sellerOffers).toEqual([
@@ -341,7 +345,7 @@ describe('document-builder', () => {
         mediaAsset: { findMany: vi.fn().mockResolvedValue([]) },
         $queryRawUnsafe: vi.fn().mockResolvedValue([]),
       } as object as PrismaClient;
-      const doc = await buildSearchDocumentForVariant(prisma, 'var-1');
+      const doc = await buildSearchDocumentForVariant(prisma, 'var-1', OPTIONS);
       const shop = doc?.sellerOffers[0];
       return {
         box: [doc?.buyBoxPriceMinor, doc?.buyBoxListPriceMinor, doc?.buyBoxCampaignName],
@@ -434,7 +438,7 @@ describe('document-builder', () => {
       $queryRawUnsafe: vi.fn().mockResolvedValue([{ slug: 'cases' }]),
     } as object as PrismaClient;
 
-    const doc = await buildSearchDocumentForVariant(mockPrisma, 'var-1');
+    const doc = await buildSearchDocumentForVariant(mockPrisma, 'var-1', OPTIONS);
     expect(doc?.sellerOffers).toEqual([
       {
         sellerSlug: 'expired-shop',
@@ -519,7 +523,7 @@ describe('document-builder', () => {
       $queryRawUnsafe: vi.fn().mockResolvedValue([{ slug: 'cases' }]),
     } as object as PrismaClient;
 
-    const doc = await buildSearchDocumentForVariant(mockPrisma, 'var-expired');
+    const doc = await buildSearchDocumentForVariant(mockPrisma, 'var-expired', OPTIONS);
     expect(doc?.buyBoxPriceMinor).toBe(2000);
     expect(doc?.priceRangeMinor).toEqual({ min: 2000, max: 2000 });
     expect(doc?.buyBoxWinnerOfferId).toBe('offer-1');
@@ -642,6 +646,7 @@ describe('document-builder', () => {
     const doc = await buildSearchDocumentForVariant(
       mockPrisma,
       '018f0000-0000-7000-8000-000000000001',
+      OPTIONS,
     );
     expect(doc?.buyBoxCampaignName).toBe('Flash 12');
     expect(doc?.buyBoxCampaignSlug).toBe('flash-12');

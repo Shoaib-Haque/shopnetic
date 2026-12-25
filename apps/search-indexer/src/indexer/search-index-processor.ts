@@ -81,7 +81,9 @@ export function createSearchIndexProcessor(ctx: ProcessorContext) {
       const docs: SearchDocument[] = [];
 
       for (const variantId of batchIds) {
-        const doc = await buildSearchDocumentForVariant(prisma, variantId);
+        const doc = await buildSearchDocumentForVariant(prisma, variantId, {
+          storagePublicBaseUrl: env.STORAGE_PUBLIC_BASE_URL,
+        });
         if (doc) {
           docs.push(doc);
         } else {
@@ -119,7 +121,9 @@ export function createSearchIndexProcessor(ctx: ProcessorContext) {
     }
 
     if (data.variantId) {
-      const doc = await buildSearchDocumentForVariant(prisma, data.variantId);
+      const doc = await buildSearchDocumentForVariant(prisma, data.variantId, {
+        storagePublicBaseUrl: env.STORAGE_PUBLIC_BASE_URL,
+      });
       if (!doc) {
         log.info(
           { variantId: data.variantId },
@@ -166,7 +170,9 @@ export function createSearchIndexProcessor(ctx: ProcessorContext) {
 
       const docs: SearchDocument[] = [];
       for (const v of variants) {
-        const doc = await buildSearchDocumentForVariant(prisma, v.id);
+        const doc = await buildSearchDocumentForVariant(prisma, v.id, {
+          storagePublicBaseUrl: env.STORAGE_PUBLIC_BASE_URL,
+        });
         if (doc) docs.push(doc);
       }
 
@@ -224,7 +230,9 @@ export function createSearchIndexProcessor(ctx: ProcessorContext) {
 
       const docs: SearchDocument[] = [];
       for (const v of variants) {
-        const doc = await buildSearchDocumentForVariant(prisma, v.id);
+        const doc = await buildSearchDocumentForVariant(prisma, v.id, {
+          storagePublicBaseUrl: env.STORAGE_PUBLIC_BASE_URL,
+        });
         if (doc) docs.push(doc);
       }
 

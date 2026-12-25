@@ -14,6 +14,7 @@ describe('search-index-processor', () => {
     MEILISEARCH_HOST: 'http://localhost:7700',
     MEILISEARCH_API_KEY: 'test-key',
     MEILISEARCH_INDEX_PRODUCTS: 'products',
+    STORAGE_PUBLIC_BASE_URL: 'https://cdn.example.test/media',
     CONCURRENCY: 1,
   };
 

@@ -34,7 +34,9 @@ async function main() {
 
   const docs = [];
   for (const v of variants) {
-    const doc = await buildSearchDocumentForVariant(prisma, v.id);
+    const doc = await buildSearchDocumentForVariant(prisma, v.id, {
+      storagePublicBaseUrl: env.STORAGE_PUBLIC_BASE_URL,
+    });
     if (doc) docs.push(doc);
   }
 
