@@ -147,6 +147,8 @@ export async function clearBuyerData(tx: LedgerTx, accountId: string): Promise<C
   const addresses = await tx.address.deleteMany({ where: { accountId } });
   await tx.cart.deleteMany({ where: { accountId } });
   await tx.savedItem.deleteMany({ where: { accountId } });
+  // plan/54 REPORT N4: clear server-backed wishlist rows on account deletion/anonymization
+  await tx.wishlistItem.deleteMany({ where: { accountId } });
   // Order snapshots keep city, state, postal code and country (tax and legal records).
   const orders = await tx.$executeRaw(
     Prisma.sql`UPDATE "orders"."order"

@@ -19,6 +19,7 @@ export interface ChipLabels {
   categoryName: (slug: string) => string;
   brandName: (slug: string) => string;
   price: (min: number | undefined, max: number | undefined) => string;
+  rating: (min: number) => string;
   inStock: string;
   digital: string;
 }
@@ -54,6 +55,13 @@ export function buildFilterChips(
       href: listingHref(basePath, params, withoutFilter(params, 'price')),
     });
   }
+  if (params.minRating !== undefined) {
+    chips.push({
+      key: 'rating',
+      label: labels.rating(params.minRating),
+      href: listingHref(basePath, params, withoutFilter(params, 'minRating')),
+    });
+  }
   if (params.inStockOnly) {
     chips.push({
       key: 'stock',
@@ -77,6 +85,7 @@ export function countActiveChips(params: ListingParams, scope: ChipScope): numbe
     (!scope.categoryFixed && params.categoryPath ? 1 : 0) +
     (scope.brandFixed ? 0 : params.brands.length) +
     (params.minPrice !== undefined || params.maxPrice !== undefined ? 1 : 0) +
+    (params.minRating !== undefined ? 1 : 0) +
     (params.inStockOnly ? 1 : 0) +
     (params.digitalOnly ? 1 : 0)
   );
@@ -89,6 +98,7 @@ export function clearAllHref(basePath: string, params: ListingParams): string {
     brands: [],
     minPrice: undefined,
     maxPrice: undefined,
+    minRating: undefined,
     inStockOnly: false,
     digitalOnly: false,
   });

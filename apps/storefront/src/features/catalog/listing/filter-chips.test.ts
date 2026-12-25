@@ -6,6 +6,7 @@ const labels = {
   categoryName: (s: string) => `cat:${s}`,
   brandName: (s: string) => `brand:${s}`,
   price: (min: number | undefined, max: number | undefined) => `${min ?? ''}-${max ?? ''}`,
+  rating: (min: number) => `${min}+`,
   inStock: 'In stock only',
   digital: 'Digital only',
 };
@@ -76,5 +77,16 @@ describe('plan/51 DG-T57: "Digital only" filter', () => {
 
   it('a malformed value is off', () => {
     expect(parseListingParams({ digitalOnly: 'yes' }).digitalOnly).toBe(false);
+  });
+});
+
+describe('plan/54 SR-T21: "4 stars & up" filter', () => {
+  const params = parseListingParams({ q: 'lamp', minRating: '4' });
+
+  it('shows a chip that removes it, counts it, and goes with "clear all"', () => {
+    const [chip] = buildFilterChips('/en/search', params, open, labels);
+    expect(chip).toMatchObject({ key: 'rating', label: '4+', href: '/en/search?q=lamp' });
+    expect(countActiveChips(params, open)).toBe(1);
+    expect(clearAllHref('/en/search', params)).toBe('/en/search?q=lamp');
   });
 });

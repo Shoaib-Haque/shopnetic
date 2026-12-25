@@ -50,11 +50,9 @@ export default async function SearchPage({ params, searchParams }: Props) {
       : t('listing.allProducts');
 
   const basePath = `/${locale}/search`;
-  const raw = await searchParams;
   const aisles = await isAislesEnabled();
 
   if (aisles) {
-    const minRatingRaw = Number(Array.isArray(raw.minRating) ? raw.minRating[0] : raw.minRating);
     return (
       <AisleListingView
         locale={locale}
@@ -66,7 +64,6 @@ export default async function SearchPage({ params, searchParams }: Props) {
         }
         basePath={basePath}
         params={listing}
-        minRating={Number.isFinite(minRatingRaw) ? minRatingRaw : undefined}
       />
     );
   }

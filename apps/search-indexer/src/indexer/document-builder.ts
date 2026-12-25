@@ -188,7 +188,7 @@ export async function buildSearchDocumentForVariant(
     maxPrice = Number(product.basePriceMinor);
   }
 
-  // Primary image lookup
+  // Primary & secondary image lookup (plan/54 SR-T20)
   // Only approved (`active`) media is buyer-visible; untagged (shared) images
   // make a better listing cover than a colour-specific one.
   const images = await prisma.mediaAsset.findMany({
@@ -202,23 +202,51 @@ export async function buildSearchDocumentForVariant(
     orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
   });
   const media = images.find((m) => m.tags.length === 0) ?? images[0];
+  const secondaryMedia = images.find((m) => m.id !== media?.id);
 
-  let primaryImageUrl: string | null = null;
-  if (media?.fileKey) {
-    const base = (options.storagePublicBaseUrl || 'http://localhost:4000/uploads').replace(
-      /\/$/,
-      '',
-    );
-    primaryImageUrl = media.fileKey.startsWith('http')
-      ? media.fileKey
-      : `${base}/${media.fileKey.replace(/^\//, '')}`;
+  const storageBase = (options.storagePublicBaseUrl || 'http://localhost:4000/uploads').replace(
+    /\/$/,
+    '',
+  );
+  const resolveUrl = (fileKey: string | undefined): string | null => {
+    if (!fileKey) return null;
+    return fileKey.startsWith('http') ? fileKey : `${storageBase}/${fileKey.replace(/^\//, '')}`;
+  };
+  const primaryImageUrl = resolveUrl(media?.fileKey);
+  const secondaryImageUrl = resolveUrl(secondaryMedia?.fileKey);
+
+  // Active variant count + deduplicated colour swatch hexes (plan/54 SR-T4, SR-T20)
+  const siblingVariants = await prisma.variant.findMany({
+    where: { productId: product.id, deletedAt: null, status: 'active' },
+    select: {
+      id: true,
+      optionValues: {
+        select: {
+          optionValue: {
+            select: { swatchHex: true },
+          },
+        },
+      },
+    },
+  });
+  const variantCount = Math.max(1, siblingVariants.length);
+  const swatchSet = new Set<string>();
+  for (const sv of siblingVariants) {
+    for (const vov of sv.optionValues) {
+      const hex = vov.optionValue.swatchHex?.trim();
+      if (hex && /^#[0-9a-fA-F]{3,8}$/.test(hex)) swatchSet.add(hex);
+      if (swatchSet.size >= 8) break;
+    }
+    if (swatchSet.size >= 8) break;
   }
+  const swatchHexes = [...swatchSet];
 
-  // Category Path resolution (slug hierarchy)
+  // Category Path & root department colour token resolution (plan/54 SR-T3)
   let categoryPathSegments: string[] = [product.category.slug];
+  let categoryColorToken: string | null = product.category.colorToken ?? null;
   try {
-    const catRows = await prisma.$queryRawUnsafe<{ slug: string }[]>(
-      `SELECT c.slug
+    const catRows = await prisma.$queryRawUnsafe<{ slug: string; color_token: string | null }[]>(
+      `SELECT c.slug, c.color_token
        FROM catalog.category c, catalog.category target
        WHERE target.id = $1::uuid
          AND target.path IS NOT NULL
@@ -229,6 +257,7 @@ export async function buildSearchDocumentForVariant(
     );
     if (catRows.length > 0) {
       categoryPathSegments = catRows.map((r) => r.slug);
+      categoryColorToken = catRows.find((r) => r.color_token)?.color_token ?? categoryColorToken;
     }
   } catch {
     // Fallback if ltree is not initialized or query fails
@@ -279,6 +308,10 @@ export async function buildSearchDocumentForVariant(
       max: maxPrice,
     },
     primaryImageUrl,
+    secondaryImageUrl,
+    swatchHexes,
+    variantCount,
+    categoryColorToken,
     sellerCount: buybox?.sellerCount ?? offers.length,
     buyBoxWinnerOfferId: buybox?.winningOfferId ?? null,
     buyBoxPriceMinor: buybox?.winningPriceMinor != null ? Number(buybox.winningPriceMinor) : null,
@@ -300,6 +333,7 @@ export async function buildSearchDocumentForVariant(
     sellerOffers,
     ratingAvg: Number(product.ratingAvg ?? 0),
     ratingCount: product.ratingCount ?? 0,
+    weightedRating: computeWeightedRating(Number(product.ratingAvg ?? 0), product.ratingCount ?? 0),
     inStock,
     productKind: product.kind,
     isDigital: product.kind === 'digital_file' || product.kind === 'digital_key',
@@ -342,4 +376,19 @@ function buyBoxSellerRating(
 ): number | null {
   const seller = winningSellerId ? sellers.find((s) => s.id === winningSellerId) : undefined;
   return seller && hasSellerRating(seller.ratingCount) ? Number(seller.ratingAvg) : null;
+}
+
+/**
+ * Bayesian weighted rating score (plan/54 SR-T21, REPORT N2):
+ * `(v * R + m * C) / (v + m)` with `m = 10` prior votes and `C = 4.0` prior mean.
+ * Ensures a product with one 5.0 review (~4.09) ranks below twenty 4.8 reviews (~4.53).
+ */
+export function computeWeightedRating(ratingAvg: number, ratingCount: number): number {
+  if (!Number.isFinite(ratingAvg) || !Number.isFinite(ratingCount) || ratingCount <= 0) {
+    return 0;
+  }
+  const m = 10;
+  const c = 4.0;
+  const raw = (ratingCount * ratingAvg + m * c) / (ratingCount + m);
+  return Math.round(Math.min(5, Math.max(0, raw)) * 1000) / 1000;
 }

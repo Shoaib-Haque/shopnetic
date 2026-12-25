@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { CartView } from '@/features/cart/components/cart-view';
 import { isAislesEnabled } from '@/features/redesign/switch';
+import { AisleCartZipBanner } from '@/features/redesign/components/aisle-cart-zip-banner';
 
 interface CartPageProps {
   params: Promise<{ locale: string }>;
@@ -40,6 +41,7 @@ export default async function CartPage({ params }: CartPageProps) {
           <p className="mt-1 text-sm text-[var(--soft)]">
             Grouped into one parcel per independent shop.
           </p>
+          <AisleCartZipBanner />
         </div>
       ) : null}
       <CartView locale={locale} />

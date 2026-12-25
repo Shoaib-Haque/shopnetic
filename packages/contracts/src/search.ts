@@ -8,6 +8,7 @@ export const searchSortBySchema = z.enum([
   'price_desc',
   'newest',
   'best_selling',
+  'rating_desc',
 ]);
 export type SearchSortBy = z.infer<typeof searchSortBySchema>;
 
@@ -56,6 +57,14 @@ export const searchDocumentSchema = z.object({
     max: z.number().int().nonnegative(),
   }),
   primaryImageUrl: z.string().nullable().default(null),
+  /** plan/54 SR-T20: secondary photo URL loaded only on tile hover/swipe. */
+  secondaryImageUrl: z.string().nullable().default(null),
+  /** plan/54 SR-T20: deduplicated colour swatch hex values across variants (max 8). */
+  swatchHexes: z.array(z.string()).default([]),
+  /** plan/54 SR-T4: total active variant count so tiles know when to open Quick-Pick vs direct add. */
+  variantCount: z.number().int().nonnegative().default(1),
+  /** plan/54 SR-T3: explicit root department colour token ('kitchen' | 'home' | 'tech' | 'sport' | 'style'). */
+  categoryColorToken: z.string().nullable().default(null),
   sellerCount: z.number().int().nonnegative().default(0),
   buyBoxWinnerOfferId: z.string().uuid().nullable().default(null),
   buyBoxPriceMinor: z.number().int().nonnegative().nullable().default(null),
@@ -87,6 +96,8 @@ export const searchDocumentSchema = z.object({
   sellerOffers: z.array(searchSellerOfferSchema).default([]),
   ratingAvg: z.number().min(0).max(5).default(0), // Reserved for plan/35
   ratingCount: z.number().int().nonnegative().default(0),
+  /** Bayesian weighted rating for fair "Top rated" sort (plan/54 SR-T21, REPORT N2). */
+  weightedRating: z.number().min(0).max(5).default(0),
   inStock: z.boolean().default(false),
   /** plan/51 DG-T57: the product's kind (card badge) and a flag for the "Digital only" filter. */
   productKind: productKindSchema.default('physical'),
@@ -125,6 +136,8 @@ export const searchQueryRequestSchema = z.object({
     .optional(),
   minPrice: z.coerce.number().int().nonnegative().optional(),
   maxPrice: z.coerce.number().int().nonnegative().optional(),
+  /** plan/54 SR-T21: minimum product average rating (1–5). */
+  minRating: z.coerce.number().min(1).max(5).optional(),
   inStockOnly: z
     .union([z.boolean(), z.enum(['true', 'false'])])
     .optional()

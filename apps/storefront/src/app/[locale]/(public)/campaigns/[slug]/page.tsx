@@ -104,7 +104,9 @@ export default async function CampaignLandingPage({ params, searchParams }: Prop
   };
 
   const aisles = await isAislesEnabled();
-  if (aisles) {
+  // Only replace the live hero banner; scheduled/ended campaigns keep CampaignLandingView
+  // (RemindMeButton, start/end dates, and explanations — REPORT Must-fix 7).
+  if (aisles && campaign.status === 'live') {
     return (
       <main>
         <JsonLd data={jsonLd} />
@@ -121,22 +123,18 @@ export default async function CampaignLandingPage({ params, searchParams }: Prop
                 <p className="mt-3 max-w-[52ch] text-base text-white/80">{description}</p>
               ) : null}
             </div>
-            {campaign.status === 'live' ? (
-              <AisleClock
-                targetAt={campaign.endsAt}
-                className="text-[clamp(2.6rem,5.5vw,4.8rem)] text-white"
-              />
-            ) : null}
+            <AisleClock
+              targetAt={campaign.endsAt}
+              className="text-[clamp(2.6rem,5.5vw,4.8rem)] text-white"
+            />
           </div>
         </section>
 
-        {campaign.status === 'live' ? (
-          <div className="px-[var(--gut)] py-8">
-            <Suspense key={JSON.stringify(parsedQuery)} fallback={<CampaignProductsSkeleton />}>
-              <LiveProducts campaign={campaign} locale={locale} query={parsedQuery} />
-            </Suspense>
-          </div>
-        ) : null}
+        <div className="px-[var(--gut)] py-8">
+          <Suspense key={JSON.stringify(parsedQuery)} fallback={<CampaignProductsSkeleton />}>
+            <LiveProducts campaign={campaign} locale={locale} query={parsedQuery} />
+          </Suspense>
+        </div>
       </main>
     );
   }

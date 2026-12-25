@@ -92,7 +92,6 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const aisles = await isAislesEnabled();
   if (aisles && leaf) {
     const subcategories = categories.filter((c) => c.parentId === leaf.id);
-    const minRatingRaw = Number(Array.isArray(raw.minRating) ? raw.minRating[0] : raw.minRating);
     return (
       <>
         <JsonLd
@@ -115,7 +114,6 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           categorySlug={leaf.slug}
           categoryToken={resolveAisleColor({ categoryPath: chain.map((c) => c.slug) })}
           subcategories={subcategories}
-          minRating={Number.isFinite(minRatingRaw) ? minRatingRaw : undefined}
         />
       </>
     );

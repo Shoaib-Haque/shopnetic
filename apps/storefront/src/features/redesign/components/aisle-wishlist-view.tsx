@@ -2,56 +2,65 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Heart, Trash2 } from 'lucide-react';
-import { DUMMY_MEDIA_PLACEHOLDER } from '@shopnetic/ui';
+import { useTranslations } from 'next-intl';
+import { AlertCircle, Heart, Trash2, WifiOff } from 'lucide-react';
+import { DUMMY_MEDIA_PLACEHOLDER, notify } from '@shopnetic/ui';
 import { aisleClassName, aisleShortLabel, resolveAisleColor } from '../aisle-palette';
-import { AislePrice } from './aisle-price';
 import {
-  readWishlist,
-  WISHLIST_EVENT,
-  writeWishlist,
+  clearWishlist,
+  refreshWishlist,
+  toggleWishlist,
+  useWishlist,
   type WishlistEntry,
-} from './aisle-wishlist-heart';
+} from '../wishlist-store';
+import { AislePrice } from './aisle-price';
 
 interface AisleWishlistViewProps {
   locale: string;
 }
 
-/**
- * Wishlist page view (plan/54 SR4, SR-D11, SR-Q9).
- * Works immediately for guests and signed-in buyers; removes stale/unwanted items
- * with clear sold-out badges (Group D tests D1–D3).
- */
+/** Wishlist page (plan/54 SR4): the account's list when signed in, else this device's. */
 export function AisleWishlistView({ locale }: AisleWishlistViewProps) {
-  const [items, setItems] = useState<WishlistEntry[]>([]);
-  const [hydrated, setHydrated] = useState(false);
+  const t = useTranslations('catalog.wishlist');
+  const { items, status, overLimit } = useWishlist();
+  const [clearing, setClearing] = useState(false);
 
+  // Prices and stock may be old when the list was read on an earlier page.
   useEffect(() => {
-    const sync = () => setItems(readWishlist());
-    sync();
-    setHydrated(true);
-    window.addEventListener(WISHLIST_EVENT, sync);
-    window.addEventListener('storage', sync);
-    return () => {
-      window.removeEventListener(WISHLIST_EVENT, sync);
-      window.removeEventListener('storage', sync);
-    };
+    void refreshWishlist();
   }, []);
 
-  function removeItem(slug: string) {
-    const next = readWishlist().filter((x) => x.slug !== slug);
-    writeWishlist(next);
-    setItems(next);
+  async function removeItem(item: WishlistEntry) {
+    const result = await toggleWishlist(item);
+    if (result === 'offline' || result === 'error') notify.error(t(result));
   }
 
-  function clearAll() {
-    writeWishlist([]);
-    setItems([]);
+  async function clearAll() {
+    setClearing(true);
+    if (!(await clearWishlist())) notify.error(t('error'));
+    setClearing(false);
   }
 
-  if (!hydrated) {
+  if (status === 'error' || status === 'offline') {
+    const Icon = status === 'offline' ? WifiOff : AlertCircle;
     return (
-      <div className="px-[var(--gut)] py-16 text-sm text-[var(--soft)]">Loading wishlist…</div>
+      <section role="alert" className="px-[var(--gut)] py-20 text-center">
+        <Icon className="mx-auto mb-4 size-8 text-[var(--soft)]" aria-hidden="true" />
+        <h1 className="aisle-heading text-3xl text-[var(--ink)]">
+          {t(status === 'offline' ? 'offline' : 'loadError')}
+        </h1>
+        <button type="button" onClick={() => void refreshWishlist()} className="aisle-btn mt-6">
+          {t('tryAgain')}
+        </button>
+      </section>
+    );
+  }
+
+  if (status === 'loading' && items.length === 0) {
+    return (
+      <div role="status" className="px-[var(--gut)] py-16 text-sm text-[var(--soft)]">
+        {t('loading')}
+      </div>
     );
   }
 
@@ -61,12 +70,10 @@ export function AisleWishlistView({ locale }: AisleWishlistViewProps) {
         <div className="mx-auto mb-4 grid size-16 place-items-center rounded-full bg-[var(--mist)]">
           <Heart className="size-7 text-[var(--soft)]" aria-hidden="true" />
         </div>
-        <h1 className="aisle-heading text-3xl text-[var(--ink)]">Your wishlist is empty</h1>
-        <p className="mx-auto mt-2 max-w-md text-sm text-[var(--soft)]">
-          Tap the heart on any product tile or product page to save favourites here.
-        </p>
+        <h1 className="aisle-heading text-3xl text-[var(--ink)]">{t('emptyTitle')}</h1>
+        <p className="mx-auto mt-2 max-w-md text-sm text-[var(--soft)]">{t('emptyBody')}</p>
         <Link href={`/${locale}/search`} className="aisle-btn mt-6">
-          Explore products
+          {t('explore')}
         </Link>
       </section>
     );
@@ -77,27 +84,45 @@ export function AisleWishlistView({ locale }: AisleWishlistViewProps) {
       <div className="aisle-head !pt-10">
         <div>
           <h1 className="aisle-heading text-[clamp(2.2rem,5vw,4rem)] text-[var(--ink)]">
-            Saved items ({items.length})
+            {t('title', { count: items.length })}
           </h1>
           <p className="mt-1.5 text-sm text-[var(--soft)]">
-            Saved on this device so you can keep browsing without signing in.
+            {t(status === 'guest' ? 'onDevice' : 'synced')}
           </p>
+          {overLimit > 0 ? (
+            <p role="status" className="mt-1.5 text-sm font-semibold text-[var(--ink)]">
+              {t('overLimit', { count: overLimit })}
+            </p>
+          ) : null}
         </div>
-        <button type="button" onClick={clearAll} className="aisle-btn aisle-btn-line">
-          Clear all
+        <button
+          type="button"
+          disabled={clearing}
+          onClick={() => void clearAll()}
+          className="aisle-btn aisle-btn-line"
+        >
+          {t('clearAll')}
         </button>
       </div>
 
       <div className="aisle-quilt">
         {items.map((item) => {
           const token = resolveAisleColor({ colorToken: item.aisle });
+          const isRemoved = item.removed || !item.slug;
           return (
-            <article key={item.slug} className={`aisle-tile ${aisleClassName(token)}`}>
-              {!item.inStock ? <span className="aisle-off">Sold out</span> : null}
+            <article
+              key={item.productId}
+              className={`aisle-tile ${aisleClassName(token)} ${isRemoved ? 'opacity-75' : ''}`}
+            >
+              {isRemoved ? (
+                <span className="aisle-off">{t('removed')}</span>
+              ) : !item.inStock ? (
+                <span className="aisle-off">{t('soldOut')}</span>
+              ) : null}
               <button
                 type="button"
-                onClick={() => removeItem(item.slug)}
-                aria-label={`Remove ${item.title} from wishlist`}
+                onClick={() => void removeItem(item)}
+                aria-label={t('remove', { title: item.title })}
                 className="aisle-heart"
               >
                 <Trash2 className="size-4 text-[#0d1f2b]" aria-hidden="true" />
@@ -115,20 +140,37 @@ export function AisleWishlistView({ locale }: AisleWishlistViewProps) {
                   {aisleShortLabel(token)}
                 </span>
                 <h2 className="aisle-tile-tt">
-                  <Link href={`/${locale}/p/${item.slug}`}>{item.title}</Link>
+                  {item.slug && !isRemoved ? (
+                    <Link href={`/${locale}/p/${item.slug}`}>{item.title}</Link>
+                  ) : (
+                    <span>{item.title}</span>
+                  )}
                 </h2>
                 <div className="aisle-tile-row">
-                  {item.priceMinor !== null ? (
-                    <AislePrice amountMinor={item.priceMinor} currency={item.currency} size="md" />
+                  {isRemoved ? (
+                    <span className="text-sm font-semibold">{t('gone')}</span>
+                  ) : item.priceMinor !== null ? (
+                    <div>
+                      {item.priceFrom ? (
+                        <span className="block text-xs font-semibold">{t('from')}</span>
+                      ) : null}
+                      <AislePrice
+                        amountMinor={item.priceMinor}
+                        currency={item.currency}
+                        size="md"
+                      />
+                    </div>
                   ) : (
-                    <span className="text-sm font-semibold">Unavailable</span>
+                    <span className="text-sm font-semibold">{t('noPrice')}</span>
                   )}
-                  <Link
-                    href={`/${locale}/p/${item.slug}`}
-                    className="aisle-btn !min-h-[44px] !px-4 text-sm"
-                  >
-                    View
-                  </Link>
+                  {item.slug && !isRemoved ? (
+                    <Link
+                      href={`/${locale}/p/${item.slug}`}
+                      className="aisle-btn !min-h-[44px] !px-4 text-sm"
+                    >
+                      {t('view')}
+                    </Link>
+                  ) : null}
                 </div>
               </div>
             </article>

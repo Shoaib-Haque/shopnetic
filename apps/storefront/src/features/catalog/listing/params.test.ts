@@ -101,3 +101,20 @@ describe('hasActiveFilters', () => {
     expect(hasActiveFilters(parseListingParams({ inStockOnly: 'true' }))).toBe(true);
   });
 });
+
+describe('minRating (plan/54 SR-T21)', () => {
+  it('takes whole stars from 1 to 5 and ignores the rest', () => {
+    expect(parseListingParams({ minRating: '4' }).minRating).toBe(4);
+    for (const bad of ['9', '0', '3.5', 'abc', ''])
+      expect(parseListingParams({ minRating: bad })).not.toHaveProperty('minRating');
+  });
+
+  it('stays on when the page, the sort or a brand changes', () => {
+    const p = parseListingParams({ minRating: '4' });
+    expect(hasActiveFilters(p)).toBe(true);
+    expect(listingHref('/en/search', p, { page: 2 })).toBe('/en/search?minRating=4&page=2');
+    expect(listingHref('/en/search', p, { sortBy: 'newest' })).toContain('minRating=4');
+    expect(listingHref('/en/search', p, toggleBrand(p, 'nike'))).toContain('minRating=4');
+    expect(listingHref('/en/search', p, withoutFilter(p, 'minRating'))).toBe('/en/search');
+  });
+});

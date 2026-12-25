@@ -241,6 +241,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
 
                 <AisleWishlistHeart
                   entry={{
+                    productId: product.id,
                     slug: product.slug,
                     title,
                     imageUrl: primaryImg,

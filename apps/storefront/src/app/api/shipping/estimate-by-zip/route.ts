@@ -1,26 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
+import { zipEstimateQuerySchema } from '@shopnetic/contracts';
 import { serverEnv } from '@/config/server-env';
 
-const zipSchema = z
-  .string()
-  .trim()
-  .regex(/^[A-Za-z0-9 -]{3,12}$/);
-
-/** Public visitor shipping estimate by ZIP code (plan/54 SR-D13, SR-T19). */
+/** Visitor shipping estimate by US ZIP code (plan/54 SR-D13, SR-T19). */
 export async function GET(req: NextRequest) {
-  const raw = req.nextUrl.searchParams.get('postalCode') ?? '';
-  const parsed = zipSchema.safeParse(raw);
+  const parsed = zipEstimateQuerySchema.safeParse({
+    postalCode: req.nextUrl.searchParams.get('postalCode') ?? '',
+  });
   if (!parsed.success) {
     return NextResponse.json(
-      { error: { code: 'VALIDATION_ERROR', message: 'Enter a valid ZIP code.', status: 400 } },
+      { error: { code: 'VALIDATION_ERROR', message: 'Enter a valid US ZIP code.', status: 400 } },
       { status: 400 },
     );
   }
+  // The API limits requests per address; without this every visitor would share one limit.
+  const ip = req.headers.get('x-forwarded-for') ?? req.headers.get('x-real-ip');
   try {
     const upstream = await fetch(
-      `${serverEnv.API_BASE_URL}/shipping/v1/estimate-by-zip?postalCode=${encodeURIComponent(parsed.data)}`,
-      { cache: 'no-store' },
+      `${serverEnv.API_BASE_URL}/shipping/v1/estimate-by-zip?${new URLSearchParams(parsed.data)}`,
+      { cache: 'no-store', headers: ip ? { 'x-forwarded-for': ip } : {} },
     );
     const body: unknown = await upstream.json().catch(() => null);
     return NextResponse.json(body ?? { error: { code: 'UPSTREAM', status: upstream.status } }, {

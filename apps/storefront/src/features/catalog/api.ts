@@ -128,6 +128,7 @@ export async function searchProducts(
     for (const slug of params.brandSlugs ?? []) qs.append('brandSlugs', slug);
     if (params.minPrice != null) qs.set('minPrice', String(params.minPrice));
     if (params.maxPrice != null) qs.set('maxPrice', String(params.maxPrice));
+    if (params.minRating != null) qs.set('minRating', String(params.minRating));
     if (params.inStockOnly !== undefined) qs.set('inStockOnly', String(params.inStockOnly));
     if (params.digitalOnly) qs.set('digitalOnly', 'true');
     if (params.sortBy) qs.set('sortBy', params.sortBy);

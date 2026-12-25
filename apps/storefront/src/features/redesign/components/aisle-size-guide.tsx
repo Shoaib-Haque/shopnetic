@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Ruler, X } from 'lucide-react';
+import { Ruler } from 'lucide-react';
+import { Modal, ModalContent, ModalTitle } from '@shopnetic/ui';
 
 interface AisleSizeGuideProps {
   categoryKind: 'shoes' | 'apparel' | null;
@@ -24,8 +25,8 @@ const SHOE_ROWS = [
 ];
 
 /**
- * Category-aware size guide dialog with in/cm unit switch (plan/54 SR-D16, SR-T22, B12).
- * Only renders for shoe/apparel categories — never shown on lamps, phones, etc.
+ * Category-aware size guide rendered via shared `@shopnetic/ui` Modal
+ * (Escape-to-close, focus trap, portal layering — REPORT Must-fix 4).
  */
 export function AisleSizeGuide({ categoryKind }: AisleSizeGuideProps) {
   const [open, setOpen] = useState(false);
@@ -44,95 +45,77 @@ export function AisleSizeGuide({ categoryKind }: AisleSizeGuideProps) {
         Size guide
       </button>
 
-      {open ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Size guide"
-          className="fixed inset-0 z-50 grid place-items-center bg-[rgb(9_22_31/0.55)] p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setOpen(false);
-          }}
-        >
-          <div className="w-full max-w-lg rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-6 text-[var(--ink)] shadow-2xl">
-            <div className="mb-4 flex items-center justify-between gap-4">
-              <h2 className="aisle-heading text-2xl">Size guide</h2>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Close size guide"
-                className="aisle-ic"
-              >
-                <X className="size-5" aria-hidden="true" />
-              </button>
-            </div>
+      <Modal open={open} onOpenChange={setOpen}>
+        <ModalContent className="max-w-lg rounded-2xl p-6">
+          <div className="mb-4 pr-8">
+            <ModalTitle className="aisle-heading text-2xl">Size guide</ModalTitle>
+          </div>
 
-            {categoryKind === 'apparel' ? (
-              <>
-                <div className="mb-4 inline-flex rounded-full bg-[var(--mist)] p-1 text-xs font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => setUnit('in')}
-                    className={`rounded-full px-3 py-1.5 transition ${
-                      unit === 'in' ? 'bg-[var(--ink)] text-[var(--paper)]' : 'text-[var(--soft)]'
-                    }`}
-                  >
-                    Inches
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUnit('cm')}
-                    className={`rounded-full px-3 py-1.5 transition ${
-                      unit === 'cm' ? 'bg-[var(--ink)] text-[var(--paper)]' : 'text-[var(--soft)]'
-                    }`}
-                  >
-                    Centimetres
-                  </button>
-                </div>
-                <table className="w-full border-collapse text-sm tabular-nums">
-                  <thead>
-                    <tr className="border-b border-[var(--line)] text-left text-xs uppercase text-[var(--soft)]">
-                      <th className="py-2">Size</th>
-                      <th className="py-2">Chest ({unit})</th>
-                      <th className="py-2">Waist ({unit})</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {APPAREL_ROWS.map((row) => (
-                      <tr key={row.size} className="border-b border-[var(--line)]/60">
-                        <td className="py-2.5 font-bold">{row.size}</td>
-                        <td className="py-2.5">{unit === 'in' ? row.chestIn : row.chestCm}</td>
-                        <td className="py-2.5">{unit === 'in' ? row.waistIn : row.waistCm}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </>
-            ) : (
+          {categoryKind === 'apparel' ? (
+            <>
+              <div className="mb-4 inline-flex rounded-full bg-[var(--mist)] p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setUnit('in')}
+                  className={`rounded-full px-3 py-1.5 transition ${
+                    unit === 'in' ? 'bg-[var(--ink)] text-[var(--paper)]' : 'text-[var(--soft)]'
+                  }`}
+                >
+                  Inches
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUnit('cm')}
+                  className={`rounded-full px-3 py-1.5 transition ${
+                    unit === 'cm' ? 'bg-[var(--ink)] text-[var(--paper)]' : 'text-[var(--soft)]'
+                  }`}
+                >
+                  Centimetres
+                </button>
+              </div>
               <table className="w-full border-collapse text-sm tabular-nums">
                 <thead>
                   <tr className="border-b border-[var(--line)] text-left text-xs uppercase text-[var(--soft)]">
-                    <th className="py-2">US</th>
-                    <th className="py-2">UK</th>
-                    <th className="py-2">EU</th>
-                    <th className="py-2">Foot (cm)</th>
+                    <th className="py-2">Size</th>
+                    <th className="py-2">Chest ({unit})</th>
+                    <th className="py-2">Waist ({unit})</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {SHOE_ROWS.map((row) => (
-                    <tr key={row.us} className="border-b border-[var(--line)]/60">
-                      <td className="py-2.5 font-bold">{row.us}</td>
-                      <td className="py-2.5">{row.uk}</td>
-                      <td className="py-2.5">{row.eu}</td>
-                      <td className="py-2.5">{row.cm}</td>
+                  {APPAREL_ROWS.map((row) => (
+                    <tr key={row.size} className="border-b border-[var(--line)]/60">
+                      <td className="py-2.5 font-bold">{row.size}</td>
+                      <td className="py-2.5">{unit === 'in' ? row.chestIn : row.chestCm}</td>
+                      <td className="py-2.5">{unit === 'in' ? row.waistIn : row.waistCm}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            )}
-          </div>
-        </div>
-      ) : null}
+            </>
+          ) : (
+            <table className="w-full border-collapse text-sm tabular-nums">
+              <thead>
+                <tr className="border-b border-[var(--line)] text-left text-xs uppercase text-[var(--soft)]">
+                  <th className="py-2">US</th>
+                  <th className="py-2">UK</th>
+                  <th className="py-2">EU</th>
+                  <th className="py-2">Foot (cm)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {SHOE_ROWS.map((row) => (
+                  <tr key={row.us} className="border-b border-[var(--line)]/60">
+                    <td className="py-2.5 font-bold">{row.us}</td>
+                    <td className="py-2.5">{row.uk}</td>
+                    <td className="py-2.5">{row.eu}</td>
+                    <td className="py-2.5">{row.cm}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </ModalContent>
+      </Modal>
     </>
   );
 }

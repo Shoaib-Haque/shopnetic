@@ -1,0 +1,109 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render as renderPlain, screen } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import type { ReactElement } from 'react';
+import type { SearchDocument } from '@shopnetic/contracts';
+import catalogMessages from '../../../../messages/en/catalog.json';
+import { AisleProductTile } from './aisle-product-tile';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+vi.mock('@/features/auth/session-store', () => ({
+  useSession: () => ({ status: 'anon' }),
+}));
+
+afterEach(cleanup);
+
+const render = (ui: ReactElement) =>
+  renderPlain(
+    <NextIntlClientProvider locale="en" messages={catalogMessages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+
+const baseProduct: SearchDocument = {
+  id: 'v1',
+  variantId: '018f0000-0000-7000-8000-000000000001',
+  productId: '018f0000-0000-7000-8000-000000000002',
+  sku: 'SHOE-1',
+  slug: 'cloud-runner',
+  titleI18n: { en: 'Cloud Runner Shoe' },
+  title: 'Cloud Runner Shoe',
+  description: 'Lightweight running shoe',
+  brandId: null,
+  brandName: 'Stride',
+  brandSlug: 'stride',
+  categoryId: '018f0000-0000-7000-8000-000000000004',
+  categoryPath: ['fashion', 'shoes'],
+  categoryName: 'Shoes',
+  attributes: {},
+  priceRangeMinor: { min: 12900, max: 12900 },
+  primaryImageUrl: 'http://localhost:4000/uploads/shoe-1.webp',
+  secondaryImageUrl: 'http://localhost:4000/uploads/shoe-2.webp',
+  swatchHexes: [
+    '#111111',
+    '#ffffff',
+    '#ff0000',
+    '#00ff00',
+    '#0000ff',
+    '#ffff00',
+    '#ff00ff',
+    '#00ffff',
+  ],
+  variantCount: 8,
+  categoryColorToken: 'style',
+  sellerCount: 2,
+  buyBoxWinnerOfferId: '018f0000-0000-7000-8000-000000000005',
+  buyBoxPriceMinor: 12900,
+  buyBoxCampaignName: null,
+  buyBoxCampaignSlug: null,
+  buyBoxCampaignType: null,
+  buyBoxCampaignEndsAt: null,
+  buyBoxCampaignSoldOut: false,
+  buyBoxListPriceMinor: 15900,
+  buyBoxCurrency: 'USD',
+  buyBoxWinningSellerName: 'Field House',
+  buyBoxSellerRatingAvg: null,
+  buyBoxVolumeMaxBps: null,
+  sellerSlugs: ['field-house'],
+  inStockSellerSlugs: ['field-house'],
+  sellerOffers: [],
+  ratingAvg: 4.8,
+  ratingCount: 42,
+  weightedRating: 4.648,
+  inStock: true,
+  productKind: 'physical',
+  isDigital: false,
+  isActive: true,
+  createdAt: 1000,
+  updatedAt: 1000,
+};
+
+describe('AisleProductTile (plan/54 SR-T3, SR-T4, SR-T20, SR-P19)', () => {
+  it('renders discount pill, 5 swatch dots with +3 overflow, and secondary hover image', () => {
+    const { container } = render(<AisleProductTile product={baseProduct} locale="en" />);
+    expect(screen.getByText('−19%')).toBeTruthy();
+    expect(screen.getByText('+3')).toBeTruthy();
+    expect(container.querySelector('img.alt-img')?.getAttribute('src')).toBe(
+      'http://localhost:4000/uploads/shoe-2.webp',
+    );
+    expect(container.querySelector('article')?.className).toContain('a-style');
+  });
+
+  it('applies ticket-edge styling and badge for digital products', () => {
+    const { container } = render(
+      <AisleProductTile
+        product={{
+          ...baseProduct,
+          isDigital: true,
+          productKind: 'digital_file',
+          buyBoxListPriceMinor: null,
+        }}
+        locale="en"
+      />,
+    );
+    expect(container.querySelector('article')?.className).toContain('is-digital');
+    expect(screen.getByText('Instant download')).toBeTruthy();
+  });
+});

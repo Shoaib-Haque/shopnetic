@@ -23,6 +23,8 @@ export interface ListingParams {
   brands: string[];
   minPrice?: number;
   maxPrice?: number;
+  /** plan/54 SR-T21: "n stars and up" (whole stars, 1 to 5). */
+  minRating?: number;
   inStockOnly: boolean;
   /** plan/51 DG-T57: downloads and licence keys only. */
   digitalOnly: boolean;
@@ -41,6 +43,7 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 const all = (v: string | string[] | undefined) =>
   v === undefined ? [] : Array.isArray(v) ? v : [v];
 
+const ratingSchema = z.coerce.number().int().min(1).max(5);
 const priceSchema = z.coerce.number().finite().min(0).max(LISTING_MAX_PRICE);
 
 /**
@@ -66,6 +69,7 @@ export function parseListingParams(raw: RawSearchParams): ListingParams {
   }
 
   const sort = searchSortBySchema.safeParse(first(raw['sortBy']));
+  const rating = ratingSchema.safeParse(first(raw['minRating']));
   const page = z.coerce.number().int().min(1).max(LISTING_MAX_PAGE).safeParse(first(raw['page']));
 
   const params: ListingParams = {
@@ -79,6 +83,7 @@ export function parseListingParams(raw: RawSearchParams): ListingParams {
   if (categoryPath && SLUG.test(categoryPath)) params.categoryPath = categoryPath;
   if (minPrice !== undefined) params.minPrice = minPrice;
   if (maxPrice !== undefined) params.maxPrice = maxPrice;
+  if (rating.success) params.minRating = rating.data;
   return params;
 }
 
@@ -88,6 +93,7 @@ export function hasActiveFilters(p: ListingParams): boolean {
     p.brands.length > 0 ||
     p.minPrice !== undefined ||
     p.maxPrice !== undefined ||
+    p.minRating !== undefined ||
     p.inStockOnly ||
     p.digitalOnly ||
     p.categoryPath !== undefined
@@ -117,6 +123,7 @@ export function listingHref(
   for (const b of next.brands ?? []) qs.append('brand', b);
   if (next.minPrice !== undefined) qs.set('minPrice', String(next.minPrice));
   if (next.maxPrice !== undefined) qs.set('maxPrice', String(next.maxPrice));
+  if (next.minRating !== undefined) qs.set('minRating', String(next.minRating));
   if (next.inStockOnly) qs.set('inStockOnly', 'true');
   if (next.digitalOnly) qs.set('digitalOnly', 'true');
   if (next.sortBy && next.sortBy !== 'relevance') qs.set('sortBy', next.sortBy);
@@ -128,7 +135,7 @@ export function listingHref(
 /** Remove one key (or one brand) from the current state — used by filter chips. */
 export function withoutFilter(
   current: ListingParams,
-  key: 'categoryPath' | 'brand' | 'price' | 'inStockOnly' | 'digitalOnly',
+  key: 'categoryPath' | 'brand' | 'price' | 'minRating' | 'inStockOnly' | 'digitalOnly',
   brand?: string,
 ): ListingPatch {
   switch (key) {
@@ -138,6 +145,8 @@ export function withoutFilter(
       return { brands: current.brands.filter((b) => b !== brand) };
     case 'price':
       return { minPrice: undefined, maxPrice: undefined };
+    case 'minRating':
+      return { minRating: undefined };
     case 'inStockOnly':
       return { inStockOnly: false };
     case 'digitalOnly':

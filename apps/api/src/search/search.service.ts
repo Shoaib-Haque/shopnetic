@@ -75,6 +75,10 @@ export class SearchService {
       case 'best_selling':
         sort = ['sellerCount:desc'];
         break;
+      case 'rating_desc':
+        // Bayesian weighted rating so a single 5-star review never beats many good reviews (REPORT N2)
+        sort = ['weightedRating:desc', 'ratingCount:desc'];
+        break;
       case 'relevance':
       default:
         sort = undefined;
@@ -399,6 +403,7 @@ export function buildSearchFilter(
   }
   if (request.minPrice != null) clauses.push(`buyBoxPriceMinor >= ${request.minPrice}`);
   if (request.maxPrice != null) clauses.push(`buyBoxPriceMinor <= ${request.maxPrice}`);
+  if (request.minRating != null) clauses.push(`ratingAvg >= ${request.minRating}`);
   if (request.attributes) {
     for (const [key, values] of Object.entries(request.attributes)) {
       if (!ATTRIBUTE_KEY.test(key) || !Array.isArray(values) || values.length === 0) continue;

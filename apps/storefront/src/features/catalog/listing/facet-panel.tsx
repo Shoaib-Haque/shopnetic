@@ -155,6 +155,9 @@ export async function FacetPanel({
             {params.brands.map((b) => (
               <input key={b} type="hidden" name="brand" value={b} />
             ))}
+            {params.minRating !== undefined && (
+              <input type="hidden" name="minRating" value={params.minRating} />
+            )}
             {params.inStockOnly && <input type="hidden" name="inStockOnly" value="true" />}
             {params.digitalOnly && <input type="hidden" name="digitalOnly" value="true" />}
             {params.sortBy !== 'relevance' && (

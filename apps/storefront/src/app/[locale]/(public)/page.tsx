@@ -14,6 +14,9 @@ import {
   fetchDepartmentTiles,
   fetchHomeSlots,
   fetchMerchandisingRails,
+  fetchPublicCampaignBySlug,
+  fetchPublicCampaignProducts,
+  fetchPublicCampaigns,
   searchProducts,
 } from '@/features/catalog/api';
 import { HomeHeroCarousel } from '@/features/slots/home-hero-carousel';
@@ -75,10 +78,25 @@ export default async function HomePage({ params }: Props) {
   ]);
 
   if (aisles) {
-    const [kitchenPool, generalPool] = await Promise.all([
+    const [kitchenPool, generalPool, campaigns] = await Promise.all([
       searchProducts({ categoryPath: 'home-kitchen', inStockOnly: true, page: 1, limit: 8 }),
       searchProducts({ inStockOnly: true, page: 1, limit: 24 }),
+      fetchPublicCampaigns().catch(() => []),
     ]);
+    const flashSummary = campaigns.find((c) => c.status === 'live' && c.type === 'flash') ?? null;
+    let liveFlash: {
+      campaign: NonNullable<Awaited<ReturnType<typeof fetchPublicCampaignBySlug>>>;
+      products: NonNullable<Awaited<ReturnType<typeof fetchPublicCampaignProducts>>>['products'];
+    } | null = null;
+    if (flashSummary) {
+      const [detail, productsRes] = await Promise.all([
+        fetchPublicCampaignBySlug(flashSummary.slug).catch(() => null),
+        fetchPublicCampaignProducts(flashSummary.slug, { page: 1 }).catch(() => null),
+      ]);
+      if (detail && detail.status === 'live' && productsRes && productsRes.products.length > 0) {
+        liveFlash = { campaign: detail, products: productsRes.products };
+      }
+    }
     return (
       <AisleHomeView
         locale={locale}
@@ -86,6 +104,7 @@ export default async function HomePage({ params }: Props) {
         rails={rails}
         homeSlots={homeSlots}
         catalogPool={[...(kitchenPool?.hits ?? []), ...(generalPool?.hits ?? [])]}
+        liveFlash={liveFlash}
       />
     );
   }

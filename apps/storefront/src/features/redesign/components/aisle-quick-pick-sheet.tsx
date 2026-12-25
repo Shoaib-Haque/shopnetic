@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Check, Loader2, X } from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
 import type { StorefrontProductDetail, StorefrontVariant } from '@shopnetic/contracts';
-import { DUMMY_MEDIA_PLACEHOLDER, toast } from '@shopnetic/ui';
+import { DUMMY_MEDIA_PLACEHOLDER, Modal, ModalContent, ModalTitle, toast } from '@shopnetic/ui';
 import {
   buyBoxOffer,
   compareAtPriceMinor,
@@ -23,9 +23,8 @@ interface AisleQuickPickSheetProps {
 }
 
 /**
- * On-demand quick-pick sheet for multi-variant products (plan/54 SR-P17, SR-T16).
- * Loads variants & offers only when opened so listing grids stay lightweight,
- * and keeps the buyer's exact scroll position on close.
+ * On-demand quick-pick sheet rendered via shared `@shopnetic/ui` Modal (portal above
+ * all neighboring tiles, Escape to close, focus trapped — REPORT Must-fix 4).
  */
 export function AisleQuickPickSheet({
   open,
@@ -75,8 +74,6 @@ export function AisleQuickPickSheet({
     return () => ctrl.abort();
   }, [open, slug]);
 
-  if (!open) return null;
-
   const variant: StorefrontVariant | undefined = product?.variants.find(
     (v) => v.id === selectedVariantId,
   );
@@ -92,7 +89,7 @@ export function AisleQuickPickSheet({
       const res = await fetch('/api/cart/items', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ offerId: offer.id, quantity: 1 }),
+        body: JSON.stringify({ offerId: offer.id, qty: 1 }),
       });
       if (!res.ok) {
         toast.error(
@@ -117,26 +114,10 @@ export function AisleQuickPickSheet({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Choose options for ${title}`}
-      className="fixed inset-0 z-50 grid place-items-end bg-[rgb(9_22_31/0.55)] p-0 sm:place-items-center sm:p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full max-w-md rounded-t-3xl bg-[var(--paper)] p-6 text-[var(--ink)] shadow-2xl sm:rounded-3xl">
-        <div className="mb-4 flex items-start justify-between gap-4">
-          <h2 className="aisle-heading text-xl leading-tight">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close options"
-            className="aisle-ic shrink-0"
-          >
-            <X className="size-5" aria-hidden="true" />
-          </button>
+    <Modal open={open} onOpenChange={(next: boolean) => !next && onClose()}>
+      <ModalContent className="max-w-md rounded-3xl p-6">
+        <div className="mb-4 pr-8">
+          <ModalTitle className="aisle-heading text-xl leading-tight">{title}</ModalTitle>
         </div>
 
         {loading ? (
@@ -249,7 +230,7 @@ export function AisleQuickPickSheet({
             </div>
           </div>
         )}
-      </div>
-    </div>
+      </ModalContent>
+    </Modal>
   );
 }

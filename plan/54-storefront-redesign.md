@@ -218,9 +218,17 @@ be settled before any public use.
 - **SR-T11 Aisle content (SR-D9, SR-D10).** New admin screen next to Slots: five positions, department,
   headline (all languages), one main and two small products. Automatic backup comes from the hourly
   best-seller lists (`52`), in-stock products with a cutout first.
-- **SR-T12 Wishlist (SR-D11).** Nothing is built: no table, API or page; `packages/contracts` and the
-  schema only mention the word. It needs its own section here (data, API, limits, deleted products,
-  account deletion) before SR4 starts.
+- **SR-T12 Wishlist (SR-D11), built 2026-12-25.**
+  - *Data:* `identity.wishlist_item`, one row per account and product, at most 200 per account. Rows go
+    with the account (foreign key, and `clearBuyerData` when an account is anonymized).
+  - *API:* `/wishlist/v1` list, add, remove one, clear all, and `merge` for guest items. At most 60
+    changes a minute per buyer.
+  - *Guests:* the list is on the device. At sign-in it is merged into the account once; what does not
+    fit in the 200 is counted and shown on the page.
+  - *Signed in:* the device keeps a copy marked with the account, so hearts are filled at once. It is
+    removed at sign-out and when another account signs in.
+  - *Price:* the buy box price of the cheapest option in stock, with "From" when options differ.
+  - *Products no longer sold* stay in the list as "Removed" until the buyer removes them.
 - **SR-T13 Measuring (SR-P15).** Product views, rail clicks and `cart.item_added` are logged already
   (`52`, `53` SD-D13), views only for buyers with suggestions on. Before launch there are no real
   buyers, so a true before/after comparison is only possible with test sessions. Say so in the report.
@@ -259,6 +267,9 @@ be settled before any public use.
   code with days and cost from the zones of `50`, with a rate limit; the ZIP code in a cookie; a
   signed-in buyer's default address wins. The cost is shown as an estimate, because it can depend on
   the rest of the cart. Pages stay cached: the ZIP part loads on its own. SR1 header, SR3 PDP, SR5 cart.
+  Built 2026-12-25: `GET /shipping/v1/estimate-by-zip`, 30 requests a minute per address. The state is
+  worked out from the first three ZIP digits (`stateForZip`), so zones set by state count too.
+  Territories and military mail get "we do not deliver". Open: the signed-in buyer's address wins.
 - **SR-T20 Tiles (SR-D14).** The search document needs the colour values (hex) and a second picture;
   one reindex together with SR-T3 and SR-T4. At most five dots, then "+3". The second picture loads
   only on hover or swipe, so the list does not get heavier. Built in SR2.
@@ -266,6 +277,9 @@ be settled before any public use.
   filter; the document already has the rating. Products with few reviews must not win the sort, so it
   needs a minimum count or a weighted rating. Review photos open one by one today
   (`pdp-reviews-section.tsx`); the viewer gets next, previous and swipe across all reviews. SR2, SR3.
+  Built 2026-12-25. **Rollout step:** "Top rated" answers 503 until the search index knows
+  `weightedRating`. Restart the search indexer (it updates the index settings), then run
+  `pnpm --filter @shopnetic/search-indexer reindex`, before or together with the new API.
 - **SR-T22 Size help (SR-D16).** Nothing is built. Size tables per category, with a brand's own table
   on top, in inches and centimetres, edited by staff. The fit vote is an optional review field, asked
   only for categories with a size table and shown from five votes. Needs a migration. Own batch SRS.
@@ -351,6 +365,10 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | D1 | Press the heart on a tile and on the PDP | Saved in both places, count right, second press removes it |
 | D2 | Wishlist page with a sold-out and a removed product | Clear label, no broken row |
 | D3 | Add to cart from the wishlist | Same rules as a tile (B1, B2) |
+| D4 | Save two products as a guest, then sign in to an account that has one | All three in the account, none lost |
+| D5 | Sign in on a second browser | Hearts and header count are filled without opening the wishlist page |
+| D6 | Sign out, then sign in with another account | The first account's list is not shown at any time |
+| D7 | "Clear all" with more than 60 products | List is empty, also after a reload |
 
 ### Group E: Loading, error and network resiliency (always last)
 
@@ -363,6 +381,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | E5 | Product picture fails to load | Placeholder on the colour, name and price still shown |
 | E6 | Offline or error 500, then press the heart | Message, heart goes back |
 | E7 | Slot or aisle request fails or takes over 2 s | Normal aisles, no gap at the top |
+| E8 | Error 500 or offline on the wishlist page | Message with "Try again", never "Your wishlist is empty" |
 
 ## 11. Next step
 
@@ -399,3 +418,16 @@ it can run at any time, even before SD3–SD6; SR1 waits for the fraud engine.
   (`GET /shipping/v1/estimate-by-zip`, rate-limited) + BFF proxy + live `AislePdpZipNote` (`SR-T19`),
   on-demand `AisleQuickPickSheet` (`SR-P17`, `SR-T16`), redesigned Brands/Shop/Checkout/Order
   Confirmation headers, and unit tests for `AisleSizeGuide` and `AisleWishlistHeart`.
+- 2026-12-25 — Third pass completed (unstaged, zero commits): expand-only Prisma migration
+  `20270130100000_storefront_redesign_foundations` applied (`category.color_token`,
+  `media_asset.is_cutout`, `product_review.fit_vote`, `identity.wishlist_item`, `catalog.size_chart`),
+  updated contracts (`search.ts`, `catalog.ts`, `wishlist.ts`), search-indexer (`secondaryImageUrl`,
+  `swatchHexes`, `variantCount`, `categoryColorToken`, `ratingCount`), API search (`minRating`,
+  `rating_desc`), API `WishlistModule` + storefront `/api/wishlist` BFF, `HomePersonalRails` on home,
+  `AisleCartZipBanner` on cart, server-side listing filters/brand facets/top-rated sort, and `AisleSafeImage`
+  broken-image fallback (`E5`).
+- 2026-12-25 — Third check fixes: rating filter reaches the API and stays on across pages, sorting and
+  brands (SR-T21); wishlist merge at sign-in, removal at sign-out, load errors, "Clear all" in one
+  request, "From" price (SR-T12); rate limits on wishlist and ZIP estimate switched on; ZIP estimate finds
+  the state from the ZIP code (SR-T19); names for the cart, quick-pick and size guide dialogs.
+  Tests D4 to D7 and E8 added.

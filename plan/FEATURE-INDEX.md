@@ -112,9 +112,9 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
 | Buyer auth (register/verify/login/refresh/logout) | Shipped | `04` | |
-| Home / category browse / search / PDP (storefront pages) | Shipped | `04` | Plus brand pages, shop page, dark mode and the Phase 14.5 visual refresh (`40`). A full redesign is planned in `54` (after fraud, before launch; not built). |
+| Home / category browse / search / PDP (storefront pages) | Shipped | `04` | Plus brand pages, shop page, dark mode and the Phase 14.5 visual refresh (`40`). A full redesign (`54`) is built behind a switch, off by default; review check open. |
 | Cart, checkout, order tracking | Shipped | `04` / `12` | Cart, checkout, order history and detail, statuses after placement with cancel and live updates (`42` OL-3 to OL-5). All passed on review. |
-| Wishlist / save-for-later + back-in-stock & price-drop alerts | Shipped (partial) | `04` / `29` | Save-for-later and cart price/stock alerts are built. Wishlist and back-in-stock alerts are not. Wishlist is planned with the redesign (`54` SR4, before launch). |
+| Wishlist / save-for-later + back-in-stock & price-drop alerts | Shipped (partial) | `04` / `29` | Save-for-later and cart price/stock alerts are built. Back-in-stock alerts are not. Wishlist is built behind the redesign switch (`54` SR4, 2026-12-25), review check open. |
 | Follow sellers | Planned, unscheduled | `04` | |
 | Buyer↔seller messaging, escalation to staff | Shipped | `04` / `02` / `48` | **Before launch: `21` Phase 2b #2.** MS0–MS4 (`48`) passed on review 2026-12-15 after fixes; escalation is by report only, no staff in the chat (MS-D9). |
 | Automated Price Drop Protection (store-credit wallet) | Flagged gap | `04` section 8.1 / `38` section 3.6 | **Open decision Q40**: no anti-gaming design yet — not buildable as specced. |

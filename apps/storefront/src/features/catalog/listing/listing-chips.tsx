@@ -62,6 +62,7 @@ export async function ListingChips({
         : max !== undefined
           ? t('priceUnder', { max: money(max) })
           : t('priceOver', { min: money(min ?? 0) }),
+    rating: (min) => t('ratingAndUp', { count: min }),
     inStock: t('inStock'),
     digital: t('digitalOnly'),
   });

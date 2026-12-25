@@ -56,6 +56,8 @@ export async function setupMeilisearchIndex(
       'priceRangeMinor.max',
       'buyBoxPriceMinor',
       'ratingAvg',
+      'ratingCount',
+      'weightedRating',
       'sellerCount',
       // Shop page: products a shop sells / has in stock.
       'sellerSlugs',
@@ -68,6 +70,8 @@ export async function setupMeilisearchIndex(
       'buyBoxPriceMinor',
       'createdAt',
       'ratingAvg',
+      'ratingCount',
+      'weightedRating',
       'sellerCount',
       // plan/43 BM4: kept for a later "seller rating" sort; no UI uses it yet.
       'buyBoxSellerRatingAvg',

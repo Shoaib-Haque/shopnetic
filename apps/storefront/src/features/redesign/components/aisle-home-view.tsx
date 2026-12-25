@@ -1,12 +1,24 @@
 import Link from 'next/link';
-import type { PublicHomeSlotsResponse, SearchDocument } from '@shopnetic/contracts';
+import type {
+  PublicCampaignDetail,
+  PublicCampaignProductsResponse,
+  PublicHomeSlotsResponse,
+  SearchDocument,
+} from '@shopnetic/contracts';
 import type { CategoryItem, MerchandisingRails } from '@/features/catalog/api';
 import { slotHref } from '@/features/slots/slot-picture';
 import { localized } from '@/lib/localized';
 import { aisleClassName, resolveAisleColor, type AisleColorToken } from '../aisle-palette';
 import { AisleHall, type AisleHallPanel } from './aisle-hall';
 import { AisleClock } from './aisle-clock';
+import { AislePrice } from './aisle-price';
 import { AisleProductTile } from './aisle-product-tile';
+import { HomePersonalRails } from '@/features/reco/components/home-personal-rails';
+
+export interface LiveFlashCampaignData {
+  campaign: PublicCampaignDetail;
+  products: PublicCampaignProductsResponse['products'];
+}
 
 interface AisleHomeViewProps {
   locale: string;
@@ -14,6 +26,8 @@ interface AisleHomeViewProps {
   rails: MerchandisingRails | null;
   homeSlots: PublicHomeSlotsResponse | null;
   catalogPool?: SearchDocument[];
+  /** Real live flash campaign (plan/49). Never fakes a sale or midnight timer (REPORT Must-fix 1). */
+  liveFlash?: LiveFlashCampaignData | null;
 }
 
 const AISLE_COPY: Record<AisleColorToken, { headline: string; tagline: string; label: string }> = {
@@ -83,6 +97,7 @@ export function AisleHomeView({
   rails,
   homeSlots,
   catalogPool = [],
+  liveFlash = null,
 }: AisleHomeViewProps) {
   const trending = rails?.trending ?? [];
   const deals = rails?.deals ?? [];
@@ -150,14 +165,6 @@ export function AisleHomeView({
   // Extra campaign banners render as a strip under the aisles (SR-P11)
   const extraBanners = (homeSlots?.hero ?? []).slice(1);
 
-  // Flash sale rail (prefer non-fixture deals, then pad from clean catalog pool so the rail fills edge-to-edge)
-  const cleanDeals = deals.filter((p) => !isFixture(p) && p.primaryImageUrl);
-  const dealIds = new Set(cleanDeals.map((p) => p.productId));
-  const flashDeals = [...cleanDeals, ...allProducts.filter((p) => !dealIds.has(p.productId))].slice(
-    0,
-    10,
-  );
-
   // Mixed-size edge-to-edge quilt grid
   const quiltProducts = [...allProducts].slice(0, 12);
 
@@ -182,6 +189,9 @@ export function AisleHomeView({
       {/* 1. Five interactive aisles */}
       <AisleHall panels={panels} locale={locale} />
 
+      {/* Personal "Where you left off" / recommended rails (plan/54 section 2, plan/52 RC-T33) */}
+      <HomePersonalRails locale={locale} exclude={[]} tonal={false} />
+
       {/* Extra banners strip (SR-P11) */}
       {extraBanners.length > 0 ? (
         <section className="grid gap-3 px-[var(--gut)] py-6 md:grid-cols-2 lg:grid-cols-3">
@@ -205,31 +215,78 @@ export function AisleHomeView({
         </section>
       ) : null}
 
-      {/* 2. Night flash sale strip */}
-      {flashDeals.length > 0 ? (
+      {/* 2. Real live flash sale strip ONLY when a plan/49 flash campaign is live (Must-fix 1) */}
+      {liveFlash && liveFlash.products.length > 0 ? (
         <section className="aisle-night">
           <div className="aisle-head !pt-12">
             <div>
-              <h2 className="aisle-heading aisle-h2 text-white">Tonight&rsquo;s flash sale</h2>
-              <p className="mt-2 text-white/75">Fresh price drops before midnight.</p>
+              <h2 className="aisle-heading aisle-h2 text-white">
+                {localized(liveFlash.campaign.name, locale, liveFlash.campaign.slug)}
+              </h2>
+              {liveFlash.campaign.description ? (
+                <p className="mt-2 text-white/75">
+                  {localized(liveFlash.campaign.description, locale, '')}
+                </p>
+              ) : null}
             </div>
-            <AisleClock className="text-[clamp(2.4rem,5.5vw,4.8rem)] text-white" />
+            <AisleClock
+              targetAt={liveFlash.campaign.endsAt}
+              className="text-[clamp(2.4rem,5.5vw,4.8rem)] text-white"
+            />
             <Link
-              href={`/${locale}/search?sortBy=price_asc&inStockOnly=true`}
+              href={`/${locale}/campaigns/${liveFlash.campaign.slug}`}
               className="font-semibold text-white underline decoration-[1.5px] underline-offset-4 hover:decoration-[3px]"
             >
               See every deal
             </Link>
           </div>
           <div className="aisle-rail" tabIndex={0} aria-label="Flash sale products">
-            {flashDeals.map((p, i) => (
-              <AisleProductTile
-                key={`deal-${p.productId}`}
-                product={p}
-                locale={locale}
-                priority={i < 2}
-              />
-            ))}
+            {liveFlash.products.slice(0, 10).map((p) => {
+              const title = localized(p.titleI18n, locale, p.slug);
+              const hasSale = p.listPriceMinor !== null && p.listPriceMinor > p.priceMinor;
+              const discountPct =
+                hasSale && p.listPriceMinor
+                  ? Math.max(
+                      1,
+                      Math.round(((p.listPriceMinor - p.priceMinor) / p.listPriceMinor) * 100),
+                    )
+                  : 0;
+              return (
+                <article
+                  key={`flash-${p.productId}-${p.variantId}`}
+                  className="aisle-tile a-kitchen"
+                >
+                  {p.campaignSoldOut ? (
+                    <span className="aisle-off">Sold out</span>
+                  ) : discountPct > 0 ? (
+                    <span className="aisle-off">&minus;{discountPct}%</span>
+                  ) : null}
+                  <div className="aisle-tile-im">
+                    {p.primaryImageUrl ? (
+                      <img
+                        src={p.primaryImageUrl}
+                        alt={title}
+                        loading="lazy"
+                        className="main-img"
+                      />
+                    ) : null}
+                  </div>
+                  <div className="aisle-tile-body flex flex-1 flex-col">
+                    <h3 className="aisle-tile-tt">
+                      <Link href={`/${locale}/p/${p.slug}`}>{title}</Link>
+                    </h3>
+                    <div className="aisle-tile-row">
+                      <AislePrice
+                        amountMinor={p.priceMinor}
+                        compareAtMinor={hasSale ? p.listPriceMinor : null}
+                        currency={p.currency}
+                        size="md"
+                      />
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
       ) : null}

@@ -8,6 +8,7 @@ const {
   fetchSellerBySlug,
   fetchBrandDirectory,
   fetchBrandBySlug,
+  searchProducts,
 } = await import('./api');
 
 const okRails = { newArrivals: [], deals: [], trending: [] };
@@ -250,5 +251,33 @@ describe('fetchBrandBySlug', () => {
   it('throws on server outage or network failure', async () => {
     mockFetch(async () => new Response('{}', { status: 503 }));
     await expect(fetchBrandBySlug('bose')).rejects.toThrow('503');
+  });
+});
+
+describe('searchProducts', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('sends every list filter to the API, the rating included (plan/54 SR-T21)', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response('{"data":null}'));
+    vi.stubGlobal('fetch', fetchMock);
+    await searchProducts({
+      q: 'lamp',
+      brandSlugs: ['nike', 'bose'],
+      minPrice: 1000,
+      maxPrice: 5000,
+      minRating: 4,
+      inStockOnly: true,
+      digitalOnly: true,
+      sortBy: 'rating_desc',
+      page: 2,
+      limit: 24,
+    });
+    const url = new URL(String(fetchMock.mock.calls[0]?.[0]));
+    expect(url.search).toBe(
+      '?q=lamp&brandSlugs=nike&brandSlugs=bose&minPrice=1000&maxPrice=5000&minRating=4' +
+        '&inStockOnly=true&digitalOnly=true&sortBy=rating_desc&page=2&limit=24',
+    );
   });
 });

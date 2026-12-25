@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { MapPin, X } from 'lucide-react';
+import { zipCodeSchema } from '@shopnetic/contracts';
 
 export const ZIP_COOKIE = 'sn_zip';
 export const ZIP_EVENT = 'sn-zip-change';
@@ -51,8 +52,8 @@ export function AisleZipPicker() {
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const cleaned = draft.trim();
-    if (cleaned.length > 0 && !/^[A-Za-z0-9 -]{3,12}$/.test(cleaned)) {
-      setError('Enter a valid postal or ZIP code.');
+    if (cleaned.length > 0 && !zipCodeSchema.safeParse(cleaned).success) {
+      setError('Enter a valid US 5-digit ZIP code.');
       return;
     }
     setError('');

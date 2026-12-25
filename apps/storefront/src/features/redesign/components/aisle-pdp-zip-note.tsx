@@ -1,58 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { Truck } from 'lucide-react';
-import { readStoredZip, ZIP_EVENT } from './aisle-zip-picker';
-
-interface ZipEstimateData {
-  postalCode: string;
-  delivers: boolean;
-  daysMin: number;
-  daysMax: number;
-  feeMinor: number;
-}
+import { useZipEstimate } from '../use-zip-estimate';
 
 /**
  * Displays live delivery window and estimated shipping cost for the visitor's ZIP
  * right inside the PDP trust area without requiring sign-in (plan/54 SR-D13, SR-T19).
  */
 export function AislePdpZipNote() {
-  const [zip, setZip] = useState('');
-  const [estimate, setEstimate] = useState<ZipEstimateData | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setZip(readStoredZip());
-    const sync = () => setZip(readStoredZip());
-    window.addEventListener(ZIP_EVENT, sync);
-    return () => window.removeEventListener(ZIP_EVENT, sync);
-  }, []);
-
-  useEffect(() => {
-    if (!zip) {
-      setEstimate(null);
-      setFailed(false);
-      return;
-    }
-    const ctrl = new AbortController();
-    setFailed(false);
-    fetch(`/api/shipping/estimate-by-zip?postalCode=${encodeURIComponent(zip)}`, {
-      signal: ctrl.signal,
-    })
-      .then(async (res) => {
-        if (!res.ok) {
-          setFailed(true);
-          return;
-        }
-        const json = (await res.json()) as { data?: ZipEstimateData };
-        if (json.data) setEstimate(json.data);
-      })
-      .catch(() => {
-        if (!ctrl.signal.aborted) setFailed(true);
-      });
-    return () => ctrl.abort();
-  }, [zip]);
-
+  const { zip, estimate, failed } = useZipEstimate();
   if (!zip) return null;
 
   const label = estimate

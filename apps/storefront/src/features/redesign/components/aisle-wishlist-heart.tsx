@@ -1,89 +1,34 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Heart } from 'lucide-react';
-import { cn } from '@shopnetic/ui';
-
-export const WISHLIST_STORAGE_KEY = 'sn-wishlist';
-export const WISHLIST_EVENT = 'sn-wishlist-change';
-
-export interface WishlistEntry {
-  slug: string;
-  title: string;
-  imageUrl: string | null;
-  priceMinor: number | null;
-  currency: string;
-  aisle: string;
-  inStock: boolean;
-  addedAt: string;
-}
-
-export function readWishlist(): WishlistEntry[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = window.localStorage.getItem(WISHLIST_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as WishlistEntry[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function writeWishlist(entries: WishlistEntry[]): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(entries));
-    window.dispatchEvent(new CustomEvent(WISHLIST_EVENT, { detail: { count: entries.length } }));
-  } catch {
-    // Storage quota or private mode
-  }
-}
+import { cn, notify } from '@shopnetic/ui';
+import { toggleWishlist, useWishlist, type NewWishlistEntry } from '../wishlist-store';
 
 interface AisleWishlistHeartProps {
-  entry: Omit<WishlistEntry, 'addedAt'>;
+  entry: NewWishlistEntry;
   className?: string;
 }
 
-/**
- * Guest-capable wishlist heart toggle (plan/54 SR-D11, SR-Q9).
- * Syncs across tiles, PDP, header badge, and /wishlist via custom DOM events.
- */
+/** Wishlist heart on tiles and the product page (plan/54 SR-D11, SR-Q9). */
 export function AisleWishlistHeart({ entry, className }: AisleWishlistHeartProps) {
-  const [saved, setSaved] = useState(false);
+  const t = useTranslations('catalog.wishlist');
+  const { items } = useWishlist();
+  const saved = items.some((x) => x.productId === entry.productId);
 
-  useEffect(() => {
-    const sync = () => {
-      const list = readWishlist();
-      setSaved(list.some((x) => x.slug === entry.slug));
-    };
-    sync();
-    window.addEventListener(WISHLIST_EVENT, sync);
-    window.addEventListener('storage', sync);
-    return () => {
-      window.removeEventListener(WISHLIST_EVENT, sync);
-      window.removeEventListener('storage', sync);
-    };
-  }, [entry.slug]);
-
-  function toggle(e: React.MouseEvent<HTMLButtonElement>) {
+  async function toggle(e: React.MouseEvent<HTMLButtonElement>) {
     e.preventDefault();
     e.stopPropagation();
-    const list = readWishlist();
-    const exists = list.some((x) => x.slug === entry.slug);
-    const next = exists
-      ? list.filter((x) => x.slug !== entry.slug)
-      : [{ ...entry, addedAt: new Date().toISOString() }, ...list];
-    setSaved(!exists);
-    writeWishlist(next);
+    const result = await toggleWishlist(entry);
+    if (result === 'full' || result === 'offline' || result === 'error') notify.error(t(result));
   }
 
   return (
     <button
       type="button"
-      onClick={toggle}
+      onClick={(e) => void toggle(e)}
       aria-pressed={saved}
-      aria-label={saved ? `Remove ${entry.title} from wishlist` : `Save ${entry.title} to wishlist`}
+      aria-label={t(saved ? 'remove' : 'save', { title: entry.title })}
       className={cn('aisle-heart', className)}
     >
       <Heart

@@ -57,7 +57,7 @@ export function AisleQuickAdd({
       const res = await fetch('/api/cart/items', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ offerId, quantity: 1 }),
+        body: JSON.stringify({ offerId, qty: 1 }),
       });
       if (!res.ok) {
         if (typeof navigator !== 'undefined' && !navigator.onLine) {

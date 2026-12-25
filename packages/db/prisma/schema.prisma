@@ -86,6 +86,7 @@ model Account {
   slotItemsCreated         SlotItem[]         @relation("SlotItemCreatedBy")
   campaignReminders        CampaignReminder[]
   digitalAccesses          DigitalAccess[]
+  wishlistItems            WishlistItem[]
 
   @@index([deletedAt])
   @@index([buyerStatus])
@@ -545,8 +546,11 @@ model Category {
   changedMindReturnable Boolean?                 @map("changed_mind_returnable")
   /// plan/52 RC-T30: false = bought once (furniture, appliances); "Buy again" leaves it out.
   repeatPurchase        Boolean                  @default(true) @map("repeat_purchase")
+  /// plan/54 SR-T3: palette token name ('kitchen' | 'home' | 'tech' | 'sport' | 'style'); never a raw hex.
+  colorToken            String?                  @map("color_token") @db.VarChar(24)
   options               CategoryOption[]
   products              Product[]
+  sizeCharts            SizeChart[]
   createdAt             DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt             DateTime?                @map("deleted_at") @db.Timestamptz(6)
@@ -984,6 +988,8 @@ model MediaAsset {
   altI18n            Json?            @map("alt_i18n")
   position           Int              @default(0)
   status             MediaAssetStatus @default(pending)
+  /// plan/54 section 6 & SR9: true when image has transparent cutout background around the product.
+  isCutout           Boolean?         @map("is_cutout")
   rejectionReason    String?          @map("rejection_reason")
   tags               MediaOptionTag[]
   createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -3333,6 +3339,8 @@ model ProductReview {
   helpfulCount       Int          @default(0) @map("helpful_count")
   unhelpfulCount     Int          @default(0) @map("unhelpful_count")
   status             ReviewStatus @default(published)
+  /// plan/54 SR-T22 / SRS: optional fit vote ('runs_small' | 'true_to_size' | 'runs_large').
+  fitVote            String?      @map("fit_vote") @db.VarChar(20)
   flagReason         String?      @map("flag_reason") @db.VarChar(128)
   moderatedBy        String?      @map("moderated_by") @db.Uuid
   moderatedAt        DateTime?    @map("moderated_at") @db.Timestamptz(6)
@@ -5221,4 +5229,35 @@ model RecoHiddenProduct {
 
   @@map("hidden_product")
   @@schema("reco")
+}
+
+/// plan/54 SR-T12 / SR4: server-backed wishlist item for signed-in buyers.
+model WishlistItem {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  accountId String   @map("account_id") @db.Uuid
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  productId String   @map("product_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([accountId, productId])
+  @@index([accountId, createdAt])
+  @@map("wishlist_item")
+  @@schema("identity")
+}
+
+/// plan/54 SR-T22 / SRS: category/brand size charts edited by staff.
+model SizeChart {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  categoryId String   @map("category_id") @db.Uuid
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  brandId    String?  @map("brand_id") @db.Uuid
+  titleI18n  Json     @map("title_i18n")
+  unit       String   @default("in") @db.VarChar(4)
+  rowsJson   Json     @map("rows_json")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([categoryId, brandId])
+  @@map("size_chart")
+  @@schema("catalog")
 }

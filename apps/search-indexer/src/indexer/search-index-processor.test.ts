@@ -40,7 +40,7 @@ describe('search-index-processor', () => {
     mockPrisma = {
       variant: {
         findUnique: vi.fn(),
-        findMany: vi.fn(),
+        findMany: vi.fn().mockResolvedValue([]),
       } as object as PrismaClient['variant'],
       product: {
         findUnique: vi.fn(),

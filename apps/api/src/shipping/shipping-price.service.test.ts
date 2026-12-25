@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ShippingZone } from '@shopnetic/db';
-import { ShippingQuote } from './shipping-price.service.js';
+import { ShippingPriceService, ShippingQuote } from './shipping-price.service.js';
 
 const zone = (patch: Partial<ShippingZone> = {}): ShippingZone => ({
   id: '00000000-0000-4000-8000-000000000001',
@@ -52,5 +52,44 @@ describe('ShippingQuote', () => {
       fullFeeMinor: 0,
       deliverBy: null,
     });
+  });
+});
+
+describe('ShippingPriceService.estimateForPostalCode (plan/54 SR-D13)', () => {
+  const service = (zones: ShippingZone[]) =>
+    new ShippingPriceService({
+      shippingZone: { findMany: vi.fn().mockResolvedValue(zones) },
+      platformShipping: { findUniqueOrThrow: vi.fn().mockResolvedValue({ defaultWeightG: 500 }) },
+    } as never);
+  const rest = zone({ id: 'z-rest', isRest: true, daysMin: 2, daysMax: 5 });
+  const alaska = zone({ isRest: false, states: ['AK'], daysMin: 6, daysMax: 10 });
+
+  it('finds a zone set by state from the ZIP code alone', async () => {
+    const svc = service([alaska, rest]);
+    expect(await svc.estimateForPostalCode('99501')).toMatchObject({ delivers: true, daysMax: 10 });
+    expect(await svc.estimateForPostalCode('10001-1234')).toMatchObject({
+      postalCode: '10001',
+      delivers: true,
+      daysMax: 5,
+    });
+  });
+
+  it('a ZIP prefix zone wins over a state zone', async () => {
+    const anchorage = zone({ isRest: false, zipPrefixes: ['995'], daysMin: 1, daysMax: 3 });
+    expect(await service([alaska, anchorage, rest]).estimateForPostalCode('99501')).toMatchObject({
+      daysMax: 3,
+    });
+  });
+
+  it('says so where nothing is delivered: a closed zone, a territory, military mail', async () => {
+    const svc = service([{ ...alaska, delivers: false }, rest]);
+    for (const zip of ['99501', '00901', '09012'])
+      expect(await svc.estimateForPostalCode(zip)).toEqual({
+        postalCode: zip,
+        delivers: false,
+        daysMin: null,
+        daysMax: null,
+        feeMinor: null,
+      });
   });
 });

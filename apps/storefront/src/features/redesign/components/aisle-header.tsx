@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { ShoppingBag, User } from 'lucide-react';
+import { ShoppingBag } from 'lucide-react';
 import type { CategoryItem } from '@/features/catalog/api';
+import { AccountMenu } from '@/features/header/components/account-menu';
+import { BuyerNotificationBell } from '@/features/header/components/buyer-notification-bell';
 import { curatedRoots } from '@/config/nav';
 import { localized } from '@/lib/localized';
 import { aisleClassName, resolveAisleColor } from '../aisle-palette';
@@ -17,10 +19,10 @@ interface AisleHeaderProps {
 }
 
 /**
- * Redesigned sticky header (plan/54 SR1).
- * Keeps today's Shopnetic logo (SR-D7), adds full-width `/` search dialog,
- * visitor ZIP code picker (SR-D13), wishlist badge (SR-D11), theme toggle,
- * cart drawer, and colour-coded department aisle links + "All departments" (SR-D10).
+ * Redesigned sticky header (plan/54 SR1, REPORT Must-fix 1 & 7).
+ * Keeps today's Shopnetic logo (SR-D7), the real AccountMenu (with sign-out)
+ * and BuyerNotificationBell, plus ZIP code, wishlist badge, theme toggle,
+ * cart drawer, and colour-coded department aisle links.
  */
 export async function AisleHeader({ categories, locale }: AisleHeaderProps) {
   const t = await getTranslations('common');
@@ -61,19 +63,13 @@ export async function AisleHeader({ categories, locale }: AisleHeaderProps) {
             <AisleThemeToggle />
           </div>
           <AisleHeaderWishlistLink locale={locale} />
-          <Link
-            href={`/${locale}/account`}
-            aria-label="Account"
-            title="Account"
-            className="aisle-ic"
-          >
-            <User className="size-5" aria-hidden="true" />
-          </Link>
+          <AccountMenu locale={locale} />
+          <BuyerNotificationBell locale={locale} />
           <AisleCartDrawer locale={locale} />
         </div>
       </div>
 
-      {/* Department aisle strip (SR-D10: five aisles + "All departments") */}
+      {/* Department aisle strip (SR-D10: curated aisles + Brands + All departments; no fake flash sale link) */}
       <nav aria-label={t('header.categoryNav')} className="aisle-nav-strip">
         {curated.map((c, idx) => {
           const token = resolveAisleColor({ slug: c.slug, fallbackIndex: idx });
@@ -83,12 +79,6 @@ export async function AisleHeader({ categories, locale }: AisleHeaderProps) {
             </Link>
           );
         })}
-        <Link
-          href={`/${locale}/search?sortBy=price_asc&inStockOnly=true`}
-          className="aisle-nav-plain"
-        >
-          Flash sale
-        </Link>
         <Link href={`/${locale}/brands`} className="aisle-nav-plain">
           Brands
         </Link>

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { usStateSchema } from './address.js';
+import { POSTAL_CODE_US_REGEX, usStateSchema } from './address.js';
 
 /** Same bounds as the `orders.platform_shipping` and `shipping.zone` CHECK constraints. */
 export const SHIPPING_FLAT_RATE_MAX_MINOR = 100_000; // $1,000.00
@@ -215,3 +215,33 @@ export function formatDeliverBy(date: string, locale: string): string {
     timeZone: 'UTC',
   }).format(new Date(`${date}T00:00:00Z`));
 }
+
+/** A visitor's ZIP code for a delivery estimate without signing in (plan/54 SR-D13). */
+export const zipCodeSchema = z
+  .string()
+  .trim()
+  .regex(POSTAL_CODE_US_REGEX)
+  .refine((v) => !v.startsWith('00000'));
+
+export const zipEstimateQuerySchema = z.object({ postalCode: zipCodeSchema });
+
+/** Days and fee are `null` where we do not deliver. */
+export const zipEstimateSchema = z.discriminatedUnion('delivers', [
+  z.object({
+    postalCode: z.string(),
+    delivers: z.literal(true),
+    daysMin: z.number().int(),
+    daysMax: z.number().int(),
+    feeMinor: z.number().int().nonnegative(),
+  }),
+  z.object({
+    postalCode: z.string(),
+    delivers: z.literal(false),
+    daysMin: z.null(),
+    daysMax: z.null(),
+    feeMinor: z.null(),
+  }),
+]);
+export type ZipEstimate = z.infer<typeof zipEstimateSchema>;
+
+export const zipEstimateEnvelopeSchema = z.object({ data: zipEstimateSchema });

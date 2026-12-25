@@ -117,9 +117,6 @@ export default async function BrandDetailPage({ params, searchParams }: Props) {
 
   const aisles = await isAislesEnabled();
   if (aisles) {
-    const minRatingRaw = Number(
-      Array.isArray(rawParams.minRating) ? rawParams.minRating[0] : rawParams.minRating,
-    );
     return (
       <>
         <JsonLd data={brandLd} />
@@ -131,7 +128,6 @@ export default async function BrandDetailPage({ params, searchParams }: Props) {
           basePath={basePath}
           params={{ ...listingParams, brands: [brand.slug] }}
           categoryToken={resolveAisleColor({ slug: brand.slug })}
-          minRating={Number.isFinite(minRatingRaw) ? minRatingRaw : undefined}
         />
       </>
     );

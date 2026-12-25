@@ -34,18 +34,19 @@ interface RawCategory {
   media_rules?: Category['mediaRules'];
   tax_code: string | null;
   changed_mind_returnable: boolean | null;
+  color_token: string | null;
   created_at: Date;
   updated_at: Date;
   deleted_at: Date | null;
 }
 
 const COLUMNS = `id, parent_id, slug, name_i18n, path::text AS path, position, is_active,
-        brand_requirement, media_rules, tax_code, changed_mind_returnable, created_at, updated_at, deleted_at`;
+        brand_requirement, media_rules, tax_code, changed_mind_returnable, color_token, created_at, updated_at, deleted_at`;
 /** Same columns as `COLUMNS`, `c.`-prefixed — for a query that joins `catalog.category c`
  * against something else (the ranked-flat-view CTE below), where bare column names would
  * be ambiguous against the other side of the join. */
 const COLUMNS_C = `c.id, c.parent_id, c.slug, c.name_i18n, c.path::text AS path, c.position,
-        c.is_active, c.brand_requirement, c.media_rules, c.tax_code, c.changed_mind_returnable, c.created_at, c.updated_at,
+        c.is_active, c.brand_requirement, c.media_rules, c.tax_code, c.changed_mind_returnable, c.color_token, c.created_at, c.updated_at,
         c.deleted_at`;
 
 /** ltree label = the uuid with dashes stripped (32 hex chars — a valid label). */
@@ -277,6 +278,7 @@ export class CategoryService {
             ...(input.changedMindReturnable !== undefined
               ? { changedMindReturnable: input.changedMindReturnable }
               : {}),
+            ...(input.colorToken !== undefined ? { colorToken: input.colorToken } : {}),
           },
         });
         const path = parent ? `${parent.path}.${label(row.id)}` : label(row.id);
@@ -366,6 +368,9 @@ export class CategoryService {
       input.changedMindReturnable !== current.changed_mind_returnable
     ) {
       data.changedMindReturnable = input.changedMindReturnable;
+    }
+    if (input.colorToken !== undefined && input.colorToken !== current.color_token) {
+      data.colorToken = input.colorToken;
     }
 
     // No-op check: if nothing changed and no reparent requested, skip DB write, outbox, and audit
@@ -827,6 +832,7 @@ function raw(row: {
   mediaRules?: unknown;
   taxCode: string | null;
   changedMindReturnable: boolean | null;
+  colorToken: string | null;
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
@@ -843,6 +849,7 @@ function raw(row: {
     media_rules: (row.mediaRules as Category['mediaRules']) ?? null,
     tax_code: row.taxCode,
     changed_mind_returnable: row.changedMindReturnable,
+    color_token: row.colorToken,
     created_at: row.createdAt,
     updated_at: row.updatedAt,
     deleted_at: row.deletedAt,
@@ -863,6 +870,14 @@ function toView(r: RawCategory): Category {
     mediaRules: r.media_rules ?? null,
     taxCode: r.tax_code,
     changedMindReturnable: r.changed_mind_returnable ?? null,
+    colorToken:
+      r.color_token === 'kitchen' ||
+      r.color_token === 'home' ||
+      r.color_token === 'tech' ||
+      r.color_token === 'sport' ||
+      r.color_token === 'style'
+        ? r.color_token
+        : null,
     archivedAt: r.deleted_at ? r.deleted_at.toISOString() : null,
     createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at.toISOString(),

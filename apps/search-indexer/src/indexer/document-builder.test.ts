@@ -3,6 +3,7 @@ import type { PrismaClient } from '@shopnetic/db';
 import {
   bestOfferPerSeller,
   buildSearchDocumentForVariant,
+  computeWeightedRating,
   descriptionText,
 } from './document-builder.js';
 
@@ -25,6 +26,7 @@ describe('document-builder', () => {
     const variantId = '018f0000-0000-7000-8000-000000000011';
     const mockPrisma = {
       variant: {
+        findMany: vi.fn().mockResolvedValue([]),
         findUnique: vi.fn().mockResolvedValue({
           id: variantId,
           skuCode: 'KEY-1',
@@ -88,6 +90,10 @@ describe('document-builder', () => {
   it('builds full SearchDocument with buybox and attributes', async () => {
     const mockPrisma = {
       variant: {
+        findMany: vi.fn().mockResolvedValue([
+          { id: 'v-1', optionValues: [{ optionValue: { swatchHex: '#000000' } }] },
+          { id: 'v-2', optionValues: [{ optionValue: { swatchHex: '#ffffff' } }] },
+        ]),
         findUnique: vi.fn().mockResolvedValue({
           id: '018f0000-0000-7000-8000-000000000001',
           skuCode: 'VAR-123',
@@ -290,6 +296,7 @@ describe('document-builder', () => {
       };
       const prisma = {
         variant: {
+          findMany: vi.fn().mockResolvedValue([]),
           findUnique: vi.fn().mockResolvedValue({
             id: 'var-1',
             status: 'active',
@@ -374,6 +381,7 @@ describe('document-builder', () => {
   it('ignores expired sales and treats them as regular prices', async () => {
     const mockPrisma = {
       variant: {
+        findMany: vi.fn().mockResolvedValue([]),
         findUnique: vi.fn().mockResolvedValue({
           id: 'var-1',
           skuCode: 'SKU-1',
@@ -448,6 +456,7 @@ describe('document-builder', () => {
   it('reverts buyBoxPriceMinor, buyBoxWinnerOfferId, and priceRangeMinor when buybox row reflects an expired sale', async () => {
     const mockPrisma = {
       variant: {
+        findMany: vi.fn().mockResolvedValue([]),
         findUnique: vi.fn().mockResolvedValue({
           id: 'var-expired',
           status: 'active',
@@ -520,6 +529,10 @@ describe('document-builder', () => {
     const endsAt = new Date('2099-12-14T00:00:00.000Z');
     const mockPrisma = {
       variant: {
+        findMany: vi.fn().mockResolvedValue([
+          { id: 'v-1', optionValues: [{ optionValue: { swatchHex: '#000000' } }] },
+          { id: 'v-2', optionValues: [{ optionValue: { swatchHex: '#ffffff' } }] },
+        ]),
         findUnique: vi.fn().mockResolvedValue({
           id: '018f0000-0000-7000-8000-000000000001',
           skuCode: 'VAR-123',
@@ -672,5 +685,73 @@ describe('descriptionText', () => {
     expect(descriptionText('<p>Rugged</p>')).toBe('Rugged');
     expect(descriptionText({ type: 'nope' })).toBe('');
     expect(descriptionText(undefined)).toBe('');
+  });
+});
+
+describe('computeWeightedRating (REPORT N2)', () => {
+  it('ranks many strong reviews above a single 5-star review', () => {
+    const oneFiveStar = computeWeightedRating(5.0, 1);
+    const twentyGood = computeWeightedRating(4.8, 20);
+    expect(oneFiveStar).toBeLessThan(twentyGood);
+    expect(computeWeightedRating(0, 0)).toBe(0);
+  });
+});
+
+describe('redesign document fields (REPORT N1)', () => {
+  it('populates secondaryImageUrl, swatchHexes, variantCount, and categoryColorToken', async () => {
+    const mockPrisma = {
+      variant: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'v1',
+          skuCode: 'TEE-BLK',
+          status: 'active',
+          deletedAt: null,
+          createdAt: new Date('2026-01-01T00:00:00Z'),
+          updatedAt: new Date('2026-01-02T00:00:00Z'),
+          product: {
+            id: 'p1',
+            slug: 'tee',
+            status: 'active',
+            deletedAt: null,
+            kind: 'physical',
+            titleI18n: { en: 'Tee' },
+            descriptionI18n: { en: '' },
+            ratingAvg: 4.8,
+            ratingCount: 20,
+            categoryId: 'c1',
+            category: { slug: 'fashion', nameI18n: { en: 'Fashion' }, colorToken: 'style' },
+            brand: null,
+          },
+          optionValues: [],
+        }),
+        findMany: vi.fn().mockResolvedValue([
+          { id: 'v1', optionValues: [{ optionValue: { swatchHex: '#111111' } }] },
+          { id: 'v2', optionValues: [{ optionValue: { swatchHex: '#ff0000' } }] },
+          { id: 'v3', optionValues: [{ optionValue: { swatchHex: '#111111' } }] },
+        ]),
+      },
+      offer: { findMany: vi.fn().mockResolvedValue([]) },
+      seller: { findMany: vi.fn().mockResolvedValue([]) },
+      volumePrice: { findMany: vi.fn().mockResolvedValue([]) },
+      campaignEntry: { findMany: vi.fn().mockResolvedValue([]) },
+      buybox: { findUnique: vi.fn().mockResolvedValue(null) },
+      mediaAsset: {
+        findMany: vi.fn().mockResolvedValue([
+          { id: 'm1', fileKey: 'products/tee-1.webp', tags: [] },
+          { id: 'm2', fileKey: 'products/tee-2.webp', tags: [] },
+        ]),
+      },
+      $queryRawUnsafe: vi.fn().mockResolvedValue([{ slug: 'fashion', color_token: 'style' }]),
+    } as object as PrismaClient;
+
+    const doc = await buildSearchDocumentForVariant(mockPrisma, 'v1', {
+      storagePublicBaseUrl: 'https://cdn.shopnetic.test/uploads',
+    });
+    expect(doc?.primaryImageUrl).toBe('https://cdn.shopnetic.test/uploads/products/tee-1.webp');
+    expect(doc?.secondaryImageUrl).toBe('https://cdn.shopnetic.test/uploads/products/tee-2.webp');
+    expect(doc?.swatchHexes).toEqual(['#111111', '#ff0000']);
+    expect(doc?.variantCount).toBe(3);
+    expect(doc?.categoryColorToken).toBe('style');
+    expect(doc?.weightedRating).toBeCloseTo(4.533, 2);
   });
 });

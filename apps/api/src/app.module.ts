@@ -29,6 +29,7 @@ import { BuyersModule } from './buyers/buyers.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
 import { CampaignsModule } from './campaigns/campaigns.module.js';
+import { WishlistModule } from './wishlist/wishlist.module.js';
 import { HealthController } from './health/health.controller.js';
 import { CorrelationMiddleware } from './common/correlation.middleware.js';
 
@@ -69,6 +70,7 @@ import { CorrelationMiddleware } from './common/correlation.middleware.js';
     ReportsModule,
     MessagingModule,
     CampaignsModule,
+    WishlistModule,
   ],
   controllers: [HealthController],
 })

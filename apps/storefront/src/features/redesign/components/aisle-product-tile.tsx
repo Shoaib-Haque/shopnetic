@@ -9,6 +9,7 @@ import {
 } from '../aisle-palette';
 import { AislePrice } from './aisle-price';
 import { AisleQuickAdd } from './aisle-quick-add';
+import { AisleSafeImage } from './aisle-safe-image';
 import { AisleWishlistHeart } from './aisle-wishlist-heart';
 import { CampaignCountdown } from '@/features/campaigns/campaign-countdown';
 
@@ -51,9 +52,14 @@ export function AisleProductTile({
   const token =
     aisle ??
     resolveAisleColor({
+      colorToken: product.categoryColorToken ?? undefined,
       categoryPath: product.categoryPath,
     });
   const deptLabel = aisleShortLabel(token);
+  const effectiveAltImage = altImageUrl ?? product.secondaryImageUrl ?? null;
+  const effectiveSwatches =
+    Array.isArray(swatches) && swatches.length > 0 ? swatches : product.swatchHexes;
+  const effectiveVariantCount = variantCount ?? product.variantCount;
   const priceMinor = product.buyBoxPriceMinor ?? product.priceRangeMinor.min ?? null;
   const listPriceMinor = product.buyBoxListPriceMinor ?? null;
   const currency = product.buyBoxCurrency || 'USD';
@@ -65,9 +71,10 @@ export function AisleProductTile({
     product.isDigital ||
     product.productKind === 'digital_file' ||
     product.productKind === 'digital_key';
-  const showSwatches = Array.isArray(swatches) && swatches.length > 0;
-  const visibleSwatches = showSwatches ? swatches.slice(0, 5) : [];
-  const extraSwatches = showSwatches && swatches.length > 5 ? swatches.length - 5 : 0;
+  const showSwatches = Array.isArray(effectiveSwatches) && effectiveSwatches.length > 0;
+  const visibleSwatches = showSwatches ? effectiveSwatches.slice(0, 5) : [];
+  const extraSwatches =
+    showSwatches && effectiveSwatches.length > 5 ? effectiveSwatches.length - 5 : 0;
 
   return (
     <article
@@ -95,6 +102,7 @@ export function AisleProductTile({
       {/* Wishlist heart (SR-D11) */}
       <AisleWishlistHeart
         entry={{
+          productId: product.productId,
           slug: product.slug,
           title: product.title,
           imageUrl: product.primaryImageUrl ?? null,
@@ -106,24 +114,22 @@ export function AisleProductTile({
       />
 
       {/* Image stage */}
-      <div className={cn('aisle-tile-im', altImageUrl && 'has-alt')}>
+      <div className={cn('aisle-tile-im', effectiveAltImage && 'has-alt')}>
         {product.primaryImageUrl ? (
           <>
-            <img
+            <AisleSafeImage
               src={product.primaryImageUrl}
               alt={product.title}
               loading={priority ? 'eager' : 'lazy'}
               fetchPriority={priority ? 'high' : 'auto'}
-              decoding="async"
               className="main-img"
             />
-            {altImageUrl ? (
-              <img
-                src={altImageUrl}
+            {effectiveAltImage ? (
+              <AisleSafeImage
+                src={effectiveAltImage}
                 alt=""
-                aria-hidden="true"
+                ariaHidden
                 loading="lazy"
-                decoding="async"
                 className="alt-img"
               />
             ) : null}
@@ -228,7 +234,7 @@ export function AisleProductTile({
             title={product.title}
             inStock={product.inStock}
             offerId={product.buyBoxWinnerOfferId}
-            variantCount={variantCount}
+            variantCount={effectiveVariantCount}
           />
         </div>
       </div>

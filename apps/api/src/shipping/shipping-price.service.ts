@@ -2,10 +2,12 @@ import { Injectable } from '@nestjs/common';
 import {
   deliverByDate,
   resolveZone,
+  stateForZip,
   totalWeightG,
   zonePrice,
   type CartShipping,
   type DeliveryEstimate,
+  type ZipEstimate,
 } from '@shopnetic/contracts';
 import type { ShippingZone } from '@shopnetic/db';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -108,16 +110,18 @@ export class ShippingPriceService {
   }
 
   /**
-   * Public visitor delivery estimate by postal/ZIP code (plan/54 SR-D13, SR-T19).
-   * Returns zone delivery window and estimated base fee (using default item weight).
+   * Estimate for a visitor who only gave a ZIP code (plan/54 SR-D13, SR-T19), for one parcel of
+   * the default item weight. The state comes from the ZIP code, so zones set by state count too.
    */
-  async estimateForPostalCode(postalCode: string): Promise<{
-    postalCode: string;
-    delivers: boolean;
-    daysMin: number;
-    daysMax: number;
-    feeMinor: number;
-  }> {
+  async estimateForPostalCode(postalCode: string): Promise<ZipEstimate> {
+    const zip = postalCode.trim().slice(0, 5);
+    const noDelivery: ZipEstimate = {
+      postalCode: zip,
+      delivers: false,
+      daysMin: null,
+      daysMax: null,
+      feeMinor: null,
+    };
     const [zones, settings] = await Promise.all([
       this.liveZones(),
       this.prisma.platformShipping.findUniqueOrThrow({
@@ -125,16 +129,17 @@ export class ShippingPriceService {
         select: { defaultWeightG: true },
       }),
     ]);
-    const zone = resolveZone({ state: '', postalCode }, zones);
-    const { feeMinor } = zone.delivers
-      ? zonePrice(zone, settings.defaultWeightG, 0n)
-      : { feeMinor: 0n };
+    // Territories and military mail: checkout takes no such address.
+    const state = stateForZip(zip);
+    if (!state) return noDelivery;
+    const zone = resolveZone({ state, postalCode: zip }, zones);
+    if (!zone.delivers) return noDelivery;
     return {
-      postalCode,
-      delivers: zone.delivers,
+      postalCode: zip,
+      delivers: true,
       daysMin: zone.daysMin,
       daysMax: zone.daysMax,
-      feeMinor: Number(feeMinor),
+      feeMinor: Number(zonePrice(zone, settings.defaultWeightG, 0n).feeMinor),
     };
   }
 

@@ -115,6 +115,8 @@ export const createCategoryRequestSchema = z.object({
   taxCode: taxCodeSchema.nullable().optional(),
   /** plan/47 RT-T4: null = inherit from parent (root default true). */
   changedMindReturnable: z.boolean().nullable().optional(),
+  /** plan/54 SR-T3: palette token name ('kitchen' | 'home' | 'tech' | 'sport' | 'style'). */
+  colorToken: z.enum(['kitchen', 'home', 'tech', 'sport', 'style']).nullable().optional(),
 });
 export type CreateCategoryRequest = z.infer<typeof createCategoryRequestSchema>;
 
@@ -134,6 +136,7 @@ export const updateCategoryRequestSchema = z
     mediaRules: categoryMediaRulesSchema.nullable().optional(),
     taxCode: taxCodeSchema.nullable(),
     changedMindReturnable: z.boolean().nullable(),
+    colorToken: z.enum(['kitchen', 'home', 'tech', 'sport', 'style']).nullable(),
   })
   .partial()
   .extend({
@@ -184,6 +187,8 @@ export const categorySchema = z.object({
   taxCode: z.string().nullable(),
   /** plan/47 RT-T4: own changed-mind returnable flag; null = inherited (root default true). */
   changedMindReturnable: z.boolean().nullable().optional(),
+  /** plan/54 SR-T3: palette token name ('kitchen' | 'home' | 'tech' | 'sport' | 'style'). */
+  colorToken: z.enum(['kitchen', 'home', 'tech', 'sport', 'style']).nullable().optional(),
   /** Soft-delete marker. `null` = live; an ISO timestamp = archived. */
   archivedAt: z.string().nullable(),
   createdAt: z.string(),
