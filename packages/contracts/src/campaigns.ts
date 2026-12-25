@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { localizedTextSchema } from './catalog.js';
+import { productDepartmentSchema } from './product-department.js';
 
 // Platform campaigns and flash sales (plan/49). Slot contracts come with their screens in CM4.
 
@@ -399,6 +400,8 @@ export const publicCampaignProductSchema = z.object({
   brandName: z.string().nullable().default(null),
   brandSlug: z.string().nullable().default(null),
   primaryImageUrl: z.string().nullable().default(null),
+  /** Top-level department, for its colour. */
+  department: productDepartmentSchema.nullable().optional(),
   priceMinor: z.number().int().nonnegative(),
   listPriceMinor: z.number().int().nonnegative().nullable().default(null),
   currency: z.string(),

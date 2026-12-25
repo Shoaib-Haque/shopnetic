@@ -334,6 +334,8 @@
     "campaigns": {
       "metaTitle": "{name} | Shopnetic",
       "metaDescriptionFallback": "Shop deals in {name} on Shopnetic.",
+      "liveFlash": "Flash sale · live now",
+      "liveEvent": "Event · live now",
       "countdown": {
         "endsIn": "Ends in {time}",
         "flashEndsIn": "Flash sale ends in {time}",

@@ -512,6 +512,8 @@ describe.runIf(RUN_INTEGRATION)('CM3a Landing API & Price State (integration)', 
     );
     expect(byParent.totalCount).toBe(1);
     expect(byParent.products[0]!.productId).toBe(o1.productId);
+    // Its top-level department, for the tile colour (plan/54 SR-P3).
+    expect(byParent.products[0]!.department?.slug).toBe(parentCatSlug);
 
     // Sorts: discount_desc vs price_desc
     const descSort = await storefrontCampaigns.getPublicCampaignProducts(

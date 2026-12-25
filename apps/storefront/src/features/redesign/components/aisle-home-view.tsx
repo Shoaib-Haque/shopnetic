@@ -14,10 +14,9 @@ import { aisleClassName, resolveAisleColor, type AisleColorToken } from '../aisl
 import type { DepartmentMenu } from '../department-menu';
 import { AisleDepartments } from './aisle-departments';
 import { AisleRail } from './aisle-rail';
-import { AisleSafeImage } from './aisle-safe-image';
 import { AisleHall, type AisleHallPanel } from './aisle-hall';
+import { AisleCampaignTile } from './aisle-campaign-tile';
 import { AisleClock } from './aisle-clock';
-import { AislePrice } from './aisle-price';
 import { AisleProductTile } from './aisle-product-tile';
 import { HomePersonalRails } from '@/features/reco/components/home-personal-rails';
 
@@ -265,47 +264,9 @@ export async function AisleHomeView({
             role="group"
             aria-label={t('home.flashLabel')}
           >
-            {liveFlash.products.slice(0, 10).map((p) => {
-              const title = localized(p.titleI18n, locale, p.slug);
-              const hasSale = p.listPriceMinor !== null && p.listPriceMinor > p.priceMinor;
-              const discountPct =
-                hasSale && p.listPriceMinor
-                  ? Math.max(
-                      1,
-                      Math.round(((p.listPriceMinor - p.priceMinor) / p.listPriceMinor) * 100),
-                    )
-                  : 0;
-              return (
-                <article
-                  key={`flash-${p.productId}-${p.variantId}`}
-                  className="aisle-tile a-kitchen"
-                >
-                  {p.campaignSoldOut ? (
-                    <span className="aisle-off">{t('card.outOfStock')}</span>
-                  ) : discountPct > 0 ? (
-                    <span className="aisle-off">&minus;{discountPct}%</span>
-                  ) : null}
-                  <div className="aisle-tile-im">
-                    {p.primaryImageUrl ? (
-                      <AisleSafeImage src={p.primaryImageUrl} alt={title} className="main-img" />
-                    ) : null}
-                  </div>
-                  <div className="aisle-tile-body flex flex-1 flex-col">
-                    <h3 className="aisle-tile-tt">
-                      <Link href={`/${locale}/p/${p.slug}`}>{title}</Link>
-                    </h3>
-                    <div className="aisle-tile-row">
-                      <AislePrice
-                        amountMinor={p.priceMinor}
-                        compareAtMinor={hasSale ? p.listPriceMinor : null}
-                        currency={p.currency}
-                        size="md"
-                      />
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+            {liveFlash.products.slice(0, 10).map((p) => (
+              <AisleCampaignTile key={p.productId} product={p} locale={locale} />
+            ))}
           </div>
         </section>
       ) : null}

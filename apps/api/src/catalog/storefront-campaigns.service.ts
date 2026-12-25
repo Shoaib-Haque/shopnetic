@@ -18,6 +18,7 @@ import { AppError } from '../common/app-error.js';
 import { publicMediaUrl } from '../common/media-url.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { loadProductDepartments } from './product-department.js';
 
 function textOf(value: unknown, fallbackSlug: string): LocalizedText {
   const parsed = localizedTextSchema.safeParse(value);
@@ -400,6 +401,11 @@ export class StorefrontCampaignsService {
       }
     }
 
+    const departments = await loadProductDepartments(
+      this.prisma,
+      slice.map((p) => p.productId),
+    );
+
     const products: PublicCampaignProduct[] = slice.map((p) => ({
       productId: p.productId,
       slug: p.slug,
@@ -408,6 +414,7 @@ export class StorefrontCampaignsService {
       brandName: p.brandName,
       brandSlug: p.brandSlug,
       primaryImageUrl: imageByProduct.get(p.productId) ?? null,
+      department: departments.get(p.productId) ?? null,
       priceMinor: Number(p.priceMinor),
       listPriceMinor: p.listPriceMinor !== null ? Number(p.listPriceMinor) : null,
       currency: p.currency,

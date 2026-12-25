@@ -103,7 +103,7 @@ export default async function CampaignLandingPage({ params, searchParams }: Prop
     ...(campaign.bannerUrl ? { image: campaign.bannerUrl } : {}),
   };
 
-  const aisles = await isAislesEnabled();
+  const [aisles, t] = await Promise.all([isAislesEnabled(), getTranslations('catalog.campaigns')]);
   // Only replace the live hero banner; scheduled/ended campaigns keep CampaignLandingView
   // (RemindMeButton, start/end dates, and explanations — REPORT Must-fix 7).
   if (aisles && campaign.status === 'live') {
@@ -114,7 +114,7 @@ export default async function CampaignLandingPage({ params, searchParams }: Prop
           <div className="flex flex-wrap items-end justify-between gap-8">
             <div>
               <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-xs font-semibold uppercase tracking-[0.06em] text-white">
-                {campaign.type === 'flash' ? 'Flash sale' : 'Event'} &middot; {campaign.status}
+                {t(campaign.type === 'flash' ? 'liveFlash' : 'liveEvent')}
               </span>
               <h1 className="aisle-heading mt-4 text-[clamp(2.6rem,6vw,5.2rem)] text-white">
                 {title}
@@ -131,8 +131,11 @@ export default async function CampaignLandingPage({ params, searchParams }: Prop
         </section>
 
         <div className="px-[var(--gut)] py-8">
-          <Suspense key={JSON.stringify(parsedQuery)} fallback={<CampaignProductsSkeleton />}>
-            <LiveProducts campaign={campaign} locale={locale} query={parsedQuery} />
+          <Suspense
+            key={JSON.stringify(parsedQuery)}
+            fallback={<CampaignProductsSkeleton aisles />}
+          >
+            <LiveProducts campaign={campaign} locale={locale} query={parsedQuery} aisles />
           </Suspense>
         </div>
       </main>
@@ -158,10 +161,12 @@ async function LiveProducts({
   campaign,
   locale,
   query,
+  aisles = false,
 }: {
   campaign: PublicCampaignDetail;
   locale: string;
   query: PublicCampaignProductsQuery;
+  aisles?: boolean;
 }) {
   const { category, sort } = query;
   const response = await fetchPublicCampaignProducts(campaign.slug, query);
@@ -173,6 +178,7 @@ async function LiveProducts({
       locale={locale}
       activeCategory={category}
       activeSort={sort}
+      aisles={aisles}
       pagination={
         response.totalPages > 1 ? (
           <Pagination

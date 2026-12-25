@@ -392,6 +392,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A24 | Cart, checkout, account, orders, points, wallet, messages, notifications, sign-in at 390 and 1440, light and dark | Ink pill buttons, teal links, boxes with a visible edge, one page title, no sideways scroll |
 | A25 | Order with one delivered item on a 360 px phone | Price, "Buy again" and "Write a Product Review" all on the screen; the order number stays on one line |
 | A26 | Cart, slide-over cart, checkout, confirmation, order page and order list with products of three departments | Each picture on its department's colour, the name written above the title; the list uses the department with most items |
+| A27 | Live flash sale with products of three departments, on home and on its own page; one deal sold out; products slow, then failing | Each tile in its department's colour with name, discount and claimed bar; the sold-out deal says so; tile skeletons, then "We couldn't load this campaign" with Try again |
 
 ### Group B: Buying
 
@@ -533,3 +534,6 @@ SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in 
   name and its error is announced.
 - 2026-12-25 — Size guide fix: the table is chosen from whole words of the category (`sizeKindOf`). Before,
   "laptops" matched "top" and laptops, watches and bags offered a clothing table (test B12).
+- 2026-12-25 — Campaign tiles: `AisleCampaignTile` on the flash row of home (all were kitchen yellow) and on the
+  live campaign page (old cards until now); the API sends `department` per product. Scheduled, ended and
+  failed campaign pages got a `<main>`. Test A27 added.

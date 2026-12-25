@@ -9,8 +9,12 @@ import type {
 import { EmptyState, Skeleton, Surface, buttonVariants, cn } from '@shopnetic/ui';
 import { ProductTile } from '@/features/catalog/components/product-card';
 import { LISTING_GRID_CLASS } from '@/features/catalog/listing/grid';
-import { ProductCardSkeleton } from '@/features/catalog/listing/listing-skeleton';
+import {
+  AisleTileSkeleton,
+  ProductCardSkeleton,
+} from '@/features/catalog/listing/listing-skeleton';
 import { SortSelect } from '@/features/catalog/listing/sort-select';
+import { AisleCampaignTile } from '@/features/redesign/components/aisle-campaign-tile';
 import { localized } from '@/lib/localized';
 import { CampaignCountdown } from './campaign-countdown';
 import { RemindMeButton } from './remind-me-button';
@@ -44,7 +48,7 @@ export function CampaignLandingView({ campaign, locale, children }: CampaignLand
   const mobileSrc = campaign.bannerMobileUrl ?? campaign.bannerUrl;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 py-6 sm:px-6">
+    <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 py-6 sm:px-6">
       <header className="overflow-hidden rounded-card bg-surface shadow-1">
         {hasBanner && desktopSrc && (
           <picture className="block w-full bg-surface-sunken">
@@ -128,7 +132,7 @@ export function CampaignLandingView({ campaign, locale, children }: CampaignLand
       )}
 
       {children}
-    </div>
+    </main>
   );
 }
 
@@ -139,6 +143,8 @@ export interface CampaignProductsProps {
   activeCategory: string;
   activeSort: PublicCampaignSort;
   pagination?: ReactNode;
+  /** Colour tiles of the redesign (plan/54). */
+  aisles?: boolean;
 }
 
 /** Category filter, sort and product grid of a live campaign. */
@@ -149,6 +155,7 @@ export function CampaignProducts({
   activeCategory,
   activeSort,
   pagination,
+  aisles = false,
 }: CampaignProductsProps) {
   const t = useTranslations('catalog.campaigns');
   const title = localized(campaign.name, locale, campaign.slug);
@@ -222,35 +229,39 @@ export function CampaignProducts({
 
       {productsResponse.products.length > 0 ? (
         <>
-          <ul className={LISTING_GRID_CLASS}>
+          <ul className={aisles ? 'aisle-quilt aisle-quilt-gap' : LISTING_GRID_CLASS}>
             {productsResponse.products.map((p, i) => (
               <li key={p.productId}>
-                <ProductTile
-                  locale={locale}
-                  priority={i < 4}
-                  data={{
-                    slug: p.slug,
-                    title: localized(p.titleI18n, locale, p.slug),
-                    brandName: p.brandName,
-                    brandSlug: p.brandSlug,
-                    imageUrl: p.primaryImageUrl,
-                    priceMinor: p.priceMinor,
-                    listPriceMinor: p.listPriceMinor,
-                    currency: p.currency,
-                    inStock: p.inStock,
-                    ratingAvg: p.ratingAvg,
-                    ratingCount: p.ratingCount,
-                    sellerLine: null,
-                    campaign: {
-                      name: p.campaignName,
-                      soldOut: p.campaignSoldOut,
-                      type: p.campaignType,
-                      endsAt: p.campaignEndsAt,
-                      dealClaimedPct: p.dealClaimedPct,
-                      showClaimedPct: true,
-                    },
-                  }}
-                />
+                {aisles ? (
+                  <AisleCampaignTile product={p} locale={locale} priority={i < 4} showClaimed />
+                ) : (
+                  <ProductTile
+                    locale={locale}
+                    priority={i < 4}
+                    data={{
+                      slug: p.slug,
+                      title: localized(p.titleI18n, locale, p.slug),
+                      brandName: p.brandName,
+                      brandSlug: p.brandSlug,
+                      imageUrl: p.primaryImageUrl,
+                      priceMinor: p.priceMinor,
+                      listPriceMinor: p.listPriceMinor,
+                      currency: p.currency,
+                      inStock: p.inStock,
+                      ratingAvg: p.ratingAvg,
+                      ratingCount: p.ratingCount,
+                      sellerLine: null,
+                      campaign: {
+                        name: p.campaignName,
+                        soldOut: p.campaignSoldOut,
+                        type: p.campaignType,
+                        endsAt: p.campaignEndsAt,
+                        dealClaimedPct: p.dealClaimedPct,
+                        showClaimedPct: true,
+                      },
+                    }}
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -276,7 +287,7 @@ export function CampaignProducts({
 }
 
 /** Same boxes as `CampaignProducts`, while it loads. */
-export function CampaignProductsSkeleton() {
+export function CampaignProductsSkeleton({ aisles = false }: { aisles?: boolean }) {
   return (
     <div className="flex flex-col gap-4" aria-busy="true">
       <Skeleton variant="shimmer" className="h-11 w-64 max-w-full rounded-full" />
@@ -284,11 +295,9 @@ export function CampaignProductsSkeleton() {
         <Skeleton variant="shimmer" className="h-5 w-32" />
         <Skeleton variant="shimmer" className="h-11 w-40 rounded-control" />
       </div>
-      <ul className={LISTING_GRID_CLASS}>
+      <ul className={aisles ? 'aisle-quilt aisle-quilt-gap' : LISTING_GRID_CLASS}>
         {Array.from({ length: 8 }, (_, i) => (
-          <li key={i}>
-            <ProductCardSkeleton />
-          </li>
+          <li key={i}>{aisles ? <AisleTileSkeleton /> : <ProductCardSkeleton />}</li>
         ))}
       </ul>
     </div>
