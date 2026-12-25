@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { ShoppingCart, Trash2, AlertCircle, WifiOff } from 'lucide-react';
 import {
   cartEnvelopeSchema,
@@ -25,6 +26,7 @@ interface AisleCartDrawerProps {
  * and explicit error/offline states (plan/54 REPORT Must-fix 2 & 3).
  */
 export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
+  const t = useTranslations('cart.quickCart');
   const count = useCartCount();
   const [open, setOpen] = useState(false);
   const [bump, setBump] = useState(false);
@@ -96,12 +98,12 @@ export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
 
       if (!res.ok) {
         if (typeof navigator !== 'undefined' && !navigator.onLine) {
-          toast.error('You appear to be offline. Check your connection and try again.');
+          toast.error(t('offline'));
         } else if (res.status === 409) {
-          toast.error('Your cart changed in another tab. Refreshing.');
+          toast.error(t('conflict'));
           await loadCart();
         } else {
-          toast.error('Could not update cart item. Please try again.');
+          toast.error(t('updateFailed'));
         }
         return;
       }
@@ -116,7 +118,7 @@ export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
       }
       window.dispatchEvent(new CustomEvent(AISLE_CART_UPDATED_EVENT));
     } catch {
-      toast.error('Could not update cart item. Please try again.');
+      toast.error(t('updateFailed'));
     } finally {
       setMutatingId(null);
     }
@@ -132,7 +134,7 @@ export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
         type="button"
         onClick={() => handleOpenChange(true)}
         className={`aisle-cartb${bump ? ' bump' : ''}`}
-        aria-label={`Open cart, ${count} items`}
+        aria-label={t('open', { count })}
       >
         <ShoppingCart className="size-5" aria-hidden="true" />
         <span>{count}</span>
@@ -143,13 +145,13 @@ export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
           <div className="flex h-full flex-col bg-[var(--paper)] text-[var(--ink)]">
             <header className="flex items-center justify-between border-b border-[var(--line)] px-6 py-5 pr-14">
               <ModalTitle className="aisle-heading text-2xl">
-                Cart ({cart?.itemCount ?? count})
+                {t('title', { count: cart?.itemCount ?? count })}
               </ModalTitle>
             </header>
 
             <div className="flex-1 overflow-auto">
               {loading && !cart ? (
-                <div className="p-6 text-sm text-[var(--soft)]">Loading cart…</div>
+                <div className="p-6 text-sm text-[var(--soft)]">{t('loading')}</div>
               ) : error ? (
                 <div className="grid place-items-center gap-3 px-6 py-16 text-center" role="alert">
                   {error === 'offline' ? (
@@ -158,23 +160,21 @@ export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
                     <AlertCircle className="size-8 text-red-600" aria-hidden="true" />
                   )}
                   <p className="text-base font-semibold text-[var(--ink)]">
-                    {error === 'offline'
-                      ? 'You appear to be offline.'
-                      : 'Could not load your cart right now.'}
+                    {error === 'offline' ? t('offline') : t('loadFailed')}
                   </p>
                   <button type="button" onClick={() => void loadCart()} className="aisle-btn">
-                    Try again
+                    {t('retry')}
                   </button>
                 </div>
               ) : lines.length === 0 ? (
                 <div className="grid place-items-center gap-4 px-6 py-16 text-center">
-                  <p className="text-base text-[var(--soft)]">Your cart is empty.</p>
+                  <p className="text-base text-[var(--soft)]">{t('empty')}</p>
                   <button
                     type="button"
                     onClick={() => handleOpenChange(false)}
                     className="aisle-btn"
                   >
-                    Continue shopping
+                    {t('continue')}
                   </button>
                 </div>
               ) : (
@@ -204,7 +204,7 @@ export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
                               type="button"
                               disabled={busy}
                               onClick={() => void updateQty(item, item.qty - 1)}
-                              aria-label={item.qty <= 1 ? `Remove ${title}` : 'Decrease quantity'}
+                              aria-label={t(item.qty <= 1 ? 'remove' : 'decrease', { title })}
                               className="grid size-9 place-items-center rounded-full hover:bg-[var(--mist)] disabled:opacity-50"
                             >
                               {item.qty <= 1 ? (
@@ -220,7 +220,7 @@ export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
                               type="button"
                               disabled={busy || item.qty >= item.maxQty}
                               onClick={() => void updateQty(item, item.qty + 1)}
-                              aria-label="Increase quantity"
+                              aria-label={t('increase', { title })}
                               className="grid size-9 place-items-center rounded-full hover:bg-[var(--mist)] disabled:opacity-50"
                             >
                               +
@@ -242,7 +242,7 @@ export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
             {!error && lines.length > 0 && cart ? (
               <div className="grid gap-3 border-t border-[var(--line)] px-6 py-5">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-sm font-semibold text-[var(--soft)]">Subtotal</span>
+                  <span className="text-sm font-semibold text-[var(--soft)]">{t('subtotal')}</span>
                   <AislePrice amountMinor={cart.subtotalMinor} currency={cart.currency} size="md" />
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
@@ -251,14 +251,14 @@ export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
                     onClick={() => handleOpenChange(false)}
                     className="aisle-btn aisle-btn-line"
                   >
-                    View cart
+                    {t('viewCart')}
                   </Link>
                   <Link
                     href={`/${locale}/checkout`}
                     onClick={() => handleOpenChange(false)}
                     className="aisle-btn"
                   >
-                    Checkout
+                    {t('checkout')}
                   </Link>
                 </div>
               </div>

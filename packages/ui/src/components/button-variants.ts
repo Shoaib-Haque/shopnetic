@@ -6,7 +6,7 @@ import { cva } from 'class-variance-authority';
  * link. Calling a client module's export from the server throws.
  */
 export const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[var(--control-radius,0.625rem)] text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:shadow-[0_0_0_4px_hsl(var(--ring)/0.15)] disabled:pointer-events-none disabled:opacity-50 motion-safe:active:scale-[var(--control-active-scale,1)] duration-fast ease-out-soft',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[var(--button-radius,var(--control-radius,0.625rem))] text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:shadow-[0_0_0_4px_hsl(var(--ring)/0.15)] disabled:pointer-events-none disabled:opacity-50 motion-safe:active:scale-[var(--control-active-scale,1)] duration-fast ease-out-soft',
   {
     variants: {
       variant: {

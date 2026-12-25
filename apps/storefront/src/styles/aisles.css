@@ -62,6 +62,100 @@ html[data-redesign='aisles'].dark {
   color-scheme: dark;
 }
 
+/*
+ * The shared tokens of @shopnetic/ui, in the new colours. Every page built from the shared parts
+ * (cart, checkout, account, orders, sign-in) gets the look from here, not page by page.
+ */
+html[data-redesign='aisles']:not(.dark) {
+  --background: 0 0% 100%;
+  --foreground: 204 54% 11%;
+  --canvas: 0 0% 100%;
+  --surface: 0 0% 100%;
+  --surface-sunken: 195 29% 95%;
+  --muted: 195 29% 95%;
+  --muted-foreground: 202 18% 36%;
+  --band: 195 29% 95%;
+  --border: 199 22% 86%;
+  --input: 199 22% 78%;
+  --primary: 197 69% 29%;
+  --ring: 197 69% 29%;
+}
+html[data-redesign='aisles'].dark {
+  --background: 205 50% 9%;
+  --foreground: 198 42% 95%;
+  --canvas: 205 50% 9%;
+  --surface: 205 50% 9%;
+  --surface-sunken: 202 46% 14%;
+  --muted: 202 46% 14%;
+  --muted-foreground: 200 19% 70%;
+  --band: 202 46% 14%;
+  --border: 203 34% 23%;
+  --input: 203 34% 32%;
+  --primary: 199 64% 73%;
+  --primary-foreground: 204 54% 11%;
+  --ring: 199 64% 73%;
+}
+html[data-redesign='aisles'] {
+  /* White boxes on a white page need a line around them. */
+  --shadow-1: 0 0 0 1px var(--line);
+  --radius-card: 1.25rem;
+  --control-radius: 0.75rem;
+  --button-radius: 9999px;
+  /* A switch that is off must be seen on white and on --mist (3:1). */
+  --switch-off: color-mix(in srgb, var(--soft) 80%, var(--paper));
+}
+html[data-redesign='aisles']
+  main
+  .bg-surface.rounded-card:not(.border, .shadow-1, .shadow-2, .shadow-3, .aisle-bill) {
+  box-shadow: 0 0 0 1px var(--line);
+}
+html[data-redesign='aisles'] main .rounded-card.border.shadow-1 {
+  box-shadow: none;
+}
+/* Main buttons are ink, links stay teal (SR-D6). */
+html[data-redesign='aisles'] :is(a, button).bg-primary {
+  background: var(--btn);
+  color: var(--btn-t);
+}
+html[data-redesign='aisles'] :is(a, button).bg-primary:hover {
+  background: var(--link);
+  color: #fff;
+}
+html[data-redesign='aisles'].dark :is(a, button).bg-primary:hover {
+  background: #fff;
+  color: var(--on);
+}
+/* Page titles. */
+html[data-redesign='aisles'] main h1:not(.aisle-heading, .sr-only) {
+  font-size: clamp(2rem, 4vw, 3.4rem);
+  font-stretch: 112%;
+  font-weight: 720;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+/* An order number must not break in the middle. */
+html[data-redesign='aisles'] main h1.aisle-h1-code:not(.aisle-heading) {
+  font-size: clamp(1.4rem, 3vw, 2.4rem);
+  white-space: nowrap;
+}
+/* Order summary of the cart and the checkout. */
+html[data-redesign='aisles'] .aisle-bill {
+  background: var(--mist);
+  box-shadow: none;
+  --control-bg: var(--paper);
+}
+@media (min-width: 1024px) {
+  html[data-redesign='aisles'] .aisle-bill {
+    top: calc(var(--aisle-hh) + 16px);
+  }
+}
+@media (max-width: 1023px) {
+  html[data-redesign='aisles'] .aisle-bill {
+    position: static;
+  }
+}
+
 html[data-redesign='aisles'][data-aisle-nav='hidden'] {
   --aisle-hh: var(--aisle-top-h);
 }
@@ -1248,16 +1342,6 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   padding: clamp(24px, 4vw, 48px) var(--gut) 0;
   align-items: start;
 }
-.aisle-bill {
-  position: sticky;
-  top: calc(var(--aisle-hh) + 16px);
-  background: var(--mist);
-  padding: 28px;
-  border-radius: 20px;
-  display: grid;
-  gap: 14px;
-}
-
 /* Responsive */
 @media (max-width: 1024px) {
   .aisle-shops {
@@ -1278,9 +1362,6 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   }
   .aisle-two {
     grid-template-columns: 1fr;
-  }
-  .aisle-bill {
-    position: static;
   }
 }
 

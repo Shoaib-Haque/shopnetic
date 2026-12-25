@@ -1,6 +1,7 @@
 {
   "checkout": {
     "title": "Checkout",
+    "subtitle": "Check your address, parcels and payment, then place the order.",
     "steps": {
       "shipping": {
         "title": "1. Shipping Address",

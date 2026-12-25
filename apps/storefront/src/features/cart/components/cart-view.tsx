@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { WifiOff } from 'lucide-react';
@@ -30,9 +30,13 @@ import { UnavailableItemsSection } from './unavailable-items-section';
 
 interface CartViewProps {
   locale: string;
+  /** The redesign (plan/54): page gutters, parcel count and the ZIP line under the title. */
+  aisles?: boolean;
+  /** Shown under the title. */
+  banner?: ReactNode;
 }
 
-export function CartView({ locale }: CartViewProps) {
+export function CartView({ locale, aisles = false, banner = null }: CartViewProps) {
   const t = useTranslations('cart');
   const session = useSession();
   const isSignedIn = session.status === 'user';
@@ -492,14 +496,16 @@ export function CartView({ locale }: CartViewProps) {
 
   const isCartEmpty = activeGroups.length === 0 && unavailableItems.length === 0;
 
+  const gutter = aisles ? 'px-[var(--gut)]' : 'mx-auto max-w-screen-2xl px-4 md:px-6 lg:px-8';
+
   if (isLoading) {
-    return <CartSkeleton />;
+    return <CartSkeleton gutter={gutter} />;
   }
 
   // Full-page offline view only if initial load failed offline (P9)
   if (isOffline && !cart) {
     return (
-      <div className="mx-auto max-w-screen-2xl px-4 py-16 md:px-6 lg:px-8">
+      <div className={cn(gutter, 'py-16')}>
         <EmptyState
           illustration="offline"
           title={t('errors.offlineTitle')}
@@ -512,7 +518,7 @@ export function CartView({ locale }: CartViewProps) {
 
   if (error && !cart) {
     return (
-      <div role="alert" className="mx-auto max-w-screen-2xl px-4 py-16 md:px-6 lg:px-8">
+      <div role="alert" className={cn(gutter, 'py-16')}>
         <EmptyState
           illustration="error"
           title={t('errors.title')}
@@ -523,13 +529,23 @@ export function CartView({ locale }: CartViewProps) {
     );
   }
 
+  // Digital items need no parcel (plan/51).
+  const parcelCount = activeGroups.filter((g) => g.items.some((i) => !i.digital)).length;
   const checkoutDisabled = !canCheckout || totalItemCount === 0 || isOffline;
 
   return (
-    <div className="mx-auto max-w-screen-2xl px-4 py-6 pb-32 md:px-6 lg:px-8 lg:pb-10">
-      <h1 className="mb-6 text-h1 text-foreground">
-        {isCartEmpty ? t('title') : t('titleCount', { count: totalItemCount })}
-      </h1>
+    <div className={cn(gutter, 'py-6 pb-32 lg:pb-10', aisles && 'md:pt-10')}>
+      <div className="mb-6">
+        <h1 className="text-h1 text-foreground">
+          {isCartEmpty ? t('title') : t('titleCount', { count: totalItemCount })}
+        </h1>
+        {aisles && !isCartEmpty && parcelCount > 0 ? (
+          <p className="mt-2 text-body text-muted-foreground">
+            {t('parcels', { count: parcelCount })}
+          </p>
+        ) : null}
+        {banner}
+      </div>
 
       {/* Offline Status Warning Banner (P9: keep cart visible, show banner, disable mutations) */}
       {isOffline && (

@@ -18,5 +18,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function AccountMessagesPage({ params, searchParams }: Props) {
   const { locale } = await params;
   const { threadId } = await searchParams;
-  return <MessagesView locale={locale} initialThreadId={threadId} />;
+  return (
+    <main>
+      <MessagesView locale={locale} initialThreadId={threadId} />
+    </main>
+  );
 }

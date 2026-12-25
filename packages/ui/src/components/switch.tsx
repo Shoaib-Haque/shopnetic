@@ -64,7 +64,7 @@ export const Switch = forwardRef<ElementRef<typeof RSwitch.Root>, SwitchProps>(
             className={cn(
               'inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-transparent transition-colors',
               'group-focus-visible:ring-1 group-focus-visible:ring-ring group-focus-visible:shadow-[0_0_0_4px_hsl(var(--ring)/0.15)]',
-              'group-data-[state=unchecked]:bg-muted group-data-[state=checked]:bg-primary',
+              'group-data-[state=unchecked]:bg-[var(--switch-off,hsl(var(--muted)))] group-data-[state=checked]:bg-primary',
             )}
           >
             {thumb}
@@ -79,7 +79,7 @@ export const Switch = forwardRef<ElementRef<typeof RSwitch.Root>, SwitchProps>(
           'peer inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-transparent',
           'transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:shadow-[0_0_0_4px_hsl(var(--ring)/0.15)]',
           'disabled:cursor-not-allowed disabled:opacity-75',
-          'data-[state=unchecked]:bg-muted data-[state=checked]:bg-primary',
+          'data-[state=unchecked]:bg-[var(--switch-off,hsl(var(--muted)))] data-[state=checked]:bg-primary',
           className,
         )}
         {...rest}

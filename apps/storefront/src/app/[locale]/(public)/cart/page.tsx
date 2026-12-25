@@ -33,18 +33,11 @@ export default async function CartPage({ params }: CartPageProps) {
           : 'min-h-[calc(100vh-14rem)] bg-canvas'
       }
     >
-      {aisles ? (
-        <div className="px-[var(--gut)] pt-10 pb-2">
-          <h1 className="aisle-heading text-[clamp(2.4rem,5vw,4.2rem)] text-[var(--ink)]">
-            Your cart
-          </h1>
-          <p className="mt-1 text-sm text-[var(--soft)]">
-            Grouped into one parcel per independent shop.
-          </p>
-          <AisleCartZipBanner />
-        </div>
-      ) : null}
-      <CartView locale={locale} />
+      <CartView
+        locale={locale}
+        aisles={aisles}
+        banner={aisles ? <AisleCartZipBanner locale={locale} /> : null}
+      />
     </main>
   );
 }

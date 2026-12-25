@@ -1,4 +1,4 @@
-import { Skeleton } from '@shopnetic/ui';
+import { Skeleton, cn } from '@shopnetic/ui';
 
 /** One seller group, box for box with `SellerCartGroup` + `CartLineItem` (plan/40 section 4.4). */
 function GroupSkeleton({ titleWidth }: { titleWidth: string }) {
@@ -28,9 +28,9 @@ function GroupSkeleton({ titleWidth }: { titleWidth: string }) {
   );
 }
 
-export function CartSkeleton() {
+export function CartSkeleton({ gutter }: { gutter: string }) {
   return (
-    <div className="mx-auto max-w-screen-2xl px-4 py-6 md:px-6 lg:px-8" aria-busy="true">
+    <div className={cn(gutter, 'py-6')} aria-busy="true">
       <Skeleton variant="shimmer" className="mb-6 h-9 w-56" />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
         <div className="space-y-6 lg:col-span-8">

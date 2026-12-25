@@ -51,7 +51,7 @@ export function CartSummarySidebar({
   );
 
   return (
-    <Surface as="aside" variant="raised" padding="md" className="lg:sticky lg:top-4">
+    <Surface as="aside" variant="raised" padding="md" className="aisle-bill lg:sticky lg:top-4">
       <h2 className="border-b border-border pb-3 text-h3 text-foreground">{t('heading')}</h2>
 
       <dl className="mt-4 space-y-3 text-body-sm">

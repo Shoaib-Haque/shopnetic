@@ -209,7 +209,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
           {/* Title Header */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-border pb-4 gap-2">
             <div className="space-y-0.5">
-              <h1 className="text-h1 tabular-nums text-foreground">
+              <h1 className="aisle-h1-code text-h1 tabular-nums text-foreground">
                 {t('orderNumber', { orderNumber: order.orderNumber })}
               </h1>
               <p className="text-caption text-muted-foreground">
@@ -317,7 +317,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
 
                   <div className="divide-y divide-border/60">
                     {sub.lines.map((line) => (
-                      <div key={line.id} className="py-3 first:pt-0 last:pb-0 flex gap-4">
+                      <div key={line.id} className="py-3 first:pt-0 last:pb-0 flex flex-wrap gap-4">
                         <div className="h-16 w-16 rounded-control bg-muted shrink-0 overflow-hidden border border-border/40">
                           <ResponsiveImage
                             fileKey={line.mediaKey}
@@ -363,6 +363,10 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                               })}
                             </span>
                           ) : null}
+                        </div>
+
+                        {/* Own row, so two buttons never push the price off a phone screen. */}
+                        <div className="flex w-full flex-wrap justify-end gap-2 empty:hidden">
                           {sub.kind === 'digital' ? null : (
                             // plan/52 RC-T30: one more of the same offer.
                             <LineBuyAgainButton offerId={line.offerId} title={line.title} />

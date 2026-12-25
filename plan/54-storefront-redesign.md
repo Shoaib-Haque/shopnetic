@@ -182,7 +182,7 @@ be settled before any public use.
 ### Dropped by the first build, found 2026-12-25 (SR-D19)
 
 Old and new look compared on review: home, category, search, product, brand and departments pages, at
-1440 and 390. **Cart, checkout and account are not compared yet.** SRR-1 (points 1 to 3),
+1440 and 390. Cart, checkout and account were compared on 2026-12-25: **nothing was dropped there**, they only still wore the old style (see SR5a in the change log). SRR-1 (points 1 to 3),
 SRR-2 (points 4, 5, 10 to 13) and SRR-3 (points 6 to 9, 14, 15) are built, review check open. The mockup shows all except point 13.
 
 | # | What is missing in the new look | Batch |
@@ -389,6 +389,8 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A21 | Shop page of a shop that is not the cheapest seller | That shop's own price on the tile, no plus button |
 | A22 | Home: staff row from Slots, Trending, Top deals, New arrivals | Each with its title; "View all" opens the right list; a staff product is not repeated below |
 | A23 | Footer: every link, "Back to top" | Each opens a real page; the page scrolls to the top |
+| A24 | Cart, checkout, account, orders, points, wallet, messages, notifications, sign-in at 390 and 1440, light and dark | Ink pill buttons, teal links, boxes with a visible edge, one page title, no sideways scroll |
+| A25 | Order with one delivered item on a 360 px phone | Price, "Buy again" and "Write a Product Review" all on the screen; the order number stays on one line |
 
 ### Group B: Buying
 
@@ -450,7 +452,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 
 ## 11. Next step
 
-SRR-1 to SRR-3 wait for their review check. Next: compare cart, checkout and account with the old look.
+SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in the new style) is built too. Next: department colours on cart, checkout and order lines (SR-P3, SR-P18).
 
 ## 12. Change log
 
@@ -515,3 +517,9 @@ SRR-1 to SRR-3 wait for their review check. Next: compare cart, checkout and acc
   in the mockup: the viewer has a counter and arrows but no small pictures, on the page colour. Also fixed: a
   picture that broke before the page's code ran never got its placeholder. The five home panels stay fixed
   in code until SR-T11. Tests A22, A23, E11 and E12 added. Review check open.
+- 2026-12-25 — SR5a built: cart, checkout and every account page get the new style from the shared
+  `@shopnetic/ui` tokens in `aisles.css`, not page by page. Two new optional tokens in `@shopnetic/ui`,
+  `--button-radius` and `--switch-off`; without them admin, seller and the old look stay the same. Cart:
+  one title, "Coming in 2 parcels, one from each shop.", summary on mist. Texts of the cart, the ZIP line
+  and the slide-over cart moved to messages. Fixed in both looks: item buttons ran off a phone screen
+  on the order page. Tests A24 and A25 added. Review check open.

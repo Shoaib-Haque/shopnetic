@@ -158,6 +158,31 @@
       "limitUsed": "You already bought the most at the deal price. You pay the normal price.",
       "canBuy": "You can buy {count} at the deal price",
       "claimed": "{pct}% claimed"
+    },
+    "parcels": "{count, plural, one {Everything comes in one parcel.} other {Coming in # parcels, one from each shop.}}",
+    "zip": {
+      "delivers": "Delivering to <strong>ZIP {zip}</strong>: estimated <strong>{min}–{max} days</strong> · from <strong>{fee}</strong> estimated shipping per parcel",
+      "notDelivered": "We do not deliver to <strong>ZIP {zip}</strong> yet.",
+      "failed": "Shipping to <strong>ZIP {zip}</strong> is calculated at checkout.",
+      "checking": "Checking estimated shipping to <strong>ZIP {zip}</strong>…"
+    },
+    "quickCart": {
+      "open": "Open cart, {count, plural, one {# item} other {# items}}",
+      "title": "Cart ({count})",
+      "loading": "Loading cart…",
+      "loadFailed": "We could not load your cart. Please try again.",
+      "offline": "You appear to be offline. Check your connection and try again.",
+      "conflict": "Your cart changed in another tab. Refreshing.",
+      "updateFailed": "We could not update this item. Please try again.",
+      "retry": "Try again",
+      "empty": "Your cart is empty.",
+      "continue": "Continue shopping",
+      "remove": "Remove {title}",
+      "decrease": "One fewer: {title}",
+      "increase": "One more: {title}",
+      "subtotal": "Subtotal",
+      "viewCart": "View cart",
+      "checkout": "Checkout"
     }
   }
 }

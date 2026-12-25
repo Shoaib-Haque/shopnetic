@@ -112,7 +112,7 @@ export function CheckoutOrderSummary({
   const totalUnits = session.lines.reduce((sum, line) => sum + line.qty, 0);
 
   return (
-    <div className="rounded-card bg-surface p-5 sm:p-6 shadow-1 space-y-5 sticky top-20">
+    <div className="aisle-bill rounded-card bg-surface p-5 sm:p-6 shadow-1 space-y-5 sticky top-20">
       <h2 className="text-h3 text-foreground border-b border-border pb-3">{t('heading')}</h2>
 
       {/* Stock Hold Countdown Indicator (shown in last 5 minutes) */}

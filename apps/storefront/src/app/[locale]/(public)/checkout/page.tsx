@@ -21,19 +21,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CheckoutPage({ params }: Props) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const aisles = await isAislesEnabled();
+  const [t, aisles] = await Promise.all([getTranslations('checkout'), isAislesEnabled()]);
 
   return (
     <main className="py-6 sm:py-10 pb-28 lg:pb-12 min-h-[calc(100vh-140px)]">
       <Container className="max-w-6xl">
         {aisles ? (
           <div className="mb-8">
-            <h1 className="aisle-heading text-[clamp(2.2rem,4.5vw,3.8rem)] text-[var(--ink)]">
-              Checkout
-            </h1>
-            <p className="mt-1 text-sm text-[var(--soft)]">
-              Review your delivery address, shipping parcels, and payment method.
+            {/* CheckoutView has the h1 for screen readers. */}
+            <p
+              aria-hidden="true"
+              className="aisle-heading text-[clamp(2.2rem,4.5vw,3.8rem)] text-[var(--ink)]"
+            >
+              {t('title')}
             </p>
+            <p className="mt-1 text-sm text-[var(--soft)]">{t('subtitle')}</p>
           </div>
         ) : null}
         <CheckoutView locale={locale} />
