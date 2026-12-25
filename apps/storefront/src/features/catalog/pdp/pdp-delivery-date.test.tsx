@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import catalog from '../../../../messages/en/catalog.json';
+import { saveZip } from '@/features/redesign/delivery-zip';
+import { __resetZipEstimateForTests } from '@/features/redesign/use-zip-estimate';
 import { PdpDeliveryDate } from './pdp-delivery-date';
 
 const session = vi.hoisted(() => ({ status: 'user' }));
@@ -26,6 +28,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  saveZip('');
+  __resetZipEstimateForTests();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -58,6 +62,31 @@ describe('PdpDeliveryDate', () => {
       screen.getByRole('link', { name: 'Sign in for a delivery date' }).getAttribute('href'),
     ).toBe('/en/login?next=%2Fen%2Fproduct%2Ftee');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the day', { delivers: true, daysMin: 2, daysMax: 5, feeMinor: 499 }, 'Get it by Thu, Dec 24'],
+    [
+      'no delivery',
+      { delivers: false, daysMin: null, daysMax: null, feeMinor: null },
+      'We do not deliver to ZIP 10001 yet.',
+    ],
+  ])('tells a visitor with a ZIP code %s (plan/54 SR-P13)', async (_name, data, text) => {
+    session.status = 'anon';
+    saveZip('10001');
+    const fetchMock = answer({ data: { postalCode: '10001', ...data } });
+    show();
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('still offers to sign in when the ZIP estimate fails', async () => {
+    session.status = 'anon';
+    saveZip('10001');
+    const fetchMock = answer({ error: { code: 'INTERNAL' } }, 500);
+    show();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(screen.getByRole('link', { name: 'Sign in for a delivery date' })).toBeTruthy();
   });
 
   it.each([

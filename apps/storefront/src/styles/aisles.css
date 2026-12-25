@@ -140,6 +140,13 @@ html[data-redesign='aisles'] main h1.aisle-h1-code:not(.aisle-heading) {
   white-space: nowrap;
 }
 /* Cart, checkout and order lines on their department colour, with its name (SR-P3, SR-P4). */
+/* Rows of a shared component that only the redesign shows. */
+.aisle-only-rows {
+  display: none;
+}
+html[data-redesign='aisles'] .aisle-only-rows {
+  display: contents;
+}
 .aisle-line-dept {
   display: none;
 }
@@ -899,6 +906,8 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   right: 14px;
   top: 14px;
   z-index: 3;
+}
+.aisle-heart {
   width: 40px;
   height: 40px;
   border-radius: 20px;
@@ -910,7 +919,7 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
     transform var(--aisle-fast) var(--aisle-ease),
     background var(--aisle-fast);
 }
-.aisle-tile .aisle-heart:hover {
+.aisle-heart:hover {
   transform: scale(1.08);
   background: #fff;
 }

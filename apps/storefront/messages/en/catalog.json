@@ -161,7 +161,9 @@
       "viewFullSize": "View full size",
       "zoomHint": "Point to look closer, click for full size",
       "productVideo": "Product video",
-      "department": "Department"
+      "department": "Department",
+      "paymentLabel": "Payment",
+      "paymentSafe": "Card details go to Stripe. The seller never sees them."
     },
     "messaging": {
       "messageSeller": "Message seller",

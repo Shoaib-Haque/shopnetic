@@ -249,7 +249,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
                     aisle: aisleToken,
                     inStock: buyBox?.inStock ?? false,
                   }}
-                  className="!static shrink-0 border border-[var(--line)]"
+                  className="shrink-0 shadow-[inset_0_0_0_1.5px_var(--line)]"
                 />
               </div>
 

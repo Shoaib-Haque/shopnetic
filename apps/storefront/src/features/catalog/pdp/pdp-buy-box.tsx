@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ShieldCheck, ShoppingCart, Store, Truck, Check } from 'lucide-react';
+import { Check, LockKeyhole, ShieldCheck, ShoppingCart, Store, Truck } from 'lucide-react';
 import {
   DIGITAL_REFUND_DAYS,
   formatMoney,
@@ -487,6 +487,13 @@ export function PdpBuyBox() {
                   </dd>
                 </>
               ) : null}
+              <div className="aisle-only-rows">
+                <dt className="flex items-center gap-1.5 text-muted-foreground">
+                  <LockKeyhole className="size-4" aria-hidden="true" />
+                  {t('paymentLabel')}
+                </dt>
+                <dd>{t('paymentSafe')}</dd>
+              </div>
             </dl>
           </>
         ) : (
