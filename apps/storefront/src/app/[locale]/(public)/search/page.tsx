@@ -13,7 +13,7 @@ import {
 } from '@/features/catalog/listing/params';
 import { localized } from '@/lib/localized';
 import { isAislesEnabled } from '@/features/redesign/switch';
-import { AisleListingView } from '@/features/redesign/components/aisle-listing-view';
+import { AisleLead } from '@/features/redesign/components/aisle-lead';
 
 interface Props {
   params: Promise<{ locale: string }>;
@@ -36,7 +36,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function SearchPage({ params, searchParams }: Props) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const t = await getTranslations('catalog');
+  const [t, tc] = await Promise.all([getTranslations('catalog'), getTranslations('common')]);
   const listing = parseListingParams(await searchParams);
   const categories = await fetchCategories();
 
@@ -52,19 +52,45 @@ export default async function SearchPage({ params, searchParams }: Props) {
   const basePath = `/${locale}/search`;
   const aisles = await isAislesEnabled();
 
-  if (aisles) {
-    return (
-      <AisleListingView
+  const results = (
+    <>
+      <ListingChips
         locale={locale}
-        title={heading}
-        subtitle={
-          listing.q
-            ? `Search results for "${listing.q}"`
-            : 'Browse every department across independent sellers.'
-        }
         basePath={basePath}
         params={listing}
+        scope={{ categoryFixed: false, brandFixed: false }}
+        categories={categories}
       />
+      {/* Keyed by the full URL: any filter/sort/page change remounts the boundary → skeleton (E4). */}
+      <Suspense
+        key={listingHref(basePath, listing, { page: listing.page })}
+        fallback={<ListingSkeleton aisles={aisles} />}
+      >
+        <ListingResults
+          locale={locale}
+          basePath={basePath}
+          params={listing}
+          scope={{ kind: 'search' }}
+          categories={categories}
+        />
+      </Suspense>
+    </>
+  );
+
+  if (aisles) {
+    return (
+      <main>
+        <AisleLead
+          slim
+          title={listing.q ? `“${listing.q}”` : heading}
+          kicker={listing.q ? t('search.resultsFor') : undefined}
+          crumbs={[
+            { label: tc('home'), href: `/${locale}` },
+            { label: listing.q ? t('search.crumb') : heading, href: basePath },
+          ]}
+        />
+        <div className="aisle-list">{results}</div>
+      </main>
     );
   }
 
@@ -72,26 +98,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
     <main>
       <Container className="flex flex-col gap-4 py-6">
         <h1 className="text-h1 text-foreground">{heading}</h1>
-        <ListingChips
-          locale={locale}
-          basePath={basePath}
-          params={listing}
-          scope={{ categoryFixed: false, brandFixed: false }}
-          categories={categories}
-        />
-        {/* Keyed by the full URL: any filter/sort/page change remounts the boundary → skeleton (E4). */}
-        <Suspense
-          key={listingHref(basePath, listing, { page: listing.page })}
-          fallback={<ListingSkeleton />}
-        >
-          <ListingResults
-            locale={locale}
-            basePath={basePath}
-            params={listing}
-            scope={{ kind: 'search' }}
-            categories={categories}
-          />
-        </Suspense>
+        {results}
       </Container>
     </main>
   );

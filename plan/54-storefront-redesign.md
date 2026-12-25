@@ -183,7 +183,7 @@ be settled before any public use.
 
 Old and new look compared on review: home, category, search, product, brand and departments pages, at
 1440 and 390. **Cart, checkout and account are not compared yet.** SRR-1 (points 1 to 3)
-is built, review check open; the rest is not built yet. The mockup shows all except point 13.
+and SRR-2 (points 4, 5, 10 to 13) are built, review check open; SRR-3 is not built yet. The mockup shows all except point 13.
 
 | # | What is missing in the new look | Batch |
 | ---: | --- | --- |
@@ -385,6 +385,8 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A17 | Search with no result | Message and "Popular right now" |
 | A18 | Product: open the full-size viewer, arrow keys, Escape | Right picture each time; focus returns to the page |
 | A19 | Top bar with the new menus, signed in and as a guest, 1440 and 390 | Bell (signed in), wishlist count and ZIP code are all there and work |
+| A20 | Category and "4 stars and up", then load more products | Every added product is from that category and has 4 stars or more |
+| A21 | Shop page of a shop that is not the cheapest seller | That shop's own price on the tile, no plus button |
 
 ### Group B: Buying
 
@@ -440,10 +442,11 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | E7 | Slot or aisle request fails or takes over 2 s | Normal aisles, no gap at the top |
 | E8 | Error 500 or offline on the wishlist page | Message with "Try again", never "Your wishlist is empty" |
 | E9 | Error 500 or offline while more products load on scroll | Products stay, message with "Try again" |
+| E10 | Slow search (3 s), then change a filter on a category page | Title stays, loading blocks at once, no old products |
 
 ## 11. Next step
 
-SRR-1 waits for its review check. Next: SRR-2 (category and search pages).
+SRR-1 and SRR-2 wait for their review check. Next: SRR-3 (home, product page, footer).
 
 ## 12. Change log
 
@@ -495,3 +498,9 @@ SRR-1 waits for its review check. Next: SRR-2 (category and search pages).
 - 2026-12-25 — SRR-1 built (points 1 to 3 of section 7): departments menu, phone menu with ZIP code and theme,
   search with department picker. Also fixed: header greeting was white on white, the filter bar sat
   partly under the header on phones, the two theme controls could disagree. Review check open.
+- 2026-12-25 — SRR-2 built (points 4, 5, 10 to 13 of section 7) on category, search, brand and shop pages, with
+  margins B. The new look now uses the shared `ListingResults`; its own `AisleListingView` is removed.
+  Kept from the old look: "Load more products" is a button first, then pages 3 and 4 load on scroll; the phone
+  filters open from the bottom (the mockup had them from the left); a tile on a shop page shows that shop's
+  price, and the plus button only when the shop is the only seller. Also fixed, in both looks: loading more
+  products forgot the category of the page and the rating filter. Tests A20, A21 and E10 added. Review check open.

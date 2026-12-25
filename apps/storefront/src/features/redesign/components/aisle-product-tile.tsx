@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import type { SearchDocument } from '@shopnetic/contracts';
 import { DUMMY_MEDIA_PLACEHOLDER, cn } from '@shopnetic/ui';
 import {
@@ -30,6 +31,8 @@ export interface AisleTileProps {
   swatches?: readonly string[] | undefined;
   /** Number of variants if known (SR-T4). */
   variantCount?: number | undefined;
+  /** On a shop page: that shop's own price and stock, not the best offer's. */
+  shopSlug?: string | undefined;
   className?: string | undefined;
 }
 
@@ -47,8 +50,13 @@ export function AisleProductTile({
   altImageUrl = null,
   swatches,
   variantCount,
+  shopSlug,
   className,
 }: AisleTileProps) {
+  const t = useTranslations('catalog.card');
+  const shopOffer = shopSlug
+    ? product.sellerOffers.find((o) => o.sellerSlug === shopSlug)
+    : undefined;
   const token =
     aisle ??
     resolveAisleColor({
@@ -60,9 +68,31 @@ export function AisleProductTile({
   const effectiveSwatches =
     Array.isArray(swatches) && swatches.length > 0 ? swatches : product.swatchHexes;
   const effectiveVariantCount = variantCount ?? product.variantCount;
-  const priceMinor = product.buyBoxPriceMinor ?? product.priceRangeMinor.min ?? null;
-  const listPriceMinor = product.buyBoxListPriceMinor ?? null;
-  const currency = product.buyBoxCurrency || 'USD';
+  const priceMinor =
+    shopOffer?.priceMinor ?? product.buyBoxPriceMinor ?? product.priceRangeMinor.min ?? null;
+  const listPriceMinor = shopOffer
+    ? shopOffer.listPriceMinor
+    : (product.buyBoxListPriceMinor ?? null);
+  const currency = shopOffer?.currency ?? (product.buyBoxCurrency || 'USD');
+  const inStock = shopOffer ? shopOffer.inStock : product.inStock;
+  const campaign = shopOffer
+    ? {
+        name: shopOffer.campaignName,
+        soldOut: shopOffer.campaignSoldOut,
+        type: shopOffer.campaignType,
+        endsAt: shopOffer.campaignEndsAt,
+      }
+    : {
+        name: product.buyBoxCampaignName,
+        soldOut: product.buyBoxCampaignSoldOut,
+        type: product.buyBoxCampaignType,
+        endsAt: product.buyBoxCampaignEndsAt,
+      };
+  const hasVolumePrice = (shopSlug ? shopOffer?.volumeMaxBps : product.buyBoxVolumeMaxBps) != null;
+  // The plus button adds the best offer. On a shop page that can be another shop's, so it only
+  // shows there when this shop is the only seller.
+  const canQuickAdd =
+    !shopSlug || (product.sellerSlugs.length === 1 && product.sellerSlugs[0] === shopSlug);
   const hasSale = priceMinor !== null && listPriceMinor !== null && listPriceMinor > priceMinor;
   const discountPct = hasSale
     ? Math.max(1, Math.round(((listPriceMinor - priceMinor) / listPriceMinor) * 100))
@@ -89,13 +119,13 @@ export function AisleProductTile({
       )}
     >
       {/* Top badges: discount or out-of-stock or digital */}
-      {!product.inStock ? (
-        <span className="aisle-off">Sold out</span>
+      {!inStock ? (
+        <span className="aisle-off">{t('outOfStock')}</span>
       ) : discountPct ? (
         <span className="aisle-off">&minus;{discountPct}%</span>
       ) : isDigital ? (
         <span className="aisle-off">
-          {product.productKind === 'digital_file' ? 'Instant download' : 'Licence key'}
+          {t(product.productKind === 'digital_file' ? 'instantDownload' : 'licenceKey')}
         </span>
       ) : null}
 
@@ -109,7 +139,7 @@ export function AisleProductTile({
           priceMinor,
           currency,
           aisle: token,
-          inStock: product.inStock,
+          inStock,
         }}
       />
 
@@ -166,7 +196,7 @@ export function AisleProductTile({
 
         {/* Swatch dots (SR-D14, SR-T20): max 5 + "+N" */}
         {showSwatches ? (
-          <div className="mt-1.5 flex items-center gap-1.5" aria-label="Available colours">
+          <div className="mt-1.5 flex items-center gap-1.5" role="img" aria-label={t('colours')}>
             {visibleSwatches.map((hex, i) => (
               <span
                 key={`${hex}-${i}`}
@@ -186,26 +216,31 @@ export function AisleProductTile({
               &#9733; {product.ratingAvg.toFixed(1)}{' '}
               <span className="font-normal">({product.ratingCount})</span>
             </span>
+          ) : shopSlug ? (
+            <span>&nbsp;</span>
           ) : product.sellerCount > 1 ? (
-            <span>{product.sellerCount} sellers</span>
+            <span>{t('offers', { count: product.sellerCount })}</span>
           ) : product.buyBoxWinningSellerName ? (
             <span className="truncate">{product.buyBoxWinningSellerName}</span>
           ) : (
             <span>&nbsp;</span>
           )}
+          {hasVolumePrice ? (
+            <span className="block text-[0.8rem] font-semibold">{t('volumeDiscount')}</span>
+          ) : null}
         </div>
 
         {/* Campaign countdown */}
-        {product.buyBoxCampaignName && !product.buyBoxCampaignSoldOut ? (
+        {campaign.name && !campaign.soldOut ? (
           <div className="mt-2">
             <span className="inline-block rounded-full bg-[rgb(13_31_43/0.12)] px-2.5 py-0.5 text-[0.72rem] font-semibold">
-              {product.buyBoxCampaignName}
+              {campaign.name}
             </span>
-            {product.buyBoxCampaignEndsAt && product.buyBoxCampaignType ? (
+            {campaign.endsAt && campaign.type ? (
               <div className="mt-1 text-[0.78rem] font-semibold">
                 <CampaignCountdown
-                  targetAt={product.buyBoxCampaignEndsAt}
-                  type={product.buyBoxCampaignType}
+                  targetAt={campaign.endsAt}
+                  type={campaign.type}
                   refreshOnZero={false}
                   locale={locale}
                 />
@@ -225,17 +260,19 @@ export function AisleProductTile({
                 size="md"
               />
             ) : (
-              <span className="text-sm font-semibold">Unavailable</span>
+              <span className="text-sm font-semibold">{t('unavailable')}</span>
             )}
           </div>
-          <AisleQuickAdd
-            slug={product.slug}
-            locale={locale}
-            title={product.title}
-            inStock={product.inStock}
-            offerId={product.buyBoxWinnerOfferId}
-            variantCount={effectiveVariantCount}
-          />
+          {canQuickAdd ? (
+            <AisleQuickAdd
+              slug={product.slug}
+              locale={locale}
+              title={product.title}
+              inStock={inStock}
+              offerId={product.buyBoxWinnerOfferId}
+              variantCount={effectiveVariantCount}
+            />
+          ) : null}
         </div>
       </div>
     </article>

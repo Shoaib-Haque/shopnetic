@@ -106,4 +106,49 @@ describe('AisleProductTile (plan/54 SR-T3, SR-T4, SR-T20, SR-P19)', () => {
     expect(container.querySelector('article')?.className).toContain('is-digital');
     expect(screen.getByText('Instant download')).toBeTruthy();
   });
+
+  describe('on a shop page', () => {
+    const offer: SearchDocument['sellerOffers'][number] = {
+      sellerSlug: 'second-shop',
+      priceMinor: 13500,
+      listPriceMinor: null,
+      campaignName: null,
+      campaignSlug: null,
+      campaignType: null,
+      campaignEndsAt: null,
+      campaignSoldOut: false,
+      currency: 'USD',
+      inStock: true,
+      volumeMaxBps: null,
+    };
+
+    it('shows that shop’s price and no plus button when another shop has the best offer', () => {
+      const { container } = render(
+        <AisleProductTile
+          product={{
+            ...baseProduct,
+            sellerSlugs: ['field-house', 'second-shop'],
+            sellerOffers: [offer],
+          }}
+          locale="en"
+          shopSlug="second-shop"
+        />,
+      );
+      expect(container.textContent).toContain('135');
+      expect(container.textContent).not.toContain('129');
+      expect(screen.queryByText('−19%')).toBeNull();
+      expect(container.querySelector('.aisle-add')).toBeNull();
+    });
+
+    it('keeps the plus button when this shop is the only seller', () => {
+      const { container } = render(
+        <AisleProductTile
+          product={{ ...baseProduct, sellerSlugs: ['second-shop'], sellerOffers: [offer] }}
+          locale="en"
+          shopSlug="second-shop"
+        />,
+      );
+      expect(container.querySelector('.aisle-add')).toBeTruthy();
+    });
+  });
 });

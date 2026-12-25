@@ -117,7 +117,7 @@ export default async function ShopPage({ params, searchParams }: Props) {
       <JsonLd data={breadcrumbListLd(crumbs)} />
       <Container className="flex flex-col gap-4 py-6">
         {aisles ? (
-          <div className="a-tech -mx-4 bg-[var(--a)] px-[var(--gut)] py-8 text-[var(--on)] sm:mx-0 sm:rounded-2xl">
+          <div className="a-tech -mx-3 bg-[var(--a)] px-[var(--gut)] py-8 text-[var(--on)] sm:mx-0 sm:rounded-2xl">
             <p className="text-xs font-bold uppercase tracking-[0.06em] opacity-80">
               Independent seller
             </p>
@@ -145,7 +145,7 @@ export default async function ShopPage({ params, searchParams }: Props) {
         {/* Keyed by URL: every filter/sort/page/query change shows the skeleton (E4). */}
         <Suspense
           key={listingHref(basePath, listing, { page: listing.page })}
-          fallback={<ListingSkeleton />}
+          fallback={<ListingSkeleton aisles={aisles} />}
         >
           <ListingResults
             locale={locale}

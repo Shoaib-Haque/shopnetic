@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import type { RecoRailItem, RecoSurface, SearchDocument } from '@shopnetic/contracts';
 import { ProductCard } from '@/features/catalog/components/product-card';
 import { ProductRailFrame } from '@/features/catalog/components/product-rail-frame';
+import { AisleProductTile } from '@/features/redesign/components/aisle-product-tile';
+import { AisleRail } from '@/features/redesign/components/aisle-rail';
 import { RailTracker } from './rail-tracker';
 
 export interface RecoRailLabels {
@@ -19,6 +21,8 @@ interface RecoRailViewProps {
   action?: (product: SearchDocument) => ReactNode;
   /** `band` on the home page (plan/40 section 5.2), `card` elsewhere. */
   variant?: 'card' | 'band';
+  /** The redesign (plan/54): a row of colour tiles. */
+  aisles?: boolean;
 }
 
 /**
@@ -32,13 +36,22 @@ export function RecoRailView({
   labels,
   action,
   variant = 'card',
+  aisles = false,
 }: RecoRailViewProps) {
+  const products = item.products.map((p) => ({ productId: p.productId, slug: p.slug }));
+  if (aisles) {
+    return (
+      <RailTracker rail={item.rail} surface={surface} products={products}>
+        <AisleRail title={labels.title} prevLabel={labels.prev} nextLabel={labels.next}>
+          {item.products.map((product) => (
+            <AisleProductTile key={product.id} product={product} locale={locale} />
+          ))}
+        </AisleRail>
+      </RailTracker>
+    );
+  }
   return (
-    <RailTracker
-      rail={item.rail}
-      surface={surface}
-      products={item.products.map((p) => ({ productId: p.productId, slug: p.slug }))}
-    >
+    <RailTracker rail={item.rail} surface={surface} products={products}>
       <ProductRailFrame
         variant={variant}
         title={labels.title}

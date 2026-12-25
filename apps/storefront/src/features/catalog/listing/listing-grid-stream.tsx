@@ -5,7 +5,9 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { AlertCircle, ChevronLeft, ChevronRight, Loader2, WifiOff } from 'lucide-react';
 import { getCurrencyFactor, type SearchDocument } from '@shopnetic/contracts';
-import { Button } from '@shopnetic/ui';
+import { Button, cn } from '@shopnetic/ui';
+import type { AisleColorToken } from '@/features/redesign/aisle-palette';
+import { AisleProductTile } from '@/features/redesign/components/aisle-product-tile';
 import { ProductCard } from '../components/product-card';
 import { LISTING_GRID_CLASS } from './grid';
 import { LISTING_PAGE_SIZE, MARKETPLACE_CURRENCY, listingHref, type ListingParams } from './params';
@@ -23,13 +25,20 @@ interface ListingGridStreamProps {
   locale: string;
   basePath: string;
   params: ListingParams;
+  /** The category of a category page: it is in the path, so `params` does not have it. */
+  categorySlug?: string;
   shopSlug?: string;
   brandSlug?: string;
   /** No-JS SSR fallback (the numbered <Pagination>). */
   children?: ReactNode;
   /** Shown after the first `INSET_AFTER` cards, e.g. a suggestion rail (plan/52 RC-T34). */
   inset?: ReactNode;
+  /** The redesign (plan/54): colour tiles in place of cards. `mixed` = a few larger tiles. */
+  aisles?: { token?: AisleColorToken | undefined; mixed?: boolean } | undefined;
 }
+
+/** The larger tiles of an unfiltered department, as in the mockup. */
+const MIXED_SPANS: Readonly<Record<number, 'tall' | 'wide'>> = { 0: 'tall', 5: 'wide' };
 
 /** plan/52 RC-T34: "under the first 12 results". */
 const INSET_AFTER = 12;
@@ -68,10 +77,12 @@ export function ListingGridStream({
   locale,
   basePath,
   params,
+  categorySlug,
   shopSlug,
   brandSlug,
   children,
   inset,
+  aisles,
 }: ListingGridStreamProps) {
   const t = useTranslations('catalog.listing');
   const [mounted, setMounted] = useState(false);
@@ -133,7 +144,8 @@ export function ListingGridStream({
     const factor = getCurrencyFactor(MARKETPLACE_CURRENCY);
     const sp = new URLSearchParams();
     if (params.q) sp.set('q', params.q);
-    if (params.categoryPath) sp.set('categoryPath', params.categoryPath);
+    const category = categorySlug ?? params.categoryPath;
+    if (category) sp.set('categoryPath', category);
     if (shopSlug) sp.set('sellerSlug', shopSlug);
     if (brandSlug) {
       sp.append('brandSlugs', brandSlug);
@@ -146,6 +158,7 @@ export function ListingGridStream({
     if (params.maxPrice !== undefined) {
       sp.set('maxPrice', String(Math.round(params.maxPrice * factor)));
     }
+    if (params.minRating !== undefined) sp.set('minRating', String(params.minRating));
     if (params.inStockOnly) sp.set('inStockOnly', 'true');
     if (params.digitalOnly) sp.set('digitalOnly', 'true');
     if (params.sortBy) sp.set('sortBy', params.sortBy);
@@ -186,7 +199,7 @@ export function ListingGridStream({
     } finally {
       setLoading(false);
     }
-  }, [basePath, initialPage, page, params, shopSlug, totalPages]);
+  }, [basePath, brandSlug, categorySlug, initialPage, page, params, shopSlug, totalPages]);
 
   // IntersectionObserver for auto-load between page 2 and AUTO_LOAD_PAGE_CAP
   useEffect(() => {
@@ -213,17 +226,31 @@ export function ListingGridStream({
 
   const isHardCapped = page - initialPage + 1 >= HARD_CAP_PAGE;
 
-  const card = (product: SearchDocument, i: number) => (
-    <li key={product.id}>
-      <ProductCard
-        product={product}
-        locale={locale}
-        priority={i < 4}
-        morph
-        {...(shopSlug ? { shopSlug } : {})}
-      />
-    </li>
-  );
+  const gridClass = aisles ? 'aisle-quilt aisle-quilt-gap' : LISTING_GRID_CLASS;
+
+  const card = (product: SearchDocument, i: number) =>
+    aisles ? (
+      <li key={product.id} className={cn(aisles.mixed && MIXED_SPANS[i])}>
+        <AisleProductTile
+          product={product}
+          locale={locale}
+          priority={i < 4}
+          aisle={aisles.token}
+          span={aisles.mixed ? MIXED_SPANS[i] : undefined}
+          {...(shopSlug ? { shopSlug } : {})}
+        />
+      </li>
+    ) : (
+      <li key={product.id}>
+        <ProductCard
+          product={product}
+          locale={locale}
+          priority={i < 4}
+          morph
+          {...(shopSlug ? { shopSlug } : {})}
+        />
+      </li>
+    );
 
   return (
     <div className="flex flex-col gap-6">
@@ -243,16 +270,16 @@ export function ListingGridStream({
       <h2 className="sr-only">{t('resultsLabel')}</h2>
       {inset ? (
         <>
-          <ul className={LISTING_GRID_CLASS}>{hits.slice(0, INSET_AFTER).map(card)}</ul>
+          <ul className={gridClass}>{hits.slice(0, INSET_AFTER).map(card)}</ul>
           {inset}
           {hits.length > INSET_AFTER && (
-            <ul className={LISTING_GRID_CLASS}>
+            <ul className={gridClass}>
               {hits.slice(INSET_AFTER).map((p, i) => card(p, i + INSET_AFTER))}
             </ul>
           )}
         </>
       ) : (
-        <ul className={LISTING_GRID_CLASS}>{hits.map(card)}</ul>
+        <ul className={gridClass}>{hits.map(card)}</ul>
       )}
 
       {/* After hydration: progressive stream controls */}

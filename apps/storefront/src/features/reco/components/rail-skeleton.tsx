@@ -1,11 +1,28 @@
 import { Skeleton } from '@shopnetic/ui';
-import { ProductCardSkeleton } from '@/features/catalog/listing/listing-skeleton';
+import {
+  AisleTileSkeleton,
+  ProductCardSkeleton,
+} from '@/features/catalog/listing/listing-skeleton';
 
 /**
  * plan/52 RC-T31: stands in for a suggestion rail while it streams. Same box as `ProductRailFrame`
  * (title row + one row of cards), so the page does not jump when the rail arrives.
  */
-export function RailSkeleton({ label }: { label: string }) {
+export function RailSkeleton({ label, aisles = false }: { label: string; aisles?: boolean }) {
+  if (aisles) {
+    return (
+      <section aria-busy="true" aria-label={label} className="aisle-row">
+        <div className="aisle-row-head">
+          <Skeleton variant="shimmer" className="h-9 w-64" />
+        </div>
+        <div className="aisle-rail aisle-rail-gap !overflow-hidden">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <AisleTileSkeleton key={i} />
+          ))}
+        </div>
+      </section>
+    );
+  }
   return (
     <section
       aria-busy="true"

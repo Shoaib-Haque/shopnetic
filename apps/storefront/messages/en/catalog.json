@@ -34,7 +34,9 @@
       "prompt": "What are you looking for?",
       "close": "Close search",
       "searching": "Searching…",
-      "seeAllShort": "See all results"
+      "seeAllShort": "See all results",
+      "resultsFor": "Results for",
+      "crumb": "Search"
     },
     "filter": {
       "title": "Filters",
@@ -58,7 +60,8 @@
       "priceBetween": "{min} – {max}",
       "priceUnder": "Under {max}",
       "priceOver": "{min} & above",
-      "ratingAndUp": "{count, plural, one {# star} other {# stars}} & up"
+      "ratingAndUp": "{count, plural, one {# star} other {# stars}} & up",
+      "rating": "Rating"
     },
     "sort": {
       "label": "Sort by",
@@ -66,7 +69,8 @@
       "priceAsc": "Price: Low to High",
       "priceDesc": "Price: High to Low",
       "newest": "Newest Arrivals",
-      "bestSelling": "Best Selling"
+      "bestSelling": "Best Selling",
+      "topRated": "Top Rated"
     },
     "pdp": {
       "metaTitle": "{title} — {brand} | Shopnetic",
@@ -234,7 +238,8 @@
       "instantDownload": "Instant download",
       "licenceKey": "Licence key",
       "dealSoldOut": "Sold out at deal price",
-      "dealClaimed": "{pct}% claimed"
+      "dealClaimed": "{pct}% claimed",
+      "colours": "Available colours"
     },
     "listing": {
       "allProducts": "All products",

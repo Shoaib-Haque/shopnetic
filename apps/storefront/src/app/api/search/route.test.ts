@@ -35,7 +35,7 @@ describe('GET /api/search (BFF proxy)', () => {
     globalThis.fetch = vi.fn().mockResolvedValue(mockUpstreamResponse);
 
     const req = new NextRequest(
-      'http://localhost:3000/api/search?q=tee&categoryPath=t-shirts&brand=nike&page=2&limit=24',
+      'http://localhost:3000/api/search?q=tee&categoryPath=t-shirts&brand=nike&minRating=4&page=2&limit=24',
       {
         headers: {
           'x-debug-delay': '150',
@@ -63,6 +63,7 @@ describe('GET /api/search (BFF proxy)', () => {
     expect(calledUrl).toContain('q=tee');
     expect(calledUrl).toContain('categoryPath=t-shirts');
     expect(calledUrl).toContain('brandSlugs=nike');
+    expect(calledUrl).toContain('minRating=4');
     expect(calledUrl).toContain('page=2');
   });
 

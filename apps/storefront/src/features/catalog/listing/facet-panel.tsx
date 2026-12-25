@@ -11,6 +11,8 @@ export interface DepartmentLink {
   href: string;
   name: string;
   count?: number;
+  /** Colour class of the department (redesign only). */
+  colorClass?: string;
 }
 
 export interface DepartmentNav {
@@ -31,11 +33,14 @@ interface FacetPanelProps {
   showPrice?: boolean;
   /** Off on a brand page: products are already scoped to one brand. */
   showBrands?: boolean;
+  /** "4 stars and up" (plan/54 SR-T21); the redesign only. */
+  showRating?: boolean;
   /** Unique per render (desktop aside vs mobile drawer) so input ids don't collide. */
   idPrefix: string;
 }
 
 const BRANDS_VISIBLE = 8;
+const RATING_FILTER = 4;
 
 /**
  * Listing filters as plain links + a GET form (server component). Every
@@ -51,6 +56,7 @@ export async function FacetPanel({
   currencySymbol,
   showPrice = true,
   showBrands = true,
+  showRating = false,
   idPrefix,
 }: FacetPanelProps) {
   const t = await getTranslations('catalog.filter');
@@ -101,6 +107,15 @@ export async function FacetPanel({
                   rel="nofollow"
                   className="text-foreground hover:text-primary hover:underline"
                 >
+                  {d.colorClass && (
+                    <i
+                      aria-hidden="true"
+                      className={cn(
+                        'mr-2 inline-block size-3.5 rounded-[5px] bg-[var(--a)] align-[-2px]',
+                        d.colorClass,
+                      )}
+                    />
+                  )}
                   {d.name}
                   {d.count !== undefined && (
                     <span className="ml-1 text-caption text-muted-foreground">({d.count})</span>
@@ -126,6 +141,19 @@ export async function FacetPanel({
           selectedLabel={t('selected')}
         />
       </FacetSection>
+
+      {showRating && (
+        <FacetSection title={t('rating')}>
+          <FacetCheckLink
+            href={listingHref(basePath, params, {
+              minRating: params.minRating === RATING_FILTER ? undefined : RATING_FILTER,
+            })}
+            checked={params.minRating === RATING_FILTER}
+            label={t('ratingAndUp', { count: RATING_FILTER })}
+            selectedLabel={t('selected')}
+          />
+        </FacetSection>
+      )}
 
       {showBrands && brands.length > 0 && (
         <FacetSection title={t('brands')}>

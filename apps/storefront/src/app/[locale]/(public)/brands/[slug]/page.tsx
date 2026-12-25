@@ -18,8 +18,7 @@ import {
 import { JsonLd, breadcrumbListLd, absoluteUrl } from '@/lib/json-ld';
 import { localized } from '@/lib/localized';
 import { isAislesEnabled } from '@/features/redesign/switch';
-import { AisleListingView } from '@/features/redesign/components/aisle-listing-view';
-import { resolveAisleColor } from '@/features/redesign/aisle-palette';
+import { AisleLead } from '@/features/redesign/components/aisle-lead';
 
 export const revalidate = 300;
 
@@ -116,20 +115,61 @@ export default async function BrandDetailPage({ params, searchParams }: Props) {
   };
 
   const aisles = await isAislesEnabled();
+  const logo = (
+    <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-card bg-surface shadow-1">
+      {brand.logoUrl ? (
+        <img
+          src={brand.logoUrl}
+          alt={t('logoAlt', { name: displayName })}
+          width={80}
+          height={80}
+          className="size-full object-contain p-2"
+        />
+      ) : (
+        <Monogram name={displayName} size="lg" decorative className="size-full" />
+      )}
+    </div>
+  );
+  const results = (
+    <>
+      <ListingChips
+        locale={locale}
+        basePath={basePath}
+        params={listingParams}
+        scope={{ categoryFixed: false, brandFixed: true }}
+        categories={categories}
+      />
+
+      {/* Products Listing with Brand Scope */}
+      <Suspense
+        key={listingHref(basePath, listingParams)}
+        fallback={<ListingSkeleton aisles={aisles} />}
+      >
+        <ListingResults
+          locale={locale}
+          basePath={basePath}
+          params={listingParams}
+          scope={{ kind: 'brand', brandSlug: brand.slug, brandName: displayName }}
+          categories={categories}
+        />
+      </Suspense>
+    </>
+  );
+
   if (aisles) {
     return (
-      <>
+      <main>
         <JsonLd data={brandLd} />
         <JsonLd data={breadcrumbListLd(crumbs)} />
-        <AisleListingView
-          locale={locale}
+        <AisleLead
+          slim
           title={displayName}
-          subtitle={`${brand.productCount} products from ${displayName}`}
-          basePath={basePath}
-          params={{ ...listingParams, brands: [brand.slug] }}
-          categoryToken={resolveAisleColor({ slug: brand.slug })}
+          crumbs={crumbs}
+          note={t('productCount', { count: brand.productCount })}
+          logo={logo}
         />
-      </>
+        <div className="aisle-list">{results}</div>
+      </main>
     );
   }
 
@@ -143,19 +183,7 @@ export default async function BrandDetailPage({ params, searchParams }: Props) {
 
         {/* Brand header band (plan/40 section 5.7): logo or monogram, name, count. */}
         <header className="flex items-center gap-4 rounded-card bg-band p-4 sm:gap-6 md:p-6">
-          <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-card bg-surface shadow-1">
-            {brand.logoUrl ? (
-              <img
-                src={brand.logoUrl}
-                alt={t('logoAlt', { name: displayName })}
-                width={80}
-                height={80}
-                className="size-full object-contain p-2"
-              />
-            ) : (
-              <Monogram name={displayName} size="lg" decorative className="size-full" />
-            )}
-          </div>
+          {logo}
           <div className="flex min-w-0 flex-col gap-1">
             <h1 className="text-h1 text-foreground">{displayName}</h1>
             <p className="text-body-sm text-muted-foreground">
@@ -164,24 +192,7 @@ export default async function BrandDetailPage({ params, searchParams }: Props) {
           </div>
         </header>
 
-        <ListingChips
-          locale={locale}
-          basePath={basePath}
-          params={listingParams}
-          scope={{ categoryFixed: false, brandFixed: true }}
-          categories={categories}
-        />
-
-        {/* Products Listing with Brand Scope */}
-        <Suspense key={listingHref(basePath, listingParams)} fallback={<ListingSkeleton />}>
-          <ListingResults
-            locale={locale}
-            basePath={basePath}
-            params={listingParams}
-            scope={{ kind: 'brand', brandSlug: brand.slug, brandName: displayName }}
-            categories={categories}
-          />
-        </Suspense>
+        {results}
       </Container>
     </main>
   );

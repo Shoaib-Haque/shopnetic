@@ -5,6 +5,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import type { SearchDocument } from '@shopnetic/contracts';
 import messages from '../../../../messages/en/catalog.json';
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+vi.mock('@/features/auth/session-store', () => ({
+  useSession: () => ({ status: 'anon' }),
+}));
+
 import { ListingGridStream } from './listing-grid-stream';
 import type { ListingParams } from './params';
 
@@ -154,7 +161,10 @@ describe('ListingGridStream (in the browser)', () => {
     vi.unstubAllGlobals();
   });
 
-  function mount(initialPage: number) {
+  function mount(
+    initialPage: number,
+    props: Partial<React.ComponentProps<typeof ListingGridStream>> = {},
+  ) {
     vi.stubGlobal(
       'IntersectionObserver',
       class {
@@ -186,6 +196,7 @@ describe('ListingGridStream (in the browser)', () => {
           locale="en"
           basePath="/en/search"
           params={{ ...defaultParams, page: initialPage }}
+          {...props}
         >
           <nav aria-label="Pagination">Server Numbered Pagination</nav>
         </ListingGridStream>
@@ -218,5 +229,31 @@ describe('ListingGridStream (in the browser)', () => {
       ).toBe(true);
     });
     expect(visibleNumbered()).toHaveLength(0);
+  });
+
+  it('asks for the same category and rating when it loads more', async () => {
+    mount(1, { categorySlug: 'audio', params: { ...defaultParams, minRating: 4 } });
+    await act(async () => {
+      screen.getByRole('button', { name: 'Load more products' }).click();
+    });
+    const url = String(vi.mocked(fetch).mock.calls[0]?.[0] ?? '');
+    expect(url).toContain('categoryPath=audio');
+    expect(url).toContain('minRating=4');
+    expect(url).toContain('page=2');
+  });
+
+  it('keeps the products and offers a retry when loading more fails (plan/54 E9)', async () => {
+    mount(1, { aisles: { token: 'tech', mixed: true } });
+    vi.mocked(fetch).mockResolvedValueOnce(new Response('', { status: 500 }));
+    await act(async () => {
+      screen.getByRole('button', { name: 'Load more products' }).click();
+    });
+    expect(screen.getByRole('alert').textContent).toContain("Couldn't load more products.");
+    expect(screen.getByText('Test Product 1')).toBeTruthy();
+    await act(async () => {
+      screen.getByRole('button', { name: 'Try again' }).click();
+    });
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(2));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

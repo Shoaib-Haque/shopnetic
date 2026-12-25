@@ -51,6 +51,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   for (const slug of query.brandSlugs ?? []) upstreamQs.append('brandSlugs', slug);
   if (query.minPrice != null) upstreamQs.set('minPrice', String(query.minPrice));
   if (query.maxPrice != null) upstreamQs.set('maxPrice', String(query.maxPrice));
+  if (query.minRating != null) upstreamQs.set('minRating', String(query.minRating));
   if (query.inStockOnly !== undefined) upstreamQs.set('inStockOnly', String(query.inStockOnly));
   if (query.digitalOnly) upstreamQs.set('digitalOnly', 'true');
   if (query.sortBy) upstreamQs.set('sortBy', query.sortBy);

@@ -1,4 +1,4 @@
-import { Skeleton } from '@shopnetic/ui';
+import { Skeleton, cn } from '@shopnetic/ui';
 import { LISTING_GRID_CLASS } from './grid';
 
 /**
@@ -32,10 +32,15 @@ export function ProductCardSkeleton() {
  * or sort change swaps in a skeleton without layout shift (plan/CODING-RULES.md
  * section E4 — a dataset change is a new first load, not frozen old rows).
  */
-export function ListingSkeleton() {
+export function ListingSkeleton({ aisles = false }: { aisles?: boolean }) {
   return (
     <div className="flex gap-6" aria-busy="true">
-      <div className="hidden w-[16.5rem] shrink-0 flex-col gap-6 self-start rounded-card bg-surface p-4 shadow-1 lg:flex">
+      <div
+        className={cn(
+          'hidden w-[16.5rem] shrink-0 flex-col gap-6 self-start lg:flex',
+          !aisles && 'rounded-card bg-surface p-4 shadow-1',
+        )}
+      >
         {[5, 2, 6, 3].map((rows, i) => (
           <div key={i} className="flex flex-col gap-2">
             <Skeleton variant="shimmer" className="h-5 w-24" />
@@ -53,14 +58,34 @@ export function ListingSkeleton() {
             <Skeleton variant="shimmer" className="h-11 w-40 rounded-control sm:w-64" />
           </div>
         </div>
-        <ul className={LISTING_GRID_CLASS}>
-          {Array.from({ length: 12 }, (_, i) => (
-            <li key={i}>
-              <ProductCardSkeleton />
-            </li>
-          ))}
-        </ul>
+        {aisles ? (
+          <ul className="aisle-quilt aisle-quilt-gap">
+            {Array.from({ length: 8 }, (_, i) => (
+              <li key={i}>
+                <AisleTileSkeleton />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <ul className={LISTING_GRID_CLASS}>
+            {Array.from({ length: 12 }, (_, i) => (
+              <li key={i}>
+                <ProductCardSkeleton />
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
+  );
+}
+
+/** Stands in for one colour tile of the redesign (plan/54). */
+export function AisleTileSkeleton() {
+  return (
+    <Skeleton
+      variant="shimmer"
+      className="h-full min-h-[310px] w-full rounded-[var(--aisle-rad)]"
+    />
   );
 }

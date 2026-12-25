@@ -29,6 +29,9 @@ html[data-redesign='aisles'] {
   /* Height of the sticky header: top row plus department row. */
   --aisle-top-h: 68px;
   --aisle-hh: 121px;
+  /* Product grids and rows: small gaps, round corners (SR-D18). */
+  --aisle-gap: 12px;
+  --aisle-rad: 18px;
   --aisle-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --aisle-fast: 180ms;
   --aisle-med: 350ms;
@@ -829,10 +832,12 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   cursor: wait;
 }
 @media (min-width: 900px) {
-  .aisle-tile.wide {
+  .aisle-tile.wide,
+  .aisle-quilt-gap > li.wide {
     grid-column: span 2;
   }
-  .aisle-tile.tall {
+  .aisle-tile.tall,
+  .aisle-quilt-gap > li.tall {
     grid-row: span 2;
   }
   .aisle-tile.wide .aisle-price,
@@ -860,6 +865,79 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
 .aisle-rail .aisle-tile {
   min-height: 410px;
   scroll-snap-align: start;
+}
+
+/* Margins "B" (SR-D18): side margins come from the page, gaps and round corners from here. */
+.aisle-quilt-gap {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr));
+  gap: var(--aisle-gap);
+}
+.aisle-quilt-gap > li {
+  display: grid;
+  min-width: 0;
+}
+.aisle-quilt-gap .aisle-tile,
+.aisle-rail-gap .aisle-tile {
+  border-radius: var(--aisle-rad);
+  overflow: hidden;
+}
+.aisle-rail-gap {
+  gap: var(--aisle-gap);
+  padding: 0 var(--gut) 8px;
+  scroll-padding-inline: var(--gut);
+  scroll-behavior: smooth;
+}
+.aisle-rail-gap .aisle-tile {
+  min-height: 350px;
+}
+.aisle-rail-gap:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.aisle-row {
+  min-width: 0;
+}
+.aisle-row-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(32px, 4vw, 48px) var(--gut) 18px;
+}
+
+/* Category, search and brand pages: filters on the left, products on the right */
+.aisle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 36px var(--gut) 72px;
+}
+.aisle-list .aisle-row-head {
+  padding-inline: 0;
+}
+.aisle-list .aisle-row .aisle-h2 {
+  font-size: 1.5rem;
+}
+.aisle-list .aisle-rail-gap {
+  padding-inline: 0;
+  scroll-padding-inline: 0;
+}
+.aisle-facets {
+  top: calc(var(--aisle-hh) + 12px);
+  max-height: calc(100dvh - var(--aisle-hh) - 24px);
+  padding: 4px;
+  scrollbar-width: thin;
+  transition: top 0.3s var(--aisle-ease);
+}
+.aisle-facets section + section {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.aisle-nil {
+  background: var(--mist) !important;
+  border: 0;
+  border-radius: var(--aisle-rad);
+  box-shadow: none !important;
 }
 
 /* Night flash sale strip */
@@ -982,6 +1060,35 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   mix-blend-mode: multiply;
 }
 
+.aisle-lead.quiet {
+  --a: var(--mist);
+  color: var(--ink);
+}
+.aisle-lead.slim {
+  min-height: 0;
+}
+.aisle-lead.slim h1 {
+  font-size: clamp(2.2rem, 5.5vw, 4.6rem);
+  line-height: 0.98;
+  overflow-wrap: anywhere;
+}
+.aisle-crumbs {
+  margin-bottom: 22px;
+}
+.aisle-crumbs nav {
+  color: inherit;
+  font-size: 0.95rem;
+  font-weight: 560;
+}
+.aisle-crumbs nav a,
+.aisle-crumbs nav [aria-current] {
+  color: inherit;
+}
+.aisle-crumbs nav a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
 /* PDP stage */
 .aisle-pd {
   display: grid;
@@ -1070,6 +1177,29 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   html[data-redesign='aisles'] {
     --aisle-top-h: 122px;
     --aisle-hh: 174px;
+    --aisle-gap: 8px;
+    --aisle-rad: 14px;
+  }
+  .aisle-quilt-gap {
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: minmax(310px, auto);
+  }
+  .aisle-quilt-gap .aisle-tile,
+  .aisle-rail-gap .aisle-tile {
+    padding: 14px;
+  }
+  .aisle-quilt-gap .aisle-tile-im {
+    min-height: 150px;
+  }
+  .aisle-quilt-gap .aisle-price,
+  .aisle-rail-gap .aisle-price {
+    font-size: 1.9rem;
+  }
+  .aisle-quilt-gap .aisle-tile-row {
+    flex-wrap: wrap;
+  }
+  .aisle-rail-gap {
+    grid-auto-columns: 62vw;
   }
   .aisle-burger {
     display: inline-grid;

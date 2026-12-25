@@ -7,7 +7,9 @@ import { getTranslations } from 'next-intl/server';
 import { getCurrencyFactor, type SearchQueryResponse } from '@shopnetic/contracts';
 import { fetchFeaturedSlot, searchProducts, type CategoryItem } from '../api';
 import { FeaturedRow } from '@/features/slots/featured-row';
-import { EmptyState, Surface, buttonVariants } from '@shopnetic/ui';
+import { EmptyState, Surface, buttonVariants, cn } from '@shopnetic/ui';
+import { aisleClassName, resolveAisleColor } from '@/features/redesign/aisle-palette';
+import { isAislesEnabled } from '@/features/redesign/switch';
 import { localized } from '@/lib/localized';
 import { JsonLd, absoluteUrl } from '@/lib/json-ld';
 import { FacetPanel, type DepartmentNav } from './facet-panel';
@@ -54,6 +56,9 @@ const SORTS = [
   ['best_selling', 'bestSelling'],
 ] as const;
 
+/** Only the redesign offers it (plan/54 SR-T21). */
+const TOP_RATED = ['rating_desc', 'topRated'] as const;
+
 /** Which filter axes a scope already fixes (they never show as chips). */
 export function chipScopeOf(scope: ListingScope): ChipScope {
   return { categoryFixed: scope.kind === 'category', brandFixed: scope.kind === 'brand' };
@@ -64,10 +69,11 @@ export function chipScopeOf(scope: ListingScope): ChipScope {
  * buy-box price, not that shop's, so price sorts (and "best selling" =
  * seller count) are hidden there rather than ordering by someone else's price.
  */
-export function sortsFor(scope: ListingScope) {
+export function sortsFor(scope: ListingScope, aisles = false) {
+  const sorts = aisles ? [...SORTS, TOP_RATED] : SORTS;
   return scope.kind === 'shop'
-    ? SORTS.filter(([value]) => value === 'relevance' || value === 'newest')
-    : SORTS;
+    ? sorts.filter(([value]) => ['relevance', 'newest', 'rating_desc'].includes(value))
+    : sorts;
 }
 
 /**
@@ -85,9 +91,10 @@ export async function ListingResults({
   categories,
   fallback,
 }: ListingResultsProps) {
-  const [t, tReco] = await Promise.all([
+  const [t, tReco, aisles] = await Promise.all([
     getTranslations('catalog'),
     getTranslations('common.reco.rails'),
+    isAislesEnabled(),
   ]);
   const factor = getCurrencyFactor(MARKETPLACE_CURRENCY);
   const leaf = scope.kind === 'category' ? scope.chain[scope.chain.length - 1] : undefined;
@@ -130,7 +137,10 @@ export async function ListingResults({
     // EmptyState "offline" (plan/40 section 5.10); the retry stays a plain <a>:
     // a full reload re-runs the server fetch even for the same URL.
     return (
-      <Surface role="alert" className="flex flex-col items-center pb-8 pt-6">
+      <Surface
+        role="alert"
+        className={cn('flex flex-col items-center pb-8 pt-6', aisles && 'aisle-nil')}
+      >
         <EmptyState
           illustration="offline"
           title={t('listing.errorTitle')}
@@ -151,6 +161,7 @@ export async function ListingResults({
     categories,
     result,
     anyDepartment: t('filter.anyDepartment'),
+    colored: aisles,
   });
   const currencySymbol = currencySymbolOf(MARKETPLACE_CURRENCY, locale);
   const activeCount = countActiveChips(params, chipScopeOf(scope));
@@ -165,6 +176,7 @@ export async function ListingResults({
       currencySymbol={currencySymbol}
       showPrice={scope.kind !== 'shop'}
       showBrands={scope.kind !== 'brand'}
+      showRating={aisles}
       idPrefix={idPrefix}
     />
   );
@@ -172,6 +184,15 @@ export async function ListingResults({
   const from = result.totalHits === 0 ? 0 : (params.page - 1) * LISTING_PAGE_SIZE + 1;
   const to = Math.min(params.page * LISTING_PAGE_SIZE, result.totalHits);
   const totalPages = Math.min(result.totalPages, Math.ceil(5000 / LISTING_PAGE_SIZE));
+
+  // The redesign drops the empty filter column when nothing was found at all.
+  const showPanel = !aisles || result.totalHits > 0 || activeCount > 0;
+  const token =
+    scope.kind === 'category'
+      ? resolveAisleColor({
+          categoryPath: scope.chain.map((c) => c.slug),
+        })
+      : undefined;
 
   return (
     <div className="flex gap-6">
@@ -194,44 +215,53 @@ export async function ListingResults({
           }}
         />
       )}
-      <aside
-        aria-label={t('filter.title')}
-        className="sticky top-4 hidden max-h-[calc(100dvh-2rem)] w-[16.5rem] shrink-0 self-start overflow-y-auto rounded-card bg-surface p-4 shadow-1 lg:block"
-      >
-        {panel('desktop')}
-      </aside>
+      {showPanel && (
+        <aside
+          aria-label={t('filter.title')}
+          className={cn(
+            'sticky hidden w-[16.5rem] shrink-0 self-start overflow-y-auto lg:block',
+            aisles
+              ? 'aisle-facets'
+              : 'top-4 max-h-[calc(100dvh-2rem)] rounded-card bg-surface p-4 shadow-1',
+          )}
+        >
+          {panel('desktop')}
+        </aside>
+      )}
 
       <section
         aria-label={t('listing.resultsLabel')}
         className="flex min-w-0 flex-1 flex-col gap-4"
       >
-        {featured && <FeaturedRow featured={featured} locale={locale} />}
-        <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
-          <p className="text-body-sm text-muted-foreground" aria-live="polite">
-            {result.hits.length > 0
-              ? t('listing.range', { from, to, total: result.totalHits })
-              : // Past the last page: a "193–13" range would be nonsense.
-                t('listing.total', { total: result.totalHits })}
-          </p>
-          <div className="flex items-center gap-2">
-            <FilterDrawer
-              label={t('filter.title')}
-              closeLabel={t('filter.close')}
-              activeCount={activeCount}
-            >
-              {panel('mobile')}
-            </FilterDrawer>
-            <SortSelect
-              value={params.sortBy}
-              label={t('sort.label')}
-              options={sortsFor(scope).map(([value, key]) => ({
-                value,
-                label: t(`sort.${key}`),
-                href: listingHref(basePath, params, { sortBy: value }),
-              }))}
-            />
+        {featured && <FeaturedRow featured={featured} locale={locale} aisles={aisles} />}
+        {showPanel && (
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+            <p className="text-body-sm text-muted-foreground" aria-live="polite">
+              {result.hits.length > 0
+                ? t('listing.range', { from, to, total: result.totalHits })
+                : // Past the last page: a "193–13" range would be nonsense.
+                  t('listing.total', { total: result.totalHits })}
+            </p>
+            <div className="flex items-center gap-2">
+              <FilterDrawer
+                label={t('filter.title')}
+                closeLabel={t('filter.close')}
+                activeCount={activeCount}
+              >
+                {panel('mobile')}
+              </FilterDrawer>
+              <SortSelect
+                value={params.sortBy}
+                label={t('sort.label')}
+                options={sortsFor(scope, aisles).map(([value, key]) => ({
+                  value,
+                  label: t(`sort.${key}`),
+                  href: listingHref(basePath, params, { sortBy: value }),
+                }))}
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         {result.hits.length > 0 ? (
           <ListingGridStream
@@ -242,13 +272,25 @@ export async function ListingResults({
             locale={locale}
             basePath={basePath}
             params={params}
+            {...(aisles
+              ? {
+                  aisles: {
+                    token,
+                    mixed:
+                      scope.kind === 'category' &&
+                      showsFeaturedRow(params) &&
+                      result.hits.length > 8,
+                  },
+                }
+              : {})}
+            {...(leaf ? { categorySlug: leaf.slug } : {})}
             {...(scope.kind === 'shop' ? { shopSlug: scope.sellerSlug } : {})}
             {...(scope.kind === 'brand' ? { brandSlug: scope.brandSlug } : {})}
             {...(scope.kind === 'search' && params.q && params.page === 1
               ? {
                   // plan/52 RC-T34: under the first 12 results, page 1 of a search with words.
                   inset: (
-                    <Suspense fallback={null}>
+                    <Suspense key="suggestions" fallback={null}>
                       <SurfaceRails query={{ surface: 'search', q: params.q }} locale={locale} />
                     </Suspense>
                   ),
@@ -263,7 +305,12 @@ export async function ListingResults({
           </ListingGridStream>
         ) : result.totalHits > 0 ? (
           // `?page=` beyond the last page (stale link / hand-edited URL) — not "nothing matches".
-          <Surface className="flex flex-col items-center gap-3 px-6 py-16 text-center">
+          <Surface
+            className={cn(
+              'flex flex-col items-center gap-3 px-6 py-16 text-center',
+              aisles && 'aisle-nil',
+            )}
+          >
             <p className="text-body-sm text-muted-foreground">{t('listing.pastEnd')}</p>
             <Link
               href={listingHref(basePath, params, { page: 1 })}
@@ -273,7 +320,7 @@ export async function ListingResults({
             </Link>
           </Surface>
         ) : (
-          <Surface className="py-6">
+          <Surface className={cn('py-6', aisles && 'aisle-nil')}>
             <EmptyState
               illustration="search"
               title={
@@ -307,7 +354,7 @@ export async function ListingResults({
         )}
         {scope.kind === 'search' && result.totalHits === 0 && (
           // plan/52 RC-T34: a search with no results shows "Popular right now".
-          <Suspense fallback={<RailSkeleton label={tReco('loading')} />}>
+          <Suspense fallback={<RailSkeleton label={tReco('loading')} aisles={aisles} />}>
             <SurfaceRails query={{ surface: 'empty' }} locale={locale} />
           </Suspense>
         )}
@@ -332,6 +379,7 @@ function buildDepartments({
   categories,
   result,
   anyDepartment,
+  colored,
 }: {
   scope: ListingScope;
   params: ListingParams;
@@ -340,6 +388,8 @@ function buildDepartments({
   categories: CategoryItem[];
   result: SearchQueryResponse;
   anyDepartment: string;
+  /** Colour squares in front of the top departments (redesign). */
+  colored: boolean;
 }): DepartmentNav {
   const counts = new Map(result.facets.categories.map((c) => [c.id, c.count]));
   const name = (c: CategoryItem) => localized(c.nameI18n, locale, c.slug);
@@ -397,6 +447,11 @@ function buildDepartments({
       href: listingHref(basePath, params, { categoryPath: c.slug }),
       name: name(c),
       count: counts.get(c.slug) ?? 0,
+      ...(colored
+        ? {
+            colorClass: aisleClassName(resolveAisleColor({ categoryPath: [c.slug] })),
+          }
+        : {}),
     })),
   };
 }

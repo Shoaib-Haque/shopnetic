@@ -20,7 +20,7 @@ import {
 import { JsonLd, breadcrumbListLd } from '@/lib/json-ld';
 import { localized } from '@/lib/localized';
 import { isAislesEnabled } from '@/features/redesign/switch';
-import { AisleListingView } from '@/features/redesign/components/aisle-listing-view';
+import { AisleLead, AisleLeadPictures } from '@/features/redesign/components/aisle-lead';
 import { resolveAisleColor } from '@/features/redesign/aisle-palette';
 
 interface Props {
@@ -90,34 +90,6 @@ export default async function CategoryPage({ params, searchParams }: Props) {
 
   const leaf = chain[chain.length - 1];
   const aisles = await isAislesEnabled();
-  if (aisles && leaf) {
-    const subcategories = categories.filter((c) => c.parentId === leaf.id);
-    return (
-      <>
-        <JsonLd
-          data={breadcrumbListLd([
-            { label: t('home'), href: `/${locale}` },
-            ...chain.map((c, i) => ({
-              label: localized(c.nameI18n, locale, c.slug),
-              href: `/${locale}/c/${chain
-                .slice(0, i + 1)
-                .map((x) => x.slug)
-                .join('/')}`,
-            })),
-          ])}
-        />
-        <AisleListingView
-          locale={locale}
-          title={localized(leaf.nameI18n, locale, leaf.slug)}
-          basePath={basePath}
-          params={listing}
-          categorySlug={leaf.slug}
-          categoryToken={resolveAisleColor({ categoryPath: chain.map((c) => c.slug) })}
-          subcategories={subcategories}
-        />
-      </>
-    );
-  }
   const showBanner = Boolean(
     leaf && listing.page === 1 && !listing.q && !hasActiveFilters(listing),
   );
@@ -134,6 +106,72 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     })),
   ];
 
+  const results = (
+    <>
+      <ListingChips
+        locale={locale}
+        basePath={basePath}
+        params={listing}
+        scope={{ categoryFixed: true, brandFixed: false }}
+        categories={categories}
+      />
+      <Suspense
+        key={listingHref(basePath, listing, { page: listing.page })}
+        fallback={<ListingSkeleton aisles={aisles} />}
+      >
+        <ListingResults
+          locale={locale}
+          basePath={basePath}
+          params={listing}
+          scope={{ kind: 'category', chain }}
+          categories={categories}
+        />
+      </Suspense>
+    </>
+  );
+  // plan/52 RC-T34: best sellers above the grid, below the curated banner; page 1 only.
+  const bestSellers =
+    showBanner && leaf ? (
+      <Suspense fallback={<RailSkeleton label={tReco('loading')} aisles={aisles} />}>
+        <SurfaceRails query={{ surface: 'category', categoryId: leaf.id }} locale={locale} />
+      </Suspense>
+    ) : null;
+
+  if (aisles && leaf) {
+    return (
+      <main>
+        <JsonLd data={breadcrumbListLd(crumbs)} />
+        <AisleLead
+          title={name}
+          crumbs={crumbs}
+          token={resolveAisleColor({
+            categoryPath: chain.map((c) => c.slug),
+          })}
+          slim={chain.length > 1}
+          pictures={
+            chain.length === 1 ? (
+              // Keyed like the results: an old boundary that waits again would hold back the
+              // whole filter change, with the old products still on screen.
+              <Suspense
+                key={listingHref(basePath, listing, { page: listing.page })}
+                fallback={<div className="stack" aria-hidden="true" />}
+              >
+                <AisleLeadPictures categorySlug={leaf.slug} />
+              </Suspense>
+            ) : null
+          }
+        />
+        {banner && (
+          <div className="px-[var(--gut)] pt-6">
+            <CategoryBanner banner={banner} locale={locale} />
+          </div>
+        )}
+        {bestSellers}
+        <div className="aisle-list">{results}</div>
+      </main>
+    );
+  }
+
   return (
     <main>
       <JsonLd data={breadcrumbListLd(crumbs)} />
@@ -141,31 +179,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         <Breadcrumbs items={crumbs} />
         <h1 className="text-h1 text-foreground">{name}</h1>
         {banner && <CategoryBanner banner={banner} locale={locale} />}
-        {showBanner && leaf && (
-          // plan/52 RC-T34: best sellers above the grid, below the curated banner; page 1 only.
-          <Suspense fallback={<RailSkeleton label={tReco('loading')} />}>
-            <SurfaceRails query={{ surface: 'category', categoryId: leaf.id }} locale={locale} />
-          </Suspense>
-        )}
-        <ListingChips
-          locale={locale}
-          basePath={basePath}
-          params={listing}
-          scope={{ categoryFixed: true, brandFixed: false }}
-          categories={categories}
-        />
-        <Suspense
-          key={listingHref(basePath, listing, { page: listing.page })}
-          fallback={<ListingSkeleton />}
-        >
-          <ListingResults
-            locale={locale}
-            basePath={basePath}
-            params={listing}
-            scope={{ kind: 'category', chain }}
-            categories={categories}
-          />
-        </Suspense>
+        {bestSellers}
+        {results}
       </Container>
     </main>
   );
