@@ -31,7 +31,20 @@
       "cartSoon": "Cart — coming soon",
       "sellOnShopnetic": "Sell on Shopnetic",
       "allMenuLabel": "All categories",
-      "allProducts": "All products"
+      "allProducts": "All products",
+      "departmentsMenu": "All departments",
+      "moreDepartments": "More departments",
+      "seeAllIn": "See all in {name}",
+      "everythingIn": "Everything in {name}",
+      "productCount": "{count, plural, one {1 product} other {# products}}",
+      "newArrivals": "New arrivals",
+      "topDeals": "Top deals",
+      "brands": "Brands",
+      "allBrands": "All brands",
+      "flashSale": "Flash sale",
+      "shopLinks": "Shop",
+      "departments": "Departments",
+      "wishlist": "Wishlist"
     },
     "account": {
       "greetingGuest": "Hello, sign in",

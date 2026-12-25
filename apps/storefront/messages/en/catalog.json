@@ -29,7 +29,12 @@
       "suggestOffline": "You're offline. Suggestions will come back when you reconnect.",
       "resultsCount": "{count, plural, =0 {No suggestions} one {1 suggestion available} other {# suggestions available}}. Use up and down arrows to browse.",
       "back": "Back",
-      "noPrice": "Currently unavailable"
+      "noPrice": "Currently unavailable",
+      "open": "Search products",
+      "prompt": "What are you looking for?",
+      "close": "Close search",
+      "searching": "Searching…",
+      "seeAllShort": "See all results"
     },
     "filter": {
       "title": "Filters",

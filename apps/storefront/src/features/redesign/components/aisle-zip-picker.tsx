@@ -33,8 +33,9 @@ function saveZip(zip: string): void {
 /**
  * Header "Deliver to" ZIP code picker for visitors (plan/54 SR-D13, SR-T19).
  * Stores the ZIP in a cookie so PDP and cart can show delivery estimates without sign-in.
+ * `inline` is the row in the phone menu: always visible, the form opens below it.
  */
-export function AisleZipPicker() {
+export function AisleZipPicker({ inline = false }: { inline?: boolean }) {
   const [open, setOpen] = useState(false);
   const [zip, setZip] = useState('');
   const [draft, setDraft] = useState('');
@@ -71,19 +72,27 @@ export function AisleZipPicker() {
           setError('');
           setOpen((v) => !v);
         }}
-        className="hidden h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition hover:bg-[var(--mist)] lg:inline-flex"
+        className={
+          inline
+            ? 'flex items-center gap-2'
+            : 'hidden h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition hover:bg-[var(--mist)] lg:inline-flex'
+        }
         aria-expanded={open}
         aria-label={zip ? `Deliver to ${zip}` : 'Set delivery ZIP code'}
       >
         <MapPin className="size-4 text-[var(--link)]" aria-hidden="true" />
-        <span className="max-w-[90px] truncate">{zip ? zip : 'ZIP code'}</span>
+        <span className={inline ? '' : 'max-w-[90px] truncate'}>
+          {inline ? (zip ? `Deliver to ${zip}` : 'Set delivery ZIP code') : zip ? zip : 'ZIP code'}
+        </span>
       </button>
 
       {open ? (
         <div
           role="dialog"
           aria-label="Delivery ZIP code"
-          className="absolute right-0 top-12 z-50 w-72 rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-4 shadow-xl"
+          className={`rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-4 ${
+            inline ? 'mx-5 my-2' : 'absolute right-0 top-12 z-50 w-72 shadow-xl'
+          }`}
         >
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-sm font-bold text-[var(--ink)]">Deliver to</h3>

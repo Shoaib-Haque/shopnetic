@@ -182,8 +182,8 @@ be settled before any public use.
 ### Dropped by the first build, found 2026-12-25 (SR-D19)
 
 Old and new look compared on review: home, category, search, product, brand and departments pages, at
-1440 and 390. **Cart, checkout and account are not compared yet.** None of these is built in the new
-look yet; the mockup shows all except point 13.
+1440 and 390. **Cart, checkout and account are not compared yet.** SRR-1 (points 1 to 3)
+is built, review check open; the rest is not built yet. The mockup shows all except point 13.
 
 | # | What is missing in the new look | Batch |
 | ---: | --- | --- |
@@ -202,6 +202,9 @@ look yet; the mockup shows all except point 13.
 | 13 | Recording a search (`52` RC-T3) and the `ItemList` data for search engines (`10`) | SRR-2 |
 | 14 | Full-size picture viewer and "Product details" | SRR-3 |
 | 15 | Footer: New arrivals, Today's deals, All products, account links, "Suggestions and your history", Back to top | SRR-3 |
+
+Found while building SRR-1, also brought back: recent searches, completions and matching categories in
+the search, Ctrl/⌘ K, arrow keys, and clear messages for offline and server errors.
 
 New with it: the current department is marked, and the department row hides on the way down and
 returns on the way up.
@@ -322,8 +325,11 @@ returns on the way up.
   The photo tile (SR-P2) must look as good as the cutout tile for Style; SR0 checks it.
 - **SR-T25 Departments menu (SR-D19).** Built from the real category tree, never from a fixed list, with
   all links in the HTML (SR-T7). It opens on click, and on mouse rest; Escape and a click outside close
-  it. The row stays visible while it has keyboard focus. Product counts per subcategory need a source
-  that does not slow the header (search facets, cached); without it the menu shows no counts.
+  it. The row stays visible while it has keyboard focus. Product counts come from the search facets,
+  cached for five minutes and limited to 2 s; without them the menu shows no counts. The row's
+  departments are `NAV_CATEGORY_SLUGS` until the admin screen of SR-T11; all others are under "More
+  departments". "Flash sale" shows only while one runs. A new department shows within an hour (category
+  cache). Suggested products carry `categoryPath` for their colour. Built 2026-12-25 (SRR-1).
 - **SR-T27 Keep in the top bar.** The mockup's top bar leaves out the notification bell, the wishlist
   link with its count (SR-D11) and the "Deliver to" ZIP code (SR-D13). The app has all three: SRR-1
   keeps them, and the ZIP code must also be reachable on phones (from the ☰ menu).
@@ -437,7 +443,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 
 ## 11. Next step
 
-The owner says when SRR starts. No app code for it is written yet.
+SRR-1 waits for its review check. Next: SRR-2 (category and search pages).
 
 ## 12. Change log
 
@@ -486,3 +492,6 @@ The owner says when SRR starts. No app code for it is written yet.
   first. Both looks compared, 15 points found (section 7). Mockup updated with 14 of them (point 13
   cannot be seen); owner chose margins B. SR-D18, SR-D19, SR-T25 to SR-T27, batch SRR, tests A11 to
   A19 and E9 added. No app code changed.
+- 2026-12-25 — SRR-1 built (points 1 to 3 of section 7): departments menu, phone menu with ZIP code and theme,
+  search with department picker. Also fixed: header greeting was white on white, the filter bar sat
+  partly under the header on phones, the two theme controls could disagree. Review check open.

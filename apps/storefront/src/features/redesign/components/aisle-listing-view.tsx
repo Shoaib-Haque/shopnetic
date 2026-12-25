@@ -147,7 +147,7 @@ export async function AisleListingView({
       </section>
 
       {/* Sticky filter / price / brand / sort bar (works on ALL screen sizes including mobile) */}
-      <div className="sticky top-[112px] z-20 border-b border-[var(--line)] bg-[var(--paper)] px-[var(--gut)] py-2.5">
+      <div className="sticky top-[var(--aisle-hh)] z-20 transition-[top] duration-300 border-b border-[var(--line)] bg-[var(--paper)] px-[var(--gut)] py-2.5">
         <div
           className="flex items-center gap-2 overflow-x-auto pb-1"
           style={{ scrollbarWidth: 'none' }}

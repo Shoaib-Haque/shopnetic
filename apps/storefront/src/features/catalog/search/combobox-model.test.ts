@@ -14,6 +14,7 @@ const data: SearchSuggestResponse = {
       imageUrl: null,
       priceMinor: 1535,
       currency: 'USD',
+      categoryPath: [],
     },
   ],
 };

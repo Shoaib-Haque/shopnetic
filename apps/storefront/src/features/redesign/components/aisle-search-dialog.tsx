@@ -1,209 +1,334 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Search, X } from 'lucide-react';
-import type { SearchDocument } from '@shopnetic/contracts';
-import { aisleClassName, resolveAisleColor } from '../aisle-palette';
+import { useTranslations } from 'next-intl';
+import { Clock, Search, X } from 'lucide-react';
+import { stepActiveIndex } from '@/features/catalog/search/combobox-model';
+import {
+  addRecentSearch,
+  clearRecentSearches,
+  getRecentSearches,
+} from '@/features/catalog/search/recent-searches';
+import { useSuggest } from '@/features/catalog/search/use-suggest';
+import { aisleClassName, resolveAisleColor, type AisleColorToken } from '../aisle-palette';
 import { AislePrice } from './aisle-price';
+
+export interface AisleSearchScope {
+  slug: string;
+  name: string;
+  token: AisleColorToken;
+}
 
 interface AisleSearchDialogProps {
   locale: string;
+  scopes: AisleSearchScope[];
+}
+
+function isTypingTarget(el: EventTarget | null): boolean {
+  return (
+    el instanceof HTMLElement &&
+    (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+  );
 }
 
 /**
- * Full-width `/` search overlay matching the reference mockup (`#sea`).
- * Fetches live hits from `/api/search` (debounced) and renders department-coloured hit tiles.
+ * Full-width search (plan/54 SR-D19): department picker, recent searches, completions, categories
+ * and products. "/" or Ctrl/⌘ K opens it; the arrow keys walk through the results.
  */
-export function AisleSearchDialog({ locale }: AisleSearchDialogProps) {
+export function AisleSearchDialog({ locale, scopes }: AisleSearchDialogProps) {
+  const t = useTranslations('catalog.search');
+  const tHeader = useTranslations('common.header');
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const titleId = useId();
+  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [hits, setHits] = useState<SearchDocument[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [scope, setScope] = useState('');
+  const [recent, setRecent] = useState<string[]>([]);
+
+  const trimmed = query.trim();
+  const suggest = useSuggest(query, scope, open);
+  const data =
+    suggest.status === 'ready'
+      ? suggest.data
+      : suggest.status === 'loading'
+        ? suggest.previous
+        : null;
+  const empty =
+    data !== null && data.suggestions.length + data.categories.length + data.products.length === 0;
 
   function openDialog() {
-    const dlg = dialogRef.current;
-    if (!dlg) return;
-    if (!dlg.open) dlg.showModal();
-    setTimeout(() => inputRef.current?.focus(), 20);
+    const dialog = dialogRef.current;
+    if (!dialog || dialog.open) return;
+    // On the search page, start from the search that is on screen.
+    const params = new URLSearchParams(window.location.search);
+    const onSearchPage = window.location.pathname === `/${locale}/search`;
+    const urlScope = onSearchPage ? (params.get('categoryPath') ?? '') : '';
+    setQuery(onSearchPage ? (params.get('q') ?? '') : '');
+    setScope(scopes.some((s) => s.slug === urlScope) ? urlScope : '');
+    setRecent(getRecentSearches());
+    dialog.showModal();
+    setOpen(true);
+    inputRef.current?.focus();
   }
+  const closeDialog = () => dialogRef.current?.close();
 
-  function closeDialog() {
-    dialogRef.current?.close();
-  }
-
-  // Global `/` shortcut to open search overlay
+  const openRef = useRef(openDialog);
   useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      const target = e.target as HTMLElement | null;
-      const isInput =
-        target?.tagName === 'INPUT' ||
-        target?.tagName === 'TEXTAREA' ||
-        target?.tagName === 'SELECT' ||
-        target?.isContentEditable;
-      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !isInput) {
-        e.preventDefault();
-        openDialog();
-      }
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    openRef.current = openDialog;
+  });
+  useEffect(() => {
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented || isTypingTarget(e.target)) return;
+      const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
+      // Autofill fires keydown events with no `key`.
+      const cmdK = e.key?.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey;
+      // Another open dialog (cart, menu, size guide) keeps the keyboard.
+      if ((!slash && !cmdK) || document.querySelector('[role="dialog"], dialog[open]')) return;
+      e.preventDefault();
+      openRef.current();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Debounced live search hits
-  useEffect(() => {
-    const trimmed = query.trim();
-    if (trimmed.length < 2) {
-      setHits([]);
-      setLoading(false);
-      return;
-    }
-    const ctrl = new AbortController();
-    setLoading(true);
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}&pageSize=6`, {
-          signal: ctrl.signal,
-        });
-        if (!res.ok) {
-          setHits([]);
-          return;
-        }
-        const json = (await res.json()) as {
-          data?: { items?: SearchDocument[]; hits?: SearchDocument[] };
-        };
-        const items = json.data?.items ?? json.data?.hits ?? [];
-        setHits(items.slice(0, 6));
-      } catch {
-        // Aborted or network error
-      } finally {
-        setLoading(false);
-      }
-    }, 180);
-
-    return () => {
-      clearTimeout(timer);
-      ctrl.abort();
-    };
-  }, [query]);
-
-  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const trimmed = query.trim();
+  const searchHref = (text: string) => {
+    const params = new URLSearchParams();
+    if (text) params.set('q', text);
+    if (scope) params.set('categoryPath', scope);
+    const qs = params.toString();
+    return `/${locale}/search${qs ? `?${qs}` : ''}`;
+  };
+  const remember = () => {
+    if (trimmed) addRecentSearch(trimmed);
     closeDialog();
-    router.push(
-      trimmed ? `/${locale}/search?q=${encodeURIComponent(trimmed)}` : `/${locale}/search`,
-    );
-  }
+  };
+  const runSearch = (text: string) => {
+    if (text) addRecentSearch(text);
+    closeDialog();
+    router.push(searchHref(text));
+  };
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    runSearch(trimmed);
+  };
+
+  const onArrow = (e: KeyboardEvent<HTMLDialogElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-option]')];
+    if (items.length === 0) return;
+    e.preventDefault();
+    const at = items.findIndex((el) => el === document.activeElement);
+    const next = stepActiveIndex(at, e.key === 'ArrowDown' ? 1 : -1, items.length);
+    (items[next] ?? inputRef.current)?.focus();
+  };
+
+  const chip =
+    'inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold';
+  const outline =
+    'shadow-[inset_0_0_0_1.5px_var(--line)] hover:shadow-[inset_0_0_0_1.5px_var(--ink)]';
 
   return (
     <>
-      <button
-        type="button"
-        onClick={openDialog}
-        className="aisle-find"
-        aria-label="Search products"
-      >
+      <button type="button" onClick={openDialog} className="aisle-find" aria-label={t('open')}>
         <Search className="size-5 shrink-0" aria-hidden="true" />
-        <span className="truncate">Search phones, cookware, shoes, lamps…</span>
-        <kbd>/</kbd>
+        <span className="truncate">{t('placeholder')}</span>
+        <kbd aria-hidden="true">/</kbd>
       </button>
 
       <dialog
         ref={dialogRef}
+        aria-labelledby={titleId}
+        onClose={() => setOpen(false)}
+        onKeyDown={onArrow}
         onClick={(e) => {
           if (e.target === dialogRef.current) closeDialog();
         }}
-        className="m-0 max-h-none w-full max-w-none border-0 bg-[var(--paper)] p-0 text-[var(--ink)] backdrop:bg-[rgb(9_22_31/0.55)]"
+        className="m-0 max-h-dvh w-full max-w-none overflow-auto border-0 bg-[var(--paper)] p-0 text-[var(--ink)] backdrop:bg-[rgb(9_22_31/0.55)]"
         style={{ inset: '0 0 auto' }}
       >
+        <h2 id={titleId} className="sr-only">
+          {tHeader('searchLandmark')}
+        </h2>
         <div className="px-[var(--gut)] pt-4">
           <form
+            role="search"
             onSubmit={onSubmit}
             className="flex items-center gap-4 border-b-2 border-[var(--ink)]"
           >
             <Search className="size-6 shrink-0 text-[var(--soft)]" aria-hidden="true" />
             <input
               ref={inputRef}
-              type="search"
+              type="text"
+              enterKeyHint="search"
+              autoComplete="off"
+              maxLength={200}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="What are you looking for?"
-              aria-label="Search catalog"
+              placeholder={t('prompt')}
+              aria-label={t('open')}
               className="min-w-0 flex-1 border-0 bg-transparent py-4 text-[clamp(1.4rem,3vw,2.5rem)] font-bold tracking-tight text-[var(--ink)] outline-none placeholder:text-[var(--soft)] placeholder:opacity-75"
               style={{ fontStretch: '110%' }}
             />
             <button
               type="button"
               onClick={closeDialog}
-              aria-label="Close search"
+              aria-label={t('close')}
               className="aisle-ic"
             >
               <X className="size-6" aria-hidden="true" />
             </button>
           </form>
+
+          <div className="flex items-center gap-2 overflow-x-auto py-3.5 [scrollbar-width:none]">
+            <div role="group" aria-label={tHeader('searchScope')} className="flex gap-2">
+              {[{ slug: '', name: tHeader('searchScopeAll'), token: null }, ...scopes].map((s) => {
+                const active = scope === s.slug;
+                const colour = s.token
+                  ? 'bg-[var(--a)] text-[var(--on)]'
+                  : 'bg-[var(--ink)] text-[var(--paper)]';
+                return (
+                  <button
+                    key={s.slug}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setScope(s.slug);
+                      inputRef.current?.focus();
+                    }}
+                    className={`${chip} ${s.token ? aisleClassName(s.token) : ''} ${active ? colour : outline}`}
+                  >
+                    <span className="max-w-48 truncate">{s.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
-        <div className="grid max-h-[62vh] grid-cols-2 overflow-auto md:grid-cols-3 lg:grid-cols-6">
-          {loading ? (
-            <div className="col-span-full px-[var(--gut)] py-8 text-sm text-[var(--soft)]">
-              Searching…
-            </div>
-          ) : query.trim().length >= 2 && hits.length === 0 ? (
-            <div className="col-span-full px-[var(--gut)] py-8">
-              <p className="text-base font-medium text-[var(--ink)]">
-                No quick matches for &ldquo;{query.trim()}&rdquo;.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  closeDialog();
-                  router.push(`/${locale}/search?q=${encodeURIComponent(query.trim())}`);
-                }}
-                className="aisle-tx mt-2 inline-block text-sm"
-              >
-                View full search results
-              </button>
-            </div>
-          ) : (
-            hits.map((hit) => {
-              const token = resolveAisleColor({ categoryPath: hit.categoryPath });
-              const price = hit.buyBoxPriceMinor ?? null;
-              return (
-                <Link
-                  key={hit.productId}
-                  href={`/${locale}/p/${hit.slug}`}
-                  onClick={closeDialog}
-                  className={`${aisleClassName(token)} flex flex-col gap-2 bg-[var(--a)] p-4 text-[var(--on)] transition hover:brightness-95`}
-                >
-                  <div className="grid h-28 place-items-center">
-                    {hit.primaryImageUrl ? (
-                      <img
-                        src={hit.primaryImageUrl}
-                        alt=""
-                        className="h-full w-full object-contain"
-                      />
-                    ) : null}
-                  </div>
-                  <span className="line-clamp-2 text-[0.9rem] font-semibold leading-snug">
-                    {hit.title}
-                  </span>
-                  {price !== null ? (
-                    <AislePrice
-                      amountMinor={price}
-                      currency={hit.buyBoxCurrency}
-                      size="sm"
-                      className="mt-auto"
-                    />
-                  ) : null}
-                </Link>
-              );
-            })
-          )}
+        <div aria-live="polite" className="px-[var(--gut)] empty:hidden">
+          {suggest.status === 'error' ? (
+            <p className="pb-6">
+              {suggest.kind === 'offline' ? t('suggestOffline') : t('suggestError')}
+            </p>
+          ) : suggest.status === 'loading' && !data ? (
+            <p className="pb-6 text-[var(--soft)]">{t('searching')}</p>
+          ) : suggest.status === 'ready' && empty ? (
+            <p className="pb-6">{t('noSuggestions', { q: trimmed })}</p>
+          ) : null}
         </div>
+
+        {trimmed.length === 0 && recent.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 px-[var(--gut)] pb-5">
+            <span className="mr-1 text-sm font-semibold">{t('recentTitle')}</span>
+            {recent.map((text) => (
+              <button
+                key={text}
+                type="button"
+                data-option
+                onClick={() => runSearch(text)}
+                className={`${chip} ${outline}`}
+              >
+                <Clock className="size-4" aria-hidden="true" />
+                <span className="max-w-56 truncate">{text}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              className="aisle-tx ml-1 text-sm"
+              onClick={() => {
+                clearRecentSearches();
+                setRecent([]);
+                inputRef.current?.focus();
+              }}
+            >
+              {t('recentClear')}
+            </button>
+          </div>
+        ) : null}
+
+        {data && !empty ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2 px-[var(--gut)] pb-5">
+              {data.suggestions.map((s) => (
+                <button
+                  key={s.text}
+                  type="button"
+                  data-option
+                  onClick={() => runSearch(s.text)}
+                  className={`${chip} ${outline}`}
+                >
+                  <Search className="size-4" aria-hidden="true" />
+                  <span className="max-w-64 truncate">{s.text}</span>
+                </button>
+              ))}
+              {data.categories.map((c) => (
+                <Link
+                  key={c.path.join('/')}
+                  data-option
+                  href={`/${locale}/c/${c.path.join('/')}`}
+                  onClick={remember}
+                  className={`${chip} ${aisleClassName(resolveAisleColor({ categoryPath: c.path }))} bg-[var(--a)] text-[var(--on)]`}
+                >
+                  {t('inCategory', { name: c.name })}
+                </Link>
+              ))}
+              <Link
+                data-option
+                href={searchHref(trimmed)}
+                onClick={remember}
+                className="aisle-tx ml-auto py-2"
+              >
+                {t('seeAllShort')}
+              </Link>
+            </div>
+            <ul className="grid grid-cols-2 lg:grid-cols-4">
+              {data.products.map((p) => (
+                <li
+                  key={p.productId}
+                  className={
+                    p.categoryPath.length > 0
+                      ? `${aisleClassName(resolveAisleColor({ categoryPath: p.categoryPath }))} bg-[var(--a)] text-[var(--on)]`
+                      : 'bg-[var(--mist)]'
+                  }
+                >
+                  <Link
+                    data-option
+                    href={`/${locale}/p/${p.slug}`}
+                    onClick={remember}
+                    className="flex h-full flex-col gap-2 p-4 outline-offset-[-4px] hover:brightness-95"
+                  >
+                    <span className="block h-32">
+                      {p.imageUrl ? (
+                        <img
+                          src={p.imageUrl}
+                          alt=""
+                          className="h-full w-full object-contain mix-blend-multiply"
+                        />
+                      ) : null}
+                    </span>
+                    <span className="line-clamp-2 text-[0.9rem] font-semibold leading-snug">
+                      {p.title}
+                    </span>
+                    {p.priceMinor !== null ? (
+                      <AislePrice
+                        amountMinor={p.priceMinor}
+                        currency={p.currency}
+                        size="sm"
+                        className="mt-auto"
+                      />
+                    ) : (
+                      <span className="mt-auto text-sm">{t('noPrice')}</span>
+                    )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
       </dialog>
     </>
   );

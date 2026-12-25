@@ -1,12 +1,19 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { ShoppingBag } from 'lucide-react';
-import type { CategoryItem } from '@/features/catalog/api';
+import {
+  fetchCategoryCounts,
+  fetchDepartmentTiles,
+  fetchPublicCampaigns,
+  type CategoryItem,
+} from '@/features/catalog/api';
+import { serverEnv } from '@/config/server-env';
 import { AccountMenu } from '@/features/header/components/account-menu';
 import { BuyerNotificationBell } from '@/features/header/components/buyer-notification-bell';
 import { curatedRoots } from '@/config/nav';
-import { localized } from '@/lib/localized';
-import { aisleClassName, resolveAisleColor } from '../aisle-palette';
+import { buildDepartmentMenu } from '../department-menu';
+import { AisleMobileMenu } from './aisle-mobile-menu';
+import { AisleNav } from './aisle-nav';
 import { AisleSearchDialog } from './aisle-search-dialog';
 import { AisleCartDrawer } from './aisle-cart-drawer';
 import { AisleThemeToggle } from './aisle-theme-toggle';
@@ -22,15 +29,30 @@ interface AisleHeaderProps {
  * Redesigned sticky header (plan/54 SR1, REPORT Must-fix 1 & 7).
  * Keeps today's Shopnetic logo (SR-D7), the real AccountMenu (with sign-out)
  * and BuyerNotificationBell, plus ZIP code, wishlist badge, theme toggle,
- * cart drawer, and colour-coded department aisle links.
+ * cart drawer, the departments menu and the phone menu (SR-D19).
  */
 export async function AisleHeader({ categories, locale }: AisleHeaderProps) {
   const t = await getTranslations('common');
-  const roots = categories
-    .filter((c) => !c.parentId)
-    .sort((a, b) => a.position - b.position)
-    .map((c) => ({ slug: c.slug, name: localized(c.nameI18n, locale, c.slug) }));
-  const curated = curatedRoots(roots).slice(0, 5);
+  const featured = curatedRoots(categories.filter((c) => !c.parentId)).map((c) => c.slug);
+  const [counts, tiles, campaigns] = await Promise.all([
+    fetchCategoryCounts(),
+    fetchDepartmentTiles(featured),
+    fetchPublicCampaigns().catch(() => []),
+  ]);
+  const images = Object.fromEntries(
+    (tiles ?? []).map((tile) => [
+      tile.departmentSlug,
+      tile.subCategories.find((s) => s.imageUrl)?.imageUrl ?? null,
+    ]),
+  );
+  const menu = buildDepartmentMenu(categories, counts, images, locale);
+  const scopes = [...menu.featured, ...menu.more].map(({ slug, name, token }) => ({
+    slug,
+    name,
+    token,
+  }));
+  const flash = campaigns.find((c) => c.status === 'live' && c.type === 'flash');
+  const flashHref = flash ? `/${locale}/campaigns/${flash.slug}` : null;
 
   return (
     <header className="aisle-top">
@@ -42,20 +64,28 @@ export async function AisleHeader({ categories, locale }: AisleHeaderProps) {
       </a>
 
       <div className="aisle-top-inner">
-        {/* Today's Shopnetic logo preserved per SR-D7 */}
-        <Link
-          href={`/${locale}`}
-          aria-label={t('header.homeLabel')}
-          className="flex shrink-0 items-center gap-2 text-[1.05rem] font-extrabold tracking-tight text-[var(--ink)] sm:gap-2.5 sm:text-[1.2rem]"
-          style={{ fontStretch: '112%' }}
-        >
-          <span className="flex size-7 items-center justify-center rounded-lg bg-[#17617f] text-white sm:size-8">
-            <ShoppingBag className="size-4 sm:size-5" aria-hidden="true" />
-          </span>
-          <span>{t('appName')}</span>
-        </Link>
+        <div className="flex min-w-0 items-center gap-1">
+          <AisleMobileMenu
+            locale={locale}
+            menu={menu}
+            flashHref={flashHref}
+            sellerAppUrl={serverEnv.SELLER_APP_URL}
+          />
+          {/* Today's Shopnetic logo preserved per SR-D7 */}
+          <Link
+            href={`/${locale}`}
+            aria-label={t('header.homeLabel')}
+            className="flex shrink-0 items-center gap-2 text-[1.05rem] font-extrabold tracking-tight text-[var(--ink)] sm:gap-2.5 sm:text-[1.2rem]"
+            style={{ fontStretch: '112%' }}
+          >
+            <span className="flex size-7 items-center justify-center rounded-lg bg-[#17617f] text-white sm:size-8">
+              <ShoppingBag className="size-4 sm:size-5" aria-hidden="true" />
+            </span>
+            <span>{t('appName')}</span>
+          </Link>
+        </div>
 
-        <AisleSearchDialog locale={locale} />
+        <AisleSearchDialog locale={locale} scopes={scopes} />
 
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
           <AisleZipPicker />
@@ -69,23 +99,7 @@ export async function AisleHeader({ categories, locale }: AisleHeaderProps) {
         </div>
       </div>
 
-      {/* Department aisle strip (SR-D10: curated aisles + Brands + All departments; no fake flash sale link) */}
-      <nav aria-label={t('header.categoryNav')} className="aisle-nav-strip">
-        {curated.map((c, idx) => {
-          const token = resolveAisleColor({ slug: c.slug, fallbackIndex: idx });
-          return (
-            <Link key={c.slug} href={`/${locale}/c/${c.slug}`} className={aisleClassName(token)}>
-              {c.name}
-            </Link>
-          );
-        })}
-        <Link href={`/${locale}/brands`} className="aisle-nav-plain">
-          Brands
-        </Link>
-        <Link href={`/${locale}/departments`} className="aisle-nav-plain">
-          All departments
-        </Link>
-      </nav>
+      <AisleNav locale={locale} menu={menu} flashHref={flashHref} />
     </header>
   );
 }

@@ -2,29 +2,20 @@
 
 import { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
+import { useTheme } from '@/features/theme/use-theme';
 
-/**
- * Light / dark toggle keeping both `.dark` class and `[data-theme]` in sync
- * (plan/54 A6, zero flash).
- */
+/** Light / dark button in the header; same stored choice as every other theme control. */
 export function AisleThemeToggle() {
+  const { theme, setTheme, mounted } = useTheme();
   const [dark, setDark] = useState(false);
 
+  // "System" follows the device, so read what is on screen.
   useEffect(() => {
-    setDark(document.documentElement.classList.contains('dark'));
-  }, []);
+    if (mounted) setDark(document.documentElement.classList.contains('dark'));
+  }, [mounted, theme]);
 
   function toggle() {
-    const next = !dark;
-    setDark(next);
-    document.documentElement.classList.toggle('dark', next);
-    document.documentElement.setAttribute('data-theme', next ? 'dark' : 'light');
-    document.documentElement.style.colorScheme = next ? 'dark' : 'light';
-    try {
-      window.localStorage.setItem('sn-theme', next ? 'dark' : 'light');
-    } catch {
-      // Ignore storage errors
-    }
+    setTheme(dark ? 'light' : 'dark');
   }
 
   return (

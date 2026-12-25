@@ -529,6 +529,7 @@ export function buildSuggestResponse(
     imageUrl: hit.primaryImageUrl ?? null,
     priceMinor: hit.buyBoxPriceMinor ?? hit.priceRangeMinor?.min ?? null,
     currency: hit.buyBoxCurrency || 'USD',
+    categoryPath: hit.categoryPath ?? [],
   }));
 
   return {

@@ -292,7 +292,7 @@ export function BuyerNotificationBell({ locale }: { locale: string }) {
         <button
           type="button"
           aria-label={unreadCount > 0 ? t('bellLabelUnread', { count: badge }) : t('bellLabel')}
-          className="relative flex min-h-11 min-w-11 items-center justify-center rounded px-1.5 py-1 ring-1 ring-transparent transition hover:ring-white/60 focus-visible:outline-none focus-visible:ring-white"
+          className="relative flex min-h-11 min-w-11 items-center justify-center rounded px-1.5 py-1 ring-1 ring-transparent transition hover:ring-[color-mix(in_srgb,currentColor_60%,transparent)] focus-visible:outline-none focus-visible:ring-current"
         >
           <Bell className="size-5" aria-hidden="true" />
           {unreadCount > 0 ? (

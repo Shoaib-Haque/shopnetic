@@ -113,6 +113,31 @@ export async function fetchDepartmentTiles(
   }
 }
 
+const categoryCountsEnvelopeSchema = z.object({
+  data: z.object({
+    facets: z.object({ categories: z.array(z.object({ id: z.string(), count: z.number() })) }),
+  }),
+});
+
+/**
+ * Products per category slug for the departments menu (plan/54 SR-T25). Cached for five minutes and
+ * limited to 2 s, so the header never waits on search; a failure means a menu without counts.
+ */
+export async function fetchCategoryCounts(): Promise<Record<string, number>> {
+  try {
+    const res = await fetch(`${serverEnv.API_BASE_URL}/catalog/v1/search?limit=1`, {
+      next: { revalidate: 300, tags: ['categories'] },
+      signal: AbortSignal.timeout(2000),
+    });
+    if (!res.ok) return {};
+    const parsed = categoryCountsEnvelopeSchema.safeParse(await res.json());
+    if (!parsed.success) return {};
+    return Object.fromEntries(parsed.data.data.facets.categories.map((c) => [c.id, c.count]));
+  } catch {
+    return {};
+  }
+}
+
 /** `null` = the search failed (API/engine down) — never conflate with zero hits (section E5). */
 export async function searchProducts(
   params: Partial<SearchQueryRequest>,

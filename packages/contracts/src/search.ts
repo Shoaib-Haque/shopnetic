@@ -258,6 +258,8 @@ export const searchSuggestProductSchema = z.object({
   /** Buy-box price (falls back to the lowest offer price); null when nothing is on offer. */
   priceMinor: z.number().int().nonnegative().nullable(),
   currency: z.string(),
+  /** Root → leaf slugs; gives the tile its department colour (plan/54 SR-P3). */
+  categoryPath: z.array(z.string()).default([]),
 });
 export type SearchSuggestProduct = z.infer<typeof searchSuggestProductSchema>;
 

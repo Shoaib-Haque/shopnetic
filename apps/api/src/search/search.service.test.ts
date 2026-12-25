@@ -118,6 +118,7 @@ describe('SearchService', () => {
         imageUrl: null,
         priceMinor: 1535,
         currency: 'USD',
+        categoryPath: ['fashion', 'mens-clothing', 't-shirts'],
       },
     ]);
     expect(res.categories).toEqual([
