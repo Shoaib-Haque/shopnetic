@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '@/features/theme/use-theme';
 
 /** Light / dark button in the header; same stored choice as every other theme control. */
 export function AisleThemeToggle() {
+  const t = useTranslations('catalog.redesign.theme');
   const { theme, setTheme, mounted } = useTheme();
   const [dark, setDark] = useState(false);
 
@@ -22,8 +24,8 @@ export function AisleThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-      title={dark ? 'Light mode' : 'Dark mode'}
+      aria-label={t(dark ? 'toLight' : 'toDark')}
+      title={t(dark ? 'light' : 'dark')}
       className="aisle-ic"
     >
       {dark ? (

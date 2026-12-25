@@ -1,8 +1,18 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render as renderPlain, screen } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import type { ReactElement } from 'react';
+import catalogMessages from '../../../../messages/en/catalog.json';
 import { AisleSizeGuide } from './aisle-size-guide';
 
 afterEach(cleanup);
+
+const render = (ui: ReactElement) =>
+  renderPlain(
+    <NextIntlClientProvider locale="en" messages={catalogMessages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
 
 describe('AisleSizeGuide (plan/54 SR-D16, B12)', () => {
   it('renders nothing for non-apparel/non-shoe categories', () => {

@@ -528,3 +528,6 @@ SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in 
   colour), the order list `departments`, read in one query (`loadProductDepartments`). A line without one
   gets the grey box. The wishlist API sent only the subcategory, so its colours could be wrong; it now
   sends the department first. Saved-for-later and sold-out lines stay grey. Test A26 added. Review check open.
+- 2026-12-25 — Fixed English texts of the redesign moved to messages (`catalog.redesign`, `catalog.home.panels`).
+  The plus button and the quick-pick sheet now say when the visitor is offline, the ZIP field has a
+  name and its error is announced.

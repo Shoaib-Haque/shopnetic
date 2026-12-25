@@ -38,34 +38,6 @@ interface AisleHomeViewProps {
   liveFlash?: LiveFlashCampaignData | null;
 }
 
-const AISLE_COPY: Record<AisleColorToken, { headline: string; tagline: string; label: string }> = {
-  kitchen: {
-    label: 'Kitchen',
-    headline: 'Bright tools for everyday cooking',
-    tagline: 'Cookware, appliances, and pantry favourites from independent shops.',
-  },
-  home: {
-    label: 'Home',
-    headline: 'Pieces that change a room',
-    tagline: 'Furniture, lamps, and decor made to live with every day.',
-  },
-  tech: {
-    label: 'Tech',
-    headline: 'Built sharp, ready to ship',
-    tagline: 'Phones, laptops, audio, and gear tested by trusted sellers.',
-  },
-  sport: {
-    label: 'Sport',
-    headline: 'Gear up and get moving',
-    tagline: 'Fitness equipment, outdoors, and accessories for every pace.',
-  },
-  style: {
-    label: 'Style',
-    headline: 'Shoes, bags, and everyday wear',
-    tagline: 'Curated looks and timeless staples from independent brands.',
-  },
-};
-
 function pickByToken(
   products: SearchDocument[],
   token: AisleColorToken,
@@ -109,8 +81,9 @@ export async function AisleHomeView({
   catalogPool = [],
   liveFlash = null,
 }: AisleHomeViewProps) {
-  const [t, tCarousel] = await Promise.all([
+  const [t, tDepartment, tCarousel] = await Promise.all([
     getTranslations('catalog'),
+    getTranslations('catalog.redesign.departments'),
     getTranslations('common.carousel'),
   ]);
   const trending = rails?.trending ?? [];
@@ -145,7 +118,8 @@ export async function AisleHomeView({
   };
 
   const panels: AisleHallPanel[] = tokens.map((token, idx) => {
-    const copy = AISLE_COPY[token];
+    const label = tDepartment(token);
+    const headline = t(`home.panels.${token}.headline`);
     const preferredSlug = slugByToken[token];
     const catExists = preferredSlug ? categories.some((c) => c.slug === preferredSlug) : false;
     const picks = pickByToken(allProducts, token, usedInAisles).slice(0, 3);
@@ -154,20 +128,22 @@ export async function AisleHomeView({
 
     // First live hero banner takes over aisle 0 (SR-D8 / SR-P11)
     const banner = idx === 0 ? homeSlots?.hero[0] : undefined;
-    const bannerTitle = banner?.title ? localized(banner.title, locale, copy.headline) : null;
+    const bannerTitle = banner?.title ? localized(banner.title, locale, headline) : null;
     const bannerHref = banner?.href ? slotHref(locale, banner.href) : null;
 
     return {
       key: `${token}-${idx}`,
       token,
-      name: bannerTitle ? 'Featured' : copy.label,
-      headline: bannerTitle ?? copy.headline,
-      tagline: copy.tagline,
+      name: bannerTitle ? t('home.panels.featured') : label,
+      headline: bannerTitle ?? headline,
+      tagline: t(`home.panels.${token}.tagline`),
       href:
         bannerHref ??
         (catExists && preferredSlug ? `/${locale}/c/${preferredSlug}` : `/${locale}/search`),
-      ctaLabel: bannerTitle ? 'Shop the event' : `Shop ${copy.label.toLowerCase()}`,
-      ...(bannerTitle ? { badge: 'Featured event' } : {}),
+      ctaLabel: bannerTitle
+        ? t('home.panels.shopEvent')
+        : t('home.panels.shopDepartment', { name: label.toLowerCase() }),
+      ...(bannerTitle ? { badge: t('home.panels.featuredEvent') } : {}),
       heroProduct: toHeroProduct(hero),
       secondaryImages: picks
         .slice(1)
@@ -223,7 +199,7 @@ export async function AisleHomeView({
 
   return (
     <main>
-      <h1 className="sr-only">Shopnetic: shop five departments from independent sellers</h1>
+      <h1 className="sr-only">{t('home.panels.title')}</h1>
 
       {/* 1. Five interactive aisles */}
       <AisleHall panels={panels} locale={locale} />

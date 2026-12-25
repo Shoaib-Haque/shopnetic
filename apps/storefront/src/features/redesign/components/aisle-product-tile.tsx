@@ -2,12 +2,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { SearchDocument } from '@shopnetic/contracts';
 import { DUMMY_MEDIA_PLACEHOLDER, cn } from '@shopnetic/ui';
-import {
-  aisleClassName,
-  aisleShortLabel,
-  resolveAisleColor,
-  type AisleColorToken,
-} from '../aisle-palette';
+import { aisleClassName, resolveAisleColor, type AisleColorToken } from '../aisle-palette';
 import { AislePrice } from './aisle-price';
 import { AisleQuickAdd } from './aisle-quick-add';
 import { AisleSafeImage } from './aisle-safe-image';
@@ -54,6 +49,7 @@ export function AisleProductTile({
   className,
 }: AisleTileProps) {
   const t = useTranslations('catalog.card');
+  const tDepartment = useTranslations('catalog.redesign.departments');
   const shopOffer = shopSlug
     ? product.sellerOffers.find((o) => o.sellerSlug === shopSlug)
     : undefined;
@@ -63,7 +59,7 @@ export function AisleProductTile({
       colorToken: product.categoryColorToken ?? undefined,
       categoryPath: product.categoryPath,
     });
-  const deptLabel = aisleShortLabel(token);
+  const deptLabel = tDepartment(token);
   const effectiveAltImage = altImageUrl ?? product.secondaryImageUrl ?? null;
   const effectiveSwatches =
     Array.isArray(swatches) && swatches.length > 0 ? swatches : product.swatchHexes;

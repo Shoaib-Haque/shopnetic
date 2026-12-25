@@ -1,3 +1,4 @@
+import { useTranslations } from 'next-intl';
 import { cn } from '@shopnetic/ui';
 
 interface AislePriceProps {
@@ -67,6 +68,7 @@ export function AislePrice({
   className,
   size = 'md',
 }: AislePriceProps) {
+  const t = useTranslations('catalog.redesign.price');
   const { symbol, whole, cents } = formatParts(amountMinor, currency);
   const hasCompare =
     compareAtMinor !== null && compareAtMinor !== undefined && compareAtMinor > amountMinor;
@@ -91,7 +93,7 @@ export function AislePrice({
       </span>
       {oldFormatted ? (
         <span className="aisle-was">
-          <span className="sr-only">Was </span>
+          <span className="sr-only">{t('was')} </span>
           {oldFormatted}
         </span>
       ) : null}

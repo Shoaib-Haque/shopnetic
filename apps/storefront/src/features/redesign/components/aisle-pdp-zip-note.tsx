@@ -1,6 +1,8 @@
 'use client';
 
+import { useLocale, useTranslations } from 'next-intl';
 import { Truck } from 'lucide-react';
+import { formatMoney } from '@shopnetic/contracts';
 import { useZipEstimate } from '../use-zip-estimate';
 
 /**
@@ -8,16 +10,23 @@ import { useZipEstimate } from '../use-zip-estimate';
  * right inside the PDP trust area without requiring sign-in (plan/54 SR-D13, SR-T19).
  */
 export function AislePdpZipNote() {
+  const t = useTranslations('catalog.redesign.zip');
+  const locale = useLocale();
   const { zip, estimate, failed } = useZipEstimate();
   if (!zip) return null;
 
   const label = estimate
     ? estimate.delivers
-      ? `ZIP ${zip}: est. ${estimate.daysMin}–${estimate.daysMax} days · $${(estimate.feeMinor / 100).toFixed(2)} est. shipping`
-      : `Sorry, we do not currently deliver to ZIP ${zip}`
+      ? t('estimate', {
+          zip,
+          min: estimate.daysMin,
+          max: estimate.daysMax,
+          fee: formatMoney(estimate.feeMinor, 'USD', locale),
+        })
+      : t('notDelivered', { zip })
     : failed
-      ? `Delivery estimate to ZIP ${zip} calculated at checkout`
-      : `Checking delivery to ZIP ${zip}…`;
+      ? t('failed', { zip })
+      : t('checking', { zip });
 
   return (
     <p className="inline-flex items-center gap-2 rounded-full bg-[var(--mist)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)]">

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { Check, Loader2 } from 'lucide-react';
 import type { StorefrontProductDetail, StorefrontVariant } from '@shopnetic/contracts';
 import { DUMMY_MEDIA_PLACEHOLDER, Modal, ModalContent, ModalTitle, toast } from '@shopnetic/ui';
@@ -34,6 +35,7 @@ export function AisleQuickPickSheet({
   title,
   onAdded,
 }: AisleQuickPickSheetProps) {
+  const t = useTranslations('catalog.redesign.add');
   const [product, setProduct] = useState<StorefrontProductDetail | null>(null);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -92,22 +94,18 @@ export function AisleQuickPickSheet({
         body: JSON.stringify({ offerId: offer.id, qty: 1 }),
       });
       if (!res.ok) {
-        toast.error(
-          typeof navigator !== 'undefined' && !navigator.onLine
-            ? 'You appear to be offline.'
-            : 'Could not add this option right now.',
-        );
+        toast.error(t(navigator.onLine ? 'failed' : 'offline'));
         return;
       }
       setAdded(true);
       onAdded();
-      toast.success(`Added ${title} to cart`);
+      toast.success(t('addedNamed', { title }));
       setTimeout(() => {
         setAdded(false);
         onClose();
       }, 700);
     } catch {
-      toast.error('Could not add this option right now.');
+      toast.error(t(navigator.onLine ? 'failed' : 'offline'));
     } finally {
       setAdding(false);
     }
@@ -123,13 +121,13 @@ export function AisleQuickPickSheet({
         {loading ? (
           <div className="grid place-items-center py-12 text-sm text-[var(--soft)]">
             <Loader2 className="mb-2 size-6 animate-spin" aria-hidden="true" />
-            Loading options…
+            {t('loading')}
           </div>
         ) : error || !product ? (
           <div className="grid gap-3 py-6 text-center">
-            <p className="text-sm text-[var(--soft)]">Could not load options right now.</p>
+            <p className="text-sm text-[var(--soft)]">{t('loadFailed')}</p>
             <Link href={`/${locale}/p/${slug}`} className="aisle-btn">
-              Open product page
+              {t('openProduct')}
             </Link>
           </div>
         ) : (
@@ -150,21 +148,21 @@ export function AisleQuickPickSheet({
                     size="md"
                   />
                 ) : (
-                  <span className="text-sm font-semibold">Unavailable</span>
+                  <span className="text-sm font-semibold">{t('unavailable')}</span>
                 )}
                 <p className="mt-1 text-xs text-[var(--soft)]">
                   {offer?.inStock
                     ? offer.sellerName
-                      ? `Sold by ${offer.sellerName}`
-                      : 'In stock'
-                    : 'Out of stock'}
+                      ? t('soldBy', { seller: offer.sellerName })
+                      : t('inStock')
+                    : t('outOfStock')}
                 </p>
               </div>
             </div>
 
             <div>
               <p className="mb-2 text-xs font-semibold uppercase tracking-[0.04em] text-[var(--soft)]">
-                Choose option
+                {t('chooseOption')}
               </p>
               <div className="flex flex-wrap gap-2">
                 {product.variants.map((v) => {
@@ -212,12 +210,12 @@ export function AisleQuickPickSheet({
                   <Loader2 className="size-5 animate-spin" aria-hidden="true" />
                 ) : added ? (
                   <>
-                    <Check className="size-5" aria-hidden="true" /> Added to cart
+                    <Check className="size-5" aria-hidden="true" /> {t('addedToCart')}
                   </>
                 ) : offer?.inStock ? (
-                  'Add to cart'
+                  t('addToCart')
                 ) : (
-                  'Out of stock'
+                  t('outOfStock')
                 )}
               </button>
               <Link
@@ -225,7 +223,7 @@ export function AisleQuickPickSheet({
                 onClick={onClose}
                 className="aisle-tx mx-auto text-sm"
               >
-                Full details
+                {t('fullDetails')}
               </Link>
             </div>
           </div>

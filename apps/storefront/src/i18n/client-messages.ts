@@ -37,6 +37,8 @@ export const CLIENT_MESSAGE_PATHS = [
   'catalog.campaigns',
   'catalog.messaging',
   'catalog.wishlist',
+  // plan/54: texts of the redesign's client components.
+  'catalog.redesign',
   'cart',
   'checkout',
   'orders',

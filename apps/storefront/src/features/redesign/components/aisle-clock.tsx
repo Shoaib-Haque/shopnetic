@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 
 interface AisleClockProps {
   /** ISO timestamp to count down to; defaults to next local midnight. */
@@ -34,6 +35,7 @@ function getRemaining(targetAt?: string | null): { h: string; m: string; s: stri
  * screen readers aren't interrupted every second).
  */
 export function AisleClock({ targetAt, className }: AisleClockProps) {
+  const t = useTranslations('catalog.redesign.clock');
   const [rem, setRem] = useState<{ h: string; m: string; s: string }>({
     h: '--',
     m: '--',
@@ -49,18 +51,18 @@ export function AisleClock({ targetAt, className }: AisleClockProps) {
   }, [targetAt]);
 
   return (
-    <div className={`aisle-clock ${className ?? ''}`} aria-live="off" aria-label="Time remaining">
+    <div className={`aisle-clock ${className ?? ''}`} aria-live="off" aria-label={t('label')}>
       <div>
         <span>{rem.h}</span>
-        <small>h</small>
+        <small>{t('hours')}</small>
       </div>
       <div>
         <span>{rem.m}</span>
-        <small>m</small>
+        <small>{t('minutes')}</small>
       </div>
       <div>
         <span>{rem.s}</span>
-        <small>s</small>
+        <small>{t('seconds')}</small>
       </div>
     </div>
   );

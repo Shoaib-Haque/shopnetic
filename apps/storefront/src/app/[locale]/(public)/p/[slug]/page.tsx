@@ -46,7 +46,7 @@ import { resolveGallery, resolveVariantParam } from '@/features/catalog/pdp/vari
 import { JsonLd, breadcrumbListLd } from '@/lib/json-ld';
 import { localized } from '@/lib/localized';
 import { isAislesEnabled } from '@/features/redesign/switch';
-import { aisleShortLabel, resolveAisleColor } from '@/features/redesign/aisle-palette';
+import { resolveAisleColor } from '@/features/redesign/aisle-palette';
 import { AislePdpStage } from '@/features/redesign/components/aisle-pdp-stage';
 import { AislePdpPriceBar } from '@/features/redesign/components/aisle-pdp-price-bar';
 import { AislePdpZipNote } from '@/features/redesign/components/aisle-pdp-zip-note';
@@ -115,10 +115,11 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function ProductDetailPage({ params, searchParams }: Props) {
   const { locale, slug } = await params;
   setRequestLocale(locale);
-  const [t, tc, tReco] = await Promise.all([
+  const [t, tc, tReco, tDepartment] = await Promise.all([
     getTranslations('catalog.pdp'),
     getTranslations('common'),
     getTranslations('common.reco.rails'),
+    getTranslations('catalog.redesign.departments'),
   ]);
 
   const [product, categories] = await Promise.all([fetchProductBySlug(slug), fetchCategories()]);
@@ -215,7 +216,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
               <div className="flex items-start justify-between gap-4">
                 <div className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-[0.05em] text-[var(--soft)]">
-                    <span>{aisleShortLabel(aisleToken)}</span>
+                    <span>{tDepartment(aisleToken)}</span>
                     {product.brandName && product.brandSlug ? (
                       <>
                         <span aria-hidden="true">&middot;</span>

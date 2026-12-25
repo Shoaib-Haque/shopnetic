@@ -239,7 +239,34 @@
       "flashAll": "See every deal",
       "flashLabel": "Flash sale products",
       "bannerFallback": "Featured deal",
-      "bannerCta": "Explore"
+      "bannerCta": "Explore",
+      "panels": {
+        "title": "Shopnetic: shop five departments from independent sellers",
+        "featured": "Featured",
+        "featuredEvent": "Featured event",
+        "shopEvent": "Shop the event",
+        "shopDepartment": "Shop {name}",
+        "kitchen": {
+          "headline": "Bright tools for everyday cooking",
+          "tagline": "Cookware, appliances, and pantry favourites from independent shops."
+        },
+        "home": {
+          "headline": "Pieces that change a room",
+          "tagline": "Furniture, lamps, and decor made to live with every day."
+        },
+        "tech": {
+          "headline": "Built sharp, ready to ship",
+          "tagline": "Phones, laptops, audio, and gear from trusted sellers."
+        },
+        "sport": {
+          "headline": "Gear up and get moving",
+          "tagline": "Fitness equipment, outdoors, and accessories for every pace."
+        },
+        "style": {
+          "headline": "Shoes, bags, and everyday wear",
+          "tagline": "Curated looks and timeless staples from independent brands."
+        }
+      }
     },
     "card": {
       "outOfStock": "Out of stock",
@@ -376,6 +403,85 @@
       "noPrice": "Unavailable",
       "from": "From",
       "view": "View"
+    },
+    "redesign": {
+      "departments": {
+        "label": "Departments",
+        "show": "Show {name}",
+        "kitchen": "Kitchen",
+        "home": "Home",
+        "tech": "Tech",
+        "sport": "Sport",
+        "style": "Style"
+      },
+      "price": {
+        "was": "Was"
+      },
+      "clock": {
+        "label": "Time remaining",
+        "hours": "h",
+        "minutes": "m",
+        "seconds": "s"
+      },
+      "theme": {
+        "toLight": "Switch to light mode",
+        "toDark": "Switch to dark mode",
+        "light": "Light mode",
+        "dark": "Dark mode"
+      },
+      "add": {
+        "inStock": "In stock",
+        "outOfStock": "Out of stock",
+        "unavailable": "Unavailable",
+        "addToCart": "Add to cart",
+        "addedToCart": "Added to cart",
+        "addNamed": "Add {title} to cart",
+        "addedNamed": "Added {title} to cart",
+        "chooseOptions": "Choose options",
+        "chooseNamed": "Choose options for {title}",
+        "buyOptions": "Buy options",
+        "checkAvailability": "Check availability",
+        "offline": "You appear to be offline. Check your connection and try again.",
+        "failed": "Could not add this item right now. Please try again.",
+        "loading": "Loading options…",
+        "loadFailed": "Could not load the options right now.",
+        "openProduct": "Open product page",
+        "soldBy": "Sold by {seller}",
+        "chooseOption": "Choose option",
+        "fullDetails": "Full details"
+      },
+      "sizes": {
+        "title": "Size guide",
+        "units": "Units",
+        "inches": "Inches",
+        "centimetres": "Centimetres",
+        "size": "Size",
+        "chest": "Chest ({unit})",
+        "waist": "Waist ({unit})",
+        "in": "in",
+        "cm": "cm",
+        "us": "US",
+        "uk": "UK",
+        "eu": "EU",
+        "foot": "Foot (cm)"
+      },
+      "zip": {
+        "deliverTo": "Deliver to {zip}",
+        "set": "Set delivery ZIP code",
+        "short": "ZIP code",
+        "dialog": "Delivery ZIP code",
+        "title": "Deliver to",
+        "close": "Close delivery dialog",
+        "body": "Enter your ZIP code to see estimated delivery dates and shipping costs without signing in.",
+        "placeholder": "e.g. 10001",
+        "invalid": "Enter a valid US 5-digit ZIP code.",
+        "save": "Save ZIP",
+        "clear": "Clear",
+        "estimate": "ZIP {zip}: est. {min}–{max} days · {fee} est. shipping",
+        "notDelivered": "We do not deliver to ZIP {zip} yet.",
+        "failed": "Shipping to ZIP {zip} is calculated at checkout.",
+        "checking": "Checking delivery to ZIP {zip}…"
+      }
     }
   }
 }

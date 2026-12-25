@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { Check, Loader2, Plus } from 'lucide-react';
 import { toast, cn } from '@shopnetic/ui';
@@ -33,6 +34,7 @@ export function AisleQuickAdd({
   variantCount,
   className,
 }: AisleQuickAddProps) {
+  const t = useTranslations('catalog.redesign.add');
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -61,7 +63,7 @@ export function AisleQuickAdd({
       });
       if (!res.ok) {
         if (typeof navigator !== 'undefined' && !navigator.onLine) {
-          toast.error('You appear to be offline. Check your connection and try again.');
+          toast.error(t('offline'));
         } else {
           setSheetOpen(true);
         }
@@ -69,10 +71,10 @@ export function AisleQuickAdd({
       }
       setDone(true);
       window.dispatchEvent(new CustomEvent(AISLE_CART_UPDATED_EVENT));
-      toast.success(`Added ${title} to cart`);
+      toast.success(t('addedNamed', { title }));
       setTimeout(() => setDone(false), 1600);
     } catch {
-      toast.error('Could not add item right now. Please try again.');
+      toast.error(t(navigator.onLine ? 'failed' : 'offline'));
     } finally {
       setBusy(false);
     }
@@ -84,8 +86,8 @@ export function AisleQuickAdd({
         type="button"
         onClick={handleClick}
         disabled={busy}
-        aria-label={canDirectAdd ? `Add ${title} to cart` : `Choose options for ${title}`}
-        title={canDirectAdd ? 'Add to cart' : 'Choose options'}
+        aria-label={t(canDirectAdd ? 'addNamed' : 'chooseNamed', { title })}
+        title={t(canDirectAdd ? 'addToCart' : 'chooseOptions')}
         className={cn('aisle-add', className)}
       >
         {busy ? (

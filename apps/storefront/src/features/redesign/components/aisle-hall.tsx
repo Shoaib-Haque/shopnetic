@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { cn } from '@shopnetic/ui';
 import { aisleClassName, type AisleColorToken } from '../aisle-palette';
 import { AislePrice } from './aisle-price';
@@ -36,6 +37,7 @@ interface AisleHallProps {
  * hover (desktop), click/tap, and keyboard expand panels with CSS transitions.
  */
 export function AisleHall({ panels, locale }: AisleHallProps) {
+  const t = useTranslations('catalog.redesign.departments');
   const [openIndex, setOpenIndex] = useState(0);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -65,7 +67,7 @@ export function AisleHall({ panels, locale }: AisleHallProps) {
   }
 
   return (
-    <section className="aisle-hall" aria-label="Departments">
+    <section className="aisle-hall" aria-label={t('label')}>
       {panels.map((panel, idx) => {
         const isOpen = idx === openIndex;
         const p2 = panel.secondaryImages[0] ?? null;
@@ -83,7 +85,7 @@ export function AisleHall({ panels, locale }: AisleHallProps) {
               type="button"
               className="aisle-bay-trigger"
               aria-expanded={isOpen}
-              aria-label={`Show ${panel.name}`}
+              aria-label={t('show', { name: panel.name })}
               tabIndex={isOpen ? -1 : 0}
               onClick={() => setOpenIndex(idx)}
             />

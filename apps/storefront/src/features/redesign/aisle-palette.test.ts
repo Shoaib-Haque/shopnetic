@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AISLE_COLORS, aisleClassName, aisleShortLabel, resolveAisleColor } from './aisle-palette';
+import catalogMessages from '../../../messages/en/catalog.json';
+import { AISLE_COLORS, aisleClassName, resolveAisleColor } from './aisle-palette';
 
 describe('aisle-palette (plan/54 SR-P3, SR-T3)', () => {
   it('maps primary Shopnetic root departments consistently', () => {
@@ -26,6 +27,6 @@ describe('aisle-palette (plan/54 SR-P3, SR-T3)', () => {
     expect(AISLE_COLORS).toContain(token);
     expect(resolveAisleColor({ slug: 'brand-new-unknown-department' })).toBe(token);
     expect(aisleClassName(token)).toBe(`a-${token}`);
-    expect(aisleShortLabel(token).length).toBeGreaterThan(0);
+    expect(catalogMessages.catalog.redesign.departments[token].length).toBeGreaterThan(0);
   });
 });

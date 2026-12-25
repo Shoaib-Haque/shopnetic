@@ -127,18 +127,3 @@ export function linePictureClass(department: ProductDepartment | null | undefine
   const token = resolveAisleColor({ colorToken: department.colorToken, slug: department.slug });
   return `aisle-line-pic ${aisleClassName(token)}`;
 }
-
-export function aisleShortLabel(token: AisleColorToken): string {
-  switch (token) {
-    case 'kitchen':
-      return 'Kitchen';
-    case 'home':
-      return 'Home';
-    case 'tech':
-      return 'Tech';
-    case 'sport':
-      return 'Sport';
-    case 'style':
-      return 'Style';
-  }
-}

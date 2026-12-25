@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render as renderPlain, screen } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import type { ReactElement } from 'react';
+import catalogMessages from '../../../../messages/en/catalog.json';
 import { AislePrice } from './aisle-price';
+
+const render = (ui: ReactElement) =>
+  renderPlain(
+    <NextIntlClientProvider locale="en" messages={catalogMessages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
 
 describe('AislePrice (plan/54 section 1.3, SR-T9)', () => {
   it('renders whole dollars with raised superscript cents and accessible text', () => {

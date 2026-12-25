@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { DUMMY_MEDIA_PLACEHOLDER } from '@shopnetic/ui';
 import { usePdpSelection } from '@/features/catalog/pdp/pdp-selection';
 import {
@@ -20,6 +21,7 @@ interface AislePdpDockProps {
  * Slides in smoothly once the main buy box scrolls out of view.
  */
 export function AislePdpDock({ title, targetId = 'aisle-buy-anchor' }: AislePdpDockProps) {
+  const t = useTranslations('catalog.redesign.add');
   const { variant, gallery, locale } = usePdpSelection();
   const [visible, setVisible] = useState(false);
 
@@ -58,7 +60,7 @@ export function AislePdpDock({ title, targetId = 'aisle-buy-anchor' }: AislePdpD
       <img src={thumb} alt="" className="hidden size-12 rounded-lg object-contain sm:block" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-[var(--ink)]">{title}</p>
-        <p className="text-xs text-[var(--soft)]">{offer.inStock ? 'In stock' : 'Out of stock'}</p>
+        <p className="text-xs text-[var(--soft)]">{t(offer.inStock ? 'inStock' : 'outOfStock')}</p>
       </div>
       <AislePrice
         amountMinor={effectivePriceMinor(offer)}
@@ -68,7 +70,7 @@ export function AislePdpDock({ title, targetId = 'aisle-buy-anchor' }: AislePdpD
         size="sm"
       />
       <button type="button" onClick={scrollToBuy} className="aisle-btn !min-h-[44px] !px-5 text-sm">
-        {offer.inStock ? 'Buy options' : 'Check availability'}
+        {t(offer.inStock ? 'buyOptions' : 'checkAvailability')}
       </button>
     </div>
   );

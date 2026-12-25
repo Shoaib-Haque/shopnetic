@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { AlertCircle, Heart, Trash2, WifiOff } from 'lucide-react';
 import { DUMMY_MEDIA_PLACEHOLDER, notify } from '@shopnetic/ui';
-import { aisleClassName, aisleShortLabel, resolveAisleColor } from '../aisle-palette';
+import { aisleClassName, resolveAisleColor } from '../aisle-palette';
 import {
   clearWishlist,
   refreshWishlist,
@@ -22,6 +22,7 @@ interface AisleWishlistViewProps {
 /** Wishlist page (plan/54 SR4): the account's list when signed in, else this device's. */
 export function AisleWishlistView({ locale }: AisleWishlistViewProps) {
   const t = useTranslations('catalog.wishlist');
+  const tDepartment = useTranslations('catalog.redesign.departments');
   const { items, status, overLimit } = useWishlist();
   const [clearing, setClearing] = useState(false);
 
@@ -137,7 +138,7 @@ export function AisleWishlistView({ locale }: AisleWishlistViewProps) {
               </div>
               <div className="aisle-tile-body flex flex-1 flex-col">
                 <span className="mb-1 text-[0.75rem] font-semibold uppercase tracking-[0.04em] opacity-85">
-                  {aisleShortLabel(token)}
+                  {tDepartment(token)}
                 </span>
                 <h2 className="aisle-tile-tt">
                   {item.slug && !isRemoved ? (

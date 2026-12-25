@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Ruler } from 'lucide-react';
 import { Modal, ModalContent, ModalTitle } from '@shopnetic/ui';
 
@@ -29,6 +30,7 @@ const SHOE_ROWS = [
  * (Escape-to-close, focus trap, portal layering — REPORT Must-fix 4).
  */
 export function AisleSizeGuide({ categoryKind }: AisleSizeGuideProps) {
+  const t = useTranslations('catalog.redesign.sizes');
   const [open, setOpen] = useState(false);
   const [unit, setUnit] = useState<'in' | 'cm'>('in');
 
@@ -42,43 +44,49 @@ export function AisleSizeGuide({ categoryKind }: AisleSizeGuideProps) {
         className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-[var(--link)] underline underline-offset-4 hover:decoration-2"
       >
         <Ruler className="size-4" aria-hidden="true" />
-        Size guide
+        {t('title')}
       </button>
 
       <Modal open={open} onOpenChange={setOpen}>
         <ModalContent className="max-w-lg rounded-2xl p-6">
           <div className="mb-4 pr-8">
-            <ModalTitle className="aisle-heading text-2xl">Size guide</ModalTitle>
+            <ModalTitle className="aisle-heading text-2xl">{t('title')}</ModalTitle>
           </div>
 
           {categoryKind === 'apparel' ? (
             <>
-              <div className="mb-4 inline-flex rounded-full bg-[var(--mist)] p-1 text-xs font-semibold">
+              <div
+                role="group"
+                aria-label={t('units')}
+                className="mb-4 inline-flex rounded-full bg-[var(--mist)] p-1 text-xs font-semibold"
+              >
                 <button
                   type="button"
+                  aria-pressed={unit === 'in'}
                   onClick={() => setUnit('in')}
                   className={`rounded-full px-3 py-1.5 transition ${
                     unit === 'in' ? 'bg-[var(--ink)] text-[var(--paper)]' : 'text-[var(--soft)]'
                   }`}
                 >
-                  Inches
+                  {t('inches')}
                 </button>
                 <button
                   type="button"
+                  aria-pressed={unit === 'cm'}
                   onClick={() => setUnit('cm')}
                   className={`rounded-full px-3 py-1.5 transition ${
                     unit === 'cm' ? 'bg-[var(--ink)] text-[var(--paper)]' : 'text-[var(--soft)]'
                   }`}
                 >
-                  Centimetres
+                  {t('centimetres')}
                 </button>
               </div>
               <table className="w-full border-collapse text-sm tabular-nums">
                 <thead>
                   <tr className="border-b border-[var(--line)] text-left text-xs uppercase text-[var(--soft)]">
-                    <th className="py-2">Size</th>
-                    <th className="py-2">Chest ({unit})</th>
-                    <th className="py-2">Waist ({unit})</th>
+                    <th className="py-2">{t('size')}</th>
+                    <th className="py-2">{t('chest', { unit: t(unit) })}</th>
+                    <th className="py-2">{t('waist', { unit: t(unit) })}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -96,10 +104,10 @@ export function AisleSizeGuide({ categoryKind }: AisleSizeGuideProps) {
             <table className="w-full border-collapse text-sm tabular-nums">
               <thead>
                 <tr className="border-b border-[var(--line)] text-left text-xs uppercase text-[var(--soft)]">
-                  <th className="py-2">US</th>
-                  <th className="py-2">UK</th>
-                  <th className="py-2">EU</th>
-                  <th className="py-2">Foot (cm)</th>
+                  <th className="py-2">{t('us')}</th>
+                  <th className="py-2">{t('uk')}</th>
+                  <th className="py-2">{t('eu')}</th>
+                  <th className="py-2">{t('foot')}</th>
                 </tr>
               </thead>
               <tbody>
