@@ -35,6 +35,7 @@ import {
 import { ImageMagnifier } from './image-magnifier';
 import { OptionValueCombobox } from './option-value-combobox';
 import { BulkMediaUploadModal } from './bulk-media-upload-modal';
+import { SmallPhotoNote, type PhotoSize } from './small-photo-note';
 import {
   deriveProductCoverMedia,
   deriveVariantLeadMediaMap,
@@ -330,6 +331,7 @@ function MediaFormModal({
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<string | null>(null);
+  const [photoSize, setPhotoSize] = useState<PhotoSize | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -370,6 +372,7 @@ function MediaFormModal({
       }
       setSelectedFile(null);
       setFilePreview(null);
+      setPhotoSize(null);
       setUploadProgress(null);
       setUploadError(null);
       setFormError(null);
@@ -670,9 +673,13 @@ function MediaFormModal({
     const imageTypeVal =
       data.kind === 'image' && data.imageType && data.imageType !== 'none' ? data.imageType : null;
 
+    // Only of the file uploaded here, not of a key typed by hand.
+    const uploadedSize = cleanFileKey === uploadedTempKeyRef.current ? photoSize : null;
+
     try {
       if (isEdit && asset) {
         const req: UpdateMediaRequest = {
+          ...uploadedSize,
           ...(cleanFileKey !== asset.fileKey.trim() ? { fileKey: cleanFileKey } : {}),
           ...(cleanPosterKey !== (asset.posterKey ?? '').trim()
             ? { posterKey: cleanPosterKey || null }
@@ -695,6 +702,7 @@ function MediaFormModal({
         onOpenChange(false);
       } else {
         const req: CreateMediaRequest = {
+          ...uploadedSize,
           kind: data.kind,
           fileKey: cleanFileKey,
           posterKey: cleanPosterKey || null,
@@ -998,6 +1006,9 @@ function MediaFormModal({
                             <img
                               src={filePreview}
                               alt="Upload preview"
+                              onLoad={({ currentTarget: img }) =>
+                                setPhotoSize({ width: img.naturalWidth, height: img.naturalHeight })
+                              }
                               className="size-10 rounded object-cover border border-border shrink-0"
                             />
                           ) : (
@@ -1012,6 +1023,7 @@ function MediaFormModal({
                             <p className="text-[11px] text-muted-foreground">
                               {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
                             </p>
+                            <SmallPhotoNote {...photoSize} />
                             {uploadProgress !== null && (
                               <div className="mt-1 flex items-center gap-2">
                                 <div className="h-1.5 flex-1 rounded-full bg-muted overflow-hidden">
@@ -3475,6 +3487,9 @@ export function ProductMediaDialog({
                             <p className="mt-1 line-clamp-1 text-muted-foreground italic">
                               “{asset.alt.en}”
                             </p>
+                          )}
+                          {asset.kind === 'image' && (
+                            <SmallPhotoNote width={asset.width} height={asset.height} />
                           )}
                         </div>
 

@@ -105,7 +105,17 @@ export function ProposalsView({ initialProposals, digitalAllowed = false }: Prop
                   return (
                     <tr key={p.id} className="align-top hover:bg-muted/20">
                       <td className="max-w-xs px-4 py-3.5 font-semibold text-foreground">
-                        <span className="line-clamp-2">{p.title['en'] ?? p.slug}</span>
+                        <div className="flex items-start gap-2.5">
+                          {p.photos?.[0] ? (
+                            <img
+                              src={p.photos[0].url}
+                              alt=""
+                              loading="lazy"
+                              className="size-10 shrink-0 rounded border bg-white object-contain"
+                            />
+                          ) : null}
+                          <span className="line-clamp-2">{p.title['en'] ?? p.slug}</span>
+                        </div>
                       </td>
                       <td className="px-4 py-3.5 text-muted-foreground">
                         {categoryLabel(p.categoryId)}

@@ -52,6 +52,8 @@ import {
   type CatalogCategoryOption,
   SellerApiError,
 } from './api';
+import { ProposalPhotosField } from './proposal-photos-field';
+import { isUploading, newPhotoOf, useProposalPhotos } from './use-proposal-photos';
 
 export interface ProposeProductModalProps {
   open: boolean;
@@ -147,6 +149,10 @@ export function ProposeProductModal({
     defaultValues: formValuesFor(product),
   });
 
+  const photos = useProposalPhotos();
+  const { reset: resetPhotos } = photos;
+  const photosBusy = photos.items.some(isUploading);
+
   const selectedCurrency = watch('currency');
   const currencyExp = getCurrencyExponent(selectedCurrency);
   const selectedCategoryId = watch('categoryId');
@@ -156,7 +162,9 @@ export function ProposeProductModal({
       setApiError(null);
       reset(formValuesFor(product));
     }
-  }, [open, reset, product]);
+    // Closing also ends here: photos that were not sent are deleted.
+    resetPhotos(open ? (product?.photos ?? []) : []);
+  }, [open, reset, resetPhotos, product]);
 
   useEffect(() => {
     if (!open) return;
@@ -215,6 +223,11 @@ export function ProposeProductModal({
         setError('brandId', { message: 'propose.err.brandRequired' });
         return;
       }
+      if (photosBusy) return;
+      if (photos.items.some((p) => p.error)) {
+        setApiError(t('propose.photos.fix'));
+        return;
+      }
 
       const pMinor = data.price?.trim() ? decimalToMinor(data.price, data.currency) : null;
 
@@ -228,6 +241,7 @@ export function ProposeProductModal({
             description: description ?? null,
             basePriceMinor: pMinor ? Number(pMinor) : null,
             currency: data.price?.trim() ? data.currency : null,
+            photos: photos.items.map((p) => newPhotoOf(p) ?? { mediaId: p.id }),
             expectedUpdatedAt: product.updatedAt,
           })
         : await proposeProduct({
@@ -239,7 +253,10 @@ export function ProposeProductModal({
             currency: data.price?.trim() ? data.currency : null,
             initialVariantSku: data.sku?.trim() || undefined,
             kind: digitalAllowed ? data.kind : 'physical',
+            photos: photos.items.flatMap((p) => newPhotoOf(p) ?? []),
           });
+
+      resetPhotos([], true);
 
       notify.saved(
         isResubmit ? t('propose.messages.resubmitted') : t('propose.messages.proposalSubmitted'),
@@ -250,9 +267,11 @@ export function ProposeProductModal({
       const msg =
         err instanceof SellerApiError && err.status === 409
           ? t('propose.messages.resubmitConflict')
-          : err instanceof Error
-            ? err.message
-            : t('propose.messages.proposalFailed');
+          : err instanceof TypeError
+            ? t('propose.messages.offline')
+            : err instanceof Error
+              ? err.message
+              : t('propose.messages.proposalFailed');
       setApiError(msg);
       notify.error(msg, 6000);
     }
@@ -489,6 +508,8 @@ export function ProposeProductModal({
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               />
             </Field>
+
+            <ProposalPhotosField photos={photos} disabled={isSubmitting} />
           </ModalBody>
 
           <ModalFooter className="border-t p-4 sm:p-6 shrink-0 flex items-center justify-end gap-2">
@@ -500,7 +521,12 @@ export function ProposeProductModal({
             >
               {t('propose.cancel')}
             </Button>
-            <Button type="submit" loading={isSubmitting}>
+            {photosBusy ? (
+              <p className="mr-auto text-xs text-muted-foreground" role="status">
+                {t('propose.photos.wait')}
+              </p>
+            ) : null}
+            <Button type="submit" loading={isSubmitting} disabled={photosBusy}>
               {isResubmit
                 ? isSubmitting
                   ? t('propose.resubmitting')

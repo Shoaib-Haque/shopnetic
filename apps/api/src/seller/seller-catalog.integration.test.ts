@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Request } from 'express';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
@@ -13,6 +14,10 @@ import { BuyboxService } from '../inventory/buybox.service.js';
 import { ProductService } from '../catalog/product.service.js';
 import { VariantService } from '../catalog/variant.service.js';
 import { CategoryService } from '../catalog/category.service.js';
+import { MediaService } from '../catalog/media.service.js';
+import { ProposalPhotosService } from '../catalog/proposal-photos.service.js';
+import { StorageService } from '../storage/storage.service.js';
+import { loadApiEnv } from '../config/env.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
 
@@ -23,6 +28,8 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
   let stockService: StockService;
   let buyboxService: BuyboxService;
   let offerService: OfferService;
+  let storage: StorageService;
+  const photoKeys: string[] = [];
 
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
   const s = (x: string): string => `itest-sc-${stamp}-${x}`;
@@ -53,6 +60,11 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
     const productService = new ProductService(pr, audit, buyboxService, undefined, categoryService);
     const variantService = new VariantService(pr, audit, buyboxService);
 
+    storage = new StorageService(
+      loadApiEnv({ NODE_ENV: 'test', DATABASE_URL: process.env['DATABASE_URL'] }),
+    );
+    const media = new MediaService(pr, audit, storage.getEnv(), storage);
+
     controller = new SellerCatalogController(
       sellerService,
       offerService,
@@ -62,6 +74,7 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
       productService,
       variantService,
       pr,
+      new ProposalPhotosService(pr, media, storage),
     );
 
     // Setup Approved Seller
@@ -238,6 +251,7 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
     });
     const proposedProductIds = proposedProducts.map((p) => p.id);
     if (proposedProductIds.length > 0) {
+      await prisma.mediaAsset.deleteMany({ where: { ownerId: { in: proposedProductIds } } });
       await prisma.variant.deleteMany({ where: { productId: { in: proposedProductIds } } });
       await prisma.product.deleteMany({ where: { id: { in: proposedProductIds } } });
     }
@@ -682,6 +696,138 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
       where: { action: 'catalog.product_resubmitted', targetId: proposed.data.id },
     });
     expect(audit).toBeTruthy();
+  });
+
+  describe('proposal photos (plan/54 SR-T18)', () => {
+    /** Asks for an upload address and stores a real picture there, as the browser does. */
+    const upload = async (content?: Buffer): Promise<string> => {
+      const { data } = await controller.photoUploadUrl(mockReq, approvedSellerActor, {
+        fileName: 'my shoe.JPG.png',
+        contentType: 'image/jpeg',
+      });
+      photoKeys.push(data.fileKey);
+      const picture = sharp({
+        create: { width: 40, height: 30, channels: 3, background: '#c33' },
+      }).jpeg();
+      await storage.saveFile(data.fileKey, content ?? (await picture.toBuffer()), 'image/jpeg');
+      return data.fileKey;
+    };
+    const propose = async (photos: { fileKey: string; width?: number; height?: number }[]) => {
+      const cat = await prisma.category.findFirstOrThrow({
+        where: { deletedAt: null, brandRequirement: { not: 'required' } },
+      });
+      return controller.proposeProduct(mockReq, approvedSellerActor, {
+        categoryId: cat.id,
+        kind: 'physical',
+        title: { en: s('Photo Lamp') },
+        photos,
+      });
+    };
+
+    afterAll(async () => {
+      await Promise.all(photoKeys.map((key) => storage.deleteFile(key)));
+    });
+
+    it('sends a proposal with photos to review, in the seller’s order', async () => {
+      const [first, second] = [await upload(), await upload()];
+      expect(first).toMatch(new RegExp(`^product/${approvedSellerId}/.+\\.jpg$`));
+
+      const { data } = await propose([
+        { fileKey: second, width: 1200, height: 900 },
+        { fileKey: first },
+      ]);
+      expect(data.status).toBe('pending');
+      expect(data.photos?.map((p) => p.url.endsWith(second) || p.url.endsWith(first))).toEqual([
+        true,
+        true,
+      ]);
+      expect(data.photos?.[0]).toMatchObject({ width: 1200, height: 900 });
+      expect(
+        await prisma.auditEvent.count({
+          where: { action: 'catalog.product_resubmitted', targetId: data.id },
+        }),
+      ).toBe(0);
+
+      const list = await controller.listProposedProducts(mockReq, approvedSellerActor);
+      expect(list.data.find((p) => p.id === data.id)?.photos).toHaveLength(2);
+    });
+
+    it('keeps, orders, adds and deletes photos when a rejected proposal is sent again', async () => {
+      const [a, b] = [await upload(), await upload()];
+      const { data } = await propose([{ fileKey: a }, { fileKey: b }]);
+      const [idA, idB] = (data.photos ?? []).map((p) => p.id);
+      const rejected = await prisma.product.update({
+        where: { id: data.id },
+        data: { status: 'draft', lastReviewNote: 'Blurry first photo' },
+      });
+      const added = await upload();
+      const send = (expectedUpdatedAt: string) =>
+        controller.resubmitProposedProduct(mockReq, approvedSellerActor, data.id, {
+          title: { en: s('Photo Lamp') },
+          photos: [{ fileKey: added }, { mediaId: idB ?? '' }],
+          expectedUpdatedAt,
+        });
+
+      // An old form changes nothing, not even the photos.
+      await expect(send(data.updatedAt)).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
+      expect(await prisma.mediaAsset.count({ where: { ownerId: data.id } })).toBe(2);
+
+      const again = await send(rejected.updatedAt.toISOString());
+      expect(again.data.status).toBe('pending');
+      expect(again.data.photos?.[0]?.url).toContain(added);
+      expect(again.data.photos?.map((p) => p.id)).not.toContain(idA);
+      expect(again.data.photos?.[1]?.id).toBe(idB);
+      expect(await storage.fileExists(a)).toBe(false);
+    });
+
+    it('refuses files that are not the shop’s own unused photos, before any product is made', async () => {
+      const used = await upload();
+      await propose([{ fileKey: used }]);
+      const notAPhoto = await upload(Buffer.from('just some text, not a picture at all'));
+      const before = await prisma.product.count({
+        where: { proposedBySellerId: approvedSellerId },
+      });
+      const foreign = used.replace(approvedSellerId, competitorSellerId);
+      const missing = `product/${approvedSellerId}/1-gone.jpg`;
+      for (const fileKey of [used, foreign, missing, `product/${approvedSellerId}/../x/a.jpg`]) {
+        await expect(propose([{ fileKey }])).rejects.toMatchObject({ status: 422 });
+      }
+      await expect(propose([{ fileKey: notAPhoto }])).rejects.toMatchObject({ status: 415 });
+      expect(await prisma.product.count({ where: { proposedBySellerId: approvedSellerId } })).toBe(
+        before,
+      );
+    });
+
+    it('discards only the shop’s own files that are on no product', async () => {
+      const spare = await upload();
+      const used = await upload();
+      await propose([{ fileKey: used }]);
+      const discard = async (fileKey: string): Promise<boolean> =>
+        (await controller.discardPhotoUpload(mockReq, approvedSellerActor, { fileKey })).data
+          .discarded;
+      expect(await discard(spare)).toBe(true);
+      expect(await storage.fileExists(spare)).toBe(false);
+      expect(await discard(used)).toBe(false);
+      expect(await storage.fileExists(used)).toBe(true);
+      expect(await discard(used.replace(approvedSellerId, competitorSellerId))).toBe(false);
+    });
+
+    it('needs an approved shop and the propose permission', async () => {
+      const body = { fileName: 'a.jpg', contentType: 'image/jpeg' as const };
+      await expect(
+        controller.photoUploadUrl(mockReq, draftSellerActor, body),
+      ).rejects.toMatchObject({ status: 403 });
+      const viewer: Actor = {
+        ...approvedSellerActor,
+        grants: approvedSellerActor.grants.map((g) => ({
+          ...g,
+          permissions: [Permission.OFFER_MANAGE],
+        })),
+      };
+      await expect(controller.photoUploadUrl(mockReq, viewer, body)).rejects.toMatchObject({
+        permission: Permission.PRODUCT_PROPOSE,
+      });
+    });
   });
 
   it('shows the effective tax code of a variant, read only (plan/33 TX-T5)', async () => {

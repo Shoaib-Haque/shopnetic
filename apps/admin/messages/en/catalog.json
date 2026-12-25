@@ -849,6 +849,7 @@
         "badgeRejected": "Rejected",
         "moveLeft": "Move Left",
         "moveRight": "Move Right",
+        "smallPhoto": "{width} × {height} px is small and may look blurry. {px} px or more on the shorter side is better.",
         "edit": "Edit Media",
         "delete": "Delete",
         "deleteConfirmTitle": "Permanently delete this media asset?",

@@ -552,6 +552,15 @@ export const productShadowDraftDtoSchema = z.object({
 });
 export type ProductShadowDraftDto = z.infer<typeof productShadowDraftDtoSchema>;
 
+/** A photo of a seller's proposal, as the seller's form shows it. */
+export const proposalPhotoSchema = z.object({
+  id: z.string(),
+  url: z.string(),
+  width: z.number().nullable(),
+  height: z.number().nullable(),
+});
+export type ProposalPhoto = z.infer<typeof proposalPhotoSchema>;
+
 export const productSchema = z.object({
   id: z.string(),
   categoryId: z.string(),
@@ -572,6 +581,8 @@ export const productSchema = z.object({
   /** The code used for tax and where it comes from; set on single-product reads. */
   effectiveTaxCode: effectiveTaxCodeSchema.optional(),
   shadowDraft: productShadowDraftDtoSchema.nullable().optional(),
+  /** Set on a seller's own proposals only. */
+  photos: z.array(proposalPhotoSchema).optional(),
   archivedAt: z.string().nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -616,6 +627,40 @@ export const updateProductRequestSchema = z
   .partial();
 export type UpdateProductRequest = z.infer<typeof updateProductRequestSchema>;
 
+/** Photos a seller may add to one proposal (plan/54 SR-T18); staff can add more later. */
+export const SELLER_PROPOSAL_MAX_PHOTOS = 8;
+/** Below this a photo looks blurry on large tiles and in the zoom: a warning, never a block. */
+export const PRODUCT_PHOTO_GOOD_PX = 1000;
+export const SELLER_PHOTO_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+] as const;
+
+export const sellerPhotoUploadUrlRequestSchema = z.object({
+  fileName: z.string().trim().min(1).max(255),
+  contentType: z.enum(SELLER_PHOTO_MIME_TYPES),
+});
+export type SellerPhotoUploadUrlRequest = z.infer<typeof sellerPhotoUploadUrlRequestSchema>;
+
+/** An uploaded file that is not on a product yet. */
+export const sellerNewPhotoSchema = z
+  .object({
+    fileKey: z.string().trim().min(1).max(512),
+    width: z.number().int().min(1).max(20_000).optional(),
+    height: z.number().int().min(1).max(20_000).optional(),
+  })
+  .strict();
+export type SellerNewPhoto = z.infer<typeof sellerNewPhotoSchema>;
+
+/** A photo the proposal already has, or a new one. */
+export const sellerPhotoRefSchema = z.union([
+  z.object({ mediaId: z.string().uuid() }).strict(),
+  sellerNewPhotoSchema,
+]);
+export type SellerPhotoRef = z.infer<typeof sellerPhotoRefSchema>;
+
 export const sellerProposeProductRequestSchema = z.object({
   categoryId: z.string().uuid(),
   brandId: z.string().uuid().nullish(),
@@ -628,6 +673,8 @@ export const sellerProposeProductRequestSchema = z.object({
   initialVariantSku: z.string().trim().min(1).max(64).optional(),
   /** plan/51 DG-D4: a digital kind only for a seller staff allowed. */
   kind: productKindSchema.default('physical'),
+  /** In the order buyers see them; the first is the main photo. */
+  photos: z.array(sellerNewPhotoSchema).max(SELLER_PROPOSAL_MAX_PHOTOS).optional(),
 });
 export type SellerProposeProductRequest = z.infer<typeof sellerProposeProductRequestSchema>;
 
@@ -642,6 +689,8 @@ export const sellerResubmitProductRequestSchema = z.object({
   description: productDescriptionSchema.nullish(),
   basePriceMinor: priceMinorSchema.nullish(),
   currency: currencySchema.nullish(),
+  /** The whole list in its new order; photos left out are deleted. Not sent = no change. */
+  photos: z.array(sellerPhotoRefSchema).max(SELLER_PROPOSAL_MAX_PHOTOS).optional(),
   expectedUpdatedAt: z.string().datetime(),
 });
 export type SellerResubmitProductRequest = z.infer<typeof sellerResubmitProductRequestSchema>;

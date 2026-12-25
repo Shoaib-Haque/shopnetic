@@ -40,6 +40,7 @@ import {
   requestUploadUrl,
   uploadFileToPresignedUrl,
 } from './api';
+import { SmallPhotoNote, type PhotoSize } from './small-photo-note';
 import { AdminApiError } from '@/features/admin-api/client';
 import { catalogErrorKey } from '@/features/catalog/error-copy';
 import { readVideoMetadata } from './product-media-dialog';
@@ -73,6 +74,8 @@ export interface BulkUploadQueueItem {
   status: BulkItemStatus;
   progressPercent: number;
   errorMessage?: string | undefined;
+  /** Known once the preview has loaded. */
+  photoSize?: PhotoSize | undefined;
   createdAsset?: MediaAsset | undefined;
 }
 
@@ -210,6 +213,7 @@ export function BulkMediaUploadModal({
           posterCandidates,
           alt: altText ? { en: altText } : undefined,
           durationS,
+          ...itemsRef.current.find((i) => i.id === item.id)?.photoSize,
           status: detected.kind === 'video' ? 'pending' : 'active',
         });
 
@@ -487,7 +491,16 @@ export function BulkMediaUploadModal({
                       {/* Thumbnail / Icon */}
                       <div className="size-11 rounded border border-border bg-muted/40 shrink-0 overflow-hidden flex items-center justify-center">
                         {item.previewUrl ? (
-                          <img src={item.previewUrl} alt="" className="size-full object-cover" />
+                          <img
+                            src={item.previewUrl}
+                            alt=""
+                            className="size-full object-cover"
+                            onLoad={({ currentTarget: img }) =>
+                              updateItem(item.id, {
+                                photoSize: { width: img.naturalWidth, height: img.naturalHeight },
+                              })
+                            }
+                          />
                         ) : item.kind === 'video' ? (
                           <FileVideo className="size-5 text-muted-foreground" />
                         ) : (
@@ -508,6 +521,8 @@ export function BulkMediaUploadModal({
                             {formatBytes(item.sizeBytes)}
                           </span>
                         </div>
+
+                        <SmallPhotoNote {...item.photoSize} />
 
                         {/* Status feedback & progress bar */}
                         {item.status === 'uploading' && (

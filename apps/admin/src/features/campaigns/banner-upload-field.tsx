@@ -10,28 +10,11 @@ import {
   type CampaignBannerUploadUrlRequest,
   type UploadUrlResponse,
 } from '@shopnetic/contracts';
-import { Button, Field } from '@shopnetic/ui';
+import { Button, Field, readImageSize } from '@shopnetic/ui';
 import { AdminApiError } from '@/features/admin-api/client';
 import { uploadFileToPresignedUrl } from '@/features/catalog/products/api';
 
 const ALLOWED_BANNER_MIMES: readonly string[] = CAMPAIGN_BANNER_MIME_TYPES;
-
-function readImageDimensions(file: File): Promise<{ width: number; height: number } | null> {
-  if (typeof URL === 'undefined' || typeof Image === 'undefined') return Promise.resolve(null);
-  return new Promise((resolve) => {
-    const objectUrl = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      resolve({ width: img.naturalWidth, height: img.naturalHeight });
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      resolve({ width: 0, height: 0 });
-    };
-    img.src = objectUrl;
-  });
-}
 
 export type BannerUploadFile = Omit<CampaignBannerUploadUrlRequest, 'campaignId'>;
 
@@ -76,7 +59,7 @@ export function BannerUploadField({
       return;
     }
 
-    const dims = await readImageDimensions(file);
+    const dims = await readImageSize(file);
     if (dims) {
       if (dims.width === 0 || dims.height === 0) {
         setUploadError(t('errors.bannerUnreadable'));

@@ -1,5 +1,6 @@
 export { cn } from './lib/cn';
 export { triggerFileDownload } from './lib/download';
+export { readImageSize } from './lib/read-image-size';
 export {
   AreaChart,
   BarChart,

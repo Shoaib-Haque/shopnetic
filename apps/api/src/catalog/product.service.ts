@@ -442,7 +442,9 @@ export class ProductService {
 
     const isApproval = current.status === 'pending' && input.status === 'active';
     const isRejection = current.status === 'pending' && input.status === 'draft';
-    const isResubmission = current.status === 'draft' && input.status === 'pending';
+    // A proposal with photos also starts as a draft; only a reviewed one comes back a second time.
+    const isResubmission =
+      current.status === 'draft' && input.status === 'pending' && Boolean(current.lastReviewNote);
 
     const outboxEvent = isApproval
       ? 'product.approved'

@@ -22,6 +22,7 @@ import { VariantController } from './variant.controller.js';
 import { VariantService } from './variant.service.js';
 import { MediaController } from './media.controller.js';
 import { MediaService } from './media.service.js';
+import { ProposalPhotosService } from './proposal-photos.service.js';
 import { ShadowDraftController } from './shadow-draft.controller.js';
 import { ShadowDraftService } from './services/shadow-draft.service.js';
 import { SensitivityClassificationService } from './services/sensitivity-classification.service.js';
@@ -61,6 +62,7 @@ import { StorefrontSlotsService } from './storefront-slots.service.js';
     ProductOptionService,
     VariantService,
     MediaService,
+    ProposalPhotosService,
     SensitivityClassificationService,
     ShadowDraftService,
     StorefrontService,
@@ -77,6 +79,7 @@ import { StorefrontSlotsService } from './storefront-slots.service.js';
     ProductOptionService,
     VariantService,
     MediaService,
+    ProposalPhotosService,
     SensitivityClassificationService,
     ShadowDraftService,
     StorefrontService,

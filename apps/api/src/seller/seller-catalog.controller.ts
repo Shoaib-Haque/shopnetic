@@ -16,15 +16,18 @@ import {
 import type { Request } from 'express';
 import { Permission, assertCan, type Actor } from '@shopnetic/auth';
 import {
+  abortUploadRequestSchema,
   currencySchema,
   listOffersQuerySchema,
   sellerCreateOfferRequestSchema,
   sellerCreateWarehouseRequestSchema,
+  sellerPhotoUploadUrlRequestSchema,
   sellerProposeProductRequestSchema,
   sellerResubmitProductRequestSchema,
   updateOfferRequestSchema,
   updateStockRequestSchema,
   updateWarehouseRequestSchema,
+  type AbortUploadRequest,
   type CatalogSearchResultItem,
   type CatalogSearchResultVariant,
   type Offer,
@@ -32,6 +35,7 @@ import {
   type SellerBuyboxStanding,
   type SellerCreateOfferRequest,
   type SellerCreateWarehouseRequest,
+  type SellerPhotoUploadUrlRequest,
   type SellerProposeProductRequest,
   type SellerResubmitProductRequest,
   type SellerWithShop,
@@ -41,6 +45,7 @@ import {
   type UpdateWarehouseRequest,
   type Warehouse,
   type EffectiveTaxCode,
+  type UploadUrlResponse,
 } from '@shopnetic/contracts';
 import { ok } from '../common/envelope.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
@@ -56,6 +61,9 @@ import { StockService } from '../inventory/stock.service.js';
 import { BuyboxService } from '../inventory/buybox.service.js';
 import { ProductService } from '../catalog/product.service.js';
 import { VariantService } from '../catalog/variant.service.js';
+import { ProposalPhotosService } from '../catalog/proposal-photos.service.js';
+import { RateLimitGuard } from '../common/rate-limit.guard.js';
+import { RateLimit } from '../common/rate-limit.decorator.js';
 import { assertMemberCan } from './acting-seller.js';
 
 const createOfferBody = new ZodBodyPipe(sellerCreateOfferRequestSchema);
@@ -64,6 +72,8 @@ const createWarehouseBody = new ZodBodyPipe(sellerCreateWarehouseRequestSchema);
 const updateWarehouseBody = new ZodBodyPipe(updateWarehouseRequestSchema);
 const updateStockBody = new ZodBodyPipe(updateStockRequestSchema);
 const proposeProductBody = new ZodBodyPipe(sellerProposeProductRequestSchema);
+const photoUploadBody = new ZodBodyPipe(sellerPhotoUploadUrlRequestSchema);
+const discardUploadBody = new ZodBodyPipe(abortUploadRequestSchema);
 const resubmitProductBody = new ZodBodyPipe(sellerResubmitProductRequestSchema);
 
 function slugify(text: string): string {
@@ -99,6 +109,7 @@ export class SellerCatalogController {
     private readonly products: ProductService,
     private readonly variants: VariantService,
     private readonly prisma: PrismaService,
+    private readonly photos: ProposalPhotosService,
   ) {}
 
   /** A member needs `seller:catalog:manage`, or one of `readers` on a read other pages use too. */
@@ -478,6 +489,35 @@ export class SellerCatalogController {
     await this.warehouses.remove(id, actor, meta(req));
   }
 
+  /** plan/54 SR-T18: where the browser uploads a photo for a proposal. */
+  @Post('products/photo-upload-url')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'seller-photo:upload', limit: 60, windowSeconds: 60, keyBy: 'actor' })
+  async photoUploadUrl(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Body(photoUploadBody) body: SellerPhotoUploadUrlRequest,
+  ): Promise<Envelope<UploadUrlResponse>> {
+    const seller = await this.getApprovedSeller(actor);
+    assertCan(actor, Permission.PRODUCT_PROPOSE, { sellerId: seller.id });
+    return ok(req, await this.photos.createUploadUrl(seller.id, body));
+  }
+
+  /** The seller took an uploaded photo out again before sending the proposal. */
+  @Post('products/photo-upload-discard')
+  @HttpCode(200)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'seller-photo:discard', limit: 60, windowSeconds: 60, keyBy: 'actor' })
+  async discardPhotoUpload(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Body(discardUploadBody) body: AbortUploadRequest,
+  ): Promise<Envelope<{ discarded: boolean }>> {
+    const seller = await this.getApprovedSeller(actor);
+    assertCan(actor, Permission.PRODUCT_PROPOSE, { sellerId: seller.id });
+    return ok(req, { discarded: await this.photos.discard(seller.id, body.fileKey) });
+  }
+
   @Post('products/propose')
   @HttpCode(201)
   async proposeProduct(
@@ -495,6 +535,8 @@ export class SellerCatalogController {
       });
     }
     const m = meta(req);
+    const photos = body.photos ?? [];
+    await this.photos.assertUsable(seller.id, photos);
 
     const baseSlug =
       body.slug || slugify(body.title.en || Object.values(body.title)[0] || 'product');
@@ -507,7 +549,8 @@ export class SellerCatalogController {
         title: body.title,
         description: body.description,
         slug,
-        status: 'pending',
+        // Photos cannot be added in review, so it goes there once they are all on it.
+        status: photos.length > 0 ? 'draft' : 'pending',
         basePriceMinor: body.basePriceMinor ?? null,
         currency: body.currency ?? null,
         spec: body.spec,
@@ -529,7 +572,10 @@ export class SellerCatalogController {
       },
     });
 
-    return ok(req, product);
+    if (photos.length === 0) return ok(req, product);
+    await this.photos.apply(product.id, photos, actor, m);
+    const submitted = await this.products.update(product.id, { status: 'pending' }, actor, m);
+    return ok(req, await this.withPhotos(submitted));
   }
 
   /**
@@ -572,7 +618,11 @@ export class SellerCatalogController {
       select: { id: true },
     });
 
-    const items: Product[] = await Promise.all(rows.map((row) => this.products.get(row.id)));
+    const [products, photos] = await Promise.all([
+      Promise.all(rows.map((row) => this.products.get(row.id))),
+      this.photos.forProducts(rows.map((row) => row.id)),
+    ]);
+    const items: Product[] = products.map((p) => ({ ...p, photos: photos.get(p.id) ?? [] }));
 
     return ok(req, items, { count: items.length });
   }
@@ -590,7 +640,7 @@ export class SellerCatalogController {
 
     const row = await this.prisma.product.findFirst({
       where: { id, proposedBySellerId: seller.id, deletedAt: null },
-      select: { status: true },
+      select: { status: true, updatedAt: true },
     });
     if (!row) {
       throw new AppError('NOT_FOUND', 404, { detail: `product ${id} not found` });
@@ -599,6 +649,15 @@ export class SellerCatalogController {
       throw new AppError('PRODUCT_NOT_RESUBMITTABLE', 409, {
         detail: `only a rejected proposal can be resubmitted (status: ${row.status})`,
       });
+    }
+
+    if (body.photos) {
+      // Checked again with the update below; here so a stale form does not change the photos.
+      if (row.updatedAt.toISOString() !== body.expectedUpdatedAt) {
+        throw new AppError('CONFLICT', 409, { detail: 'the proposal changed in the meantime' });
+      }
+      await this.photos.assertUsable(seller.id, body.photos);
+      await this.photos.apply(id, body.photos, actor, meta(req));
     }
 
     const product = await this.products.update(
@@ -616,7 +675,12 @@ export class SellerCatalogController {
       actor,
       meta(req),
     );
-    return ok(req, product);
+    return ok(req, await this.withPhotos(product));
+  }
+
+  private async withPhotos(product: Product): Promise<Product> {
+    const photos = await this.photos.forProducts([product.id]);
+    return { ...product, photos: photos.get(product.id) ?? [] };
   }
 }
 

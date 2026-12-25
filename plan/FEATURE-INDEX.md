@@ -130,7 +130,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Seller status state machine + reviewer feedback loop (`lastReviewNote`) | Shipped | `05` section 1 | |
 | Shop management (profile, branding, vacation mode) | Shipped | `05` section 2 | |
 | Catalog search & attach-to-existing-product offer flow | Shipped | `05` section 3 | |
-| Propose new product (seller → moderation queue) | Shipped | `05` section 3 | |
+| Propose new product (seller → moderation queue) | Shipped | `05` section 3 | Photos on proposals (`54` SR-T18) built 2026-12-25, review check open |
 | Offer CRUD (price, sale schedule, condition, handling time, min/max qty) | Shipped | `05` section 3 | |
 | Multi-warehouse stock, safety stock, backorder, stock→status auto-sync | Shipped | `05` section 3 | |
 | Private Buy-Box standing inspector (own standing only, zero competitor leakage) | Shipped | `05` section 3 | |

@@ -285,9 +285,9 @@ returns on the way up.
      SR0 cannot test the photo tile.
   3. The 5,000+ products reuse 214 base products, so each photo comes back about 24 times. Pick
      different products for the aisles and for screenshots.
-- **SR-T18 Seller product photos (SR-D12, gap found 2026-12-25).** Only staff can upload product photos
-  today: `POST /media/upload-url` needs `product:manage`, and the seller's proposal form has no photo
-  field, although `05` section 3 says a proposal has images. To build:
+- **SR-T18 Seller product photos (SR-D12, gap found 2026-12-25). Built 2026-12-25**, review check open
+  (`ProposalPhotosService`, `proposal-photos-field.tsx`; tests `05` 8.12 and 8.13). Before, only staff could
+  upload product photos, although `05` section 3 says a proposal has images. Scope:
   1. Photo upload in the seller's proposal form, only for the shop's own proposals (members need the
      catalog permission, `53`). The photos pass today's checks and go live with the approved product.
   2. **JPEG copy:** `image-variant-generator.ts` turns transparent parts black in the JPEG files
@@ -457,7 +457,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 
 ## 11. Next step
 
-SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in the new style) is built too. SR5b (department colours on cart, checkout and order lines) is built.
+SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in the new style) is built too. SR5b (department colours on cart, checkout and order lines) is built. SRU (seller photos) is built.
 
 ## 12. Change log
 
@@ -552,3 +552,7 @@ SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in 
   picture on every shared page (`linkPreview`, default `public/og/shopnetic.png`), and an error page inside the
   header and footer for messages and returns. `global-error.tsx` and the outer `not-found.tsx` cannot read
   the switch: they change with SR8. Test A29 added.
+- 2026-12-25 — SRU built (SR-T18): sellers add up to 8 photos to a proposal, order them, and change them when they
+  resubmit. New files must be the shop's own uploads and real pictures; a proposal with photos is a draft until
+  all photos are on it, then goes to review. Small-photo warning (shorter side under 1000 px) in the seller form and in
+  the admin gallery, single and bulk upload; admin uploads now store the photo's size. Review check open.

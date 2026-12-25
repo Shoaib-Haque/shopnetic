@@ -674,7 +674,8 @@
         "proposalSubmitted": "Product proposal submitted successfully. Our catalog moderation team will review it.",
         "proposalFailed": "Failed to submit product proposal",
         "resubmitted": "Proposal sent back for review.",
-        "resubmitConflict": "This proposal changed since you opened it. Close and open it again to see the latest version."
+        "resubmitConflict": "This proposal changed since you opened it. Close and open it again to see the latest version.",
+        "offline": "You seem to be offline. Your proposal was not sent; check your connection and try again."
       },
       "categorySearchPlaceholder": "Search categories…",
       "noCategories": "No categories found",
@@ -691,7 +692,33 @@
         "digital_file": "Digital download (files)",
         "digital_key": "Licence key"
       },
-      "digitalAsk": "To sell downloads or licence keys, ask Shopnetic support to turn on digital selling for your shop."
+      "digitalAsk": "To sell downloads or licence keys, ask Shopnetic support to turn on digital selling for your shop.",
+      "photos": {
+        "label": "Photos (optional)",
+        "hint": "Up to {max} photos: JPEG, PNG, WebP or AVIF, up to {mb} MB each. Best is {px} px or more on the shorter side.",
+        "add": "Add photos",
+        "full": "{max} of {max} photos added",
+        "main": "Main photo",
+        "photo": "Photo {n}",
+        "uploading": "Uploading photo {n}…",
+        "moveEarlier": "Move photo {n} earlier",
+        "moveLater": "Move photo {n} later",
+        "remove": "Remove photo {n}",
+        "small": "{width} × {height} px is small and may look blurry. You can still use it; {px} px or more is better.",
+        "retry": "Try again",
+        "wrongType": "“{name}” was not added. Use a JPEG, PNG, WebP or AVIF photo.",
+        "tooLarge": "“{name}” was not added. A photo can be up to {mb} MB.",
+        "tooMany": "You can add up to {max} photos. The rest were not added.",
+        "wait": "Photos are still uploading…",
+        "fix": "One photo was not uploaded. Try it again or remove it, then send the proposal.",
+        "errors": {
+          "type": "This file is not a photo we can open. Remove it and choose another one.",
+          "size": "This photo is over {mb} MB. Remove it and choose a smaller one.",
+          "blocked": "This photo is not allowed on Shopnetic. Remove it and choose another one.",
+          "offline": "You seem to be offline. Check your connection and try again.",
+          "server": "The photo could not be uploaded. Please try again."
+        }
+      }
     },
     "buybox": {
       "title": "Buy Box Standing",
