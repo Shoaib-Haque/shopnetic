@@ -205,7 +205,8 @@ export class SellerReportsService {
     return seller.id;
   }
 
-  private async isRangeProvisional(from: string, to: string): Promise<boolean> {
+  /** True while a day of the range is not final in the paid-date rollup. */
+  async isRangeProvisional(from: string, to: string): Promise<boolean> {
     const fromDate = parseUtcDay(from).dayDate;
     const toDate = parseUtcDay(to).dayDate;
     const expectedDays = enumerateUtcDays(from, to).length;

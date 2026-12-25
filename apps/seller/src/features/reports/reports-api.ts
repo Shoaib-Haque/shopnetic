@@ -3,13 +3,17 @@ import {
   sellerMoneyReportSchema,
   sellerProductsReportSchema,
   sellerSalesReportSchema,
+  sellerTrafficReportSchema,
+  sellerTrafficTermsSchema,
   type ReportGranularity,
   type SellerMoneyReport,
   type SellerProductsReport,
   type SellerSalesReport,
+  type SellerTrafficReport,
+  type SellerTrafficTerms,
 } from '@shopnetic/contracts';
 
-export type ReportTab = 'sales' | 'products' | 'money';
+export type ReportTab = 'sales' | 'products' | 'traffic' | 'money';
 export type ReportLoadError = 'offline' | 'server';
 
 export function reportErrorOf(err: unknown): ReportLoadError {
@@ -85,6 +89,37 @@ export async function fetchSellerProducts(params: {
   const env = reportDataEnvelopeSchema.safeParse(await res.json());
   const parsed = env.success ? sellerProductsReportSchema.safeParse(env.data.data) : null;
   if (!parsed?.success) throw new Error('Malformed products report response');
+  return parsed.data;
+}
+
+export async function fetchSellerTraffic(params: {
+  from: string;
+  to: string;
+  granularity: ReportGranularity;
+  cursor?: string;
+}): Promise<SellerTrafficReport> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new TypeError('offline');
+  }
+  const res = await fetch(`/api/seller/reports/traffic?${buildQs(params)}`, {
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const env = reportDataEnvelopeSchema.safeParse(await res.json());
+  const parsed = env.success ? sellerTrafficReportSchema.safeParse(env.data.data) : null;
+  if (!parsed?.success) throw new Error('Malformed traffic report response');
+  return parsed.data;
+}
+
+export async function fetchSellerTrafficTerms(): Promise<SellerTrafficTerms> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new TypeError('offline');
+  }
+  const res = await fetch('/api/seller/reports/traffic/terms', { cache: 'no-store' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const env = reportDataEnvelopeSchema.safeParse(await res.json());
+  const parsed = env.success ? sellerTrafficTermsSchema.safeParse(env.data.data) : null;
+  if (!parsed?.success) throw new Error('Malformed traffic terms response');
   return parsed.data;
 }
 

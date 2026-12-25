@@ -97,6 +97,12 @@ import {
   SELLER_HEALTH_SCHEDULER_ID,
   refreshSellerHealth,
 } from './sellers/seller-health-job.js';
+import {
+  SELLER_TRAFFIC_PATTERN,
+  SELLER_TRAFFIC_QUEUE_NAME,
+  SELLER_TRAFFIC_SCHEDULER_ID,
+  refreshSellerTraffic,
+} from './sellers/seller-traffic-job.js';
 import { runSellerHealthLadder } from './sellers/seller-health-ladder.js';
 import {
   buildSellerHealthDispatchJobs,
@@ -1487,6 +1493,28 @@ function main(): void {
     },
   );
 
+  // plan/53 SD3: nightly seller traffic counts and top search terms.
+  const sellerTrafficQueue = new Queue(SELLER_TRAFFIC_QUEUE_NAME, { connection });
+  const sellerTrafficWorker = new Worker(
+    SELLER_TRAFFIC_QUEUE_NAME,
+    async () => {
+      const r = await refreshSellerTraffic({ prisma });
+      log.info(r, 'seller traffic refresh done');
+    },
+    { connection, concurrency: 1 },
+  );
+  sellerTrafficWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'seller traffic worker failed'),
+  );
+  void sellerTrafficQueue.upsertJobScheduler(
+    SELLER_TRAFFIC_SCHEDULER_ID,
+    { pattern: SELLER_TRAFFIC_PATTERN, tz: 'UTC' },
+    {
+      name: 'daily',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
   // plan/30 RP1: daily report rollups + backfill + ledger check (every 15 minutes).
   const reportRollupQueue = new Queue(REPORT_ROLLUP_QUEUE_NAME, { connection });
   const reportRollupWorker = new Worker(
@@ -1724,6 +1752,8 @@ function main(): void {
       sellerRatingQueue.close(),
       sellerHealthWorker.close(),
       sellerHealthQueue.close(),
+      sellerTrafficWorker.close(),
+      sellerTrafficQueue.close(),
       reportRollupWorker.close(),
       reportRollupQueue.close(),
       messagingReplyStatsWorker.close(),

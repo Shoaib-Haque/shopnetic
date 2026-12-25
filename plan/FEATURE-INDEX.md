@@ -149,7 +149,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Seller order fulfilment (accept/pack/ship/partial-ship/cancel/RMA) | Shipped | `05` section 4 / `42` / `50` | Confirm, pack and cancel (`42` OL-3) and returns (`47`, 2026-12-14) are shipped; delivery is by platform staff (OL-4). Partial ship: `50` SH3, passed on review 2026-12-17. |
 | Seller-scoped promotions/coupons within platform rules | Shipped | `05` section 5 / `34` | Verified on review (C1). Seller `/coupons` UI built in C1b (own shop coupons, co-funded accept/stop, order earnings). |
 | Seller finance (balance, ledger view, fees, payout schedule, statements) | Shipped | `05` section 6 / `42` | Balance, ledger entries, payouts tab, next payout, reserve and monthly PDF + CSV statements passed on review 2026-12-07/08 (`45` P2–P5). Test mode. |
-| Seller analytics & insights (sales, traffic, quality metrics) | Shipped (partial) | `05` section 7 | Sales reports are shipped (`30`). Traffic and quality metrics are not built. **Before launch: `21` Phase 2b #7.** |
+| Seller analytics & insights (sales, traffic, quality metrics) | Shipped (partial) | `05` section 7 | Sales reports are shipped (`30`). Quality metrics (SD0) and the traffic report (SD3, waiting for the review check) are built in `53`. **Before launch: `21` Phase 2b #7.** |
 | Account standing & enforcement ladder (warning→suppression→suspension) | Building | `53` SD1 / `05` section 8 | `53` SD1 built and checked on review 2026-12-24; SD1-fix (appeal PDF upload, copy) checked on review 2026-12-24: warning, offers hidden after 14 days, suspension suggested after 28, staff suspend, offers back after 7 good days, one appeal per action, admin Seller health and Appeals pages, payout release while suspended. **Before launch: `21` Phase 2b #7.** |
 | Seller support (reply SLA, canned responses, tickets, dispute console) | Shipped (partial) | `05` section 9 | Replies to buyers with reply speed, reminder and saved replies are shipped (`48`). Seller side of disputes is built, review pending (`35`). Tickets with platform support are not built (Phase 3). |
 | Seller notifications catalog | Shipped (partial) | `05` section 10 | Orders, returns, messages, payouts, disputes and campaigns notify the seller, with a preferences page. Low stock, policy change and health score notices are not built. |
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-25 — `53` Seller depth SD3 (traffic report) built, review check open. No status changes; Done unchanged at 136/245 = 55.5 % (launch 59.1 %).
 - 2026-12-24 — `53` Seller depth SD1 built: enforcement ladder row Planned, unscheduled → Building (Planned, unscheduled 40 → 39, Building 1 → 2). Done unchanged at 136/245 = 55.5 % (launch 59.1 %).
 - 2026-12-24 — `53` Seller depth SD0 built: health metrics row Flagged gap → Building (Flagged gap 30 → 29, Building 0 → 1). Done unchanged at 136/245 = 55.5 % (launch 59.1 %).
 - 2026-12-23 — `52` Recommendations v1 Shipped: Building → Shipped (Building 1 → 0, Shipped 135 → 136). Done 136/245 = 55.5 % (launch 59.1 %). RC0–RC5 and fixes RC-T48, RC-T66, RC-T75, RC-T81, RC-T88 checked on review; by-hand rows in `Manual_UI_tests.txt` section 31.

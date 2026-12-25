@@ -2,13 +2,13 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type {
   ReportGranularity,
   SellerMoneyReport,
   SellerProductsReport,
   SellerSalesReport,
+  SellerTrafficReport,
 } from '@shopnetic/contracts';
 import { AreaChart, BarChart, Button, Skeleton, StatusBadge, cn } from '@shopnetic/ui';
 import {
@@ -28,10 +28,13 @@ import {
   fetchSellerMoney,
   fetchSellerProducts,
   fetchSellerSales,
+  fetchSellerTraffic,
+  fetchSellerTrafficTerms,
   reportErrorOf,
   type ReportLoadError,
   type ReportTab,
 } from './reports-api';
+import { TrafficPanel } from './traffic-panel';
 
 const PRESET_KEYS: readonly Exclude<ReportPreset, 'custom'>[] = [
   'last7',
@@ -65,10 +68,13 @@ export interface SellerReportsViewProps {
   initialGranularity: ReportGranularity;
   initialSales: SellerSalesReport | null;
   initialProducts: SellerProductsReport | null;
+  initialTraffic?: SellerTrafficReport | null;
   initialMoney: SellerMoneyReport | null;
   initialError?: ReportLoadError | null;
   fetchSales?: typeof fetchSellerSales;
   fetchProducts?: typeof fetchSellerProducts;
+  fetchTraffic?: typeof fetchSellerTraffic;
+  fetchTerms?: typeof fetchSellerTrafficTerms;
   fetchMoney?: typeof fetchSellerMoney;
   downloadCsv?: typeof downloadSellerReportCsv;
 }
@@ -81,15 +87,17 @@ export function SellerReportsView({
   initialGranularity,
   initialSales,
   initialProducts,
+  initialTraffic = null,
   initialMoney,
   initialError = null,
   fetchSales = fetchSellerSales,
   fetchProducts = fetchSellerProducts,
+  fetchTraffic = fetchSellerTraffic,
+  fetchTerms = fetchSellerTrafficTerms,
   fetchMoney = fetchSellerMoney,
   downloadCsv = downloadSellerReportCsv,
 }: SellerReportsViewProps) {
   const t = useTranslations('reports');
-  const router = useRouter();
 
   const [tab, setTab] = useState<ReportTab>(initialTab);
   const [from, setFrom] = useState(initialFrom);
@@ -102,6 +110,7 @@ export function SellerReportsView({
 
   const [sales, setSales] = useState<SellerSalesReport | null>(initialSales);
   const [products, setProducts] = useState<SellerProductsReport | null>(initialProducts);
+  const [traffic, setTraffic] = useState<SellerTrafficReport | null>(initialTraffic);
   const [money, setMoney] = useState<SellerMoneyReport | null>(initialMoney);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -117,9 +126,10 @@ export function SellerReportsView({
         to: nextTo,
         g: nextG,
       });
-      router.replace(`/${locale}/reports?${sp.toString()}`, { scroll: false });
+      // Not `router.replace`: offline it falls back to a full page load and the page is lost.
+      window.history.replaceState(null, '', `?${sp.toString()}`);
     },
-    [locale, router],
+    [],
   );
 
   const loadData = useCallback(
@@ -127,6 +137,7 @@ export function SellerReportsView({
       const seq = ++reqSeq.current;
       setLoading(true);
       setError(null);
+      setLoadMoreError(null);
       try {
         if (nextTab === 'sales') {
           const data = await fetchSales({ from: nextFrom, to: nextTo, granularity: nextG });
@@ -134,6 +145,9 @@ export function SellerReportsView({
         } else if (nextTab === 'products') {
           const data = await fetchProducts({ from: nextFrom, to: nextTo, granularity: nextG });
           if (reqSeq.current === seq) setProducts(data);
+        } else if (nextTab === 'traffic') {
+          const data = await fetchTraffic({ from: nextFrom, to: nextTo, granularity: nextG });
+          if (reqSeq.current === seq) setTraffic(data);
         } else {
           const data = await fetchMoney({ from: nextFrom, to: nextTo, granularity: nextG });
           if (reqSeq.current === seq) setMoney(data);
@@ -144,7 +158,7 @@ export function SellerReportsView({
         if (reqSeq.current === seq) setLoading(false);
       }
     },
-    [fetchMoney, fetchProducts, fetchSales],
+    [fetchMoney, fetchProducts, fetchSales, fetchTraffic],
   );
 
   const applyParams = (
@@ -212,8 +226,24 @@ export function SellerReportsView({
     }
   };
 
-  const activeMeta =
-    tab === 'sales' ? sales?.meta : tab === 'products' ? products?.meta : money?.meta;
+  const onLoadMoreTraffic = async () => {
+    if (!traffic?.nextCursor || loadingMore) return;
+    const seq = reqSeq.current;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    try {
+      const next = await fetchTraffic({ from, to, granularity, cursor: traffic.nextCursor });
+      // The range may have changed while this page was on its way.
+      if (reqSeq.current !== seq) return;
+      setTraffic((prev) => (prev ? { ...next, rows: [...prev.rows, ...next.rows] } : next));
+    } catch (err: unknown) {
+      if (reqSeq.current === seq) setLoadMoreError(reportErrorOf(err));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const activeMeta = { sales, products, traffic, money }[tab]?.meta;
 
   const salesAreaData = useMemo(
     () =>
@@ -340,7 +370,7 @@ export function SellerReportsView({
         aria-label={t('title')}
         className="flex flex-wrap items-center gap-2 border-b pb-2"
       >
-        {(['sales', 'products', 'money'] as const).map((tabKey) => (
+        {(['sales', 'products', 'traffic', 'money'] as const).map((tabKey) => (
           <button
             key={tabKey}
             type="button"
@@ -467,7 +497,15 @@ export function SellerReportsView({
           data-testid="reports-error"
           className="space-y-3 rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground"
         >
-          <p>{t(error === 'offline' ? 'offline' : 'loadError')}</p>
+          <p>
+            {t(
+              error === 'offline'
+                ? 'offline'
+                : tab === 'traffic'
+                  ? 'traffic.loadError'
+                  : 'loadError',
+            )}
+          </p>
           <Button
             type="button"
             variant="outline"
@@ -669,6 +707,15 @@ export function SellerReportsView({
             </>
           )}
         </div>
+      ) : tab === 'traffic' && traffic ? (
+        <TrafficPanel
+          report={traffic}
+          locale={locale}
+          loadingMore={loadingMore}
+          loadMoreError={loadMoreError}
+          onLoadMore={() => void onLoadMoreTraffic()}
+          fetchTerms={fetchTerms}
+        />
       ) : tab === 'money' && money ? (
         <div className="space-y-6" data-testid="reports-money-panel">
           {/* Closing Balances */}

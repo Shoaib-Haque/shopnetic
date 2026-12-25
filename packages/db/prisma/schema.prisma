@@ -1143,6 +1143,8 @@ model Seller {
 
   campaignEntries CampaignEntry[]
   healthDays      SellerHealthDay[]
+  trafficDays     SellerTrafficDay[]
+  trafficTerms    SellerTrafficTerm30d[]
   healthCases     SellerHealthCase[]
   appeals         SellerAppeal[]
 
@@ -1193,6 +1195,41 @@ model SellerHealthDay {
   @@id([sellerId, day])
   @@index([day, level], map: "health_day_day_level_idx")
   @@map("health_day")
+  @@schema("seller")
+}
+
+/// plan/53 SD-T24: one row per UTC day, seller and product; counts only.
+model SellerTrafficDay {
+  sellerId    String   @map("seller_id") @db.Uuid
+  day         DateTime @db.Date
+  productId   String   @map("product_id") @db.Uuid
+  views       Int      @default(0)
+  sessions    Int      @default(0)
+  visitors    Int      @default(0)
+  searchViews Int      @default(0) @map("search_views")
+  addToCart   Int      @default(0) @map("add_to_cart")
+  computedAt  DateTime @default(now()) @map("computed_at") @db.Timestamptz(6)
+
+  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@id([sellerId, day, productId])
+  @@index([day], map: "traffic_day_day_idx")
+  @@map("traffic_day")
+  @@schema("seller")
+}
+
+/// plan/53 SD-T26: search terms of the last 30 days with 3 or more visitors; rebuilt nightly.
+model SellerTrafficTerm30d {
+  sellerId   String   @map("seller_id") @db.Uuid
+  termNorm   String   @map("term_norm") @db.VarChar(100)
+  visitors   Int
+  views      Int
+  computedAt DateTime @default(now()) @map("computed_at") @db.Timestamptz(6)
+
+  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@id([sellerId, termNorm])
+  @@map("traffic_term_30d")
   @@schema("seller")
 }
 

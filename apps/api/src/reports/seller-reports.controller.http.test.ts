@@ -6,6 +6,7 @@ import { STOREFRONT_AUDIENCE } from '../identity/access-token.service.js';
 import { startHttpApp, type HttpApp } from '../test/http-app.js';
 import { SellerReportsController } from './seller-reports.controller.js';
 import { SellerReportsService } from './seller-reports.service.js';
+import { SellerTrafficService } from './seller-traffic.service.js';
 
 const sellerActor: Actor = { accountId: randomUUID(), plane: 'marketplace', grants: [] };
 const buyerActor: Actor = { accountId: randomUUID(), plane: 'marketplace', grants: [] };
@@ -60,12 +61,30 @@ const service = {
   }),
 };
 
+const traffic = {
+  getTraffic: vi.fn(async () => ({
+    tiles: [],
+    series: [],
+    rows: [],
+    nextCursor: null,
+    coverage: null,
+    meta: emptyMeta,
+  })),
+  getTerms: vi.fn(async () => ({ terms: [] })),
+  streamTrafficCsv: vi.fn(async (_s: string, _q: unknown, write: (c: string) => void) => {
+    write('day,productId\n');
+  }),
+};
+
 let app: HttpApp;
 beforeAll(async () => {
   app = await startHttpApp([
     {
       controller: SellerReportsController,
-      deps: [{ token: SellerReportsService, value: service }],
+      deps: [
+        { token: SellerReportsService, value: service },
+        { token: SellerTrafficService, value: traffic },
+      ],
     },
   ]);
 });
@@ -94,6 +113,26 @@ describe('SellerReportsController over HTTP (plan/30 RP2)', () => {
       (await app.request('GET', '/seller/v1/reports/sales?from=2026-12-01&to=2026-12-04', asBuyer))
         .status,
     ).toBe(403);
+  });
+
+  it('serves traffic, terms and the traffic CSV to the seller only (plan/53 SD3)', async () => {
+    const range = 'from=2026-12-01&to=2026-12-04';
+    const paths = [`traffic?${range}`, 'traffic/terms', `traffic/export?${range}`];
+    for (const path of paths) {
+      const url = `/seller/v1/reports/${path}`;
+      expect((await app.request('GET', url)).status).toBe(401);
+      expect((await app.request('GET', url, asBuyer)).status).toBe(403);
+      expect((await app.request('GET', url, asSeller)).status).toBe(200);
+    }
+    expect(traffic.getTraffic).toHaveBeenCalledTimes(1);
+    expect(traffic.getTraffic).toHaveBeenCalledWith(SELLER_ID, expect.anything());
+    expect(traffic.getTerms).toHaveBeenCalledWith(SELLER_ID);
+    const tooLong = await app.request(
+      'GET',
+      '/seller/v1/reports/traffic?from=2025-01-01&to=2026-01-02',
+      asSeller,
+    );
+    expect(tooLong.status).toBe(422);
   });
 
   it('validates date ranges (422 on > 366 days or inverted range)', async () => {

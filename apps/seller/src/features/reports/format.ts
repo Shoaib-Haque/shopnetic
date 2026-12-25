@@ -110,6 +110,16 @@ export function formatCount(count: string | number, locale: string): string {
   return new Intl.NumberFormat(locale).format(Number.isFinite(n) ? n : 0);
 }
 
+/** Basis points as a percentage (`1250` → `12.5%`), an em dash when there is no value. */
+export function formatBps(bps: number | null, locale: string): string {
+  if (bps === null) return '—';
+  return new Intl.NumberFormat(locale, {
+    style: 'percent',
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(bps / 10_000);
+}
+
 export function formatDeltaBps(bps: number | null, locale: string): string {
   if (bps === null) return '—';
   const pct = bps / 100;

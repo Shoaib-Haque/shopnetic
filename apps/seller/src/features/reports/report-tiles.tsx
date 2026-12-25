@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { ArrowDownRight, ArrowUpRight, Info } from 'lucide-react';
 import type { ReportTile } from '@shopnetic/contracts';
 import { cn } from '@shopnetic/ui';
-import { formatCount, formatDeltaBps, formatMinorUsd } from './format';
+import { formatBps, formatCount, formatDeltaBps, formatMinorUsd } from './format';
 
 function DeltaBadge({ bps, label, locale }: { bps: number | null; label: string; locale: string }) {
   const text = formatDeltaBps(bps, locale);
@@ -52,7 +52,9 @@ export function ReportTiles({
             ? '—'
             : tile.unit === 'money'
               ? formatMinorUsd(tile.value, locale)
-              : formatCount(tile.value, locale);
+              : tile.unit === 'percent'
+                ? formatBps(Number(tile.value), locale)
+                : formatCount(tile.value, locale);
 
         const card = (
           <div

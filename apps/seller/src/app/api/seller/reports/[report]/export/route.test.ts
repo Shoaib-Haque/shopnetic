@@ -23,7 +23,7 @@ afterEach(() => {
 
 describe('GET /api/seller/reports/[report]/export', () => {
   it('streams CSV from <API_BASE_URL>/seller/v1/reports/<report>/export for sales, products, and money', async () => {
-    for (const report of ['sales', 'products', 'money'] as const) {
+    for (const report of ['sales', 'products', 'traffic', 'money'] as const) {
       const csvText = `bucket,currency\n2026-12-01,USD\n`;
       fetchMock.mockResolvedValueOnce(
         new Response(csvText, {

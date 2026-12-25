@@ -1850,13 +1850,14 @@
   },
   "reports": {
     "title": "Reports",
-    "subtitle": "Sales, product performance, and seller money movement in UTC.",
+    "subtitle": "Sales, product performance, traffic, and seller money movement in UTC.",
     "daysInUtc": "Days in UTC",
     "provisional": "Provisional",
     "provisionalTooltip": "Includes days under 2 UTC days old or not yet finalized against the ledger.",
     "tabs": {
       "sales": "Sales",
       "products": "Products",
+      "traffic": "Traffic",
       "money": "Money"
     },
     "presets": {
@@ -1942,6 +1943,22 @@
       "chargebackLost": {
         "label": "Chargebacks lost",
         "info": "Disputed amounts debited from the seller after a lost chargeback."
+      },
+      "sessions": {
+        "label": "Sessions",
+        "info": "Visits in which a shopper opened one of your product pages. A shopper who comes back on another day counts again."
+      },
+      "pageViews": {
+        "label": "Page views",
+        "info": "Times your product pages were opened."
+      },
+      "addToCart": {
+        "label": "Add to cart",
+        "info": "Times your offers were added to a cart, also when removed later."
+      },
+      "unitSession": {
+        "label": "Unit session %",
+        "info": "Units sold divided by sessions, for the days with counted traffic."
       }
     },
     "charts": {
@@ -2001,6 +2018,26 @@
     "dashboard": {
       "title": "Sales snapshot (last 30 days)",
       "viewAll": "View full reports"
+    },
+    "traffic": {
+      "privacyNote": "Counts shoppers who allow activity history; real traffic may be a little higher.",
+      "sharedNote": "If several shops sell the same product, its page views count for each shop. Add to cart and units are only yours.",
+      "updated": "Updated daily (UTC). Traffic counted from {from} to {to}.",
+      "notCountedYet": "Traffic is counted once a day. The first numbers appear after the next nightly update.",
+      "chartTitle": "Sessions & units",
+      "sessions": "Sessions",
+      "views": "Page views",
+      "addToCart": "Add to cart",
+      "unitSession": "Unit session %",
+      "searchShare": "From search",
+      "empty": "No product views in this period.",
+      "loadError": "We couldn't load your traffic report. Please try again.",
+      "termsTitle": "Top search terms (last 30 days)",
+      "termsHint": "What shoppers searched for before opening your products. Only terms used by 3 or more shoppers.",
+      "term": "Search term",
+      "shoppers": "Shoppers",
+      "termsEmpty": "Not enough searches yet.",
+      "termsError": "We couldn't load the search terms. Please try again."
     }
   },
   "campaigns": {

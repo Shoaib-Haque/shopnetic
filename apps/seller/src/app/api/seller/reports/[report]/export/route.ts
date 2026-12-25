@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { proxyStreamWithBearer } from '@/features/seller-api/proxy-with-bearer';
 
-const VALID_REPORTS = new Set(['sales', 'products', 'money']);
+const VALID_REPORTS = new Set(['sales', 'products', 'traffic', 'money']);
 
 export async function GET(
   req: Request,

@@ -7,10 +7,12 @@ import {
   sellerMoneyReportSchema,
   sellerProductsReportSchema,
   sellerSalesReportSchema,
+  sellerTrafficReportSchema,
   type ReportGranularity,
   type SellerMoneyReport,
   type SellerProductsReport,
   type SellerSalesReport,
+  type SellerTrafficReport,
 } from '@shopnetic/contracts';
 import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
 import { presetToRange } from '@/features/reports/format';
@@ -44,7 +46,8 @@ export default async function SellerReportsPage({
   if (!seller || seller.status !== 'approved') redirect(`/${locale}`);
 
   const rawTab = firstStr(sp.tab);
-  const tab: ReportTab = rawTab === 'products' || rawTab === 'money' ? rawTab : 'sales';
+  const tab: ReportTab =
+    rawTab === 'products' || rawTab === 'traffic' || rawTab === 'money' ? rawTab : 'sales';
 
   const defaultRange = presetToRange('last30');
   const parsedRange = reportRangeQuerySchema.safeParse({
@@ -58,6 +61,7 @@ export default async function SellerReportsPage({
 
   let initialSales: SellerSalesReport | null = null;
   let initialProducts: SellerProductsReport | null = null;
+  let initialTraffic: SellerTrafficReport | null = null;
   let initialMoney: SellerMoneyReport | null = null;
   let initialError: ReportLoadError | null = null;
 
@@ -80,6 +84,10 @@ export default async function SellerReportsPage({
         const parsed = sellerProductsReportSchema.safeParse(data);
         if (parsed.success) initialProducts = parsed.data;
         else initialError = 'server';
+      } else if (tab === 'traffic') {
+        const parsed = sellerTrafficReportSchema.safeParse(data);
+        if (parsed.success) initialTraffic = parsed.data;
+        else initialError = 'server';
       } else {
         const parsed = sellerMoneyReportSchema.safeParse(data);
         if (parsed.success) initialMoney = parsed.data;
@@ -100,6 +108,7 @@ export default async function SellerReportsPage({
         initialGranularity={granularity}
         initialSales={initialSales}
         initialProducts={initialProducts}
+        initialTraffic={initialTraffic}
         initialMoney={initialMoney}
         initialError={initialError}
       />

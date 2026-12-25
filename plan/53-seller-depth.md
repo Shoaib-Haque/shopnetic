@@ -1,6 +1,6 @@
 # 53 — Seller depth (health, enforcement, sub-accounts, policies, traffic, digests)
 
-Status: **Draft 2026-12-24.** Owner decisions SD-D1 to SD-D10 taken 2026-12-24; proposals SD-P1 to SD-P12 accepted 2026-12-24 when the owner said "start". SD0 and SD1 built and checked on review 2026-12-24 (rows open: see change log); SD1-fix checked on review 2026-12-24. SD2 (shop policies) and SD2-fix checked on review 2026-12-24.
+Status: **Draft 2026-12-24.** Owner decisions SD-D1 to SD-D10 taken 2026-12-24; proposals SD-P1 to SD-P12 accepted 2026-12-24 when the owner said "start". SD0 and SD1 built and checked on review 2026-12-24 (rows open: see change log); SD1-fix checked on review 2026-12-24. SD2 (shop policies) and SD2-fix checked on review 2026-12-24. SD3 (traffic report) built 2026-12-25, not yet checked on review.
 Roadmap: `21` Phase 2b #7. Builds on `05` sections 7, 8, 11.1, 11.5; `30` reports; `43` seller
 management; `03` RBAC; `52` view and search capture.
 
@@ -189,6 +189,16 @@ added by the owner.
   units, unit session %), a daily chart, a product table (sessions, views, add-to-cart, units,
   unit session %, share from search) and the top terms list, with the note "Counts shoppers who
   allow activity history; real traffic may be a little higher." and "Updated daily (UTC)".
+- SD-T30 (SD3, built) **Coverage.** Offers keep no status history, so a view counts for shops whose
+  offer is active when the nightly job runs and existed on that day; the first run applies today's
+  offers to all past days. The report returns the first and last counted day; unit session % uses
+  only units of counted days (today's sales would otherwise raise it), and there is no "vs prev"
+  when that period starts before counting began. A missed night is filled in by the next run.
+- SD-T31 (SD3, built) A search-sourced view is credited to the last search before it in the same
+  visit, not to every search of the visit. The owner's own adds to cart do not count either.
+- SD-T32 (SD3, built) Changing tab or range in seller Reports updates the address with
+  `history.replaceState`. `router.replace` did a full page load when offline and lost the page (all
+  report tabs, found while building SD3).
 
 ## 6. Batches (draft)
 
@@ -258,14 +268,15 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 
 - D1 Seller Reports has a "Traffic" tab next to Sales, Products and Money; it opens on the last 30 days with the same range picker.
 - D2 Tiles: Sessions, Page views, Add to cart, Units ordered, Unit session %. Numbers match the sum of the product table; Units match the Products tab for the same range.
-- D3 Daily chart: one point per UTC day for sessions and units; a day with no traffic shows 0, not a gap.
+- D3 Daily chart: one point per counted UTC day for sessions and units; a day with no traffic shows 0, not a gap; today is not in the chart (counted next night).
 - D4 Product table: one row per product with views in the range, sorted by sessions; Unit session % shows "—" when sessions are 0; a product with sales but no tracked views shows sessions 0 and "—".
 - D5 A product shared with another seller (SD-P13): both sellers see the same sessions; each sees only their own add-to-cart and units.
 - D6 The seller's own browsing of their product pages (signed in as the shop owner) does not raise the numbers the next day; a guest's views do.
 - D7 A shopper with "Personalised suggestions" off: their views are not counted; the note "Counts shoppers who allow activity history…" is shown under the tiles.
 - D8 Add to cart: an item added and then removed still counts once on that day; the same item added in two carts counts twice.
 - D9 Top search terms (last 30 days): only terms used by 3 or more different shoppers who then viewed this seller's product; a term searched by 2 shoppers does not show. Empty: "Not enough searches yet."
-- D10 Export CSV: one row per day × product with the same columns; the file opens with the range in its name.
+- D10 Export CSV: one row per day × product with the same columns; the range is in the file name.
+- D12 Open the last 90 days when counting started later: traffic tiles show "— vs prev", and the note names the first and last counted day.
 - D11 New shop with no traffic: tiles show 0, chart flat, table empty state "No product views in this period."
 
 ### Loading, Error & Network Resiliency
@@ -283,7 +294,8 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - R-C3 Admin card with delay: skeleton lines; 500: "Couldn't load the shop policies." with "Try again"; offline in the hide dialog: "You're offline. Check your connection." and the dialog stays open.
 - R-D1 Delay on `/seller/v1/reports/traffic`: skeleton tiles, chart and table; changing the range resets to skeletons at once (no stale numbers).
 - R-D2 Fault 500 (envelope, malformed, empty): "We couldn't load your traffic report. Please try again." with "Try again"; other tabs still work.
-- R-D3 Offline on range change or export: "You're offline. Check your connection and try again."; the last numbers stay.
+- R-D3 Offline on range change: "You appear to be offline. Check your connection and try again." with "Try again" in place of the numbers (same as the other tabs), the page itself stays; on export: the same text under the button.
+- R-D4 Fault 500 on `/seller/v1/reports/traffic/terms` only: the report stays; the terms box shows "We couldn't load the search terms. Please try again." with "Try again".
 
 ## 8. Change log
 
@@ -299,3 +311,4 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - 2026-12-24 — SD2-fix checked on review: C5 pass (email in the policy text marks that field with "Remove emails, phone numbers…", the return note stays normal); C12 pass (staff hide at 05:29:41, shop page without the text at 05:30:49, handling time and warranty still shown); text shown again afterwards. Still not run: C4, R-C1 to R-C3. LV-10 seen again on the first Shop settings load.
 - 2026-12-24 — SD3 design: owner decisions SD-D11 to SD-D14 (unit session %, opt-outs respected, add-to-cart from the add event replacing SD-T5, units by paid date); SD-P13 (shared product pages) waiting for the owner; SD-T24 to SD-T29; UI tests Group D and R-D1 to R-D3. Not built.
 - 2026-12-24 — SD-P13 accepted by the owner: a product-page view counts for every seller with an active offer on that product that day; add-to-cart and units stay each seller's own.
+- 2026-12-25 — SD3 built (not yet checked on review): migration `20270128100000_seller_traffic`, nightly `seller-traffic` job, traffic, terms and CSV routes, "Traffic" tab; SD-T30 to SD-T32. Tests: job and report integration on a scratch DB, HTTP guards, seller tab. Clicked through in Chrome on main with a scratch DB and made-up traffic: D1, D2, D9, D10, D11, R-D1 to R-D3 pass (faults injected in the browser). Open for review: D3 to D8, D12, R-D4 and real view capture end to end.

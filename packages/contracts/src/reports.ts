@@ -94,7 +94,7 @@ export const adminListReportQuerySchema = z
   .superRefine(validateRange);
 export type AdminListReportQuery = z.infer<typeof adminListReportQuerySchema>;
 
-export const reportTileUnitSchema = z.enum(['money', 'count', 'hours']);
+export const reportTileUnitSchema = z.enum(['money', 'count', 'hours', 'percent']);
 export type ReportTileUnit = z.infer<typeof reportTileUnitSchema>;
 
 export const reportTileValueSchema = z.union([minorUnitStringSchema, z.number().int()]);
@@ -105,6 +105,7 @@ export const reportDataEnvelopeSchema = z.object({
 
 export const reportTileSchema = z.object({
   key: z.string().min(1),
+  /** `percent` values are integer basis points (100 = 1.00%). */
   unit: reportTileUnitSchema,
   value: reportTileValueSchema.nullable(),
   previous: reportTileValueSchema.nullable(),
@@ -179,6 +180,58 @@ export const sellerProductsReportSchema = z.object({
   meta: reportMetaSchema,
 });
 export type SellerProductsReport = z.infer<typeof sellerProductsReportSchema>;
+
+/** plan/53 SD-P8: a search term is shown only when this many different visitors used it. */
+export const SELLER_TRAFFIC_TERM_MIN_VISITORS = 3;
+export const SELLER_TRAFFIC_TERM_LIMIT = 20;
+export const SELLER_TRAFFIC_TERM_WINDOW_DAYS = 30;
+
+const sellerTrafficCounts = {
+  sessions: z.number().int().nonnegative(),
+  views: z.number().int().nonnegative(),
+  addToCart: z.number().int().nonnegative(),
+  units: z.number().int().nonnegative(),
+  /** Units ÷ sessions in basis points (SD-D11), null when there are no sessions. */
+  unitSessionBps: z.number().int().nonnegative().nullable(),
+};
+
+export const sellerTrafficPointSchema = z.object({
+  bucket: reportDateSchema,
+  ...sellerTrafficCounts,
+});
+export type SellerTrafficPoint = z.infer<typeof sellerTrafficPointSchema>;
+
+export const sellerTrafficRowSchema = z.object({
+  productId: z.string().uuid(),
+  title: z.string().min(1).nullable(),
+  ...sellerTrafficCounts,
+  /** Share of the views that came from search in basis points, null when there are no views. */
+  searchShareBps: z.number().int().min(0).max(10_000).nullable(),
+});
+export type SellerTrafficRow = z.infer<typeof sellerTrafficRowSchema>;
+
+/** plan/53 SD-T28: traffic and conversion of one seller. */
+export const sellerTrafficReportSchema = z.object({
+  tiles: z.array(reportTileSchema),
+  series: z.array(sellerTrafficPointSchema),
+  rows: z.array(sellerTrafficRowSchema),
+  nextCursor: z.string().nullable(),
+  /** First and last UTC day with counted traffic (all shops), null before the first nightly run. */
+  coverage: z.object({ from: reportDateSchema, to: reportDateSchema }).nullable(),
+  meta: reportMetaSchema,
+});
+export type SellerTrafficReport = z.infer<typeof sellerTrafficReportSchema>;
+
+export const sellerTrafficTermsSchema = z.object({
+  terms: z.array(
+    z.object({
+      term: z.string().min(1),
+      visitors: z.number().int().min(SELLER_TRAFFIC_TERM_MIN_VISITORS),
+      views: z.number().int().nonnegative(),
+    }),
+  ),
+});
+export type SellerTrafficTerms = z.infer<typeof sellerTrafficTermsSchema>;
 
 export const sellerMoneyPointSchema = z.object({
   bucket: reportDateSchema,
@@ -406,6 +459,17 @@ export const REPORT_CSV_COLUMNS = {
     'refundedUnits',
     'refundedItem',
     'netItemSales',
+  ],
+  sellerTraffic: [
+    'day',
+    'productId',
+    'title',
+    'sessions',
+    'views',
+    'addToCart',
+    'units',
+    'unitSessionPercent',
+    'searchSharePercent',
   ],
   sellerMoney: [
     'bucket',

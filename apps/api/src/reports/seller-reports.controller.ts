@@ -7,6 +7,8 @@ import {
   type SellerMoneyReport,
   type SellerProductsReport,
   type SellerSalesReport,
+  type SellerTrafficReport,
+  type SellerTrafficTerms,
 } from '@shopnetic/contracts';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
@@ -14,6 +16,7 @@ import { ok } from '../common/envelope.js';
 import { RateLimit } from '../common/rate-limit.decorator.js';
 import { RateLimitGuard } from '../common/rate-limit.guard.js';
 import { SellerReportsService } from './seller-reports.service.js';
+import { SellerTrafficService } from './seller-traffic.service.js';
 
 function setCsvHeaders(res: Response, filename: string): void {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -26,7 +29,10 @@ function setCsvHeaders(res: Response, filename: string): void {
 @Controller('seller/v1/reports')
 @UseGuards(AuthGuard)
 export class SellerReportsController {
-  constructor(private readonly service: SellerReportsService) {}
+  constructor(
+    private readonly service: SellerReportsService,
+    private readonly trafficService: SellerTrafficService,
+  ) {}
 
   @Get('sales')
   async sales(
@@ -59,6 +65,44 @@ export class SellerReportsController {
     const query = reportRangeQuerySchema.parse(rawQuery);
     const sellerId = await this.service.approvedSellerIdOf(actor);
     return ok(req, await this.service.getMoney(sellerId, query));
+  }
+
+  /** plan/53 SD3: traffic and conversion. */
+  @Get('traffic')
+  async traffic(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Query() rawQuery: unknown,
+  ): Promise<{ data: SellerTrafficReport; meta: { requestId: string } }> {
+    const query = sellerProductsReportQuerySchema.parse(rawQuery);
+    const sellerId = await this.service.approvedSellerIdOf(actor);
+    return ok(req, await this.trafficService.getTraffic(sellerId, query));
+  }
+
+  @Get('traffic/terms')
+  async trafficTerms(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+  ): Promise<{ data: SellerTrafficTerms; meta: { requestId: string } }> {
+    const sellerId = await this.service.approvedSellerIdOf(actor);
+    return ok(req, await this.trafficService.getTerms(sellerId));
+  }
+
+  @Get('traffic/export')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'seller-reports-export', limit: 10, windowSeconds: 60, keyBy: 'actor' })
+  async exportTraffic(
+    @CurrentActor() actor: Actor,
+    @Query() rawQuery: unknown,
+    @Res() res: Response,
+  ): Promise<void> {
+    const query = reportRangeQuerySchema.parse(rawQuery);
+    const sellerId = await this.service.approvedSellerIdOf(actor);
+    setCsvHeaders(res, `shopnetic-traffic-${query.from}-${query.to}.csv`);
+    await this.trafficService.streamTrafficCsv(sellerId, query, (chunk) => {
+      res.write(chunk);
+    });
+    res.end();
   }
 
   @Get('sales/export')
