@@ -1147,6 +1147,8 @@ model Seller {
   trafficTerms    SellerTrafficTerm30d[]
   healthCases     SellerHealthCase[]
   appeals         SellerAppeal[]
+  members         SellerMember[]
+  memberInvites   SellerMemberInvite[]
 
   @@index([status])
   @@index([deletedAt])
@@ -1328,6 +1330,60 @@ model SellerAppeal {
 }
 
 /// plan/53 SD2 (SD-T18): one row per policy version; the highest version is in force.
+enum SellerMemberRole {
+  manager
+  orders
+  catalog
+  finance
+  support
+
+  @@schema("seller")
+}
+
+/// plan/53 SD5: a sub-account of a shop. One active row per account (partial unique index in SQL:
+/// `member_active_account_key`); the actor's shop grant is built from it on every request.
+model SellerMember {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  sellerId    String           @map("seller_id") @db.Uuid
+  accountId   String           @map("account_id") @db.Uuid
+  role        SellerMemberRole
+  permissions String[]
+  invitedBy   String           @map("invited_by") @db.Uuid
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  removedAt   DateTime?        @map("removed_at") @db.Timestamptz(6)
+  removedBy   String?          @map("removed_by") @db.Uuid
+
+  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@index([sellerId])
+  @@index([accountId])
+  @@map("member")
+  @@schema("seller")
+}
+
+/// One open invite per shop and email (partial unique index in SQL: `member_invite_open_key`).
+model SellerMemberInvite {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  sellerId    String           @map("seller_id") @db.Uuid
+  email       String           @db.Citext
+  role        SellerMemberRole
+  permissions String[]
+  tokenHash   String           @unique @map("token_hash")
+  invitedBy   String           @map("invited_by") @db.Uuid
+  expiresAt   DateTime         @map("expires_at") @db.Timestamptz(6)
+  acceptedAt  DateTime?        @map("accepted_at") @db.Timestamptz(6)
+  cancelledAt DateTime?        @map("cancelled_at") @db.Timestamptz(6)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@index([email])
+  @@map("member_invite")
+  @@schema("seller")
+}
+
 model ShopPolicy {
   id               String             @id @default(uuid(7)) @db.Uuid
   sellerId         String             @map("seller_id") @db.Uuid

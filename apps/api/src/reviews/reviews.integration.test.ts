@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Actor } from '@shopnetic/auth';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import { AuditService } from '../audit/audit.service.js';
 import { loadApiEnv } from '../config/env.js';
@@ -8,6 +9,9 @@ import type { SearchIndexQueueService } from '../queue/search-index-queue.servic
 import { StorageService } from '../storage/storage.service.js';
 import { QaService } from './qa.service.js';
 import { ReviewsService } from './reviews.service.js';
+
+/** The shop's owner, found by owning the shop. */
+const asActor = (accountId: string): Actor => ({ accountId, plane: 'marketplace', grants: [] });
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
 
@@ -287,18 +291,20 @@ describe.skipIf(!hasDb)('Reviews & Q&A DB integration (Batch 15b & 15c)', () => 
     const vote2 = await reviews.voteReview(ids.otherBuyerId, created.id, { helpful: true });
     expect(vote2).toEqual({ helpfulCount: 0, unhelpfulCount: 0, viewerVote: null });
 
-    const reply = await qa.replyToReview(ids.sellerAccountId, created.id, {
+    const reply = await qa.replyToReview(asActor(ids.sellerAccountId), created.id, {
       response: 'Thank you for choosing our shop!',
     });
     expect(reply.sellerResponse).toBe('Thank you for choosing our shop!');
 
     // Another seller with an offer on the same (shared) product did not sell this parcel.
     await expect(
-      qa.replyToReview(ids.rivalAccountId, created.id, { response: 'Buy from us instead!' }),
+      qa.replyToReview(asActor(ids.rivalAccountId), created.id, {
+        response: 'Buy from us instead!',
+      }),
     ).rejects.toMatchObject({ status: 403 });
-    const rivalList = await qa.listSellerReviews(ids.rivalAccountId, {});
+    const rivalList = await qa.listSellerReviews(asActor(ids.rivalAccountId), {});
     expect(rivalList.items.map((r) => r.id)).not.toContain(created.id);
-    const ownList = await qa.listSellerReviews(ids.sellerAccountId, {});
+    const ownList = await qa.listSellerReviews(asActor(ids.sellerAccountId), {});
     expect(ownList.items.map((r) => r.id)).toContain(created.id);
 
     const question = await qa.createQuestion(ids.otherBuyerId, {
@@ -309,7 +315,7 @@ describe.skipIf(!hasDb)('Reviews & Q&A DB integration (Batch 15b & 15c)', () => 
       ids.sellerAccountId,
       question.id,
       { answerText: 'Pre-shrunk cotton, wash cold.' },
-      { asSeller: true },
+      { asSeller: asActor(ids.sellerAccountId) },
     );
     expect(sellerAns.authorType).toBe('seller');
 

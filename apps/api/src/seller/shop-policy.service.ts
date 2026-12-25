@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Actor } from '@shopnetic/auth';
+import { Permission, type Actor } from '@shopnetic/auth';
 import type { Prisma, ShopPolicy as ShopPolicyRow } from '@shopnetic/db';
 import type {
   ShopPolicy,
@@ -14,6 +14,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { AppError, type AppErrorFieldIssue } from '../common/app-error.js';
 import { screenUserText } from '../common/text-screening.js';
 import type { RequestMeta } from '../identity/identity.service.js';
+import { assertMemberCan, ownSellerWhere } from './acting-seller.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -90,10 +91,10 @@ export class ShopPolicyService {
     private readonly audit: AuditService,
   ) {}
 
-  /** The approved owner's seller id (same rule as the other shop settings). */
+  /** The actor's approved shop; a member needs `seller:policies:manage`. */
   async ownSellerId(actor: Actor): Promise<string> {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actor.accountId },
+      where: ownSellerWhere(actor),
       select: { id: true, status: true, deletedAt: true },
     });
     if (!seller || seller.deletedAt || seller.status !== 'approved') {
@@ -101,6 +102,7 @@ export class ShopPolicyService {
         detail: 'Seller is not approved or not found',
       });
     }
+    assertMemberCan(actor, seller.id, Permission.SELLER_POLICIES_MANAGE);
     return seller.id;
   }
 

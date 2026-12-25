@@ -27,6 +27,7 @@ describe('MS3 publisher, bell coalescing, and 24h unanswered reminder', () => {
     const publisher = createLiveEventPublisher(prisma, { publish }, silentLogger);
     const buyerId = randomUUID();
     const sellerAccountId = randomUUID();
+    const memberAccountId = randomUUID();
     const threadId = randomUUID();
     const messageId = randomUUID();
 
@@ -42,6 +43,8 @@ describe('MS3 publisher, bell coalescing, and 24h unanswered reminder', () => {
         recipientSide: 'seller',
         buyerAccountId: buyerId,
         sellerAccountId,
+        // plan/53 SD5: the owner and a member who answers messages.
+        sellerAccountIds: [sellerAccountId, memberAccountId],
         body: 'SHOULD_NOT_LEAK',
       },
       createdAt: new Date().toISOString(),
@@ -63,7 +66,7 @@ describe('MS3 publisher, bell coalescing, and 24h unanswered reminder', () => {
       createdAt: new Date().toISOString(),
     });
 
-    expect(publish).toHaveBeenCalledTimes(2);
+    expect(publish).toHaveBeenCalledTimes(3);
     const first = JSON.parse(publish.mock.calls[0]![1] as string) as Record<string, unknown>;
     expect(first).toEqual({
       namespace: '/seller',
@@ -73,7 +76,10 @@ describe('MS3 publisher, bell coalescing, and 24h unanswered reminder', () => {
     });
     expect(JSON.stringify(first)).not.toContain('SHOULD_NOT_LEAK');
 
-    const second = JSON.parse(publish.mock.calls[1]![1] as string) as Record<string, unknown>;
+    const toMember = JSON.parse(publish.mock.calls[1]![1] as string) as Record<string, unknown>;
+    expect(toMember).toEqual({ ...first, room: `seller:${memberAccountId}` });
+
+    const second = JSON.parse(publish.mock.calls[2]![1] as string) as Record<string, unknown>;
     expect(second).toEqual({
       namespace: '/buyer',
       room: `user:${buyerId}`,

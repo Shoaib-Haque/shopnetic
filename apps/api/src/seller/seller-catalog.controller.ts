@@ -56,6 +56,7 @@ import { StockService } from '../inventory/stock.service.js';
 import { BuyboxService } from '../inventory/buybox.service.js';
 import { ProductService } from '../catalog/product.service.js';
 import { VariantService } from '../catalog/variant.service.js';
+import { assertMemberCan } from './acting-seller.js';
 
 const createOfferBody = new ZodBodyPipe(sellerCreateOfferRequestSchema);
 const updateOfferBody = new ZodBodyPipe(updateOfferRequestSchema);
@@ -78,6 +79,14 @@ type Envelope<T> = {
   meta: { requestId: string; nextCursor?: string; count?: number; total?: number };
 };
 
+/** Pages outside the catalog that pick offers, categories or warehouses. */
+const PICKER_READERS: readonly Permission[] = [
+  Permission.SELLER_DIGITAL_MANAGE,
+  Permission.COUPON_SELLER_MANAGE,
+  Permission.SELLER_CAMPAIGNS_JOIN,
+  Permission.SELLER_SHIPMENTS_MANAGE,
+];
+
 @Controller('seller/v1')
 @UseGuards(AuthGuard)
 export class SellerCatalogController {
@@ -92,8 +101,12 @@ export class SellerCatalogController {
     private readonly prisma: PrismaService,
   ) {}
 
-  private async getApprovedSeller(actor: Actor): Promise<SellerWithShop> {
-    const seller = await this.sellers.getByAccountId(actor.accountId);
+  /** A member needs `seller:catalog:manage`, or one of `readers` on a read other pages use too. */
+  private async getApprovedSeller(
+    actor: Actor,
+    readers: readonly Permission[] = [],
+  ): Promise<SellerWithShop> {
+    const seller = await this.sellers.getForActor(actor);
     if (!seller) {
       throw new AppError('SELLER_NOT_FOUND', 404, { detail: 'seller not found' });
     }
@@ -102,6 +115,7 @@ export class SellerCatalogController {
         detail: `seller account is not approved (status: ${seller.status})`,
       });
     }
+    assertMemberCan(actor, seller.id, Permission.SELLER_CATALOG_MANAGE, ...readers);
     return seller;
   }
 
@@ -122,7 +136,7 @@ export class SellerCatalogController {
       }>
     >
   > {
-    await this.getApprovedSeller(actor);
+    await this.getApprovedSeller(actor, PICKER_READERS);
     const categories = await this.prisma.category.findMany({
       where: { deletedAt: null },
       orderBy: { slug: 'asc' },
@@ -145,7 +159,7 @@ export class SellerCatalogController {
     @Req() req: Request,
     @CurrentActor() actor: Actor,
   ): Promise<Envelope<Array<{ id: string; name: string }>>> {
-    await this.getApprovedSeller(actor);
+    await this.getApprovedSeller(actor, PICKER_READERS);
     const brands = await this.prisma.brand.findMany({
       where: { deletedAt: null },
       orderBy: { name: 'asc' },
@@ -161,7 +175,7 @@ export class SellerCatalogController {
     @Query('q') q?: string,
     @Query('limit') limitStr?: string,
   ): Promise<Envelope<CatalogSearchResultItem[]>> {
-    await this.getApprovedSeller(actor);
+    await this.getApprovedSeller(actor, PICKER_READERS);
 
     const limit = limitStr ? Math.min(Math.max(1, parseInt(limitStr, 10)), 50) : 20;
     const trimmed = (q ?? '').trim();
@@ -217,7 +231,7 @@ export class SellerCatalogController {
     @Query('cursor') cursor?: string,
     @Query('limit') limit?: string,
   ): Promise<Envelope<Offer[]>> {
-    const seller = await this.getApprovedSeller(actor);
+    const seller = await this.getApprovedSeller(actor, PICKER_READERS);
 
     const rawQuery: Record<string, unknown> = { sellerId: seller.id };
     if (status) rawQuery.status = status;
@@ -245,7 +259,7 @@ export class SellerCatalogController {
     @CurrentActor() actor: Actor,
     @Param('id') id: string,
   ): Promise<Envelope<Offer>> {
-    const seller = await this.getApprovedSeller(actor);
+    const seller = await this.getApprovedSeller(actor, PICKER_READERS);
     const offer = await this.offers.get(id);
     if (offer.sellerId !== seller.id) {
       throw new AppError('OFFER_NOT_FOUND', 404, { detail: `offer ${id} not found` });
@@ -390,7 +404,7 @@ export class SellerCatalogController {
     @Req() req: Request,
     @CurrentActor() actor: Actor,
   ): Promise<Envelope<Warehouse[]>> {
-    const seller = await this.getApprovedSeller(actor);
+    const seller = await this.getApprovedSeller(actor, PICKER_READERS);
     const list = await this.warehouses.list(seller.id);
     return ok(req, list);
   }
@@ -401,7 +415,7 @@ export class SellerCatalogController {
     @CurrentActor() actor: Actor,
     @Param('id') id: string,
   ): Promise<Envelope<Warehouse>> {
-    const seller = await this.getApprovedSeller(actor);
+    const seller = await this.getApprovedSeller(actor, PICKER_READERS);
     const warehouse = await this.warehouses.get(id);
     if (warehouse.sellerId !== seller.id) {
       throw new AppError('WAREHOUSE_NOT_FOUND', 404, { detail: `warehouse ${id} not found` });

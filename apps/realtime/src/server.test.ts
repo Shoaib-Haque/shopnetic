@@ -29,6 +29,7 @@ import {
 
 const BUYER_ID = '0193a000-0000-7000-8000-000000000001';
 const SELLER_ID = '0193a000-0000-7000-8000-000000000002';
+const MEMBER_ID = '0193a000-0000-7000-8000-000000000005';
 const STAFF_ID = '0193a000-0000-7000-8000-000000000003';
 const PRODUCT_ID = '0193a000-0000-7000-8000-000000000004';
 const NOTIF_ID = '0193a000-0000-7000-8000-000000000099';
@@ -40,6 +41,7 @@ const TICKETS: Record<string, TicketGrant> = {
   'buyer-ticket-2': { accountId: BUYER_ID, ns: 'buyer', queues: [] },
   'other-buyer-ticket': { accountId: SELLER_ID, ns: 'buyer', queues: [] },
   'seller-ticket': { accountId: SELLER_ID, ns: 'seller', queues: [] },
+  'seller-member-ticket': { accountId: MEMBER_ID, ns: 'seller', queues: [] },
   'admin-disputes-ticket': { accountId: STAFF_ID, ns: 'admin', queues: ['disputes'] },
   'admin-no-queues-ticket': { accountId: STAFF_ID, ns: 'admin', queues: [] },
 };
@@ -375,5 +377,31 @@ describe('thread:typing relay (MS3)', () => {
     buyer.disconnect();
     seller.disconnect();
     intruder.disconnect();
+  });
+
+  it('reaches everyone who answers for the shop, and a member can type to the buyer (plan/53 SD5)', async () => {
+    const ctx = await setupTypingGateway([
+      `buyer:${BUYER_ID}`,
+      `seller:${SELLER_ID}`,
+      `seller:${MEMBER_ID}`,
+    ]);
+    const buyer = await connectClient(ctx.url, 'buyer', 'buyer-ticket');
+    const owner = await connectClient(ctx.url, 'seller', 'seller-ticket');
+    const member = await connectClient(ctx.url, 'seller', 'seller-member-ticket');
+    const got: string[] = [];
+    owner.on('message.typing', () => got.push('owner'));
+    member.on('message.typing', () => got.push('member'));
+    buyer.on('message.typing', () => got.push('buyer'));
+
+    buyer.emit('thread:typing', { threadId: THREAD_ID });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(got.sort()).toEqual(['member', 'owner']);
+    member.emit('thread:typing', { threadId: THREAD_ID });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(got).toContain('buyer');
+
+    buyer.disconnect();
+    owner.disconnect();
+    member.disconnect();
   });
 });

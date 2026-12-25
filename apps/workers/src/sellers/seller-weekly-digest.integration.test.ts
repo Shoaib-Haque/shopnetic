@@ -169,6 +169,28 @@ describe.skipIf(!scratch)('Seller weekly digest (integration, plan/53 SD4)', () 
     expect(of('suspended')).toBeUndefined();
   });
 
+  it('also goes to Managers with the reports tick, and to no one else on the team', async () => {
+    const [manager, noReports, finance, former] = Array.from({ length: 4 }, () => randomUUID());
+    const reports = ['seller.analytics:read'];
+    const row = (accountId: string, role: 'manager' | 'finance', permissions: string[]) => ({
+      accountId,
+      role,
+      permissions,
+      sellerId: shop.busy,
+      invitedBy: owner.busy,
+    });
+    await prisma.sellerMember.createMany({
+      data: [
+        row(manager!, 'manager', reports),
+        row(noReports!, 'manager', ['shop:manage']),
+        row(finance!, 'finance', reports),
+        { ...row(former!, 'manager', reports), removedAt: new Date() },
+      ],
+    });
+    expect((await run()).of('busy')!.accountIds).toEqual([owner.busy, manager]);
+    await prisma.sellerMember.deleteMany({ where: { sellerId: shop.busy } });
+  });
+
   it('shows last week only, compared with the week before, and the newest health', async () => {
     const p = (await run()).of('busy')!.payload;
     expect(p['salesText']).toBe(

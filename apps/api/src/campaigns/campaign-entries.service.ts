@@ -44,6 +44,7 @@ import {
   type OfferFacts,
 } from './campaign-store.js';
 import { CampaignsService } from './campaigns.service.js';
+import { ownSellerWhere } from '../seller/acting-seller.js';
 
 type Tx = Prisma.TransactionClient;
 type Entry = CampaignEntriesBody['entries'][number];
@@ -498,7 +499,7 @@ export class CampaignEntriesService {
 
   private async sellerId(actor: Actor): Promise<string> {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actor.accountId },
+      where: ownSellerWhere(actor),
       select: { id: true, status: true, deletedAt: true },
     });
     if (!seller || seller.deletedAt) {

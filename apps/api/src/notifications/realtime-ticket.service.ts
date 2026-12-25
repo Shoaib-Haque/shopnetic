@@ -11,6 +11,7 @@ import {
 import { AppError } from '../common/app-error.js';
 import { JwksService } from '../crypto/jwks.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { ownSellerWhere } from '../seller/acting-seller.js';
 
 /** Which admin queue room each permission opens (apps/realtime checks the list on join). */
 const QUEUE_PERMISSION: Record<RealtimeAdminQueue, PermissionKey> = {
@@ -42,7 +43,7 @@ export class RealtimeTicketService {
     }
     if (ns === 'seller') {
       const seller = await this.prisma.seller.findUnique({
-        where: { accountId: actor.accountId },
+        where: ownSellerWhere(actor),
         select: { id: true },
       });
       if (!seller) throw AppError.forbidden('FORBIDDEN', 'not a seller account');

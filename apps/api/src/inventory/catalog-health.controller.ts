@@ -17,6 +17,7 @@ import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { ok } from '../common/envelope.js';
 import { requestMeta as meta } from '../common/request-meta.js';
 import { AppError } from '../common/app-error.js';
+import { ownSellerWhere } from '../seller/acting-seller.js';
 
 type Envelope<T> = {
   data: T;
@@ -43,7 +44,7 @@ export class SellerCatalogHealthController {
     @CurrentActor() actor: Actor,
   ): Promise<Envelope<CatalogHealthSummary>> {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actor.accountId },
+      where: ownSellerWhere(actor),
     });
 
     if (!seller || seller.deletedAt || seller.status !== 'approved') {

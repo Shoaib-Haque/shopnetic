@@ -38,6 +38,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { SellerService } from '../seller/seller.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { bytesMatchExtension, extensionOf, safeDownloadName } from './file-signature.js';
+import { ownSellerWhere } from '../seller/acting-seller.js';
 
 const titleSchema = z.record(z.string()).catch({});
 
@@ -110,7 +111,7 @@ export class DigitalService {
   /** The actor's approved shop, with the shop-scoped digital permission. */
   private async sellerOf(actor: Actor): Promise<{ id: string; allowed: boolean }> {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actor.accountId },
+      where: ownSellerWhere(actor),
       select: { id: true, status: true, deletedAt: true, digitalAllowedAt: true },
     });
     if (!seller || seller.deletedAt) {

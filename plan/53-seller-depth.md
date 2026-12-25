@@ -1,6 +1,6 @@
 # 53 — Seller depth (health, enforcement, sub-accounts, policies, traffic, digests)
 
-Status: **Draft 2026-12-24.** Owner decisions SD-D1 to SD-D10 taken 2026-12-24; proposals SD-P1 to SD-P12 accepted 2026-12-24 when the owner said "start". SD0 and SD1 built and checked on review 2026-12-24 (rows open: see change log); SD1-fix checked on review 2026-12-24. SD2 (shop policies) and SD2-fix checked on review 2026-12-24. SD3 (traffic report) built 2026-12-25, not yet checked on review. SD4 (weekly digest, Excel) built 2026-12-25, not yet checked on review.
+Status: **Draft 2026-12-24.** Owner decisions SD-D1 to SD-D10 taken 2026-12-24; proposals SD-P1 to SD-P12 accepted 2026-12-24 when the owner said "start". SD0 and SD1 built and checked on review 2026-12-24 (rows open: see change log); SD1-fix checked on review 2026-12-24. SD2 (shop policies) and SD2-fix checked on review 2026-12-24. SD3 (traffic report) built 2026-12-25, not yet checked on review. SD4 (weekly digest, Excel) built 2026-12-25, not yet checked on review. SD5 (team backend) built 2026-12-25, not yet checked on review; its pages come with SD6.
 Roadmap: `21` Phase 2b #7. Builds on `05` sections 7, 8, 11.1, 11.5; `30` reports; `43` seller
 management; `03` RBAC; `52` view and search capture.
 
@@ -163,8 +163,8 @@ added by the owner.
   The product page buy box gets a Warranty row and the return note under the platform return rule
   (physical items only), plus a "Shop policies" link. A shop with no saved policy shows nothing
   new. Shop and product page caches are 1 minute, so changes and hides show within about a minute. Platform rules always come first; the seller text is labelled as the seller's.
-- SD-T23 (SD2) Routes: seller `GET` / `PUT /seller/v1/me/policy` (approved owners; SD5 puts it
-  behind `seller:policies:manage`); admin `GET /admin/v1/sellers/:id/policy`,
+- SD-T23 (SD2) Routes: seller `GET` / `PUT /seller/v1/me/policy` (approved shops; members need
+  `seller:policies:manage` since SD5); admin `GET /admin/v1/sellers/:id/policy`,
   `POST /admin/v1/sellers/:id/policy/hide` and `/show`. Order lines do not keep the policy
   version (later change if disputes need it).
 - SD-T24 (SD3) Table `seller.traffic_day` (one row per day × seller × product, counts only, kept
@@ -173,7 +173,7 @@ added by the owner.
   the sum of daily rows (a shopper on two days counts twice, as in Amazon's session reports).
 - SD-T25 (SD3) Nightly job `seller-traffic` at 04:40 UTC rolls up yesterday from `reco.product_view`
   (SD-P13 attribution) and `cart.outbox` `cart.item_added` rows (offer → seller, product); a rerun
-  replaces the day. Views from a visitor linked to the shop's own account (owner; members after SD5)
+  replaces the day. Views from a visitor linked to the shop's own account (owner; members too since SD5)
   do not count (SD-P8); staff never get a visitor. First run backfills the 180 days the raw tables
   still hold. Any future outbox clean-up must keep at least 2 days of `cart` rows.
 - SD-T26 (SD3) Search terms: table `seller.traffic_term_30d` rebuilt nightly: for each seller, terms
@@ -184,7 +184,7 @@ added by the owner.
   % = units ÷ sessions; "—" when sessions are 0.
 - SD-T28 (SD3) Routes: `GET /seller/v1/reports/traffic?from&to` (tiles, per-day series, per-product
   table), `GET /seller/v1/reports/traffic/terms`, `GET /seller/v1/reports/traffic/export` (CSV;
-  XLSX in SD4). Same guard and range limits as the other seller report tabs; SD5 adds the role check.
+  XLSX in SD4). Same guard and range limits as the other seller report tabs; members need `seller.analytics:read` (SD5).
 - SD-T29 (SD3) Seller UI: a "Traffic" tab in Reports: tiles (sessions, page views, add-to-cart,
   units, unit session %), a daily chart, a product table (sessions, views, add-to-cart, units,
   unit session %, share from search) and the top terms list, with the note "Counts shoppers who
@@ -214,12 +214,57 @@ added by the owner.
   to pack, returns to inspect, disputes to answer, buyer messages waiting. Event
   `seller.weekly_digest`: email only, on by default, switch in the seller's notification settings,
   text editable by staff as a template. The event id holds the shop and the week, so a rerun sends
-  nothing twice. It goes to the shop's owner; Managers follow with SD5.
+  nothing twice. It goes to the shop's owner and, since SD5, to Managers who have the reports tick.
 - SD-T36 (SD4, built) Two older faults fixed on the way. (1) The seller portal sent notification
   requests without a content type, so the API answered 422: saving preferences failed, and mark
   read, marketing opt-out and push subscribe use the same call. (2) The admin offers export never
   worked: `/offers/export` was read as an offer id, and no shop was sent. It now takes `productId`
   (staff only) and gives that product's offers from every shop.
+- SD-T37 (SD5, built) **Storage.** `seller.member` (role, ticked permissions, removed rows kept for the
+  activity list; one active row per account) and `seller.member_invite` (token stored as a hash; one
+  open invite per shop and email). Migration `20270129100000_seller_team`, which also adds the four
+  SD-P5 permissions to the Seller role.
+- SD-T38 (SD5, built) **Member access is read on every request.** `ActorService` builds a shop-scoped
+  grant from `seller.member`; nothing is written to `identity.grant`. So a changed tick or a removal
+  works on the next request. Only the 12 keys in `SELLER_MEMBER_PERMISSIONS` can come from a member
+  row. `seller:catalog:manage` also gives the older `offer:manage`, `inventory:manage` and
+  `product:propose` for that shop.
+- SD-T39 (SD5, built) **Acting-seller lookup** (SD-T1): `apps/api/src/seller/acting-seller.ts`.
+  `ownSellerWhere` finds the shop, `assertMemberCan` checks a member's permission, `assertSellerOwner`
+  refuses members (403 `SELLER_OWNER_ONLY`). A test fails when new code looks a shop up by account id
+  alone.
+- SD-T40 (SD5, built) **Which tick opens what.** Orders and packing slips: `seller.order:fulfil`
+  (invoices also with `seller:finance:read`). Labels: `seller:shipments:manage`. Returns and disputes:
+  `seller:returns:manage`. Messages, review replies and product questions: `seller:messages:reply`.
+  Offers, stock, proposals, CSV, warehouses, volume prices: `seller:catalog:manage`. Digital goods:
+  `seller:digital:manage`. Coupons, spend tiers, buy X get Y: `coupon.seller:manage`. Campaigns:
+  `seller:campaigns:join`. Sales, products and traffic reports, catalog health, account health:
+  `seller.analytics:read`. Money report, balance, payouts, statements: `seller:finance:read`. Policies:
+  `seller:policies:manage`. Shop settings and appeals: `shop:manage`. Offer, category and warehouse
+  lists are also readable with the digital, coupon, campaign or shipments tick (their forms pick from
+  them). Owner only: Stripe, accepting the payout terms, KYC, team, the seller application.
+- SD-T41 (SD5, built) **Shop status.** While a shop is suspended or offboarding, a member keeps only
+  orders, labels, finance and account health, like its owner; so only the owner can appeal a
+  suspension. The owner can still see the team and remove people, but not invite or change roles.
+  Closing the shop ends the team.
+- SD-T42 (SD5, built) **Routes.** Owner: `GET /seller/v1/team`, `GET /seller/v1/team/activity`,
+  `POST /seller/v1/team/invites`, `POST .../invites/:id/resend`, `DELETE .../invites/:id`,
+  `PATCH` / `DELETE /seller/v1/team/members/:id`. Invited person:
+  `POST /seller/v1/team-invites/preview` (no sign-in) and `/accept`. `GET /seller/v1/me` gives
+  `access` (role and ticks); a member does not get the owner's email, review note, commission,
+  reserve or Stripe state. Open invites count toward the 10. A second invite to the same email
+  replaces the first. An account that owns a shop is told so only when it accepts, not to the inviter.
+- SD-T43 (SD5, built) **Team activity** lists audited shop actions, never values or IP addresses. A
+  member is also a buyer, so sign-ins, addresses and their own orders are left out, and only actions
+  while they were a member count. Hidden rows can make a page shorter than its limit.
+- SD-T44 (SD5, built) **Messages and notices.** Live chat updates and "typing" reach the owner and
+  every member with the messages tick; a messaging limit on the owner also stops members. Invite and
+  removal are emails. Bell, push and order emails still go to the owner only until SD6 (SD-T45).
+
+- SD-T45 (SD6, owner yes 2026-12-25, answers SD-Q11) **Notices for members.** Members also get the
+  shop's bell, push and email notices for the areas they have ticked (new order: orders; new message:
+  messages; payout: finance; and so on). Each member has their own notification settings. Notices
+  about owner-only matters (Stripe, KYC, team) stay with the owner. Not built yet; part of SD6.
 
 ## 6. Batches (draft)
 
@@ -231,7 +276,7 @@ added by the owner.
 | SD3 | Traffic and conversion report, search terms. |
 | SD4 | Weekly digest; XLSX on every seller and admin CSV (SD-D8). |
 | SD5 | Sub-accounts backend: acting-seller lookup (SD-T1), roles, invites, grants, audit. |
-| SD6 | Sub-accounts UI (team page, invite accept, role-aware menus), wide regression. |
+| SD6 | Sub-accounts UI (team page, invite accept, role-aware menus), notices for members (SD-T45), wide regression. |
 
 ## 7. UI Tests Specification
 
@@ -311,6 +356,16 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - E7 Monday email: a shop with a sale last week or open work gets one email with last week's sales against the week before, the to-do list, account health and links; a shop with neither gets none; a shop with the switch off gets none.
 - E8 Running the job twice in one week sends no second email.
 
+### Group F — Team access (SD5 backend; the team pages and menus are tested with SD6)
+
+- F1 The owner still opens every seller page as before (orders, returns, messages, reviews, offers, proposals, warehouses, volume prices, coupons, tiers, deals, campaigns, reports, balance, health, settings).
+- F2 Invite by email: one email with the shop's name, the role and a link; a second invite to the same address makes the first link stop working.
+- F3 Accept works only when signed in with the invited, verified email; an owner of a shop or a member of another shop is refused.
+- F4 A member opens only the areas of their ticks; every other area is refused, also by direct address. Payout setup, KYC and team are refused for every member, Managers too.
+- F5 A changed role works on the member's next click; a removed member loses the shop at once, gets an email and stays signed in as a buyer.
+- F6 Team activity shows who did what, without the member's own shopping.
+- F7 Monday email also reaches Managers; a new buyer message appears live for a member with the messages tick.
+
 ### Loading, Error & Network Resiliency
 
 - R-A1 Delay (`x-debug-delay` / `DEV_RESPONSE_DELAY_MS`) on `/seller/v1/health`: the seller page is server-rendered (waits); "Refresh" shows a spinner and is disabled; a double click sends one request.
@@ -348,3 +403,5 @@ disputes) and run the `seller-health` job; to move the clock, change the case's 
 - 2026-12-24 — SD-P13 accepted by the owner: a product-page view counts for every seller with an active offer on that product that day; add-to-cart and units stay each seller's own.
 - 2026-12-25 — SD3 built (not yet checked on review): migration `20270128100000_seller_traffic`, nightly `seller-traffic` job, traffic, terms and CSV routes, "Traffic" tab; SD-T30 to SD-T32. Tests: job and report integration on a scratch DB, HTTP guards, seller tab. Clicked through in Chrome on main with a scratch DB and made-up traffic: D1, D2, D9, D10, D11, R-D1 to R-D3 pass (faults injected in the browser). Second round in main with real storefront visits on a scratch DB: D4 to D9, D12 and R-D4 pass (view times moved back one day so the nightly job could count them; D8 with two carts, one of them emptied again). Open: a run by the real 04:40 schedule on review.
 - 2026-12-25 — SD4 built (not yet checked on review): Excel next to every CSV download in both portals, `seller-weekly-digest` job, `seller.weekly_digest` email with a switch; SD-T33 to SD-T35; UI tests Group E and R-E1 to R-E3. No migration. Two older faults fixed (SD-T36). Checked in Chrome on main with a scratch DB: E1 to E4, E6 to E8, R-E1 to R-E3 pass; the workbooks were compared cell by cell with their CSV files for the seller reports and offers. The admin shipping costs button was off (no labels in the test data), so only its download address was checked. Email sent by the job function to the local test inbox. Not run: E5, a run by the real Monday schedule.
+- 2026-12-25 — SD5 built (not yet checked on review): migration `20270129100000_seller_team`, four seller permissions, member access read per request, one acting-seller lookup on every seller route, team and invite routes, team activity, invite and removal emails, Managers in the Monday email, members' own visits left out of traffic, live chat for members; SD-T37 to SD-T44, UI tests Group F, SD-Q11 opened. Tests on scratch databases: 24 seller areas × 12 ticks plus the owner, invites, limits under parallel requests, suspension, removal. Checked on main with a scratch database: F1 in Chrome; F2 to F6 over the live API (roles orders and finance; no team pages yet). Not run live: F7. The invite link opens a page that comes with SD6, so do not send real invites before it.
+- 2026-12-25 — SD-Q11 answered by the owner: yes, members get notices for their own areas, built with SD6 (SD-T45).

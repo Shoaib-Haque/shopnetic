@@ -1,4 +1,5 @@
 import { Injectable, Optional } from '@nestjs/common';
+import { Permission, type Actor } from '@shopnetic/auth';
 import { Prisma } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
 import {
@@ -34,6 +35,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ReviewsService } from './reviews.service.js';
 import { makeCaseNumber } from './case-number.js';
 import { throwZodValidation } from './validation-helper.js';
+import { assertMemberCan, ownSellerWhere } from '../seller/acting-seller.js';
 
 const DISPUTE_REFUSAL_TEXT: Record<DisputeRefusal, string> = {
   not_delivered: 'A dispute can be opened once the parcel is delivered',
@@ -684,14 +686,15 @@ export class ReportsDisputesService {
     return { id: updated.id, status: updated.status };
   }
 
-  async listSellerDisputes(accountId: string) {
+  async listSellerDisputes(actor: Actor) {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId },
+      where: ownSellerWhere(actor),
       select: { id: true, status: true },
     });
     if (!seller || seller.status !== 'approved') {
       throw AppError.forbidden('FORBIDDEN', 'Approved seller account required');
     }
+    assertMemberCan(actor, seller.id, Permission.SELLER_RETURNS_MANAGE);
 
     const rows = await this.prisma.disputeCase.findMany({
       where: { sellerId: seller.id },
@@ -718,18 +721,19 @@ export class ReportsDisputesService {
     }));
   }
 
-  async respondToDispute(accountId: string, disputeId: string, rawInput: unknown) {
+  async respondToDispute(actor: Actor, disputeId: string, rawInput: unknown) {
     const parsed = postDisputeMessageInputSchema.safeParse(rawInput);
     if (!parsed.success) {
       throwZodValidation(parsed.error, parsed.error.issues[0]?.message ?? 'Invalid response');
     }
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId },
+      where: ownSellerWhere(actor),
       select: { id: true, status: true },
     });
     if (!seller || seller.status !== 'approved') {
       throw AppError.forbidden('FORBIDDEN', 'Approved seller account required');
     }
+    assertMemberCan(actor, seller.id, Permission.SELLER_RETURNS_MANAGE);
 
     const updated = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw(
@@ -753,7 +757,7 @@ export class ReportsDisputesService {
       await tx.disputeMessage.create({
         data: {
           disputeId,
-          senderAccountId: accountId,
+          senderAccountId: actor.accountId,
           senderRole: 'seller',
           body: parsed.data.body,
           attachmentKeys: parsed.data.attachmentKeys,

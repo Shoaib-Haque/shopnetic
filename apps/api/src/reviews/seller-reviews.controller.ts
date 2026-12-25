@@ -30,7 +30,7 @@ export class SellerReviewsController {
     @Query('status') status?: string,
     @Query('cursor') cursor?: string,
   ) {
-    const res = await this.qa.listSellerReviews(actor.accountId, {
+    const res = await this.qa.listSellerReviews(actor, {
       ...(status ? { status } : {}),
       ...(cursor ? { cursor } : {}),
     });
@@ -46,7 +46,7 @@ export class SellerReviewsController {
     @Param('id') id: string,
     @Body(replyBody) body: SellerReviewReplyInput,
   ) {
-    return ok(req, await this.qa.replyToReview(actor.accountId, id, body));
+    return ok(req, await this.qa.replyToReview(actor, id, body));
   }
 
   @Get('questions')
@@ -55,7 +55,7 @@ export class SellerReviewsController {
     @CurrentActor() actor: Actor,
     @Query('cursor') cursor?: string,
   ) {
-    const res = await this.qa.listSellerQuestions(actor.accountId, {
+    const res = await this.qa.listSellerQuestions(actor, {
       ...(cursor ? { cursor } : {}),
     });
     return ok(req, res.items, { nextCursor: res.nextCursor });
@@ -70,6 +70,6 @@ export class SellerReviewsController {
     @Param('id') id: string,
     @Body(answerBody) body: CreateAnswerInput,
   ) {
-    return ok(req, await this.qa.createAnswer(actor.accountId, id, body, { asSeller: true }));
+    return ok(req, await this.qa.createAnswer(actor.accountId, id, body, { asSeller: actor }));
   }
 }

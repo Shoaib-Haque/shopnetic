@@ -40,6 +40,7 @@ import { loadLiveDeals } from './bogo-deal-loader.js';
 import type { BogoDealForEval } from './bogo-eval.js';
 import { applyPoints } from './points-eval.js';
 import { pointsExpiringSoon, usablePoints } from '@shopnetic/payments';
+import { ownSellerWhere } from '../seller/acting-seller.js';
 
 /** Points part of a session evaluation (plan/34 LP4). */
 export interface SessionPoints {
@@ -220,9 +221,12 @@ export class CouponService {
     @Optional() private readonly shippingPrices?: ShippingPriceService,
   ) {}
 
-  async sellerOf(actor: Actor): Promise<{ id: string; shopName: string }> {
+  async sellerOf(
+    actor: Actor,
+    permission: Permission = Permission.COUPON_SELLER_MANAGE,
+  ): Promise<{ id: string; shopName: string }> {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actor.accountId },
+      where: ownSellerWhere(actor),
       select: {
         id: true,
         status: true,
@@ -236,7 +240,7 @@ export class CouponService {
     if (seller.status !== 'approved') {
       throw new AppError('SELLER_NOT_APPROVED', 403, { detail: 'Seller is not approved' });
     }
-    assertCan(actor, Permission.COUPON_SELLER_MANAGE, { sellerId: seller.id });
+    assertCan(actor, permission, { sellerId: seller.id });
     return { id: seller.id, shopName: seller.shop?.displayName ?? seller.id };
   }
 

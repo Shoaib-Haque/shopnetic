@@ -17,6 +17,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { parseCsv, stringifyCsv } from '../common/csv.js';
 import { AppError } from '../common/app-error.js';
 import type { requestMeta } from '../common/request-meta.js';
+import { assertMemberCan, ownSellerWhere } from '../seller/acting-seller.js';
 
 @Injectable()
 export class BulkOfferService {
@@ -305,13 +306,14 @@ export class BulkOfferService {
 
     if (actor.plane === 'marketplace') {
       const seller = await this.prisma.seller.findUnique({
-        where: { accountId: actor.accountId },
+        where: ownSellerWhere(actor),
       });
       if (!seller || job.sellerId !== seller.id) {
         throw new AppError('FORBIDDEN', 403, {
           detail: 'Cannot inspect import jobs belonging to a different seller',
         });
       }
+      assertMemberCan(actor, seller.id, Permission.SELLER_CATALOG_MANAGE);
     }
 
     return {
@@ -434,13 +436,14 @@ export class BulkOfferService {
   private async resolveTargetSellerId(actor: Actor, requestedSellerId?: string): Promise<string> {
     if (actor.plane === 'marketplace') {
       const seller = await this.prisma.seller.findUnique({
-        where: { accountId: actor.accountId },
+        where: ownSellerWhere(actor),
       });
       if (!seller || seller.deletedAt || seller.status !== 'approved') {
         throw new AppError('SELLER_NOT_APPROVED', 403, {
           detail: 'Seller is not approved or not found',
         });
       }
+      assertMemberCan(actor, seller.id, Permission.SELLER_CATALOG_MANAGE);
       return seller.id;
     }
 

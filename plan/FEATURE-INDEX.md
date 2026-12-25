@@ -2,7 +2,7 @@
 
 Status: hand-maintained; full check 2026-12-02 against the code and the review stack; stale open rows updated 2026-12-16 from the plan docs and review results
 
-## Progress (counted 2026-12-24, seller depth SD0 building)
+## Progress (counted 2026-12-25, seller depth SD5 building)
 
 Only **Shipped** counts as done (built, and passed on the review stack). Decision rows (Open decision, HOLD, Decided) are
 not features and are left out of the totals.
@@ -12,10 +12,10 @@ not features and are left out of the totals.
 | Shipped | 136 |
 | Shipped (partial) | 18 |
 | Built, review pending | 6 |
-| Building | 3 |
+| Building | 5 |
 | Planned, scheduled | 0 |
-| Planned, unscheduled | 38 |
-| Flagged gap | 29 |
+| Planned, unscheduled | 37 |
+| Flagged gap | 28 |
 | Deferred | 15 |
 | **Features (total)** | **245** |
 | Decision rows (not counted) | 19 |
@@ -140,12 +140,12 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Seller Health/Performance metrics engine (ODR, LSR, CR) | Building | `53` SD0 / `05` section 11.1 | `53` SD0 built 2026-12-24 (not yet checked on review): nightly ODR, LSR, CR and VTR counts per seller, seller "Account health" page, admin card. Ladder in SD1. **Before launch: `21` Phase 2b #7.** |
 | Multi-dimensional sales reporting suite for sellers | Shipped (partial) | `05` section 11.2 | Seller reports by day, product and category with charts, date ranges and CSV are shipped (`30`, 2026-12-10). Conversion rate and PDF export are not built. **Before launch: `21` Phase 2b #7.** |
 | Automated payout & rolling reserves | Shipped | `05` section 11.4 / `45` | Planned in `45` (2026-12-07): weekly Stripe transfers, $10 minimum, admin-set reserve per seller, owed money from next payouts, COD by transfer or paid outside Stripe, payout terms, monthly PDF + CSV statements; batches P0–P5. P1 built 2026-12-07 (tables, ledger journals, reserve at release + hourly reserve release, eligibility rules, permissions). P2 built 2026-12-07 (weekly run + catch-up + `payout:run` CLI, transfer reversal / bank change / bank payout failed webhooks, payout reconciliation, payout sent notifications). P3 built 2026-12-07 (admin `Payments → Payouts` runs and payouts tabs, Retry failed, Super Admin pause switch, seller window Payouts section with hold / reserve / payment outside Stripe, seller notices), checked on review. P4 built 2026-12-07 (seller `/balance`: reserve and owed cards, next payout or reasons, Payouts tab, payout terms banner and accept), checked on review. P5 built 2026-12-07 (monthly PDF + CSV statements: job on the 1st, `seller:statements` CLI, seller Statements tab, admin seller window list), checked on review 2026-12-08. All batches P0–P5 built and checked on review; Shipped 2026-12-08 (P0–P5). Live mode not switched on; cross-border live-mode check is launch work. |
-| Seller staff sub-accounts (scoped RBAC: packer/clerk/accountant) | Flagged gap | `05` section 11.5 | One Account : one Seller today. **Before launch: `21` Phase 2b #7.** |
+| Seller staff sub-accounts (scoped RBAC: packer/clerk/accountant) | Building | `53` SD5–SD6, `05` section 11.5 | Backend built 2026-12-25 (SD5, review check open); team pages with SD6. **Before launch: `21` Phase 2b #7.** |
 | Tiered commission & platform fee engine | Flagged gap | `05` section 11.6 | Flat default rate plus a per-seller override is built (rate saved on each sub-order, `42` OL-D15). Tiers and a fee engine are not. |
 | Factory-to-doorline provenance & certifications module | Flagged gap | `05` section 11.7 / `38` section 3.7 | |
 | Consolidation-hub cross-docking manifests for sellers | Flagged gap | `05` section 11.8 / `38` section 3.5 | **Hold — Q37**. |
 | Shop policies (shipping/returns/cancellation/warranty) | Building | `53` SD2, `05` section 2 | **Before launch: `21` Phase 2b #7.** Built and checked on review 2026-12-24: handling time, warranty, return note, own text; versioned; shop and product pages; staff can hide the text. |
-| Team members / sub-users (seller-scoped staff) | Planned, unscheduled | `05` section 2 (Phase 3) | Same gap as "staff sub-accounts" above, listed twice in the doc. **Before launch: `21` Phase 2b #7.** |
+| Team members / sub-users (seller-scoped staff) | Building | `05` section 2 (Phase 3) | Same gap as "staff sub-accounts" above, listed twice in the doc. **Before launch: `21` Phase 2b #7.** |
 | Seller order fulfilment (accept/pack/ship/partial-ship/cancel/RMA) | Shipped | `05` section 4 / `42` / `50` | Confirm, pack and cancel (`42` OL-3) and returns (`47`, 2026-12-14) are shipped; delivery is by platform staff (OL-4). Partial ship: `50` SH3, passed on review 2026-12-17. |
 | Seller-scoped promotions/coupons within platform rules | Shipped | `05` section 5 / `34` | Verified on review (C1). Seller `/coupons` UI built in C1b (own shop coupons, co-funded accept/stop, order earnings). |
 | Seller finance (balance, ledger view, fees, payout schedule, statements) | Shipped | `05` section 6 / `42` | Balance, ledger entries, payouts tab, next payout, reserve and monthly PDF + CSV statements passed on review 2026-12-07/08 (`45` P2–P5). Test mode. |
@@ -529,6 +529,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 ## Changelog
 
 - 2026-12-25 — `53` Seller depth SD3 (traffic report) built, review check open. No status changes; Done unchanged at 136/245 = 55.5 % (launch 59.1 %).
+- 2026-12-25 — `53` Seller depth SD5 (team backend) built, review check open: sub-account rows Flagged gap → Building and Planned, unscheduled → Building (Flagged gap 29 → 28, Planned, unscheduled 38 → 37, Building 3 → 5). Done unchanged at 136/245 = 55.5 % (launch 59.1 %).
 - 2026-12-25 — `53` Seller depth SD4 (weekly email, Excel downloads) built, review check open. No status changes; Done unchanged at 136/245.
 - 2026-12-24 — `53` Seller depth SD1 built: enforcement ladder row Planned, unscheduled → Building (Planned, unscheduled 40 → 39, Building 1 → 2). Done unchanged at 136/245 = 55.5 % (launch 59.1 %).
 - 2026-12-24 — `53` Seller depth SD0 built: health metrics row Flagged gap → Building (Flagged gap 30 → 29, Building 0 → 1). Done unchanged at 136/245 = 55.5 % (launch 59.1 %).

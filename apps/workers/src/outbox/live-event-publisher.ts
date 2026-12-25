@@ -8,6 +8,13 @@ import {
 import { DomainEvent, type DomainEventJob } from '@shopnetic/events';
 import type { PrismaClient } from '@shopnetic/db';
 
+/** The shop's owner and its members who answer messages; events written before SD5 name the owner only. */
+function shopChatAccounts(payload: Record<string, unknown>): string[] {
+  const all = payload['sellerAccountIds'];
+  const ids = Array.isArray(all) ? all : [payload['sellerAccountId']];
+  return ids.filter((id): id is string => typeof id === 'string' && id !== '');
+}
+
 export interface LiveEventRedisPublisher {
   publish(channel: string, message: string): Promise<number>;
   set?(
@@ -313,7 +320,7 @@ export function createLiveEventPublisher(
           return;
         }
 
-        // 5. Messaging events -> /buyer user:{buyerAccountId} or /seller seller:{sellerAccountId} (ids only)
+        // 5. Messaging events -> /buyer user:{buyerAccountId} or /seller seller:{accountId} of the owner and chat members (ids only)
         if (job.eventType === DomainEvent.MESSAGING_MESSAGE_SENT) {
           const threadId =
             typeof payload['threadId'] === 'string' ? payload['threadId'] : job.aggregateId;
@@ -321,8 +328,7 @@ export function createLiveEventPublisher(
           const recipientSide = payload['recipientSide'];
           const buyerAccountId =
             typeof payload['buyerAccountId'] === 'string' ? payload['buyerAccountId'] : '';
-          const sellerAccountId =
-            typeof payload['sellerAccountId'] === 'string' ? payload['sellerAccountId'] : '';
+          const sellerAccountIds = shopChatAccounts(payload);
           if (recipientSide === 'buyer' && buyerAccountId && threadId && messageId) {
             await emitValidated({
               namespace: '/buyer',
@@ -330,13 +336,15 @@ export function createLiveEventPublisher(
               event: 'message.new',
               data: { threadId, messageId },
             });
-          } else if (recipientSide === 'seller' && sellerAccountId && threadId && messageId) {
-            await emitValidated({
-              namespace: '/seller',
-              room: `seller:${sellerAccountId}`,
-              event: 'message.new',
-              data: { threadId, messageId },
-            });
+          } else if (recipientSide === 'seller' && threadId && messageId) {
+            for (const accountId of sellerAccountIds) {
+              await emitValidated({
+                namespace: '/seller',
+                room: `seller:${accountId}`,
+                event: 'message.new',
+                data: { threadId, messageId },
+              });
+            }
           }
           return;
         }
@@ -349,8 +357,7 @@ export function createLiveEventPublisher(
           const readerSide = payload['readerSide'];
           const buyerAccountId =
             typeof payload['buyerAccountId'] === 'string' ? payload['buyerAccountId'] : '';
-          const sellerAccountId =
-            typeof payload['sellerAccountId'] === 'string' ? payload['sellerAccountId'] : '';
+          const sellerAccountIds = shopChatAccounts(payload);
           if (readerSide === 'seller' && buyerAccountId && threadId && lastReadMessageId) {
             await emitValidated({
               namespace: '/buyer',
@@ -358,13 +365,15 @@ export function createLiveEventPublisher(
               event: 'message.read',
               data: { threadId, lastReadMessageId },
             });
-          } else if (readerSide === 'buyer' && sellerAccountId && threadId && lastReadMessageId) {
-            await emitValidated({
-              namespace: '/seller',
-              room: `seller:${sellerAccountId}`,
-              event: 'message.read',
-              data: { threadId, lastReadMessageId },
-            });
+          } else if (readerSide === 'buyer' && threadId && lastReadMessageId) {
+            for (const accountId of sellerAccountIds) {
+              await emitValidated({
+                namespace: '/seller',
+                room: `seller:${accountId}`,
+                event: 'message.read',
+                data: { threadId, lastReadMessageId },
+              });
+            }
           }
         }
       } catch (err: unknown) {

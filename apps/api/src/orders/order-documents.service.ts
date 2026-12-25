@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Permission, type Actor } from '@shopnetic/auth';
 import {
   documentKindSchema,
   packingSlipSchema,
@@ -17,6 +18,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { boxSelect, boxItems, type BoxRow } from './box-view.js';
 import { lineTitle } from './line-title.js';
+import { assertMemberCan, ownSellerWhere } from '../seller/acting-seller.js';
 
 export interface ParcelDocumentsSummary {
   documents: DocumentView[];
@@ -151,17 +153,23 @@ export class OrderDocumentsService {
   }
 
   async downloadForSeller(
-    actorAccountId: string,
+    actor: Actor,
     subOrderId: string,
     documentId: string,
   ): Promise<DocumentDownload> {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actorAccountId },
+      where: ownSellerWhere(actor),
       select: { id: true },
     });
     if (!seller) {
       throw new AppError('DOCUMENT_NOT_FOUND', 404, { detail: 'document not found' });
     }
+    assertMemberCan(
+      actor,
+      seller.id,
+      Permission.SELLER_ORDER_FULFIL,
+      Permission.SELLER_FINANCE_READ,
+    );
     const sub = await this.prisma.subOrder.findFirst({
       where: { id: subOrderId, sellerId: seller.id },
       select: { id: true },
@@ -210,17 +218,18 @@ export class OrderDocumentsService {
   }
 
   async packingSlipForSeller(
-    actorAccountId: string,
+    actor: Actor,
     subOrderId: string,
     boxId?: string,
   ): Promise<{ pdf: Buffer; filename: string }> {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actorAccountId },
+      where: ownSellerWhere(actor),
       select: { id: true },
     });
     if (!seller) {
       throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'order not found' });
     }
+    assertMemberCan(actor, seller.id, Permission.SELLER_ORDER_FULFIL);
     const sub = await this.prisma.subOrder.findFirst({
       where: { id: subOrderId, sellerId: seller.id },
       include: {

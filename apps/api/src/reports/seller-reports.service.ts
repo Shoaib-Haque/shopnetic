@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Actor } from '@shopnetic/auth';
+import { Permission, type Actor } from '@shopnetic/auth';
 import {
   REPORT_CSV_COLUMNS,
   type ReportGranularity,
@@ -32,6 +32,7 @@ import {
   lastYearRange,
   previousRange,
 } from './report-buckets.js';
+import { assertMemberCan, ownSellerWhere } from '../seller/acting-seller.js';
 
 const USD = 'USD';
 
@@ -192,9 +193,12 @@ function moneyTile(
 export class SellerReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async approvedSellerIdOf(actor: Actor): Promise<string> {
+  async approvedSellerIdOf(
+    actor: Actor,
+    permission: Permission = Permission.SELLER_ANALYTICS_READ,
+  ): Promise<string> {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actor.accountId },
+      where: ownSellerWhere(actor),
       select: { id: true, status: true, deletedAt: true },
     });
     if (!seller || seller.deletedAt || seller.status !== 'approved') {
@@ -202,6 +206,7 @@ export class SellerReportsService {
         detail: 'Seller is not approved or not found',
       });
     }
+    assertMemberCan(actor, seller.id, permission);
     return seller.id;
   }
 

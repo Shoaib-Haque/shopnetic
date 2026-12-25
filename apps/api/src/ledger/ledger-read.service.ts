@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Actor } from '@shopnetic/auth';
+import { Permission, type Actor } from '@shopnetic/auth';
 import type {
   AdminLedgerAccountSummary,
   AdminLedgerJournal,
@@ -13,6 +13,7 @@ import type {
 import { accountBalance, parcelCodesText } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { assertMemberCan, ownSellerWhere } from '../seller/acting-seller.js';
 
 @Injectable()
 export class LedgerReadService {
@@ -20,12 +21,13 @@ export class LedgerReadService {
 
   private async sellerIdOf(actor: Actor): Promise<string> {
     const seller = await this.prisma.seller.findFirst({
-      where: { accountId: actor.accountId, deletedAt: null },
+      where: { ...ownSellerWhere(actor), deletedAt: null },
       select: { id: true },
     });
     if (!seller) {
       throw new AppError('FORBIDDEN', 403, { detail: 'seller profile required' });
     }
+    assertMemberCan(actor, seller.id, Permission.SELLER_FINANCE_READ);
     return seller.id;
   }
 

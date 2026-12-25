@@ -9,6 +9,7 @@ import { AuditModule } from './audit/audit.module.js';
 import { IdentityModule } from './identity/identity.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { SellerModule } from './seller/seller.module.js';
+import { SellerTeamModule } from './team/seller-team.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { CartModule } from './cart/cart.module.js';
 import { StorageModule } from './storage/storage.module.js';
@@ -48,6 +49,7 @@ import { CorrelationMiddleware } from './common/correlation.middleware.js';
     IdentityModule,
     CatalogModule,
     SellerModule,
+    SellerTeamModule,
     InventoryModule,
     CartModule,
     StorageModule,

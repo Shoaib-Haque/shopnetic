@@ -28,6 +28,7 @@ import { AppError } from '../common/app-error.js';
 import { ok } from '../common/envelope.js';
 import { SellerOwnPayoutsService } from './seller-own-payouts.service.js';
 import { SellerStatementsService } from './seller-statements.service.js';
+import { assertSellerOwner } from '../seller/acting-seller.js';
 
 const statementIdPipe = new ParseUUIDPipe({
   exceptionFactory: () => new AppError('NOT_FOUND', 404, { detail: 'statement not found' }),
@@ -75,6 +76,7 @@ export class SellerOwnPayoutsController {
     @CurrentActor() actor: Actor,
     @Body() body: unknown,
   ): Promise<{ data: SellerPayoutTermsView; meta: { requestId: string } }> {
+    assertSellerOwner(actor);
     return ok(
       req,
       await this.service.acceptTerms(actor, payoutTermsAcceptInputSchema.parse(body ?? {})),

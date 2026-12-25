@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Actor } from '@shopnetic/auth';
+import { Permission, type Actor } from '@shopnetic/auth';
 import {
   PAYOUT_BANK_CHANGE_HOLD_HOURS,
   type ListOwnPayoutsQuery,
@@ -14,6 +14,7 @@ import { AppError } from '../common/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { nextPayoutRunAt } from './payouts-admin.service.js';
 import { readSellerPayout } from './seller-payout-read.js';
+import { assertMemberCan, ownSellerWhere } from '../seller/acting-seller.js';
 
 const HOUR_MS = 3_600_000;
 
@@ -40,10 +41,11 @@ export class SellerOwnPayoutsService {
   /** The caller's seller id; 403 without a seller profile. */
   async sellerIdOf(actor: Actor): Promise<string> {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actor.accountId },
+      where: ownSellerWhere(actor),
       select: { id: true },
     });
     if (!seller) throw new AppError('FORBIDDEN', 403, { detail: 'seller profile required' });
+    assertMemberCan(actor, seller.id, Permission.SELLER_FINANCE_READ);
     return seller.id;
   }
 

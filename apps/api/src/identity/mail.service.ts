@@ -1,6 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { SellerMemberRole } from '@shopnetic/contracts';
 import { MailQueueService } from '../queue/mail-queue.service.js';
 import { identityMail, renderTemplate, type MailLocale } from './mail.templates.js';
+
+const SHOP_ROLE_NAMES: Record<SellerMemberRole, string> = {
+  manager: 'Manager',
+  orders: 'Orders & shipping',
+  catalog: 'Catalog & stock',
+  finance: 'Finance',
+  support: 'Support',
+};
 
 /** Renders the template and enqueues — doesn't send anything itself.
  * `apps/workers` owns the actual SMTP delivery, retries, and backoff
@@ -41,6 +50,28 @@ export class MailService {
     });
     await this.send(to, subject, text);
     this.logger.log(`staff invite queued for ${maskEmail(to)} (${role})`);
+  }
+
+  async sendShopInvite(
+    to: string,
+    link: string,
+    shop: string,
+    role: SellerMemberRole,
+    locale: MailLocale = 'en',
+  ): Promise<void> {
+    const { subject, text } = renderTemplate(identityMail(locale).shopInvite, {
+      link,
+      shop,
+      role: SHOP_ROLE_NAMES[role],
+    });
+    await this.send(to, subject, text);
+    this.logger.log(`shop invite queued for ${maskEmail(to)} (${role})`);
+  }
+
+  async sendShopMemberRemoved(to: string, shop: string, locale: MailLocale = 'en'): Promise<void> {
+    const { subject, text } = renderTemplate(identityMail(locale).shopMemberRemoved, { shop });
+    await this.send(to, subject, text);
+    this.logger.log(`shop removal notice queued for ${maskEmail(to)}`);
   }
 
   async sendStaffPasswordReset(

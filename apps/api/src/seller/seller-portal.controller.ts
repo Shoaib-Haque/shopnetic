@@ -45,7 +45,7 @@ export class SellerPortalController {
     @Req() req: Request,
     @CurrentActor() actor: Actor,
   ): Promise<Envelope<SellerWithShop | null>> {
-    const seller = await this.sellers.getByAccountId(actor.accountId);
+    const seller = await this.sellers.getForActor(actor);
     return ok(req, seller);
   }
 

@@ -211,7 +211,11 @@ describe.skipIf(!hasDb)('Seller volume prices (C5 integration)', () => {
             role: Role.SELLER,
             scopeType: 'seller',
             scopeId: seller.id,
-            permissions: [Permission.COUPON_SELLER_MANAGE, Permission.SELLER_ORDER_FULFIL],
+            permissions: [
+              Permission.SELLER_CATALOG_MANAGE,
+              Permission.COUPON_SELLER_MANAGE,
+              Permission.SELLER_ORDER_FULFIL,
+            ],
           },
         ],
       };

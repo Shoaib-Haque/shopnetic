@@ -292,15 +292,15 @@ export function createRealtimeGateway(
         }
 
         const targetPrefix = side === 'buyer' ? 'seller:' : 'buyer:';
-        const targetToken = members.find((m) => m.startsWith(targetPrefix));
-        if (!targetToken) return;
-        const targetAccountId = targetToken.slice(targetPrefix.length);
-        if (!targetAccountId) return;
-
-        if (side === 'buyer') {
-          sellerNsp.to(`seller:${targetAccountId}`).emit('message.typing', { threadId });
-        } else {
-          buyerNsp.to(`user:${targetAccountId}`).emit('message.typing', { threadId });
+        // A shop can have several people answering (plan/53 SD5).
+        for (const token of members.filter((m) => m.startsWith(targetPrefix))) {
+          const targetAccountId = token.slice(targetPrefix.length);
+          if (!targetAccountId) continue;
+          if (side === 'buyer') {
+            sellerNsp.to(`seller:${targetAccountId}`).emit('message.typing', { threadId });
+          } else {
+            buyerNsp.to(`user:${targetAccountId}`).emit('message.typing', { threadId });
+          }
         }
       });
     });

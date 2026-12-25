@@ -19,6 +19,9 @@ interface IdentityMailCatalog {
   alreadyRegistered: MailTemplate;
   staffInvite: MailTemplate;
   staffPasswordReset: MailTemplate;
+  /** plan/53 SD-P12. */
+  shopInvite: MailTemplate;
+  shopMemberRemoved: MailTemplate;
 }
 
 const CATALOG: Record<MailLocale, IdentityMailCatalog> = {
@@ -57,6 +60,25 @@ const CATALOG: Record<MailLocale, IdentityMailCatalog> = {
         'This invite expires in 7 days. If you were not expecting it, ignore this email.',
       ].join('\n'),
     },
+    shopInvite: {
+      subject: 'You have been invited to a shop on Shopnetic',
+      text: [
+        '{shop} invites you to help run its shop on Shopnetic as {role}.',
+        '',
+        'Open the invite, then sign in or create an account with this email address:',
+        '{link}',
+        '',
+        'This invite expires in 7 days. If you were not expecting it, ignore this email.',
+      ].join('\n'),
+    },
+    shopMemberRemoved: {
+      subject: 'You no longer have access to a shop on Shopnetic',
+      text: [
+        'The owner of {shop} has removed you from the shop team.',
+        '',
+        'Your own Shopnetic account stays as it is.',
+      ].join('\n'),
+    },
     staffPasswordReset: {
       subject: 'Reset your Shopnetic staff password',
       text: [
@@ -78,13 +100,16 @@ export function identityMail(locale: MailLocale = 'en'): IdentityMailCatalog {
 
 export function renderTemplate(
   tpl: MailTemplate,
-  vars: { link: string; role?: string },
+  vars: { link?: string; role?: string; shop?: string },
 ): {
   subject: string;
   text: string;
 } {
   return {
     subject: tpl.subject,
-    text: tpl.text.replaceAll('{link}', vars.link).replaceAll('{role}', vars.role ?? ''),
+    text: tpl.text
+      .replaceAll('{link}', () => vars.link ?? '')
+      .replaceAll('{role}', () => vars.role ?? '')
+      .replaceAll('{shop}', () => vars.shop ?? ''),
   };
 }

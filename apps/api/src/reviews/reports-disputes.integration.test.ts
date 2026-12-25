@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Actor } from '@shopnetic/auth';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import { postJournal, releaseJournal } from '@shopnetic/payments';
 import { AuditService } from '../audit/audit.service.js';
@@ -10,6 +11,9 @@ import type { SearchIndexQueueService } from '../queue/search-index-queue.servic
 import { StorageService } from '../storage/storage.service.js';
 import { ReportsDisputesService } from './reports-disputes.service.js';
 import { ReviewsService } from './reviews.service.js';
+
+/** The shop's owner, found by owning the shop. */
+const asActor = (accountId: string): Actor => ({ accountId, plane: 'marketplace', grants: [] });
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
 
@@ -375,7 +379,7 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     expect(openDispute).not.toBeNull();
 
     // Seller responds with evidence -> moves to under_review
-    const sellerResp = await service.respondToDispute(ids.sellerAccountId, dispute.id, {
+    const sellerResp = await service.respondToDispute(asActor(ids.sellerAccountId), dispute.id, {
       body: 'Courier weight manifest shows 1.2kg shipped from warehouse.',
     });
     expect(sellerResp.status).toBe('under_review');

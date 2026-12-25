@@ -86,6 +86,10 @@ export async function refreshSellerTraffic(deps: {
           JOIN shop ON shop.product_id = pv.product_id
           WHERE (shop.first_offer_at AT TIME ZONE 'UTC')::date <= pv.day
             AND pv.account_id IS DISTINCT FROM shop.account_id
+            AND NOT EXISTS (
+              SELECT 1 FROM seller.member m
+              WHERE m.seller_id = shop.seller_id AND m.removed_at IS NULL AND m.account_id = pv.account_id
+            )
           GROUP BY shop.seller_id, pv.day, pv.product_id
         ),
         carts AS (
@@ -98,6 +102,10 @@ export async function refreshSellerTraffic(deps: {
           WHERE e.event_type = 'cart.item_added'
             AND e.created_at >= ${from} AND e.created_at < ${today}
             AND e.payload->>'accountId' IS DISTINCT FROM s.account_id::text
+            AND NOT EXISTS (
+              SELECT 1 FROM seller.member m
+              WHERE m.seller_id = s.id AND m.removed_at IS NULL AND m.account_id::text = e.payload->>'accountId'
+            )
           GROUP BY s.id, v.product_id, 3
         )
         INSERT INTO seller.traffic_day
@@ -133,6 +141,10 @@ export async function refreshSellerTraffic(deps: {
         WHERE pv.source = 'search'
           AND pv.created_at >= ${termsFrom} AND pv.created_at < ${now}
           AND vis.account_id IS DISTINCT FROM shop.account_id
+          AND NOT EXISTS (
+            SELECT 1 FROM seller.member m
+            WHERE m.seller_id = shop.seller_id AND m.removed_at IS NULL AND m.account_id = vis.account_id
+          )
         GROUP BY shop.seller_id, se.term_norm
         HAVING COUNT(DISTINCT pv.visitor_id) >= ${SELLER_TRAFFIC_TERM_MIN_VISITORS}
       `);

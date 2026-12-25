@@ -32,6 +32,7 @@ export const VALID_SELLER_STATUS_TRANSITIONS: Record<SellerStatus, readonly Sell
 } as const;
 
 import { kycStatusSchema } from './kyc.js';
+import { sellerAccessSchema } from './seller-team.js';
 import { productKindSchema } from './digital.js';
 
 export const REASON_REQUIRED_SELLER_STATUSES: readonly SellerStatus[] = [
@@ -111,6 +112,8 @@ export type Shop = z.infer<typeof shopSchema>;
 
 export const sellerWithShopSchema = sellerSchema.extend({
   shop: shopSchema.nullable(),
+  /** plan/53 SD5: only on the seller's own `GET /seller/v1/me`. */
+  access: sellerAccessSchema.optional(),
 });
 export type SellerWithShop = z.infer<typeof sellerWithShopSchema>;
 

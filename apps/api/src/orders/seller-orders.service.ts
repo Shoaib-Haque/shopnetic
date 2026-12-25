@@ -75,6 +75,7 @@ import {
   recordSubOrderChange,
   type LockedSubOrder,
 } from './sub-order-change.js';
+import { assertMemberCan, ownSellerWhere } from '../seller/acting-seller.js';
 
 const include = {
   order: {
@@ -158,7 +159,7 @@ export class SellerOrdersService {
     permission: Permission = Permission.SELLER_ORDER_FULFIL,
   ): Promise<string> {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actor.accountId },
+      where: ownSellerWhere(actor),
       select: { id: true, status: true, deletedAt: true },
     });
     if (!seller || seller.deletedAt) {
@@ -170,6 +171,7 @@ export class SellerOrdersService {
     if (seller.status === 'approved') {
       assertCan(actor, permission, { sellerId: seller.id });
     }
+    assertMemberCan(actor, seller.id, permission);
     return seller.id;
   }
 

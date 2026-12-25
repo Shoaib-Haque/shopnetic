@@ -35,6 +35,7 @@ import { ok } from '../common/envelope.js';
 import { requestMeta as meta } from '../common/request-meta.js';
 import { AppError } from '../common/app-error.js';
 import { exportFormatOf, sendTableExport } from '../common/table-export.js';
+import { assertMemberCan, ownSellerWhere } from '../seller/acting-seller.js';
 
 const dryRunBody = new ZodBodyPipe(dryRunImportRequestSchema);
 const commitBody = new ZodBodyPipe(commitImportRequestSchema);
@@ -151,13 +152,14 @@ export class SellerBulkOffersController {
 
   private async getApprovedSeller(actor: Actor) {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actor.accountId },
+      where: ownSellerWhere(actor),
     });
     if (!seller || seller.deletedAt || seller.status !== 'approved') {
       throw new AppError('SELLER_NOT_APPROVED', 403, {
         detail: 'Approved seller account required',
       });
     }
+    assertMemberCan(actor, seller.id, Permission.SELLER_CATALOG_MANAGE);
     return seller;
   }
 

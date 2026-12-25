@@ -1,6 +1,6 @@
 import { Controller, Get, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import type { Actor } from '@shopnetic/auth';
+import { Permission, type Actor } from '@shopnetic/auth';
 import {
   reportRangeQuerySchema,
   sellerProductsReportQuerySchema,
@@ -57,7 +57,7 @@ export class SellerReportsController {
     @Query() rawQuery: unknown,
   ): Promise<{ data: SellerMoneyReport; meta: { requestId: string } }> {
     const query = reportRangeQuerySchema.parse(rawQuery);
-    const sellerId = await this.service.approvedSellerIdOf(actor);
+    const sellerId = await this.service.approvedSellerIdOf(actor, Permission.SELLER_FINANCE_READ);
     return ok(req, await this.service.getMoney(sellerId, query));
   }
 
@@ -145,7 +145,7 @@ export class SellerReportsController {
     @Res() res: Response,
   ): Promise<void> {
     const query = reportRangeQuerySchema.parse(rawQuery);
-    const sellerId = await this.service.approvedSellerIdOf(actor);
+    const sellerId = await this.service.approvedSellerIdOf(actor, Permission.SELLER_FINANCE_READ);
     await sendTableExport(
       res,
       `shopnetic-money-${query.from}-${query.to}`,

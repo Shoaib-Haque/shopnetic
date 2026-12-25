@@ -139,12 +139,12 @@ export class VolumePriceService {
   // ─── Seller ──────────────────────────────────────────────────────────────
 
   async listSeller(actor: Actor, query: VolumePriceListQuery) {
-    const seller = await this.coupons.sellerOf(actor);
+    const seller = await this.coupons.sellerOf(actor, Permission.SELLER_CATALOG_MANAGE);
     return this.listInternal(query, seller.id);
   }
 
   async getSeller(actor: Actor, id: string): Promise<VolumePriceView> {
-    const seller = await this.coupons.sellerOf(actor);
+    const seller = await this.coupons.sellerOf(actor, Permission.SELLER_CATALOG_MANAGE);
     return this.viewOf(await this.ownRowOrThrow(seller.id, id));
   }
 
@@ -153,7 +153,7 @@ export class VolumePriceService {
     input: CreateVolumePriceInput,
     meta: RequestMeta = {},
   ): Promise<VolumePriceView> {
-    const seller = await this.coupons.sellerOf(actor);
+    const seller = await this.coupons.sellerOf(actor, Permission.SELLER_CATALOG_MANAGE);
     await this.assertSellerProduct(seller.id, input.productId);
     let created: Row;
     try {
@@ -192,7 +192,7 @@ export class VolumePriceService {
     input: UpdateVolumePriceInput,
     meta: RequestMeta = {},
   ): Promise<VolumePriceView> {
-    const seller = await this.coupons.sellerOf(actor);
+    const seller = await this.coupons.sellerOf(actor, Permission.SELLER_CATALOG_MANAGE);
     const row = await this.ownRowOrThrow(seller.id, id);
     if (row.deletedAt) throw new AppError('NOT_FOUND', 404, { detail: 'Volume price not found' });
     if (row.updatedAt.toISOString() !== input.expectedUpdatedAt) {
@@ -254,7 +254,7 @@ export class VolumePriceService {
     input: PauseResumeVolumePriceInput = {},
     meta: RequestMeta = {},
   ): Promise<VolumePriceView> {
-    const seller = await this.coupons.sellerOf(actor);
+    const seller = await this.coupons.sellerOf(actor, Permission.SELLER_CATALOG_MANAGE);
     return this.setPaused(actor.accountId, seller.id, id, true, input.note, meta);
   }
 
@@ -264,13 +264,13 @@ export class VolumePriceService {
     input: PauseResumeVolumePriceInput = {},
     meta: RequestMeta = {},
   ): Promise<VolumePriceView> {
-    const seller = await this.coupons.sellerOf(actor);
+    const seller = await this.coupons.sellerOf(actor, Permission.SELLER_CATALOG_MANAGE);
     return this.setPaused(actor.accountId, seller.id, id, false, input.note, meta);
   }
 
   /** Soft delete (N1); the seller app offers undo through `restoreSeller` (G8). */
   async deleteSeller(actor: Actor, id: string, meta: RequestMeta = {}): Promise<VolumePriceView> {
-    const seller = await this.coupons.sellerOf(actor);
+    const seller = await this.coupons.sellerOf(actor, Permission.SELLER_CATALOG_MANAGE);
     const row = await this.ownRowOrThrow(seller.id, id);
     if (row.deletedAt) return this.viewOf(row);
     const now = new Date();
@@ -296,7 +296,7 @@ export class VolumePriceService {
   }
 
   async restoreSeller(actor: Actor, id: string, meta: RequestMeta = {}): Promise<VolumePriceView> {
-    const seller = await this.coupons.sellerOf(actor);
+    const seller = await this.coupons.sellerOf(actor, Permission.SELLER_CATALOG_MANAGE);
     const row = await this.ownRowOrThrow(seller.id, id);
     if (!row.deletedAt) return this.viewOf(row);
     let updated: Row;
@@ -329,7 +329,7 @@ export class VolumePriceService {
     actor: Actor,
     query: VolumeProductOptionQuery,
   ): Promise<VolumeProductOption[]> {
-    const seller = await this.coupons.sellerOf(actor);
+    const seller = await this.coupons.sellerOf(actor, Permission.SELLER_CATALOG_MANAGE);
     const pattern =
       query.q && query.q.length > 0 ? `%${query.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
     // The seller's live products without a live rule yet (one rule per product, VP1).

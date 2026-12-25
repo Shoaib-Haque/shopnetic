@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Permission, type Actor } from '@shopnetic/auth';
 import { Prisma } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
 
@@ -16,6 +17,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { localizedTitle, maskEmail } from './author-label.js';
 import { screenUserText } from '../common/text-screening.js';
 import { throwZodValidation } from './validation-helper.js';
+import { assertMemberCan, ownSellerWhere } from '../seller/acting-seller.js';
 
 @Injectable()
 export class QaService {
@@ -141,7 +143,7 @@ export class QaService {
     accountId: string,
     questionId: string,
     rawInput: unknown,
-    opts: { asSeller?: boolean; asStaff?: boolean } = {},
+    opts: { asSeller?: Actor; asStaff?: boolean } = {},
   ) {
     const parsed = createAnswerInputSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -163,7 +165,7 @@ export class QaService {
     if (opts.asStaff) {
       authorType = 'staff';
     } else if (opts.asSeller) {
-      await this.assertSellerOwnsProduct(accountId, question.productId);
+      await this.assertSellerOwnsProduct(opts.asSeller, question.productId);
       authorType = 'seller';
     } else {
       const delivered = await this.prisma.orderLine.findFirst({
@@ -224,22 +226,23 @@ export class QaService {
     };
   }
 
-  private async approvedSellerId(accountId: string): Promise<string> {
+  private async approvedSellerId(actor: Actor): Promise<string> {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId },
+      where: ownSellerWhere(actor),
       select: { id: true, status: true },
     });
     if (!seller || seller.status !== 'approved') {
       throw AppError.forbidden('FORBIDDEN', 'Approved seller account required');
     }
+    assertMemberCan(actor, seller.id, Permission.SELLER_MESSAGES_REPLY);
     return seller.id;
   }
 
-  private async resolveSellerProductIds(accountId: string): Promise<{
+  private async resolveSellerProductIds(actor: Actor): Promise<{
     sellerId: string;
     productIds: string[];
   }> {
-    const sellerId = await this.approvedSellerId(accountId);
+    const sellerId = await this.approvedSellerId(actor);
 
     const offers = await this.prisma.offer.findMany({
       where: { sellerId, deletedAt: null },
@@ -257,8 +260,8 @@ export class QaService {
     return { sellerId, productIds };
   }
 
-  private async assertSellerOwnsProduct(accountId: string, productId: string): Promise<string> {
-    const sellerId = await this.approvedSellerId(accountId);
+  private async assertSellerOwnsProduct(actor: Actor, productId: string): Promise<string> {
+    const sellerId = await this.approvedSellerId(actor);
     const variants = await this.prisma.variant.findMany({
       where: { productId },
       select: { id: true },
@@ -281,8 +284,8 @@ export class QaService {
    * Reviews of parcels this seller sold. The catalog is shared, so owning an offer on the product
    * is not enough: the review's order line must belong to one of the seller's sub-orders.
    */
-  async listSellerReviews(accountId: string, params: { status?: string; cursor?: string }) {
-    const sellerId = await this.approvedSellerId(accountId);
+  async listSellerReviews(actor: Actor, params: { status?: string; cursor?: string }) {
+    const sellerId = await this.approvedSellerId(actor);
     const take = 20;
     const answered =
       params.status === 'unanswered'
@@ -343,7 +346,7 @@ export class QaService {
     };
   }
 
-  async replyToReview(accountId: string, reviewId: string, rawInput: unknown) {
+  async replyToReview(actor: Actor, reviewId: string, rawInput: unknown) {
     const parsed = sellerReviewReplyInputSchema.safeParse(rawInput);
     if (!parsed.success) {
       throwZodValidation(parsed.error, parsed.error.issues[0]?.message ?? 'Invalid reply');
@@ -357,7 +360,7 @@ export class QaService {
       throw new AppError('NOT_FOUND', 404, { detail: 'Review not found' });
     }
 
-    const sellerId = await this.approvedSellerId(accountId);
+    const sellerId = await this.approvedSellerId(actor);
     const soldBy = review.orderLineId
       ? await this.prisma.orderLine.findUnique({
           where: { id: review.orderLineId },
@@ -404,8 +407,8 @@ export class QaService {
     };
   }
 
-  async listSellerQuestions(accountId: string, params: { cursor?: string }) {
-    const { productIds } = await this.resolveSellerProductIds(accountId);
+  async listSellerQuestions(actor: Actor, params: { cursor?: string }) {
+    const { productIds } = await this.resolveSellerProductIds(actor);
     if (productIds.length === 0) {
       return { items: [], nextCursor: null };
     }

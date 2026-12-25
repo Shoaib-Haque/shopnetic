@@ -40,6 +40,14 @@ export const Permission = {
   SELLER_SHIPMENTS_MANAGE: 'seller:shipments:manage',
   /** plan/51 DG-T22: files and licence keys of the shop's digital offers. */
   SELLER_DIGITAL_MANAGE: 'seller:digital:manage',
+  /** plan/53 SD-P5: offers, stock, proposals, CSV, warehouses and volume prices of the shop. */
+  SELLER_CATALOG_MANAGE: 'seller:catalog:manage',
+  /** plan/53 SD-P5: read the shop's balance, payouts and statements. */
+  SELLER_FINANCE_READ: 'seller:finance:read',
+  /** plan/53 SD-P5: edit the shop's policies. */
+  SELLER_POLICIES_MANAGE: 'seller:policies:manage',
+  /** plan/53 SD-P5: invite, change and remove members. The shop's owner only. */
+  SELLER_TEAM_MANAGE: 'seller:team:manage',
 
   // Trust & safety (staff, scope: global)
   REVIEW_MODERATE: 'review:moderate',
@@ -175,6 +183,12 @@ export function isStaffRole(role: string): role is Role {
   return (STAFF_ROLES as readonly string[]).includes(role);
 }
 
+/**
+ * Role name of a shop member's grant (plan/53 SD-T2). Not a system role: the grant is built from
+ * `seller.member` on every request, never stored in `identity.grant`.
+ */
+export const SELLER_MEMBER_GRANT_ROLE = 'SELLER_MEMBER';
+
 const P = Permission;
 
 const BUYER_PERMS: Permission[] = [
@@ -201,6 +215,10 @@ const SELLER_PERMS: Permission[] = [
   P.SELLER_CAMPAIGNS_JOIN,
   P.SELLER_SHIPMENTS_MANAGE,
   P.SELLER_DIGITAL_MANAGE,
+  P.SELLER_CATALOG_MANAGE,
+  P.SELLER_FINANCE_READ,
+  P.SELLER_POLICIES_MANAGE,
+  P.SELLER_TEAM_MANAGE,
 ];
 
 /** Nothing else: no catalog, no audit log (plan/42 section 5). */

@@ -49,6 +49,8 @@ raw-SQL migration.
 |--------|-----------|-------|
 | `seller` | account_id, legal_name, type, country, business_address (jsonb, warehouse address shape, nullable; `46` INV-D11), status (`draft/in_review/approved/suspended/offboarding/closed`), commission_override_bps, reserve_bps | Built. One per seller account. |
 | `shop` | seller_id, slug (unique), display_name, logo_url, banner_url, description, vacation_until, auto_accept_orders (bool default false) | Built. Public storefront and order acceptance preferences. |
+| `member` | seller_id, account_id, role, permissions[], invited_by, removed_at | Shop team (`53` SD-T37). One active row per account; the shop grant is built from it on every request. |
+| `member_invite` | seller_id, email, role, permissions[], token_hash, expires_at, accepted_at, cancelled_at | One open invite per shop and email, valid 7 days. |
 | `shop_policy` | shop_id, kind (`shipping/returns/cancellation/warranty`), body, version, effective_at | Versioned; feeds checkout & disputes. |
 | `kyc_document` | seller_id, kind, file_key, status, reviewed_by, reject_reason | |
 | `payout_account` | seller_id, provider_ref, last4, verification_status, verified_at | No raw bank numbers; provider tokenized. |

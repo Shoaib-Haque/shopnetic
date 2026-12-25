@@ -2,6 +2,7 @@ import {
   SELLER_ORDER_TAB_STATUSES,
   healthRatePct,
   type SellerHealthLevel,
+  type SellerMemberPermission,
 } from '@shopnetic/contracts';
 import { Prisma, type PrismaClient } from '@shopnetic/db';
 import type { NotificationDispatchJob } from '@shopnetic/events';
@@ -188,7 +189,7 @@ async function loadSales(
 
 /**
  * plan/53 SD4 (SD-D7, SD-P9): the Monday email to approved shops with a paid parcel last week or
- * something to do now. The event id holds the week, so a rerun never sends a second email; the
+ * something to do now, to the owner and the Managers (SD5). The event id holds the week, so a rerun never sends a second email; the
  * seller's own switch is checked by the notification dispatcher.
  */
 export async function sendSellerWeeklyDigests(deps: {
@@ -203,7 +204,19 @@ export async function sendSellerWeeklyDigests(deps: {
   const [sellers, sales, previous, tasks, health] = await Promise.all([
     prisma.seller.findMany({
       where: { status: 'approved', deletedAt: null },
-      select: { id: true, accountId: true },
+      select: {
+        id: true,
+        accountId: true,
+        members: {
+          // The email shows sales, so a Manager without the reports tick does not get it.
+          where: {
+            role: 'manager',
+            removedAt: null,
+            permissions: { has: 'seller.analytics:read' satisfies SellerMemberPermission },
+          },
+          select: { accountId: true },
+        },
+      },
       orderBy: { id: 'asc' },
     }),
     loadSales(prisma, from, to),
@@ -237,7 +250,7 @@ export async function sendSellerWeeklyDigests(deps: {
     await deps.dispatch({
       eventId,
       eventKey: 'seller.weekly_digest',
-      accountIds: [seller.accountId],
+      accountIds: [seller.accountId, ...seller.members.map((m) => m.accountId)],
       payload: {
         ...payload,
         _fallbackSubject: `Your Shopnetic week: ${weekText}`,

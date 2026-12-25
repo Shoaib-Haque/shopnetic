@@ -23,7 +23,7 @@ hashing at the LB, JWT auth on connect (+ periodic re-auth), namespaces + rooms.
 | Namespace | Rooms | Events pushed |
 |-----------|-------|---------------|
 | `/buyer` | `user:{id}` (order updates go to the buyer's own room; `order:{id}` rooms were removed 2026-11-26) | order/sub-order status change, shipment tracking event, refund update, price-drop on wishlist item, new message, notification-inbox badge |
-| `/seller` | `seller:{id}` | new sub-order, cancellation, return request, payout sent, low-stock alert, new message, dispute update, health-score change |
+| `/seller` | `seller:{id}` (account id; a shop member has their own room and gets chat events only, `53` SD-T44) | new sub-order, cancellation, return request, payout sent, low-stock alert, new message, dispute update, health-score change |
 | `/admin` | `staff:{id}`, `queue:{name}` | new report / moderation item, dispute assigned, queue depth, system alerts |
 | `/catalog` (optional, public) | `product:{id}` | live stock "only N left", price change on an open PDP, buy-box change |
 

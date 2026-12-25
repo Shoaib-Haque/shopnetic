@@ -224,8 +224,8 @@ The following specifications from `plan/gemini/comprehensive_architectural_bluep
    - *Current State*: No financial ledger or automated payout scheduler in `apps/seller`.
    - *Blueprint Specification*: Automated fund disbursement engine enforcing a mandatory rolling reserve hold (e.g. 14-day hold post-delivery confirmation) to absorb returns and chargebacks before releasing funds. Integration with payment gateway split-settlement rails (e.g. Stripe Connect Custom / Express).
 
-5. **[FLAGGED - Missing Implementation] Seller Staff Sub-Accounts & Scoped RBAC (Blueprint Entity 2.8)**:
-   - *Current State*: One `Account` maps 1:1 to one `Seller`.
+5. **[Building, `53` SD5/SD6] Seller Staff Sub-Accounts & Scoped RBAC (Blueprint Entity 2.8)**:
+   - *Current State*: Backend built 2026-12-25 (`53` SD-T37 to SD-T44): one owner and up to 10 members per shop, five roles with ticks. The team pages come with SD6. The roles below are the first idea; `53` SD-P5 replaces them.
    - *Blueprint Specification*: Multi-user delegation for merchant organizations. Store owners can invite sub-users with scoped seller roles (`Grant { role: 'SELLER_PACKER', scopeType: 'seller', scopeId: sellerId }`):
      - **Warehouse Packer**: Read orders, print packing slips, enter tracking numbers.
      - **Inventory Clerk**: Adjust stock allocations, receive shipments.

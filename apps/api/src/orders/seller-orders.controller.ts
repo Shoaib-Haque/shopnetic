@@ -133,7 +133,7 @@ export class SellerOrdersController {
     @Param('id', orderId) id: string,
     @Param('documentId', documentIdPipe) documentId: string,
   ): Promise<Envelope<DocumentDownload>> {
-    return ok(req, await this.documents.downloadForSeller(actor.accountId, id, documentId));
+    return ok(req, await this.documents.downloadForSeller(actor, id, documentId));
   }
 
   @Get('orders/:id/packing-slip')
@@ -145,7 +145,7 @@ export class SellerOrdersController {
     @Query('boxId', boxIdPipe) boxId: string | undefined,
     @Res() res: Response,
   ): Promise<void> {
-    const { pdf, filename } = await this.documents.packingSlipForSeller(actor.accountId, id, boxId);
+    const { pdf, filename } = await this.documents.packingSlipForSeller(actor, id, boxId);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('Cache-Control', 'no-store');

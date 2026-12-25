@@ -20,6 +20,7 @@ describe.skipIf(!scratch)('Seller traffic job (integration, plan/53 SD3)', () =>
   const owner = { a: randomUUID(), b: randomUUID() };
   const seller = { a: randomUUID(), b: randomUUID() };
   const visitors: string[] = [];
+  const team: string[] = [];
 
   const visitor = async (accountId?: string) => {
     const v = await prisma.recoVisitor.create({
@@ -125,14 +126,44 @@ describe.skipIf(!scratch)('Seller traffic job (integration, plan/53 SD3)', () =>
     await prisma.product.deleteMany({ where: { id: { in: Object.values(products) } } });
     await prisma.category.deleteMany({ where: { id: categoryId } });
     await prisma.seller.deleteMany({ where: { id: { in: Object.values(seller) } } });
-    await prisma.account.deleteMany({ where: { id: { in: Object.values(owner) } } });
+    await prisma.account.deleteMany({ where: { id: { in: [...Object.values(owner), ...team] } } });
     await prisma.$disconnect();
   });
 
-  it('counts views per shop, skips the owner, takes add-to-cart from the add event', async () => {
+  it('counts views per shop, skips the owner and members, takes add-to-cart from the add event', async () => {
     const v1 = await visitor();
     const v2 = await visitor();
     const ownerVisitor = await visitor(owner.a);
+    // plan/53 SD5: a member of shop A counts for shop B only; a former member is a shopper again.
+    const [member, former] = [randomUUID(), randomUUID()];
+    await prisma.sellerMember.createMany({
+      data: [
+        { accountId: member, removedAt: null },
+        { accountId: former, removedAt: new Date() },
+      ].map((m) => ({
+        ...m,
+        sellerId: seller.a,
+        role: 'catalog' as const,
+        permissions: ['seller:catalog:manage'],
+        invitedBy: owner.a,
+      })),
+    });
+    const memberVisitor = await visitor();
+    await prisma.account.createMany({
+      data: [member, former].map((id) => ({
+        id,
+        email: `sd5-${id}@sd3.test`,
+        plane: 'marketplace' as const,
+      })),
+    });
+    team.push(member, former);
+    await prisma.recoVisitor.update({
+      where: { id: memberVisitor },
+      data: { accountId: member },
+    });
+    await view(memberVisitor, randomUUID(), products.shared, '2032-05-19T08:30:00Z');
+    await added(seller.a, variants.shared, member, '2032-05-19T09:08:00Z');
+    await added(seller.a, variants.shared, former, '2032-05-19T09:09:00Z');
     const visit = randomUUID();
     await view(v1, visit, products.shared, '2032-05-19T08:00:00Z', 'search');
     await view(v1, visit, products.shared, '2032-05-19T08:05:00Z');
@@ -157,12 +188,12 @@ describe.skipIf(!scratch)('Seller traffic job (integration, plan/53 SD3)', () =>
       sessions: 3,
       visitors: 2,
       searchViews: 1,
-      addToCart: 2,
+      addToCart: 3,
     });
-    // Same product page: shop B gets the views too (also those of shop A's owner), own add only.
+    // Same product page: shop B gets the views too (also those of shop A's team), own add only.
     expect(await day(seller.b, products.shared, D19)).toMatchObject({
-      views: 5,
-      sessions: 4,
+      views: 6,
+      sessions: 5,
       addToCart: 1,
     });
     // Before shop B had an offer, and for its paused offer, nothing counts.

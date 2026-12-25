@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Actor } from '@shopnetic/auth';
+import { Permission, type Actor } from '@shopnetic/auth';
 import {
   SELLER_HEALTH_HISTORY_DAYS,
   SELLER_HEALTH_LIMITS,
@@ -12,6 +12,7 @@ import {
 } from '@shopnetic/contracts';
 import { AppError } from '../common/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { assertMemberCan, ownSellerWhere } from './acting-seller.js';
 
 interface DayRow {
   day: Date;
@@ -49,12 +50,15 @@ export class SellerHealthService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * The signed-in owner's seller. Suspended and offboarding sellers may read their health too
-   * (they need it to appeal, SD-D9). Sub-accounts move to the shared lookup in SD5 (SD-T1).
+   * The actor's shop. Suspended and offboarding sellers may read their health too (they need it to
+   * appeal, SD-D9). A member needs `permission`: reports to read, shop settings to appeal.
    */
-  async sellerIdOf(actor: Actor): Promise<string> {
+  async sellerIdOf(
+    actor: Actor,
+    permission: Permission = Permission.SELLER_ANALYTICS_READ,
+  ): Promise<string> {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actor.accountId },
+      where: ownSellerWhere(actor),
       select: { id: true, status: true, deletedAt: true },
     });
     if (
@@ -66,6 +70,7 @@ export class SellerHealthService {
         detail: 'Seller is not approved or not found',
       });
     }
+    assertMemberCan(actor, seller.id, permission);
     return seller.id;
   }
 

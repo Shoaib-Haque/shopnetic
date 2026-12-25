@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
+import type { Actor } from '@shopnetic/auth';
 import { OrderDocumentsService } from './order-documents.service.js';
+
+/** The shop's owner, found by owning the shop. */
+const asActor = (accountId: string): Actor => ({ accountId, plane: 'marketplace', grants: [] });
 
 function extractPdfText(pdf: Buffer): string {
   const latin = pdf.toString('latin1');
@@ -177,17 +181,17 @@ describe('OrderDocumentsService (plan/46 INV3)', () => {
     });
 
     // Other seller -> 404
-    await expect(service.downloadForSeller(randomUUID(), SUB_ISSUED, INV_ID)).rejects.toMatchObject(
-      {
-        status: 404,
-        code: 'DOCUMENT_NOT_FOUND',
-      },
-    );
+    await expect(
+      service.downloadForSeller(asActor(randomUUID()), SUB_ISSUED, INV_ID),
+    ).rejects.toMatchObject({
+      status: 404,
+      code: 'DOCUMENT_NOT_FOUND',
+    });
 
     // Seller success
-    await expect(service.downloadForSeller(sellerAccountId, SUB_ISSUED, INV_ID)).resolves.toEqual(
-      res,
-    );
+    await expect(
+      service.downloadForSeller(asActor(sellerAccountId), SUB_ISSUED, INV_ID),
+    ).resolves.toEqual(res);
 
     // Admin any
     await expect(service.downloadForAdmin(orderId, INV_ID)).resolves.toEqual(res);
@@ -236,7 +240,7 @@ describe('OrderDocumentsService (plan/46 INV3)', () => {
       },
     });
 
-    const unpacked = await service.packingSlipForSeller(sellerAccountId, SUB_ISSUED);
+    const unpacked = await service.packingSlipForSeller(asActor(sellerAccountId), SUB_ISSUED);
     expect(unpacked.filename).toBe('packing-slip-SN-261209-SLIP.pdf');
     expect(unpacked.pdf.subarray(0, 5).toString()).toBe('%PDF-');
     const unpackedText = extractPdfText(unpacked.pdf);
@@ -246,7 +250,10 @@ describe('OrderDocumentsService (plan/46 INV3)', () => {
 
     status = 'packed';
     parcels = [{ ...box, status: 'packed', parcelCode: 'PK-987654' }];
-    const { pdf, filename } = await service.packingSlipForSeller(sellerAccountId, SUB_ISSUED);
+    const { pdf, filename } = await service.packingSlipForSeller(
+      asActor(sellerAccountId),
+      SUB_ISSUED,
+    );
     expect(filename).toBe('packing-slip-PK-987654.pdf');
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     const text = extractPdfText(pdf);
@@ -262,11 +269,15 @@ describe('OrderDocumentsService (plan/46 INV3)', () => {
       lines: [{ qty: 1, orderLine: { titleSnapshot: { en: 'Blue Mug' } } }],
     };
     parcels = [{ ...box, status: 'packed', parcelCode: 'PK-987654' }, mug];
-    const slipOfTwo = await service.packingSlipForSeller(sellerAccountId, SUB_ISSUED, mug.id);
+    const slipOfTwo = await service.packingSlipForSeller(
+      asActor(sellerAccountId),
+      SUB_ISSUED,
+      mug.id,
+    );
     expect(extractPdfText(slipOfTwo.pdf)).toContain('Blue Mug');
     expect(extractPdfText(slipOfTwo.pdf)).not.toContain('Classic Cotton Tee');
     await expect(
-      service.packingSlipForSeller(sellerAccountId, SUB_ISSUED, randomUUID()),
+      service.packingSlipForSeller(asActor(sellerAccountId), SUB_ISSUED, randomUUID()),
     ).rejects.toMatchObject({ status: 404, code: 'PARCEL_NOT_FOUND' });
 
     status = 'cancelled';
@@ -276,7 +287,9 @@ describe('OrderDocumentsService (plan/46 INV3)', () => {
     });
 
     status = 'pending';
-    await expect(service.packingSlipForSeller(sellerAccountId, SUB_ISSUED)).rejects.toMatchObject({
+    await expect(
+      service.packingSlipForSeller(asActor(sellerAccountId), SUB_ISSUED),
+    ).rejects.toMatchObject({
       status: 409,
       code: 'PACKING_SLIP_NOT_AVAILABLE',
     });

@@ -19,7 +19,7 @@ export class SellerDisputesController {
 
   @Get()
   async list(@Req() req: Request, @CurrentActor() actor: Actor) {
-    return ok(req, await this.service.listSellerDisputes(actor.accountId));
+    return ok(req, await this.service.listSellerDisputes(actor));
   }
 
   @Post(':id/respond')
@@ -31,6 +31,6 @@ export class SellerDisputesController {
     @Param('id') id: string,
     @Body(respondDisputeBody) body: PostDisputeMessageInput,
   ) {
-    return ok(req, await this.service.respondToDispute(actor.accountId, id, body));
+    return ok(req, await this.service.respondToDispute(actor, id, body));
   }
 }

@@ -77,7 +77,7 @@ export class SellerHealthController {
     @Body() raw: unknown,
   ): Promise<Envelope<SellerAppealUploadUrlResponse>> {
     const body = sellerAppealUploadUrlRequestSchema.parse(raw);
-    const sellerId = await this.health.sellerIdOf(actor);
+    const sellerId = await this.health.sellerIdOf(actor, Permission.SHOP_MANAGE);
     return ok(req, await this.cases.appealUploadUrl(sellerId, body));
   }
 
@@ -91,7 +91,7 @@ export class SellerHealthController {
     @Body() raw: unknown,
   ): Promise<Envelope<SellerHealthStanding>> {
     const body = createSellerAppealRequestSchema.parse(raw);
-    const sellerId = await this.health.sellerIdOf(actor);
+    const sellerId = await this.health.sellerIdOf(actor, Permission.SHOP_MANAGE);
     return ok(req, await this.cases.createAppeal(sellerId, body, actor, requestMeta(req)));
   }
 }

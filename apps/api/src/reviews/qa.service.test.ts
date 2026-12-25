@@ -79,7 +79,7 @@ describe('QaService', () => {
   it('rejects seller reply containing external URLs', async () => {
     const { service } = makeService();
     await expect(
-      service.replyToReview(ACCT_ID, REV_ID, {
+      service.replyToReview({ accountId: ACCT_ID, plane: 'marketplace', grants: [] }, REV_ID, {
         response: 'Visit https://offsite.example.com for warranty.',
       }),
     ).rejects.toThrow(AppError);

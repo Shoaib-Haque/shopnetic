@@ -118,6 +118,16 @@ export const ErrorCode = {
 
   // Seller
   SELLER_NOT_FOUND: 'SELLER_NOT_FOUND',
+  /** plan/53 SD5: only the shop's owner may do this. */
+  SELLER_OWNER_ONLY: 'SELLER_OWNER_ONLY',
+  /** plan/53 SD-P6: 10 members and open invites per shop. */
+  TEAM_FULL: 'TEAM_FULL',
+  TEAM_ALREADY_MEMBER: 'TEAM_ALREADY_MEMBER',
+  TEAM_MEMBER_NOT_FOUND: 'TEAM_MEMBER_NOT_FOUND',
+  /** The signed-in account's email is not the invited one, or is not verified. */
+  TEAM_INVITE_WRONG_ACCOUNT: 'TEAM_INVITE_WRONG_ACCOUNT',
+  /** The account already owns a shop or is a member of one. */
+  TEAM_ACCOUNT_HAS_SHOP: 'TEAM_ACCOUNT_HAS_SHOP',
   SELLER_NOT_APPROVED: 'SELLER_NOT_APPROVED',
   SELLER_STATUS_TRANSITION_INVALID: 'SELLER_STATUS_TRANSITION_INVALID',
 

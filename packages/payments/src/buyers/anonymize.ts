@@ -114,6 +114,10 @@ export async function deleteBuyerMessagingFiles(
  */
 export async function clearBuyerData(tx: LedgerTx, accountId: string): Promise<ClearedCounts> {
   const now = new Date();
+  const account = await tx.account.findUniqueOrThrow({
+    where: { id: accountId },
+    select: { email: true },
+  });
   await tx.account.update({
     where: { id: accountId },
     data: {
@@ -183,6 +187,12 @@ export async function clearBuyerData(tx: LedgerTx, accountId: string): Promise<C
   // go with their visitor rows (cascade); orders stay, so bought-together pairs keep their count.
   await tx.recoVisitor.deleteMany({ where: { accountId } });
   await tx.recoAccountPref.deleteMany({ where: { accountId } });
+  // plan/53 SD5: the account leaves the shop it helped run; the invite kept its email address.
+  await tx.sellerMember.updateMany({
+    where: { accountId, removedAt: null },
+    data: { removedAt: now, removedBy: accountId },
+  });
+  await tx.sellerMemberInvite.deleteMany({ where: { email: account.email } });
   return {
     addresses: addresses.count,
     orders,

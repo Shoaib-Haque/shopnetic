@@ -55,6 +55,7 @@ import { generateDeliveryCode } from './delivery-code.service.js';
 import { makeCaseNumber } from '../reviews/case-number.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { generateReturnNumber } from './return-number.js';
+import { ownSellerWhere } from '../seller/acting-seller.js';
 
 const OPEN_DISPUTE_STATUSES = ['opened', 'seller_response_pending', 'under_review'] as const;
 const SELLER_COMING_STATUSES = ['approved', 'pickup_assigned', 'in_transit'] as const;
@@ -1728,7 +1729,7 @@ export class ReturnsService {
 
   private async sellerIdOf(actor: Actor): Promise<string> {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actor.accountId },
+      where: ownSellerWhere(actor),
       select: { id: true, status: true },
     });
     if (!seller) throw new AppError('SELLER_NOT_FOUND', 404, { detail: 'seller not found' });

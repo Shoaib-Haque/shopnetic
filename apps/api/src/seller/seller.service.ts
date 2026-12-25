@@ -1,8 +1,9 @@
 import { forwardRef, Inject, Injectable, Optional } from '@nestjs/common';
-import { Permission, Role, assertCan, type Actor } from '@shopnetic/auth';
+import { Permission, Role, SELLER_MEMBER_GRANT_ROLE, assertCan, type Actor } from '@shopnetic/auth';
 import {
   deriveStripePayoutStatus,
   REASON_REQUIRED_SELLER_STATUSES,
+  SELLER_MEMBER_PERMISSIONS,
   VALID_SELLER_STATUS_TRANSITIONS,
   type CreateSellerRequest,
   type RegisterSellerRequest,
@@ -34,6 +35,7 @@ import type { RequestMeta } from '../identity/identity.service.js';
 import { writeSellerOutbox } from './seller-outbox.js';
 import { BuyboxService } from '../inventory/buybox.service.js';
 import { applyHealthStatusChange } from './seller-health-status.js';
+import { ownSellerWhere } from './acting-seller.js';
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 100;
@@ -156,6 +158,23 @@ async function syncSellerGrant(
   }
 }
 
+/** plan/53 SD5: a closed shop has no team; its members are free to join or open another. */
+async function closeTeam(
+  tx: Prisma.TransactionClient,
+  sellerId: string,
+  by: string,
+  now: Date,
+): Promise<void> {
+  await tx.sellerMember.updateMany({
+    where: { sellerId, removedAt: null },
+    data: { removedAt: now, removedBy: by },
+  });
+  await tx.sellerMemberInvite.updateMany({
+    where: { sellerId, acceptedAt: null, cancelledAt: null },
+    data: { cancelledAt: now },
+  });
+}
+
 @Injectable()
 export class SellerService {
   private readonly record: ReturnType<typeof auditRecordFor>;
@@ -203,6 +222,48 @@ export class SellerService {
       select: { email: true },
     });
     return serializeSeller(seller, account?.email ?? null, this.isStripeEnabled());
+  }
+
+  /** The actor's shop with what they may do in it (plan/53 SD5); a member gets no owner-only data. */
+  async getForActor(actor: Actor): Promise<SellerWithShop | null> {
+    const member = actor.grants.find((g) => g.role === SELLER_MEMBER_GRANT_ROLE && g.scopeId);
+    if (!member?.scopeId) {
+      const own = await this.getByAccountId(actor.accountId);
+      return own
+        ? { ...own, access: { role: 'owner', permissions: [...SELLER_MEMBER_PERMISSIONS] } }
+        : null;
+    }
+    const [shop, row] = await Promise.all([
+      this.get(member.scopeId),
+      this.prisma.sellerMember.findFirst({
+        where: { accountId: actor.accountId, sellerId: member.scopeId, removedAt: null },
+        select: { role: true },
+      }),
+    ]);
+    if (!row) return null;
+    const { stripePayouts: _stripe, ...rest } = shop;
+    return {
+      ...rest,
+      accountEmail: null,
+      lastReviewNote: null,
+      commissionOverrideBps: null,
+      reserveBps: null,
+      access: {
+        role: row.role,
+        permissions: SELLER_MEMBER_PERMISSIONS.filter((p) => member.permissions.includes(p)),
+      },
+    };
+  }
+
+  /** SD-P6: a member of one shop cannot open their own. Locks the account against a parallel accept. */
+  private async assertNotMember(tx: Prisma.TransactionClient, accountId: string): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM identity.account WHERE id = ${accountId}::uuid FOR UPDATE`;
+    const member = await tx.sellerMember.count({ where: { accountId, removedAt: null } });
+    if (member > 0) {
+      throw new AppError('TEAM_ACCOUNT_HAS_SHOP', 409, {
+        detail: 'a member of a shop cannot open their own shop',
+      });
+    }
   }
 
   async getByShopSlug(slug: string): Promise<SellerWithShop | null> {
@@ -417,6 +478,7 @@ export class SellerService {
     }
 
     const created = await this.prisma.$transaction(async (tx) => {
+      await this.assertNotMember(tx, actor.accountId);
       const seller = await tx.seller.create({
         data: {
           accountId: actor.accountId,
@@ -484,6 +546,7 @@ export class SellerService {
     }
 
     const { created, updated } = await this.prisma.$transaction(async (tx) => {
+      await this.assertNotMember(tx, actor.accountId);
       // Step 1: Insert at draft
       const seller = await tx.seller.create({
         data: {
@@ -642,7 +705,7 @@ export class SellerService {
     meta: RequestMeta,
   ): Promise<SellerWithShop> {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actor.accountId },
+      where: ownSellerWhere(actor),
       include: { shop: true },
     });
     if (!seller || seller.deletedAt) {
@@ -686,11 +749,7 @@ export class SellerService {
       include: { shop: true },
     });
 
-    const account = await this.prisma.account.findUnique({
-      where: { id: actor.accountId },
-      select: { email: true },
-    });
-    return serializeSeller(refreshed, account?.email ?? null, this.isStripeEnabled());
+    return (await this.getForActor(actor)) ?? serializeSeller(refreshed);
   }
 
   /** plan/46 INV-D11: the seller sets their own business address (audited, edit guard). */
@@ -700,7 +759,7 @@ export class SellerService {
     meta: RequestMeta,
   ): Promise<SellerWithShop> {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actor.accountId },
+      where: ownSellerWhere(actor),
       include: { shop: true },
     });
     if (!seller || seller.deletedAt) {
@@ -728,11 +787,7 @@ export class SellerService {
       after: { businessAddress: refreshed.businessAddress },
     });
 
-    const account = await this.prisma.account.findUnique({
-      where: { id: actor.accountId },
-      select: { email: true },
-    });
-    return serializeSeller(refreshed, account?.email ?? null, this.isStripeEnabled());
+    return (await this.getForActor(actor)) ?? serializeSeller(refreshed);
   }
 
   async updateStatus(
@@ -793,6 +848,7 @@ export class SellerService {
       });
 
       await syncSellerGrant(tx, seller.accountId, seller.id, seller.status);
+      if (data.status === 'closed') await closeTeam(tx, seller.id, actor.accountId, now);
 
       const restoredVariants = await applyHealthStatusChange(tx, {
         sellerId: seller.id,

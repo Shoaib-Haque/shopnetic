@@ -219,6 +219,10 @@ this doc uses ✅ / — / ⚠️, see the legend at the top.)
 | `seller:campaigns:join` (own)                       | —     | yes    | —             | —       | —           |
 | `seller:shipments:manage` (own)                     | —     | yes    | —             | —       | —           |
 | `seller:digital:manage` (own)                       | —     | yes    | —             | —       | —           |
+| `seller:catalog:manage` (own)                       | —     | yes    | —             | —       | —           |
+| `seller:finance:read` (own)                         | —     | yes    | —             | —       | —           |
+| `seller:policies:manage` (own)                      | —     | yes    | —             | —       | —           |
+| `seller:team:manage` (own)                          | —     | yes    | —             | —       | —           |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `commission:configure`                              | —     | —      | —             | —       | yes         |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
@@ -377,6 +381,7 @@ Group 5: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-12-25 — `53` SD5: shop members (sub-accounts). A member is a marketplace account with a shop-scoped grant (`SELLER_MEMBER`) that is built from `seller.member` on every request, with the permissions the owner ticked; it is not a system role and has no row in `identity.grant`. Added `seller:catalog:manage`, `seller:finance:read`, `seller:policies:manage` and `seller:team:manage` (owner only) to the Seller role; the migration adds them to existing databases.
 - 2026-12-23 — `52` RC5: added `reco:manage` (`RECO_MANAGE`, Admin and Super Admin) and `reco:read` (`RECO_READ`, Service Admin, Admin, Super Admin) for the admin "Suggestions" page; seeded by `packages/db/prisma/seed.ts`.
 - 2026-12-22 — `51` DG1: added `seller:digital:manage` (Seller; files and keys of the shop's digital offers, only while staff allow the shop) and `digital:manage` (Admin, Super Admin; allow a shop, review digital offers, open checked files). Existing databases get them from `db:seed`; staff and sellers sign in again.
 - 2026-12-16 — `50` SH0: added `seller:shipments:manage` (Seller) and `shipping:labels:read` (Admin, Super Admin). Existing databases get them from `db:seed`. Nothing uses them until SH3 and SH4.

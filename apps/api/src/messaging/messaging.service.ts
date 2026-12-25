@@ -39,6 +39,7 @@ import { lineTitle } from '../orders/line-title.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
 import { StorageService } from '../storage/storage.service.js';
+import { ownSellerWhere } from '../seller/acting-seller.js';
 
 const shippingNameSchema = z.object({ fullName: z.string().optional() }).passthrough();
 const uuidSchema = z.string().uuid();
@@ -119,7 +120,7 @@ export class MessagingService {
       return sellerGrant.scopeId;
     }
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actor.accountId },
+      where: ownSellerWhere(actor),
       select: { id: true },
     });
     if (!seller) {
@@ -842,6 +843,22 @@ export class MessagingService {
     return { items, nextCursor, thread: threadSummary };
   }
 
+  /** Who gets live chat events for the shop: the owner and members who answer messages (SD5). */
+  private async shopChatAccounts(
+    db: Pick<Prisma.TransactionClient, 'sellerMember'>,
+    thread: Pick<ThreadWithMeta, 'sellerId' | 'seller'>,
+  ): Promise<string[]> {
+    const members = await db.sellerMember.findMany({
+      where: {
+        sellerId: thread.sellerId,
+        removedAt: null,
+        permissions: { has: Permission.SELLER_MESSAGES_REPLY },
+      },
+      select: { accountId: true },
+    });
+    return [thread.seller.accountId, ...members.map((m) => m.accountId)];
+  }
+
   private async refreshThreadMembersCache(thread: ThreadWithMeta): Promise<void> {
     if (!this.redis) return;
     const key = `messaging:thread:${thread.id}:members`;
@@ -849,7 +866,7 @@ export class MessagingService {
       await this.redis.client.sadd(
         key,
         `buyer:${thread.buyerAccountId}`,
-        `seller:${thread.seller.accountId}`,
+        ...(await this.shopChatAccounts(this.prisma, thread)).map((id) => `seller:${id}`),
       );
       await this.redis.client.expire(key, 3600);
     } catch {
@@ -916,6 +933,10 @@ export class MessagingService {
 
     // 2. Restriction (403 MESSAGING_RESTRICTED)
     await this.assertNotRestricted(actor.accountId, now);
+    // plan/53 SD5: a limit on the shop's owner also stops its members.
+    if (side === 'seller' && thread.seller.accountId !== actor.accountId) {
+      await this.assertNotRestricted(thread.seller.accountId, now);
+    }
 
     // 3. Lock (409 THREAD_LOCKED)
     if (thread.lockedAt !== null) {
@@ -1119,6 +1140,7 @@ export class MessagingService {
             recipientSide: side === 'buyer' ? 'seller' : 'buyer',
             buyerAccountId: thread.buyerAccountId,
             sellerAccountId: thread.seller.accountId,
+            sellerAccountIds: await this.shopChatAccounts(tx, thread),
             sellerId: thread.sellerId,
           },
         },
@@ -1216,6 +1238,7 @@ export class MessagingService {
             readerSide: side,
             buyerAccountId: thread.buyerAccountId,
             sellerAccountId: thread.seller.accountId,
+            sellerAccountIds: await this.shopChatAccounts(tx, thread),
             sellerId: thread.sellerId,
           },
         },

@@ -45,6 +45,6 @@ import { BuyerDeletionController } from './buyer-deletion.controller.js';
     StaffAccountsService,
     AddressService,
   ],
-  exports: [IdentityService, AddressService],
+  exports: [IdentityService, AddressService, MailService],
 })
 export class IdentityModule {}

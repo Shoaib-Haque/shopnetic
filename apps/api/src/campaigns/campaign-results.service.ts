@@ -18,6 +18,7 @@ import { Prisma, type PlatformCampaign } from '@shopnetic/db';
 import { AppError } from '../common/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { campaignNotFound } from './campaign-store.js';
+import { ownSellerWhere } from '../seller/acting-seller.js';
 
 function formatMoneyDecimal(minor: bigint): string {
   const neg = minor < 0n;
@@ -75,7 +76,7 @@ export class CampaignResultsService {
 
   private async sellerIdFor(actor: Actor): Promise<string> {
     const seller = await this.prisma.seller.findUnique({
-      where: { accountId: actor.accountId },
+      where: ownSellerWhere(actor),
       select: { id: true, status: true, deletedAt: true },
     });
     if (!seller || seller.deletedAt || seller.status !== 'approved') {

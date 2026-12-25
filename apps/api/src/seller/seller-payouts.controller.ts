@@ -10,6 +10,7 @@ import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { ok } from '../common/envelope.js';
 import { SellerPayoutsService } from './seller-payouts.service.js';
+import { assertSellerOwner } from './acting-seller.js';
 
 @Controller('seller/v1/payouts/stripe')
 @UseGuards(AuthGuard)
@@ -22,6 +23,7 @@ export class SellerPayoutsController {
     @CurrentActor() actor: Actor,
     @Query('refresh') refresh?: string,
   ): Promise<{ data: SellerStripePayouts; meta: { requestId: string } }> {
+    assertSellerOwner(actor);
     const shouldRefresh = refresh === '1' || refresh === 'true';
     const data = await this.payouts.getStatus(actor.accountId, shouldRefresh);
     return ok(req, data);
@@ -34,6 +36,7 @@ export class SellerPayoutsController {
     @CurrentActor() actor: Actor,
     @Body() rawBody?: unknown,
   ): Promise<{ data: SellerPayoutLinkResponse; meta: { requestId: string } }> {
+    assertSellerOwner(actor);
     const body = sellerPayoutLinkRequestSchema.parse(rawBody ?? {});
     const data = await this.payouts.createLink(actor.accountId, body.locale);
     return ok(req, data);

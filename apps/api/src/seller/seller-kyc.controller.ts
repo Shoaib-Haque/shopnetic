@@ -19,6 +19,7 @@ import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { ok } from '../common/envelope.js';
 import { requestMeta as meta } from '../common/request-meta.js';
 import { AppError } from '../common/app-error.js';
+import { assertSellerOwner } from './acting-seller.js';
 
 const uploadUrlBody = new ZodBodyPipe(kycUploadUrlRequestSchema);
 const submitDocBody = new ZodBodyPipe(kycSubmitRequestSchema);
@@ -41,7 +42,9 @@ export class SellerKycController {
     private readonly prisma: PrismaService,
   ) {}
 
+  /** The owner's shop: identity papers are not shared with members (SD-D3). */
   private async resolveSellerId(actor: Actor): Promise<string> {
+    assertSellerOwner(actor);
     const seller = await this.prisma.seller.findUnique({
       where: { accountId: actor.accountId },
     });
