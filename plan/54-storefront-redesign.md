@@ -1,6 +1,6 @@
 # 54 — Storefront redesign ("aisles")
 
-Status: **Direction decided 2026-12-25, nothing built.** Owner decisions SR-D1 to SR-D11 are taken.
+Status: **Direction decided 2026-12-25, nothing built.** Owner decisions SR-D1 to SR-D17 are taken.
 The proposals in section 5 still need the owner's OK, except SR-P2 (accepted as part of SR-D5).
 Build starts after the fraud engine and before launch (SR-D4).
 Replaces the look defined in `40` (Phase 14.5) once built; `40` stays the record of today's look.
@@ -73,6 +73,12 @@ figures, delivery dates and "free returns for 30 days" in it are made up.
 | SR-D9 | **Staff fill the aisles, with automatic backup.** Staff pick a headline and three products per aisle; if nothing is picked or an item sells out, best sellers fill in. |
 | SR-D10 | **Five aisles plus an "All departments" link.** Staff choose which five. |
 | SR-D11 | **A wishlist is built with the redesign** (heart on tiles and PDP, wishlist page). It was planned for after launch (`21` Phase 3); `40` D3 had left it out. |
+| SR-D12 | **Sellers can upload product photos, before the redesign starts** (SR-T18). The JPEG fix and the small-photo warning go with it. |
+| SR-D13 | **ZIP code for visitors.** A "Deliver to" ZIP code in the header, remembered on the device. PDP and cart show the delivery date and shipping cost without signing in (SR-T19). |
+| SR-D14 | **Better tiles:** colour dots, and a second photo on hover or swipe (SR-T20). |
+| SR-D15 | **Rating filter ("4 stars and up"), sort by rating, and one viewer for all review photos** of a product (SR-T21). |
+| SR-D16 | **Size guide plus fit votes.** A size table next to the size buttons; reviews ask "runs small, true to size, runs large" and the PDP shows the result (SR-T22). |
+| SR-D17 | **Apple Pay and Google Pay: test first, then decide** (SR-T23). Until then cards only (`44` SP-D4). |
 
 ## 4. Open questions for the owner
 
@@ -82,7 +88,7 @@ SR-Q1 to SR-Q6 were answered on 2026-12-25 (SR-D3 to SR-D7). Still open:
 | --- | --- | --- |
 | SR-Q7 | Which tool removes backgrounds: a paid service (cost per picture) or a model on our own server? | Before SR9 |
 | SR-Q8 | Is the removal on by default, with the seller able to turn it off per picture, or does the seller ask for it? | Before SR9 |
-| SR-Q9 | Wishlist: does it work for guests too, and are they asked to sign in later? | Before SR4 design |
+| SR-Q9 | Wishlist: does it work for guests too, and are they asked to sign in later? (Baymard 2026: 89 % of shops do not let guests save; it advises to allow it.) | Before SR4 design |
 | SR-Q10 | Wishlist: are price-drop and back-in-stock alerts part of it (`29` describes them), or later? | Before SR4 design |
 
 ## 5. Proposals
@@ -121,6 +127,22 @@ the code. The rest:
 | Letters that widen on hover | **No.** Changing letter width moves the text around it and works against the CLS limit (C5) and the steady tile grid (SR-T14). |
 | Aisles ordered per buyer | **No.** Staff choose the five aisles and their order (SR-D9, SR-D10); a home page per buyer also cannot be cached as one page. Personal rails exist (`52`). |
 | Phone vibration on taps | **No.** Not supported by Safari on iPhone, so most phone buyers in the US would never feel it. |
+
+### Checked against outside research (2026-12-25)
+
+Sources: Baymard's public articles on product page, navigation, product lists, mobile, apparel and cart
+abandonment (2025 and 2026, free parts only), and Stripe's figures on wallets (its own data).
+
+| Finding | Outcome |
+| --- | --- |
+| Extra costs are the top reason to leave checkout (40 %) | SR-D13 |
+| 73 % of mobile shops do not show all colours in lists; 80 % show too few pictures | SR-D14 |
+| 51 % miss one of the five main filters; 57 to 63 % do not let buyers go through review photos | SR-D15 |
+| 82 % of clothing shops give too little size information | SR-D16 |
+| Forced sign-up stops 18 % of buyers | Stays as decided (`22` Q4: no guest checkout); keep sign-up short in SR7 |
+| Price per unit (81 % miss it) | Not chosen by the owner; possible later |
+| Gift options on the PDP (78 % miss it) | Not planned; gift wrap needs seller work |
+| Say where you are in the menu (94 to 96 % do not) | Covered by the department colour; also mark it in the mobile menu (SR1) |
 
 ## 6. Main risk: real sellers' photos
 
@@ -222,23 +244,57 @@ be settled before any public use.
      SR0 cannot test the photo tile.
   3. The 5,000+ products reuse 214 base products, so each photo comes back about 24 times. Pick
      different products for the aisles and for screenshots.
+- **SR-T18 Seller product photos (SR-D12, gap found 2026-12-25).** Only staff can upload product photos
+  today: `POST /media/upload-url` needs `product:manage`, and the seller's proposal form has no photo
+  field, although `05` section 3 says a proposal has images. To build:
+  1. Photo upload in the seller's proposal form, only for the shop's own proposals (members need the
+     catalog permission, `53`). The photos pass today's checks and go live with the approved product.
+  2. **JPEG copy:** `image-variant-generator.ts` turns transparent parts black in the JPEG files
+     (AVIF and WebP keep them). Use white, in `apps/workers` and `apps/api`, and remake the JPEG files
+     of existing cutouts.
+  3. **Small-photo warning** in the seller and admin forms: a warning, not a block. Proposal: the
+     shorter side under 1000 px.
+  The seller tile preview (SR-P12) joins this form in SR7.
+- **SR-T19 ZIP code (SR-D13).** Today `pdp-delivery-date.tsx` asks visitors to sign in, and
+  `/api/shipping/estimate` uses the saved address and returns days only. Needed: an estimate by ZIP
+  code with days and cost from the zones of `50`, with a rate limit; the ZIP code in a cookie; a
+  signed-in buyer's default address wins. The cost is shown as an estimate, because it can depend on
+  the rest of the cart. Pages stay cached: the ZIP part loads on its own. SR1 header, SR3 PDP, SR5 cart.
+- **SR-T20 Tiles (SR-D14).** The search document needs the colour values (hex) and a second picture;
+  one reindex together with SR-T3 and SR-T4. At most five dots, then "+3". The second picture loads
+  only on hover or swipe, so the list does not get heavier. Built in SR2.
+- **SR-T21 Ratings (SR-D15).** `searchSortBySchema` has no rating sort and the request has no rating
+  filter; the document already has the rating. Products with few reviews must not win the sort, so it
+  needs a minimum count or a weighted rating. Review photos open one by one today
+  (`pdp-reviews-section.tsx`); the viewer gets next, previous and swipe across all reviews. SR2, SR3.
+- **SR-T22 Size help (SR-D16).** Nothing is built. Size tables per category, with a brand's own table
+  on top, in inches and centimetres, edited by staff. The fit vote is an optional review field, asked
+  only for categories with a size table and shown from five votes. Needs a migration. Own batch SRS.
+- **SR-T23 Wallet payments (SR-D17).** An order places one manual card hold per shop. The test: can
+  one Apple Pay or Google Pay approval cover several holds, partial capture, and a refund, with one
+  shop and with three? Also needs HTTPS and a registered domain. Stripe test mode, no storefront code.
+  Result and size of the work go to the owner.
+- **SR-T24 Clothes on a person.** Baymard advises to show clothing on a person, not only as a cutout.
+  The photo tile (SR-P2) must look as good as the cutout tile for Style; SR0 checks it.
 
 ## 9. Batches (draft)
 
 | Batch | Contents | Done when |
 | --- | --- | --- |
-| **SR0** Proof | Seed: large photo first, ordinary photos added (SR-T17); photo tile and PDP with ordinary photos in the mockup; hard cases (white item, red on orange, long title, no photo); speed measured on today's store | Owner says the look holds with real photos. **If not, stop here.** |
+| **SRU** Seller photos | Photo upload in the seller's proposal form, JPEG fix, small-photo warning (SR-T18). Comes before SR0 | A seller's proposal with photos is approved by staff and shows on the PDP; wrong type, too large and offline checked |
+| **SR0** Proof | Seed: large photo first, ordinary photos added (SR-T17); photo tile and PDP with ordinary photos in the mockup; hard cases (white item, red on orange, long title, no photo); speed measured on today's store; Apple Pay test (SR-T23) | Owner says the look holds with real photos. **If not, stop here.** |
 | **SR1** Foundations | Tokens (teal links, ink buttons), one spacing, type and motion scale (SR-T14), font, today's logo, department colour (SR-T3), buttons, price, both tiles, header, footer, search panel, the switch (SR-P8) | Admin and seller screenshots unchanged |
 | **SR2** Home and lists | Aisles, admin screen for them, campaign aisle (SR-T10, SR-T11), "All departments", filter design round, sale strip, tile grid, department, search, brand and shop pages, quick-add (SR-T4) | Filters, slots and rails all still there |
 | **SR3** Product page | Stage, zoom, options, seller choice, trust block (SR-P13), bought together, reviews, Q&A, sticky buy bar | Every product type in section 7 checked |
 | **SR4** Wishlist | Data, API, heart on tiles and PDP, wishlist page (SR-D11, SR-T12) | SR-Q9 and SR-Q10 answered; group D passes |
+| **SRS** Size help | Size tables with admin screen, fit question in reviews, both on the PDP (SR-T22). After SR3 | A size table and a fit result show on a shoe and a shirt, nothing on a lamp |
 | **SR5** Cart and checkout | Drawer, cart by parcel, checkout, confirmation | Full test purchase per payment type |
 | **SR6** Campaigns | Flash sale and event pages, countdown, reminders | Before, during, after and sold out checked |
 | **SR7** Account and the rest | Orders, returns, messages, wallet, points, downloads, sign-in, empty and error pages, emails, link previews, icon (SR-P14), seller tile preview (SR-P12) | No page left in the old look |
 | **SR8** Switch over | Speed, screen reader, Firefox and Safari pass, then remove the old look and the switch | Section 10 passes on review |
 | **SR9** Background removal | Automatic removal at upload (SR-D5), preview for the seller, keep the original, seller can refuse | SR-Q7 and SR-Q8 answered; bad cutouts fall back to the photo tile |
 
-SR1 to SR7 must be finished before the switch is turned on for buyers. SR9 does not hold up launch
+SR1 to SR7 and SRS must be finished before the switch is turned on for buyers. SR9 does not hold up launch
 unless the owner says so: the photo tile covers every product without it.
 
 ## 10. UI Tests Specification
@@ -271,6 +327,12 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | B5 | Cart with three shops | Three parcels, each with its own delivery date |
 | B6 | Buy as guest and as buyer with coupon, points and saved card | Order placed; totals match the old look |
 | B7 | "Lowest price in 30 days" (SR-P16): price just dropped; never changed; offer 10 days old; other seller picked | Shown only in the first case, and follows the picked seller |
+
+| B8 | Visitor types a ZIP code, then an unknown one, then signs in with a saved address (SR-D13) | Date and cost on PDP and cart; clear message; the address wins |
+| B9 | Tile with one, five and eight colours; second photo on mouse and touch | Dots right, "+3" for the rest, no jump |
+| B10 | Filter "4 stars and up", sort by rating | Only 4.0 or more; one 5-star review does not beat many good ones |
+| B11 | Open a review photo and go through all | Every buyer photo in one viewer, keyboard and swipe work |
+| B12 | Size guide on a shoe; product with 4 and with 5 fit votes | Table opens next to the sizes; the fit result shows only from 5 votes |
 
 ### Group C: Accessibility and speed
 
@@ -321,3 +383,6 @@ it can run at any time, even before SD3–SD6; SR1 waits for the fraud engine.
   kept for after launch, three turned down with the reason (section 5).
 - 2026-12-25 — Scale seed photos checked for the new look (owner asked): SR-T17 added, SR0 starts with the
   two seed changes.
+- 2026-12-25 — Owner OK for seller photo upload before the redesign: SR-D12, SR-T18 and batch SRU added.
+- 2026-12-25 — Plan checked against outside research; owner decisions SR-D13 to SR-D17 (ZIP code for
+  visitors, tiles, ratings, size help, wallet test), SR-T19 to SR-T24, batch SRS, tests B8 to B12.
