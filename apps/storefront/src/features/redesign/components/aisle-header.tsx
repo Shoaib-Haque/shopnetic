@@ -1,17 +1,11 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { ShoppingBag } from 'lucide-react';
-import {
-  fetchCategoryCounts,
-  fetchDepartmentTiles,
-  fetchPublicCampaigns,
-  type CategoryItem,
-} from '@/features/catalog/api';
+import { fetchPublicCampaigns, type CategoryItem } from '@/features/catalog/api';
 import { serverEnv } from '@/config/server-env';
 import { AccountMenu } from '@/features/header/components/account-menu';
 import { BuyerNotificationBell } from '@/features/header/components/buyer-notification-bell';
-import { curatedRoots } from '@/config/nav';
-import { buildDepartmentMenu } from '../department-menu';
+import { loadDepartmentMenu } from '../load-department-menu';
 import { AisleMobileMenu } from './aisle-mobile-menu';
 import { AisleNav } from './aisle-nav';
 import { AisleSearchDialog } from './aisle-search-dialog';
@@ -33,19 +27,10 @@ interface AisleHeaderProps {
  */
 export async function AisleHeader({ categories, locale }: AisleHeaderProps) {
   const t = await getTranslations('common');
-  const featured = curatedRoots(categories.filter((c) => !c.parentId)).map((c) => c.slug);
-  const [counts, tiles, campaigns] = await Promise.all([
-    fetchCategoryCounts(),
-    fetchDepartmentTiles(featured),
+  const [menu, campaigns] = await Promise.all([
+    loadDepartmentMenu(categories, locale),
     fetchPublicCampaigns().catch(() => []),
   ]);
-  const images = Object.fromEntries(
-    (tiles ?? []).map((tile) => [
-      tile.departmentSlug,
-      tile.subCategories.find((s) => s.imageUrl)?.imageUrl ?? null,
-    ]),
-  );
-  const menu = buildDepartmentMenu(categories, counts, images, locale);
   const scopes = [...menu.featured, ...menu.more].map(({ slug, name, token }) => ({
     slug,
     name,

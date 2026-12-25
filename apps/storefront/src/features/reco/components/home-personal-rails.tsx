@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { RECO_EXCLUDE_MAX } from '@shopnetic/contracts';
 import { cn } from '@shopnetic/ui';
 import { Container } from '@/components/layout/container';
@@ -12,6 +13,8 @@ interface HomePersonalRailsProps {
   exclude: readonly string[];
   /** This band sits on the tonal background when the bands above leave it there. */
   tonal: boolean;
+  /** The redesign (plan/54): full-width rows without a band. */
+  aisles?: boolean;
 }
 
 /**
@@ -21,7 +24,12 @@ interface HomePersonalRailsProps {
  * buyer (RC-T67). No history, the switch off or a failure → no band at all; a skeleton only for a
  * signed-in buyer, who usually has some.
  */
-export function HomePersonalRails({ locale, exclude, tonal }: HomePersonalRailsProps) {
+export function HomePersonalRails({
+  locale,
+  exclude,
+  tonal,
+  aisles = false,
+}: HomePersonalRailsProps) {
   const session = useSession();
   const ids = [...new Set(exclude)].slice(0, RECO_EXCLUDE_MAX);
   return (
@@ -30,12 +38,17 @@ export function HomePersonalRails({ locale, exclude, tonal }: HomePersonalRailsP
       locale={locale}
       variant="band"
       skeleton={session.status === 'user'}
-      className="space-y-10"
-      wrap={(content) => (
-        <section className={cn('py-6 sm:py-8', tonal && 'bg-band')}>
-          <Container>{content}</Container>
-        </section>
-      )}
+      aisles={aisles}
+      {...(aisles
+        ? {}
+        : {
+            className: 'space-y-10',
+            wrap: (content: ReactNode) => (
+              <section className={cn('py-6 sm:py-8', tonal && 'bg-band')}>
+                <Container>{content}</Container>
+              </section>
+            ),
+          })}
     />
   );
 }

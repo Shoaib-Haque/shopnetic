@@ -16,8 +16,7 @@ export async function ServerRecoRails({ rails, surface, locale }: ServerRecoRail
   const [t, tc, aisles] = await Promise.all([
     getTranslations('common.reco.rails'),
     getTranslations('common.carousel'),
-    // The product page keeps its cards until SRR-3 (plan/54).
-    surface === 'pdp' ? false : isAislesEnabled(),
+    isAislesEnabled(),
   ]);
   return (
     <>

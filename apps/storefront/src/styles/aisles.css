@@ -912,13 +912,13 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   gap: 16px;
   padding: 36px var(--gut) 72px;
 }
-.aisle-list .aisle-row-head {
+:is(.aisle-list, .aisle-inset) .aisle-row-head {
   padding-inline: 0;
 }
 .aisle-list .aisle-row .aisle-h2 {
   font-size: 1.5rem;
 }
-.aisle-list .aisle-rail-gap {
+:is(.aisle-list, .aisle-inset) .aisle-rail-gap {
   padding-inline: 0;
   scroll-padding-inline: 0;
 }
@@ -938,6 +938,102 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   border: 0;
   border-radius: var(--aisle-rad);
   box-shadow: none !important;
+}
+
+/* "Shop by department" on the home page */
+.aisle-deps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--aisle-gap);
+  padding-inline: var(--gut);
+}
+.aisle-deps li {
+  display: grid;
+  min-width: 0;
+}
+.aisle-deps a {
+  background: var(--a, var(--mist));
+  color: var(--on);
+  border-radius: var(--aisle-rad);
+  display: flex;
+  flex-direction: column;
+  min-height: 210px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 18px;
+}
+.aisle-deps a.plain {
+  color: var(--ink);
+}
+.aisle-deps a:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.aisle-deps img {
+  height: 110px;
+  width: 100%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  transition: transform 0.5s var(--aisle-ease);
+}
+.aisle-deps a:hover img {
+  transform: scale(1.1) rotate(-3deg);
+}
+.aisle-deps b {
+  margin-top: auto;
+  font-stretch: 108%;
+  font-weight: 700;
+  font-size: 1.1rem;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.aisle-deps small {
+  font-size: 0.88rem;
+  margin-top: 4px;
+}
+
+/* "Sell on Shopnetic" */
+.aisle-sell {
+  background: var(--mist);
+  margin: clamp(56px, 8vw, 104px) 0 -48px;
+  padding: clamp(36px, 5vw, 64px) var(--gut);
+  display: grid;
+  grid-template-columns: 1.2fr 1.2fr auto;
+  gap: 28px 56px;
+  align-items: center;
+}
+.aisle-sell li {
+  padding: 9px 0;
+  font-weight: 560;
+}
+.aisle-sell li + li {
+  border-top: 1px solid var(--line);
+}
+
+/* "Product details" */
+.aisle-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(28px, 5vw, 88px);
+}
+.aisle-details div {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.aisle-details dt {
+  color: var(--soft);
+}
+.aisle-details dd {
+  font-weight: 560;
+  min-width: 0;
 }
 
 /* Night flash sale strip */
@@ -1020,8 +1116,23 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
 }
 
 /* Footer */
+/* 48px above the footer on every page; the home page's last section closes that gap. */
+.aisle-totop {
+  margin-top: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  background: var(--mist);
+  color: var(--ink);
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+.aisle-totop:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .aisle-footer {
-  margin-top: clamp(64px, 9vw, 112px);
   background: var(--night);
   color: #fff;
   padding: 56px var(--gut) 40px;
@@ -1179,6 +1290,30 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
     --aisle-hh: 174px;
     --aisle-gap: 8px;
     --aisle-rad: 14px;
+  }
+  .aisle-deps {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 40vw;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .aisle-deps a {
+    min-height: 185px;
+    padding: 14px;
+  }
+  .aisle-deps img {
+    height: 90px;
+  }
+  .aisle-sell,
+  .aisle-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aisle-sell .aisle-btn {
+    justify-self: start;
+  }
+  .aisle-details div {
+    grid-template-columns: 110px 1fr;
   }
   .aisle-quilt-gap {
     grid-template-columns: 1fr 1fr;

@@ -17,6 +17,8 @@ interface ClientRecoRailsProps {
   /** Wraps the rails (spacing), only when there are rails. */
   className?: string;
   variant?: 'card' | 'band';
+  /** The redesign (plan/54): rows of colour tiles. */
+  aisles?: boolean;
   /** Puts the rails (or the skeleton) in a frame that must not show when there are none (home band). */
   wrap?: (content: ReactNode) => ReactNode;
 }
@@ -33,6 +35,7 @@ export function ClientRecoRails({
   action,
   className,
   variant = 'card',
+  aisles = false,
   wrap = (content) => content,
 }: ClientRecoRailsProps) {
   const t = useTranslations('common.reco.rails');
@@ -53,7 +56,7 @@ export function ClientRecoRails({
   }, [key]);
 
   // A changed query keeps the old rails on screen until the new answer (no flash of a skeleton).
-  if (!state) return skeleton ? wrap(<RailSkeleton label={t('loading')} />) : null;
+  if (!state) return skeleton ? wrap(<RailSkeleton label={t('loading')} aisles={aisles} />) : null;
   if (state.rails.length === 0) return null;
   return wrap(
     <div className={className}>
@@ -69,6 +72,7 @@ export function ClientRecoRails({
             next: tc('next'),
           }}
           variant={variant}
+          aisles={aisles}
           {...(action ? { action } : {})}
         />
       ))}

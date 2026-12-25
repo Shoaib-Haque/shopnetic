@@ -17,6 +17,8 @@ const SERVER_PDP_RAILS: RecoRail[] = [
 interface PdpSuggestionsProps {
   productId: string;
   locale: string;
+  /** The redesign (plan/54). */
+  aisles?: boolean;
   /** This page's buy box offer, for "Add both to cart"; absent when nothing can be bought. */
   buyBox?: { offerId: string; priceMinor: number; currency: string } | undefined;
 }
@@ -28,7 +30,12 @@ interface PdpSuggestionsProps {
  * viewed load in the browser, since they need the buyer (delivery address, account history).
  * Recently viewed leaves out what the rails above already show (RC-T23).
  */
-export async function PdpSuggestions({ productId, locale, buyBox }: PdpSuggestionsProps) {
+export async function PdpSuggestions({
+  productId,
+  locale,
+  aisles = false,
+  buyBox,
+}: PdpSuggestionsProps) {
   const rails = await fetchRecoRails({ surface: 'pdp', productId, rails: SERVER_PDP_RAILS });
   const together = rails.find((r) => r.rail === 'bought_together');
   const rest = rails.filter((r) => r.rail !== 'bought_together');
@@ -63,6 +70,7 @@ export async function PdpSuggestions({ productId, locale, buyBox }: PdpSuggestio
           ...(shown.length > 0 ? { exclude: shown } : {}),
         }}
         locale={locale}
+        aisles={aisles}
       />
     </div>
   );

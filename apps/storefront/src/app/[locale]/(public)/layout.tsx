@@ -25,7 +25,7 @@ export default async function PublicLayout({
         <div id="main" tabIndex={-1} className="flex-1 outline-none">
           {children}
         </div>
-        <AisleFooter locale={locale} />
+        <AisleFooter locale={locale} categories={categories} />
       </div>
     );
   }

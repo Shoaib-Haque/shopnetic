@@ -23,6 +23,7 @@ export const CLIENT_MESSAGE_PATHS = [
   'common.reco.together',
   'common.reco.compare',
   'common.paymentMethods',
+  'common.breadcrumb',
   'common.carousel',
   'common.errorTitle',
   'common.errorBody',

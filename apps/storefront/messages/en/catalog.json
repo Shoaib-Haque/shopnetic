@@ -157,7 +157,11 @@
       },
       "warrantyMonths": "{months, plural, one {# month seller warranty} other {# months seller warranty}}",
       "sellerReturnNote": "Note from the seller: {note}",
-      "shopPolicies": "Shop policies"
+      "shopPolicies": "Shop policies",
+      "viewFullSize": "View full size",
+      "zoomHint": "Point to look closer, click for full size",
+      "productVideo": "Product video",
+      "department": "Department"
     },
     "messaging": {
       "messageSeller": "Message seller",
@@ -225,7 +229,17 @@
       "departmentsTitle": "Shop by department",
       "sellPointShop": "Your own shop page",
       "sellPointOffers": "Manage offers and stock",
-      "sellPointOrders": "Track orders in one place"
+      "sellPointOrders": "Track orders in one place",
+      "pickedByTeam": "Picked by our team",
+      "emptyFallbackTitle": "Good things, all over the shop",
+      "shopsTitle": "Shops worth a visit",
+      "shopsBody": "Every order comes from an independent seller you can message directly.",
+      "shopNote": "Independent seller with direct buyer messaging.",
+      "shopVisit": "Visit the shop",
+      "flashAll": "See every deal",
+      "flashLabel": "Flash sale products",
+      "bannerFallback": "Featured deal",
+      "bannerCta": "Explore"
     },
     "card": {
       "outOfStock": "Out of stock",

@@ -90,7 +90,15 @@
       "terms": "Conditions of use",
       "comingSoon": "coming soon",
       "legal": "Legal",
-      "suggestions": "Suggestions and your history"
+      "suggestions": "Suggestions and your history",
+      "departments": "All departments",
+      "accountTitle": "Your account",
+      "orders": "Orders",
+      "wishlist": "Wishlist",
+      "wallet": "Wallet",
+      "points": "Points",
+      "messages": "Messages",
+      "cart": "Cart"
     },
     "breadcrumb": "Breadcrumb",
     "notFoundHome": "Go to the home page",

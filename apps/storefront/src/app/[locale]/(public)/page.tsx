@@ -26,6 +26,7 @@ import { ProductRail } from '@/features/catalog/components/product-rail';
 import { HomePersonalRails } from '@/features/reco/components/home-personal-rails';
 import { DepartmentTiles, fallbackTiles } from '@/features/home/components/department-tiles';
 import { Container } from '@/components/layout/container';
+import { loadDepartmentMenu } from '@/features/redesign/load-department-menu';
 import { isAislesEnabled } from '@/features/redesign/switch';
 import { AisleHomeView } from '@/features/redesign/components/aisle-home-view';
 
@@ -78,7 +79,8 @@ export default async function HomePage({ params }: Props) {
   ]);
 
   if (aisles) {
-    const [kitchenPool, generalPool, campaigns] = await Promise.all([
+    const [menu, kitchenPool, generalPool, campaigns] = await Promise.all([
+      loadDepartmentMenu(categories, locale),
       searchProducts({ categoryPath: 'home-kitchen', inStockOnly: true, page: 1, limit: 8 }),
       searchProducts({ inStockOnly: true, page: 1, limit: 24 }),
       fetchPublicCampaigns().catch(() => []),
@@ -102,6 +104,8 @@ export default async function HomePage({ params }: Props) {
         locale={locale}
         categories={categories}
         rails={rails}
+        menu={menu}
+        sellerAppUrl={serverEnv.SELLER_APP_URL}
         homeSlots={homeSlots}
         catalogPool={[...(kitchenPool?.hits ?? []), ...(generalPool?.hits ?? [])]}
         liveFlash={liveFlash}

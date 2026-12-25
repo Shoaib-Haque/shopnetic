@@ -153,6 +153,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
     ...chain,
     { label: title, href: `/${locale}/p/${slug}` },
   ];
+  const department = chain[0];
   const leaf = chain[chain.length - 1];
 
   let ldReviews: ProductLdReview[] = [];
@@ -288,7 +289,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
           <AislePdpDock title={title} />
         </PdpSelectionProvider>
 
-        <div className="mx-auto max-w-screen-2xl space-y-12 px-[var(--gut)] py-12">
+        <div className="aisle-inset mx-auto max-w-screen-2xl space-y-12 px-[var(--gut)] py-12">
           {doc ? (
             <section>
               <h2 className="aisle-heading aisle-h2 mb-4 text-[var(--ink)]">{t('description')}</h2>
@@ -301,11 +302,55 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
             </section>
           ) : null}
 
+          <section>
+            <h2 className="aisle-heading aisle-h2 mb-3 text-[var(--ink)]">{t('details')}</h2>
+            <dl className="aisle-details">
+              {product.brandName ? (
+                <div>
+                  <dt>{t('brand')}</dt>
+                  <dd>
+                    {product.brandSlug ? (
+                      <Link
+                        href={`/${locale}/brands/${encodeURIComponent(product.brandSlug)}`}
+                        className="aisle-tx"
+                      >
+                        {product.brandName}
+                      </Link>
+                    ) : (
+                      product.brandName
+                    )}
+                  </dd>
+                </div>
+              ) : null}
+              {department ? (
+                <div>
+                  <dt>{t('department')}</dt>
+                  <dd>
+                    <Link href={department.href} className="aisle-tx">
+                      {department.label}
+                    </Link>
+                  </dd>
+                </div>
+              ) : null}
+              {leaf && leaf !== department ? (
+                <div>
+                  <dt>{t('category')}</dt>
+                  <dd>
+                    <Link href={leaf.href} className="aisle-tx">
+                      {leaf.label}
+                    </Link>
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          </section>
+
           <PdpReviewsSection productId={product.id} locale={locale} />
           <PdpQaSection productId={product.id} locale={locale} />
 
-          <Suspense fallback={<RailSkeleton label={tReco('loading')} />}>
+          <Suspense fallback={<RailSkeleton label={tReco('loading')} aisles />}>
             <PdpSuggestions
+              aisles
               productId={product.id}
               locale={locale}
               buyBox={

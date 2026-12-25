@@ -182,8 +182,8 @@ be settled before any public use.
 ### Dropped by the first build, found 2026-12-25 (SR-D19)
 
 Old and new look compared on review: home, category, search, product, brand and departments pages, at
-1440 and 390. **Cart, checkout and account are not compared yet.** SRR-1 (points 1 to 3)
-and SRR-2 (points 4, 5, 10 to 13) are built, review check open; SRR-3 is not built yet. The mockup shows all except point 13.
+1440 and 390. **Cart, checkout and account are not compared yet.** SRR-1 (points 1 to 3),
+SRR-2 (points 4, 5, 10 to 13) and SRR-3 (points 6 to 9, 14, 15) are built, review check open. The mockup shows all except point 13.
 
 | # | What is missing in the new look | Batch |
 | ---: | --- | --- |
@@ -387,6 +387,8 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A19 | Top bar with the new menus, signed in and as a guest, 1440 and 390 | Bell (signed in), wishlist count and ZIP code are all there and work |
 | A20 | Category and "4 stars and up", then load more products | Every added product is from that category and has 4 stars or more |
 | A21 | Shop page of a shop that is not the cheapest seller | That shop's own price on the tile, no plus button |
+| A22 | Home: staff row from Slots, Trending, Top deals, New arrivals | Each with its title; "View all" opens the right list; a staff product is not repeated below |
+| A23 | Footer: every link, "Back to top" | Each opens a real page; the page scrolls to the top |
 
 ### Group B: Buying
 
@@ -443,10 +445,12 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | E8 | Error 500 or offline on the wishlist page | Message with "Try again", never "Your wishlist is empty" |
 | E9 | Error 500 or offline while more products load on scroll | Products stay, message with "Try again" |
 | E10 | Slow search (3 s), then change a filter on a category page | Title stays, loading blocks at once, no old products |
+| E11 | The home rows request fails | Departments, a grid of catalog products and the seller section still show |
+| E12 | A product picture is broken before the page's code has loaded | Placeholder on tiles and on the product page, no "View full size" |
 
 ## 11. Next step
 
-SRR-1 and SRR-2 wait for their review check. Next: SRR-3 (home, product page, footer).
+SRR-1 to SRR-3 wait for their review check. Next: compare cart, checkout and account with the old look.
 
 ## 12. Change log
 
@@ -504,3 +508,10 @@ SRR-1 and SRR-2 wait for their review check. Next: SRR-3 (home, product page, fo
   filters open from the bottom (the mockup had them from the left); a tile on a shop page shows that shop's
   price, and the plus button only when the shop is the only seller. Also fixed, in both looks: loading more
   products forgot the category of the page and the rating filter. Tests A20, A21 and E10 added. Review check open.
+- 2026-12-25 — SRR-3 built (points 6 to 9, 14, 15 of section 7), so all 15 points are in code. Home: "Shop by
+  department" from the real categories, staff rows with their title and link, Trending as a grid, Top deals and New
+  arrivals as rows, "Sell on Shopnetic". Product page: the full-size viewer shared with the old look, "Product
+  details", suggestion rows as tiles. Footer: all links from the old look plus departments and account. Not as
+  in the mockup: the viewer has a counter and arrows but no small pictures, on the page colour. Also fixed: a
+  picture that broke before the page's code ran never got its placeholder. The five home panels stay fixed
+  in code until SR-T11. Tests A22, A23, E11 and E12 added. Review check open.

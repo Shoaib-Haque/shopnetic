@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { getTranslations } from 'next-intl/server';
+import { EmptyState } from '@shopnetic/ui';
 import type {
   PublicCampaignDetail,
   PublicCampaignProductsResponse,
@@ -9,6 +11,10 @@ import type { CategoryItem, MerchandisingRails } from '@/features/catalog/api';
 import { slotHref } from '@/features/slots/slot-picture';
 import { localized } from '@/lib/localized';
 import { aisleClassName, resolveAisleColor, type AisleColorToken } from '../aisle-palette';
+import type { DepartmentMenu } from '../department-menu';
+import { AisleDepartments } from './aisle-departments';
+import { AisleRail } from './aisle-rail';
+import { AisleSafeImage } from './aisle-safe-image';
 import { AisleHall, type AisleHallPanel } from './aisle-hall';
 import { AisleClock } from './aisle-clock';
 import { AislePrice } from './aisle-price';
@@ -24,6 +30,8 @@ interface AisleHomeViewProps {
   locale: string;
   categories: CategoryItem[];
   rails: MerchandisingRails | null;
+  menu: DepartmentMenu;
+  sellerAppUrl: string;
   homeSlots: PublicHomeSlotsResponse | null;
   catalogPool?: SearchDocument[];
   /** Real live flash campaign (plan/49). Never fakes a sale or midnight timer (REPORT Must-fix 1). */
@@ -91,14 +99,20 @@ function toHeroProduct(p: SearchDocument | undefined) {
  * flash sale night strip with live countdown, edge-to-edge mixed quilt grid,
  * and three-column independent shop spotlight.
  */
-export function AisleHomeView({
+export async function AisleHomeView({
   locale,
   categories,
   rails,
+  menu,
+  sellerAppUrl,
   homeSlots,
   catalogPool = [],
   liveFlash = null,
 }: AisleHomeViewProps) {
+  const [t, tCarousel] = await Promise.all([
+    getTranslations('catalog'),
+    getTranslations('common.carousel'),
+  ]);
   const trending = rails?.trending ?? [];
   const deals = rails?.deals ?? [];
   const newArrivals = rails?.newArrivals ?? [];
@@ -165,8 +179,33 @@ export function AisleHomeView({
   // Extra campaign banners render as a strip under the aisles (SR-P11)
   const extraBanners = (homeSlots?.hero ?? []).slice(1);
 
-  // Mixed-size edge-to-edge quilt grid
-  const quiltProducts = [...allProducts].slice(0, 12);
+  // A product staff picked is not repeated in the automatic rows below (plan/52 D5).
+  const staffRails = (homeSlots?.rails ?? []).filter((r) => r.products.length > 0);
+  const staffIds = new Set(curatedProducts.map((p) => p.productId));
+  const notPicked = (products: SearchDocument[]) =>
+    products.filter((p) => !staffIds.has(p.productId));
+  const trendingTiles = notPicked(trending).slice(0, 12);
+  const generalRails = [
+    {
+      key: 'deals',
+      title: t('rails.deals'),
+      subtitle: t('rails.dealsSub'),
+      products: notPicked(deals),
+      href: `/${locale}/search?sortBy=price_asc&inStockOnly=true`,
+    },
+    {
+      key: 'new',
+      title: t('rails.newArrivals'),
+      subtitle: t('rails.newArrivalsSub'),
+      products: notPicked(newArrivals),
+      href: `/${locale}/search?sortBy=newest`,
+    },
+  ].filter((r) => r.products.length > 0);
+  const nothingToShow =
+    staffRails.length === 0 && trendingTiles.length === 0 && generalRails.length === 0;
+  // Without any row (the request failed) the home page still shows products from the catalog.
+  const fallbackTiles = nothingToShow ? allProducts.slice(0, 12) : [];
+  const railLabels = { prevLabel: tCarousel('prev'), nextLabel: tCarousel('next') };
 
   // Group real sellers for "Shops worth a visit"
   const bySeller = new Map<string, { name: string; slug: string; products: SearchDocument[] }>();
@@ -189,8 +228,10 @@ export function AisleHomeView({
       {/* 1. Five interactive aisles */}
       <AisleHall panels={panels} locale={locale} />
 
+      <AisleDepartments menu={menu} locale={locale} />
+
       {/* Personal "Where you left off" / recommended rails (plan/54 section 2, plan/52 RC-T33) */}
-      <HomePersonalRails locale={locale} exclude={[]} tonal={false} />
+      <HomePersonalRails locale={locale} exclude={[...staffIds]} tonal={false} aisles />
 
       {/* Extra banners strip (SR-P11) */}
       {extraBanners.length > 0 ? (
@@ -203,9 +244,11 @@ export function AisleHomeView({
             >
               <div>
                 <p className="aisle-heading text-lg text-[var(--ink)]">
-                  {b.title ? localized(b.title, locale, 'Featured deal') : 'Featured deal'}
+                  {b.title
+                    ? localized(b.title, locale, t('home.bannerFallback'))
+                    : t('home.bannerFallback')}
                 </p>
-                <span className="aisle-tx mt-1 inline-block text-sm">Explore</span>
+                <span className="aisle-tx mt-1 inline-block text-sm">{t('home.bannerCta')}</span>
               </div>
               <span aria-hidden="true" className="text-xl font-bold text-[var(--ink)]">
                 &rarr;
@@ -217,7 +260,7 @@ export function AisleHomeView({
 
       {/* 2. Real live flash sale strip ONLY when a plan/49 flash campaign is live (Must-fix 1) */}
       {liveFlash && liveFlash.products.length > 0 ? (
-        <section className="aisle-night">
+        <section className="aisle-night mt-12 pb-9">
           <div className="aisle-head !pt-12">
             <div>
               <h2 className="aisle-heading aisle-h2 text-white">
@@ -237,10 +280,15 @@ export function AisleHomeView({
               href={`/${locale}/campaigns/${liveFlash.campaign.slug}`}
               className="font-semibold text-white underline decoration-[1.5px] underline-offset-4 hover:decoration-[3px]"
             >
-              See every deal
+              {t('home.flashAll')}
             </Link>
           </div>
-          <div className="aisle-rail" tabIndex={0} aria-label="Flash sale products">
+          <div
+            className="aisle-rail aisle-rail-gap"
+            tabIndex={0}
+            role="group"
+            aria-label={t('home.flashLabel')}
+          >
             {liveFlash.products.slice(0, 10).map((p) => {
               const title = localized(p.titleI18n, locale, p.slug);
               const hasSale = p.listPriceMinor !== null && p.listPriceMinor > p.priceMinor;
@@ -257,18 +305,13 @@ export function AisleHomeView({
                   className="aisle-tile a-kitchen"
                 >
                   {p.campaignSoldOut ? (
-                    <span className="aisle-off">Sold out</span>
+                    <span className="aisle-off">{t('card.outOfStock')}</span>
                   ) : discountPct > 0 ? (
                     <span className="aisle-off">&minus;{discountPct}%</span>
                   ) : null}
                   <div className="aisle-tile-im">
                     {p.primaryImageUrl ? (
-                      <img
-                        src={p.primaryImageUrl}
-                        alt={title}
-                        loading="lazy"
-                        className="main-img"
-                      />
+                      <AisleSafeImage src={p.primaryImageUrl} alt={title} className="main-img" />
                     ) : null}
                   </div>
                   <div className="aisle-tile-body flex flex-1 flex-col">
@@ -291,60 +334,95 @@ export function AisleHomeView({
         </section>
       ) : null}
 
-      {/* 3. Mixed-size edge-to-edge quilt grid */}
-      {quiltProducts.length > 0 ? (
-        <section>
-          <div className="aisle-head">
-            <h2 className="aisle-heading aisle-h2 text-[var(--ink)]">
-              Good things, all over the shop
-            </h2>
-            <Link href={`/${locale}/search`} className="aisle-tx">
-              Browse everything
-            </Link>
+      {/* 3. Rows staff made in Slots, with their own title and link (plan/49 CM-T46) */}
+      {staffRails.map((rail) => (
+        <AisleRail
+          key={rail.id}
+          title={localized(rail.title, locale, t('home.pickedByTeam'))}
+          tag={t('home.pickedByTeam')}
+          viewAll={
+            rail.href ? { href: slotHref(locale, rail.href), label: t('rails.viewAll') } : undefined
+          }
+          {...railLabels}
+        >
+          {rail.products.map((p) => (
+            <AisleProductTile key={p.id} product={p} locale={locale} />
+          ))}
+        </AisleRail>
+      ))}
+
+      {/* 4. Trending as a mixed grid, then top deals and new arrivals as rows */}
+      {trendingTiles.length > 0 ? (
+        <TileGrid
+          id="home-trending"
+          title={t('rails.trending')}
+          subtitle={t('rails.trendingSub')}
+          viewAll={{
+            href: `/${locale}/search?sortBy=best_selling`,
+            label: t('rails.viewAll'),
+          }}
+          products={trendingTiles}
+          locale={locale}
+        />
+      ) : null}
+      {generalRails.map((rail) => (
+        <AisleRail
+          key={rail.key}
+          title={rail.title}
+          subtitle={rail.subtitle}
+          viewAll={{ href: rail.href, label: t('rails.viewAll') }}
+          {...railLabels}
+        >
+          {rail.products.map((p) => (
+            <AisleProductTile key={p.id} product={p} locale={locale} />
+          ))}
+        </AisleRail>
+      ))}
+      {fallbackTiles.length > 0 ? (
+        <TileGrid
+          id="home-all"
+          title={t('home.emptyFallbackTitle')}
+          viewAll={{ href: `/${locale}/search`, label: t('rails.viewAll') }}
+          products={fallbackTiles}
+          locale={locale}
+        />
+      ) : null}
+      {nothingToShow && fallbackTiles.length === 0 && rails !== null ? (
+        <div className="px-[var(--gut)] pt-12">
+          <div className="aisle-nil py-6">
+            <EmptyState
+              illustration="search"
+              title={t('home.emptyTitle')}
+              description={t('home.emptyBody')}
+              action={{ label: t('home.heroCta'), href: `/${locale}/search` }}
+            />
           </div>
-          <div className="aisle-quilt">
-            {quiltProducts.map((p, i) => {
-              const span = i === 0 ? 'tall' : i === 3 || i === 7 ? 'wide' : 'normal';
-              return (
-                <AisleProductTile
-                  key={`quilt-${p.productId}`}
-                  product={p}
-                  locale={locale}
-                  span={span}
-                />
-              );
-            })}
-          </div>
-        </section>
+        </div>
       ) : null}
 
-      {/* 4. Shops worth a visit */}
+      {/* 5. Shops worth a visit */}
       {featuredShops.length > 0 ? (
         <section>
           <div className="aisle-head">
-            <h2 className="aisle-heading aisle-h2 text-[var(--ink)]">Shops worth a visit</h2>
-            <p className="max-w-[38ch] text-sm text-[var(--soft)]">
-              Every order comes from an independent seller you can message directly.
-            </p>
+            <h2 className="aisle-heading aisle-h2 text-[var(--ink)]">{t('home.shopsTitle')}</h2>
+            <p className="max-w-[38ch] text-sm text-[var(--soft)]">{t('home.shopsBody')}</p>
           </div>
           <div className="aisle-shops">
             {featuredShops.map((shop) => (
               <article key={shop.slug} className="aisle-shop">
                 <div>
                   <h3 className="text-[var(--ink)]">{shop.name}</h3>
-                  <p className="mt-1.5 text-sm text-[var(--soft)]">
-                    Independent seller with direct buyer messaging.
-                  </p>
+                  <p className="mt-1.5 text-sm text-[var(--soft)]">{t('home.shopNote')}</p>
                 </div>
                 <div className="trio">
                   {shop.products.slice(0, 3).map((prod) => {
-                    const t = resolveAisleColor({ categoryPath: prod.categoryPath });
+                    const token = resolveAisleColor({ categoryPath: prod.categoryPath });
                     return (
                       <Link
                         key={prod.productId}
                         href={`/${locale}/p/${prod.slug}`}
                         aria-label={prod.title}
-                        className={aisleClassName(t)}
+                        className={aisleClassName(token)}
                       >
                         {prod.primaryImageUrl ? (
                           <img src={prod.primaryImageUrl} alt="" loading="lazy" />
@@ -354,13 +432,77 @@ export function AisleHomeView({
                   })}
                 </div>
                 <Link href={`/${locale}/shop/${shop.slug}`} className="aisle-tx w-fit">
-                  Visit the shop
+                  {t('home.shopVisit')}
                 </Link>
               </article>
             ))}
           </div>
         </section>
       ) : null}
+
+      {/* 6. Sell on Shopnetic */}
+      <section className="aisle-sell">
+        <div>
+          <h2 className="aisle-heading aisle-h2 text-[var(--ink)]">{t('home.sellTitle')}</h2>
+          <p className="mt-3 max-w-[40ch] text-[var(--soft)]">{t('home.sellBody')}</p>
+        </div>
+        <ul>
+          <li>{t('home.sellPointShop')}</li>
+          <li>{t('home.sellPointOffers')}</li>
+          <li>{t('home.sellPointOrders')}</li>
+        </ul>
+        <a href={sellerAppUrl} className="aisle-btn">
+          {t('home.sellCta')}
+        </a>
+      </section>
     </main>
+  );
+}
+
+const GRID_SPANS: Readonly<Record<number, 'tall' | 'wide'>> = { 0: 'tall', 3: 'wide', 7: 'wide' };
+
+/** A grid of mixed tile sizes with a title and "View all". */
+function TileGrid({
+  id,
+  title,
+  subtitle,
+  viewAll,
+  products,
+  locale,
+}: {
+  id: string;
+  title: string;
+  subtitle?: string;
+  viewAll: { href: string; label: string };
+  products: SearchDocument[];
+  locale: string;
+}) {
+  // Larger tiles need enough others around them, or the grid shows holes.
+  const mixed = products.length >= 8;
+  return (
+    <section aria-labelledby={id}>
+      <div className="aisle-row-head">
+        <div className="min-w-0">
+          <h2 id={id} className="aisle-heading aisle-h2 text-[var(--ink)]">
+            {title}
+          </h2>
+          {subtitle ? <p className="mt-1.5 text-[var(--soft)]">{subtitle}</p> : null}
+        </div>
+        <Link href={viewAll.href} className="aisle-tx shrink-0">
+          {viewAll.label}
+        </Link>
+      </div>
+      <ul className="aisle-quilt aisle-quilt-gap px-[var(--gut)]">
+        {products.map((p, i) => {
+          // The last large tile only in a full grid; in a shorter one it would stand alone.
+          const span = mixed && (i < 7 || products.length >= 12) ? GRID_SPANS[i] : undefined;
+          return (
+            <li key={p.id} className={span}>
+              <AisleProductTile product={p} locale={locale} span={span} />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

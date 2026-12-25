@@ -225,6 +225,87 @@ function ViewerImage({
   );
 }
 
+/** Previous / next buttons. On the page only with a mouse (touch swipes); in the viewer always. */
+function GalleryArrows({
+  count,
+  onGo,
+  always = false,
+}: {
+  count: number;
+  onGo: (delta: number) => void;
+  always?: boolean;
+}) {
+  const t = useTranslations('catalog.pdp');
+  if (count <= 1) return null;
+  return (
+    <>
+      {[
+        { d: -1, label: t('previousImage'), Icon: ChevronLeft, side: 'left-2' },
+        { d: 1, label: t('nextImage'), Icon: ChevronRight, side: 'right-2' },
+      ].map(({ d, label, Icon, side }) => (
+        <button
+          key={d}
+          type="button"
+          aria-label={label}
+          onClick={() => onGo(d)}
+          className={cn(
+            'absolute top-1/2 z-10 size-11 -translate-y-1/2 items-center justify-center rounded-full bg-surface/90 shadow-1 hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            always ? 'flex' : 'hidden pointer-fine:flex',
+            side,
+          )}
+        >
+          <Icon className="size-5" aria-hidden="true" />
+        </button>
+      ))}
+    </>
+  );
+}
+
+interface GalleryViewerProps {
+  item: StorefrontMediaAsset;
+  index: number;
+  count: number;
+  title: string;
+  alt: string;
+  onGo: (delta: number) => void;
+  onKeyDown: (e: KeyboardEvent) => void;
+  onClose: () => void;
+}
+
+/** The full-size viewer; put it inside a `Modal` (also used by the redesign's stage, plan/54). */
+export function GalleryViewer({
+  item,
+  index,
+  count,
+  title,
+  alt,
+  onGo,
+  onKeyDown,
+  onClose,
+}: GalleryViewerProps) {
+  const t = useTranslations('catalog.pdp');
+  return (
+    <ModalContent
+      size="screen"
+      closeLabel={t('closeViewer')}
+      onKeyDown={onKeyDown}
+      aria-describedby={undefined}
+    >
+      <ModalTitle className="sr-only">{title}</ModalTitle>
+      <div className="relative min-h-0 w-full flex-1 p-4">
+        <ViewerImage key={item.id} item={item} alt={alt} onClose={onClose} />
+        <GalleryArrows count={count} onGo={onGo} always />
+      </div>
+      <p
+        className="pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-body-sm tabular-nums text-muted-foreground"
+        aria-live="polite"
+      >
+        {t('imageCounter', { n: index + 1, total: count })}
+      </p>
+    </ModalContent>
+  );
+}
+
 /** Resets to the first item whenever the resolved gallery changes (see `key` below). */
 function GalleryView({ items, title }: { items: StorefrontMediaAsset[]; title: string }) {
   const t = useTranslations('catalog.pdp');
@@ -274,31 +355,6 @@ function GalleryView({ items, title }: { items: StorefrontMediaAsset[]; title: s
     go(e.key === 'ArrowRight' ? 1 : -1);
   };
 
-  const arrows = (big: boolean) =>
-    count > 1 && (
-      <>
-        {[
-          { d: -1, label: t('previousImage'), Icon: ChevronLeft, side: 'left-2' },
-          { d: 1, label: t('nextImage'), Icon: ChevronRight, side: 'right-2' },
-        ].map(({ d, label, Icon, side }) => (
-          <button
-            key={d}
-            type="button"
-            aria-label={label}
-            onClick={() => go(d)}
-            className={cn(
-              'absolute top-1/2 z-10 size-11 -translate-y-1/2 items-center justify-center rounded-full bg-surface/90 shadow-1 hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              // Inline: desktop arrows (touch swipes instead). Viewer: always.
-              big ? 'flex' : 'hidden pointer-fine:flex',
-              side,
-            )}
-          >
-            <Icon className="size-5" aria-hidden="true" />
-          </button>
-        ))}
-      </>
-    );
-
   return (
     // Modal wraps the gallery so the expand button can be its Trigger: Radix
     // returns focus to the Trigger on close (Escape, ×, swipe down).
@@ -331,7 +387,7 @@ function GalleryView({ items, title }: { items: StorefrontMediaAsset[]; title: s
                 ))}
               </div>
             </div>
-            {arrows(false)}
+            <GalleryArrows count={count} onGo={go} />
             {current.kind === 'image' && (
               <ModalTrigger asChild>
                 <button
@@ -396,29 +452,16 @@ function GalleryView({ items, title }: { items: StorefrontMediaAsset[]; title: s
           </div>
         )}
 
-        <ModalContent
-          size="screen"
-          closeLabel={t('closeViewer')}
+        <GalleryViewer
+          item={current}
+          index={index}
+          count={count}
+          title={title}
+          alt={altOf(current, index)}
+          onGo={go}
           onKeyDown={onKey}
-          aria-describedby={undefined}
-        >
-          <ModalTitle className="sr-only">{title}</ModalTitle>
-          <div className="relative min-h-0 w-full flex-1 p-4">
-            <ViewerImage
-              key={current.id}
-              item={current}
-              alt={altOf(current, index)}
-              onClose={() => setOpen(false)}
-            />
-            {arrows(true)}
-          </div>
-          <p
-            className="pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-body-sm tabular-nums text-muted-foreground"
-            aria-live="polite"
-          >
-            {t('imageCounter', { n: index + 1, total: count })}
-          </p>
-        </ModalContent>
+          onClose={() => setOpen(false)}
+        />
       </section>
     </Modal>
   );
