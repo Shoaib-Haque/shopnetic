@@ -35,7 +35,7 @@ export interface SlotVisibilityContext {
   campaigns: ReadonlyMap<string, SlotVisibilityCampaignInfo>;
   categories: ReadonlyMap<string, SlotVisibilityCategoryInfo>;
   showableProductIds: ReadonlySet<string>;
-  /** Rails only: targets (campaign or category ids) with at least one product to show. */
+  /** Rails and home panels: targets (campaign or category ids) with at least one product to show. */
   stockedTargetIds: ReadonlySet<string>;
 }
 
@@ -69,6 +69,18 @@ export function evaluateSlotVisibility(
   if (item.endsAt !== null && item.endsAt <= now) return hidden('ended');
   if (item.categoryId !== null && !ctx.categories.get(item.categoryId)?.visible) {
     return hidden('category_hidden');
+  }
+
+  if (item.slot === 'home_aisle') {
+    // Best sellers stand in for chosen products that cannot be shown, so only an empty department
+    // hides the panel (plan/54 SR-D9).
+    if (!ctx.stockedTargetIds.has(item.categoryId ?? '')) return hidden('no_products');
+    const totalCount = item.targetProductIds.length;
+    if (totalCount === 0) return { visible: true, reason: null };
+    const showableCount = item.targetProductIds.filter((id) =>
+      ctx.showableProductIds.has(id),
+    ).length;
+    return { visible: true, reason: null, showableCount, totalCount };
   }
 
   const isRail = item.slot === 'home_rail';
@@ -163,7 +175,10 @@ export async function loadSlotVisibilityContext(
   const categoryIds = unique(rows.flatMap((r) => [r.categoryId, r.targetCategoryId]));
   const productIds = unique(rows.flatMap((r) => r.targetProductIds));
   const railCampaignIds = unique(rails.map((r) => r.targetCampaignId));
-  const railCategoryIds = unique(rails.map((r) => r.targetCategoryId));
+  const railCategoryIds = unique([
+    ...rails.map((r) => r.targetCategoryId),
+    ...rows.filter((r) => r.slot === 'home_aisle').map((r) => r.categoryId),
+  ]);
   const none = Promise.resolve([]);
 
   const [campaigns, categories, products, stockedCampaigns, stockedCategories] = await Promise.all([

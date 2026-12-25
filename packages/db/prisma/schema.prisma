@@ -3848,6 +3848,8 @@ enum CampaignEntryStatus {
 enum SlotKind {
   home_hero
   home_rail
+  /// plan/54 SR-T11: a big department panel of the redesigned home page.
+  home_aisle
   category_banner
   search_featured
 

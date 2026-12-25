@@ -213,6 +213,21 @@ describe.skipIf(!hasDb)('Storefront slots (plan/49 CM-T42 – CM-T50)', () => {
     slots.create(actor, bodyOf({ ...HERO, ...patch }), {}, NOW);
   const rail = (patch: object = {}): Promise<AdminSlotItem> =>
     create({ ...RAIL, targetUrl: null, imageKey: null, targetProductIds: pids(4), ...patch });
+  /** plan/54 SR-T11: a home panel of the `grand` department, where all products are. */
+  const aisle = (patch: object = {}): Promise<AdminSlotItem> =>
+    rail({
+      slot: 'home_aisle',
+      categoryId: cat.grand,
+      title: { en: 'Headline' },
+      targetProductIds: pids(3),
+      ...patch,
+    });
+  const bestSellers = (on: keyof typeof cat): object => ({
+    targetKind: 'category',
+    targetProductIds: [],
+    categoryId: cat[on],
+    targetCategoryId: cat[on],
+  });
   const featured = (patch: object): Promise<AdminSlotItem> =>
     rail({ slot: 'search_featured', targetProductIds: pids(2), ...patch });
   const banner = (on: keyof typeof cat, patch: object = {}): Promise<AdminSlotItem> =>
@@ -306,6 +321,104 @@ describe.skipIf(!hasDb)('Storefront slots (plan/49 CM-T42 – CM-T50)', () => {
         ['Cat other', `/c/${slugOf('other')}`, null],
       ]);
       expect(home.hero[0]?.imageMobileUrl).toContain('campaign/x/1-ab-mobile-x.png');
+    });
+  });
+
+  describe('home panels (plan/54 SR-T11)', () => {
+    const shown = async () => (await storefront.getHomeSlots(NOW)).aisles;
+
+    it('shows the chosen products in order, with the department and its colour', async () => {
+      await prisma.category.update({ where: { id: cat.grand }, data: { colorToken: 'sport' } });
+      const item = await aisle({ targetProductIds: [pid(2), pid(0), pid(1)] });
+      expect(await shown()).toMatchObject([
+        {
+          id: item.id,
+          title: { en: 'Headline' },
+          department: {
+            slug: slugOf('grand'),
+            name: { en: 'Cat grand' },
+            colorToken: 'sport',
+          },
+          href: `/c/${slugOf('grand')}`,
+          products: [{ productId: pid(2) }, { productId: pid(0) }, { productId: pid(1) }],
+        },
+      ]);
+      expect(search.search).not.toHaveBeenCalled();
+    });
+
+    it('fills free and sold-out places with best sellers, never one product twice', async () => {
+      const item = await aisle({ targetProductIds: [pid(4), pid(1)] });
+      await prisma.stock.updateMany({
+        where: { offerId: products[4]?.offerId ?? '' },
+        data: { onHand: 0 },
+      });
+      expect((await shown())[0]?.products.map((p) => p.productId)).toEqual([
+        pid(1),
+        pid(0),
+        pid(2),
+      ]);
+      expect((await listed(item.id)).visibility).toEqual({
+        visible: true,
+        reason: null,
+        showableCount: 1,
+        totalCount: 2,
+      });
+      expect(search.search).toHaveBeenCalledWith(
+        expect.objectContaining({ categoryPath: slugOf('grand'), sortBy: 'best_selling' }),
+      );
+    });
+
+    it('works with best sellers only, and hides without any product', async () => {
+      const item = await aisle(bestSellers('grand'));
+      expect((await shown())[0]?.products).toHaveLength(3);
+      await prisma.stock.updateMany({ where: { warehouseId }, data: { onHand: 0 } });
+      expect((await listed(item.id)).visibility).toEqual({ visible: false, reason: 'no_products' });
+      expect(await shown()).toEqual([]);
+    });
+
+    it('is left out when the search fails; the rest of home still answers', async () => {
+      await aisle(bestSellers('grand'));
+      const hero = await create();
+      search.search.mockRejectedValue(new Error('search down'));
+      const home = await storefront.getHomeSlots(NOW);
+      expect(home.aisles).toEqual([]);
+      expect(home.hero.map((h) => h.id)).toEqual([hero.id]);
+    });
+
+    it('takes top-level departments, their own products, and each department once', async () => {
+      expect(await problem(aisle({ categoryId: cat.child }))).toEqual({
+        code: 'VALIDATION_ERROR',
+        fields: ['categoryId:not_department'],
+      });
+      expect(await problem(aisle({ categoryId: cat.other }))).toEqual({
+        code: 'VALIDATION_ERROR',
+        fields: ['targetProductIds:not_in_department'],
+      });
+      const first = await aisle({ endsAt: at(5) });
+      expect((await problem(aisle())).code).toBe('SLOT_OVERLAP');
+      const later = await aisle({ startsAt: at(5) });
+      const other = await aisle(bestSellers('other'));
+      expect(
+        await slots.order(
+          actor,
+          { slot: 'home_aisle', itemIds: [other.id, first.id, later.id] },
+          {},
+          NOW,
+        ),
+      ).toEqual({ ordered: 3 });
+    });
+
+    it('is checked by the database too', async () => {
+      const item = await aisle();
+      for (const data of [
+        { categoryId: null },
+        { targetProductIds: pids(4) },
+        { targetKind: 'url' as const, targetProductIds: [], targetUrl: '/x' },
+      ]) {
+        await expect(prisma.slotItem.update({ where: { id: item.id }, data })).rejects.toThrow(
+          /slot_item_aisle_chk/,
+        );
+      }
     });
   });
 
@@ -465,7 +578,7 @@ describe.skipIf(!hasDb)('Storefront slots (plan/49 CM-T42 – CM-T50)', () => {
           reason: 'category_hidden',
         });
       }
-      expect(await storefront.getHomeSlots(NOW)).toEqual({ hero: [], rails: [] });
+      expect(await storefront.getHomeSlots(NOW)).toEqual({ hero: [], aisles: [], rails: [] });
       expect(await storefront.getCategoryBanner(slugOf('child'), NOW)).toBeNull();
       expect(await storefront.getFeatured({ category: slugOf('child') }, NOW)).toBeNull();
     });

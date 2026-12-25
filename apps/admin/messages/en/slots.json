@@ -18,12 +18,14 @@
     "forKeywords": "for {list}",
     "intro": {
       "home_hero": "The large pictures at the top of the home page, up to 5 at a time. With none, the standard picture shows.",
+      "home_aisle": "The big department panels at the top of the new home page, up to 5 at a time. Free places show the standard departments.",
       "home_rail": "Product rows above the automatic ones on the home page, up to 4 at a time.",
       "category_banner": "One picture on top of a category page. Sub-categories without their own show it too.",
       "search_featured": "Up to 4 products labelled \"Featured\" above search or category results."
     },
     "tabs": {
       "home_hero": "Home hero",
+      "home_aisle": "Home panels",
       "home_rail": "Home rails",
       "category_banner": "Category banners",
       "search_featured": "Search Featured"
@@ -64,13 +66,21 @@
         "products": "Chosen products",
         "url": "Link in the shop"
       },
+      "targetsAisle": {
+        "products": "Chosen products",
+        "category": "Best sellers of the department"
+      },
+      "aisleProducts": "Products on the panel",
       "campaign": "Campaign",
       "targetCategory": "Category it points to",
       "category": "Show on category",
+      "department": "Department",
       "featuredCategoryHint": "Optional when there are keywords. With both, the search text and the category must fit.",
       "targetUrl": "Link",
       "targetUrlHint": "A path in the shop, for example /c/mugs. The language is added for you.",
       "title": "Title",
+      "headline": "Headline",
+      "headlineHint": "Large text on the panel, for example \"Bright tools for everyday cooking\". Short lines look best.",
       "titleFallbackHint": "Empty: the name of the campaign or category is used.",
       "keywords": "Keywords",
       "keywordsHint": "Separate with commas: 1 to 20 keywords of 2 to 50 characters. The whole search text must match. Optional when there is a category.",
@@ -80,6 +90,7 @@
       "imageCampaignHint": "Without an image the campaign's own banner is used.",
       "products": "Products",
       "productsHintRail": "4 to 12 products, shown in this order.",
+      "productsHintAisle": "1 to 3 products of this department. The first one is large and shows its price. Best sellers fill free places and replace products that cannot be sold.",
       "productsHintFeatured": "1 to 4 products, shown in this order.",
       "addProduct": "Add product",
       "searchProducts": "Search products",
@@ -103,6 +114,7 @@
         "targetCategoryId_not_found": "This category no longer exists.",
         "targetProductIds": "Check the number of products.",
         "targetProductIds_not_found": "One of the products no longer exists.",
+        "targetProductIds_not_in_department": "Choose products of this department only.",
         "targetUrl": "Enter a path in the shop that starts with /, for example /c/mugs.",
         "title": "Enter a title of at most 200 characters.",
         "imageKey": "Upload an image.",
@@ -118,6 +130,7 @@
         "imageMobileKey_banner_not_found": "The phone image was not found. Please upload it again.",
         "categoryId": "Choose the category.",
         "categoryId_not_found": "This category no longer exists.",
+        "categoryId_not_department": "Choose a top-level department.",
         "keywords": "Enter 1 to 20 keywords of 2 to 50 characters, or choose a category.",
         "startsAt": "Choose a start date and time.",
         "endsAt": "The end must be after the start.",

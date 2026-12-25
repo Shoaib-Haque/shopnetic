@@ -249,9 +249,12 @@ returns on the way up.
   headline, a palette colour and a cutout or a tall picture. Without them the banner goes to the strip
   under the aisles, so old banners keep working. Keep the rules of `49`: at most 60 seconds old, and a
   failed or slow slot request shows the normal aisles.
-- **SR-T11 Aisle content (SR-D9, SR-D10).** New admin screen next to Slots: five positions, department,
-  headline (all languages), one main and two small products. Automatic backup comes from the hourly
-  best-seller lists (`52`), in-stock products with a cutout first.
+- **SR-T11 Aisle content (SR-D9, SR-D10). Built 2026-12-25**, review check open. A new tab "Home panels" in
+  Slots, not a separate screen: slot kind `home_aisle` with a top-level department, a headline (English for
+  now, like the other slots) and one to three of its products, or its best sellers. At most five at a time and
+  one per department. Best sellers in stock (search order) fill free and sold-out places; cutouts are not put
+  first yet. Departments staff did not fill come from the standard five (`home-panels.ts`). Migrations
+  `20270131100000` and `20270131100100` (expand only).
 - **SR-T12 Wishlist (SR-D11), built 2026-12-25.**
   - *Data:* `identity.wishlist_item`, one row per account and product, at most 200 per account. Rows go
     with the account (foreign key, and `clearBuyerData` when an account is anonymized).
@@ -396,6 +399,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A27 | Live flash sale with products of three departments, on home and on its own page; one deal sold out; products slow, then failing | Each tile in its department's colour with name, discount and claimed bar; the sold-out deal says so; tile skeletons, then "We couldn't load this campaign" with Try again |
 | A28 | Product page as a visitor with a ZIP code, without one, and signed in with an address | Rows for delivery, seller, condition, returns and payment next to the buy button; the day follows the ZIP or the address; without either, a link to sign in |
 | A29 | Browser tab, phone home screen, and a shared link of home, a department, a product, a shop without a logo | The bag icon; the preview shows the page's picture, or the shop's own when it has none |
+| A30 | Admin Slots > Home panels: add a department with a chosen product and one with best sellers, change the order; then home at 390 and 1366 | Staff panels first in that order with headline, colour, link and three pictures; standard departments fill up to five; a second panel for the same department is refused and names the first |
 
 ### Group B: Buying
 
@@ -454,10 +458,14 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | E10 | Slow search (3 s), then change a filter on a category page | Title stays, loading blocks at once, no old products |
 | E11 | The home rows request fails | Departments, a grid of catalog products and the seller section still show |
 | E12 | A product picture is broken before the page's code has loaded | Placeholder on tiles and on the product page, no "View full size" |
+| E13 | Admin Home panels: slow (2.5 s), 500 and offline while saving; storefront home with the API down | Old rows leave at once, Save locks, 500 and offline each say so and keep the text; home still shows the five standard panels |
 
 ## 11. Next step
 
-SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in the new style) is built too. SR5b (department colours on cart, checkout and order lines) is built. SRU (seller photos) is built.
+SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in the new style) is built too. SR5b (department colours on cart, checkout and order lines) is built. SRU (seller photos) is built. SR-T11 (home panels filled by staff) is built.
+
+Left to build: SR-T10 (campaign panel with its own colour and picture), SRS (size tables and fit votes), SR-P12
+(seller tile preview). Need the owner: review check, HTML emails (mockup first), SR-Q7 and SR-Q8, SR-T23, SR8, SR9.
 
 ## 12. Change log
 
@@ -556,3 +564,6 @@ SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in 
   resubmit. New files must be the shop's own uploads and real pictures; a proposal with photos is a draft until
   all photos are on it, then goes to review. Small-photo warning (shorter side under 1000 px) in the seller form and in
   the admin gallery, single and bulk upload; admin uploads now store the photo's size. Review check open.
+- 2026-12-25 — SR-T11 built: staff fill the five home panels in Slots > Home panels; `aisles` in
+  `GET /slots/home`. A panel without products no longer takes those of another department first, and a broken
+  picture on a panel shows the placeholder. Tests A30 and E13 added. Review check open.

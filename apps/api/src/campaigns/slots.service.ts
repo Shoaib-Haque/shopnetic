@@ -4,6 +4,7 @@ import {
   SLOT_IN_THE_WAY_RULE,
   SLOT_LIMITS,
   SLOT_PAGE_SIZE,
+  isOrderedSlot,
   normalizeInternalSlotUrl,
   type AdminSlotItem,
   type AdminSlotListQuery,
@@ -154,10 +155,13 @@ export class SlotsService {
     if (body.categoryId !== null) {
       const cat = await tx.category.findUnique({
         where: { id: body.categoryId },
-        select: { id: true, deletedAt: true },
+        select: { id: true, deletedAt: true, parentId: true },
       });
       if (!cat || cat.deletedAt) {
         throw fieldError('categoryId', 'not_found', 'Category not found');
+      }
+      if (body.slot === 'home_aisle' && cat.parentId !== null) {
+        throw fieldError('categoryId', 'not_department', 'Choose a top-level department');
       }
     }
 
@@ -167,6 +171,21 @@ export class SlotsService {
       });
       if (found !== body.targetProductIds.length) {
         throw fieldError('targetProductIds', 'not_found', 'One or more products were not found');
+      }
+      if (body.slot === 'home_aisle') {
+        const [row] = await tx.$queryRaw<{ outside: number }[]>`
+          SELECT count(*)::int AS "outside"
+          FROM "catalog"."product" p
+          JOIN "catalog"."category" c ON c."id" = p."category_id"
+          JOIN "catalog"."category" top ON top."id" = ${body.categoryId}::uuid
+          WHERE p."id" = ANY(${body.targetProductIds}::uuid[]) AND NOT c."path" <@ top."path"`;
+        if (row && row.outside > 0) {
+          throw fieldError(
+            'targetProductIds',
+            'not_in_department',
+            'Choose products of this department',
+          );
+        }
       }
     }
 
@@ -195,7 +214,13 @@ export class SlotsService {
       orderBy: [{ position: 'asc' }, { startsAt: 'asc' }],
     });
 
-    if (body.slot === 'home_hero' || body.slot === 'home_rail') {
+    // plan/54 SR-T11: one panel per department at a time.
+    if (body.slot === 'home_aisle') {
+      const same = overlapping.filter((c) => c.categoryId === body.categoryId);
+      if (same.length > 0) throw await this.inTheWay(tx, 'SLOT_OVERLAP', same);
+    }
+
+    if (isOrderedSlot(body.slot)) {
       // The number of items only goes up at a start, so the starts are the moments to check.
       const starts = [startsAt, ...overlapping.map((c) => c.startsAt).filter((t) => t > startsAt)];
       for (const t of starts) {

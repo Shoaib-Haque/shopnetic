@@ -6,13 +6,14 @@ import { useTranslations } from 'next-intl';
 import { cn } from '@shopnetic/ui';
 import { aisleClassName, type AisleColorToken } from '../aisle-palette';
 import { AislePrice } from './aisle-price';
+import { AisleSafeImage } from './aisle-safe-image';
 
 export interface AisleHallPanel {
   key: string;
   token: AisleColorToken;
   name: string;
   headline: string;
-  tagline: string;
+  tagline?: string;
   href: string;
   ctaLabel: string;
   badge?: string;
@@ -70,8 +71,6 @@ export function AisleHall({ panels, locale }: AisleHallProps) {
     <section className="aisle-hall" aria-label={t('label')}>
       {panels.map((panel, idx) => {
         const isOpen = idx === openIndex;
-        const p2 = panel.secondaryImages[0] ?? null;
-        const p3 = panel.secondaryImages[1] ?? null;
         return (
           <div
             key={panel.key}
@@ -90,37 +89,19 @@ export function AisleHall({ panels, locale }: AisleHallProps) {
               onClick={() => setOpenIndex(idx)}
             />
 
-            {panel.heroProduct?.imageUrl ? (
-              <img
-                src={panel.heroProduct.imageUrl}
-                alt=""
-                aria-hidden="true"
-                loading={idx === 0 ? 'eager' : 'lazy'}
-                fetchPriority={idx === 0 ? 'high' : 'low'}
-                decoding="async"
-                className="pic p1"
-              />
-            ) : null}
-            {p2 ? (
-              <img
-                src={p2}
-                alt=""
-                aria-hidden="true"
-                loading="lazy"
-                decoding="async"
-                className="pic p2"
-              />
-            ) : null}
-            {p3 ? (
-              <img
-                src={p3}
-                alt=""
-                aria-hidden="true"
-                loading="lazy"
-                decoding="async"
-                className="pic p3"
-              />
-            ) : null}
+            {[panel.heroProduct?.imageUrl, ...panel.secondaryImages.slice(0, 2)].map((src, n) =>
+              src ? (
+                <AisleSafeImage
+                  key={src}
+                  src={src}
+                  alt=""
+                  ariaHidden
+                  loading={idx === 0 && n === 0 ? 'eager' : 'lazy'}
+                  fetchPriority={n > 0 ? 'auto' : idx === 0 ? 'high' : 'low'}
+                  className={`pic p${n + 1}`}
+                />
+              ) : null,
+            )}
 
             <div className="say">
               {panel.badge ? (
@@ -129,7 +110,7 @@ export function AisleHall({ panels, locale }: AisleHallProps) {
                 </span>
               ) : null}
               <h2 className="big">{panel.headline}</h2>
-              <p>{panel.tagline}</p>
+              {panel.tagline ? <p>{panel.tagline}</p> : null}
               <div className="foot">
                 <Link href={panel.href} className="aisle-btn">
                   {panel.ctaLabel}

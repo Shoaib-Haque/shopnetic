@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
 import {
+  isOrderedSlot,
   slotKindSchema,
   slotStateFilterSchema,
   type AdminSlotItem,
@@ -65,8 +66,7 @@ export function SlotsView({
     },
     [slot, state],
   );
-  const canOrder =
-    (slot === 'home_hero' || slot === 'home_rail') && state !== 'ended' && list.items.length > 1;
+  const canOrder = isOrderedSlot(slot) && state !== 'ended' && list.items.length > 1;
 
   useEffect(() => {
     if (!bannerCategoryId) return;
@@ -377,7 +377,9 @@ function SlotSummary({ item, locale }: { item: AdminSlotItem; locale: string }) 
           )}
         </p>
         <p className="break-words text-sm text-muted-foreground">
-          {t(`form.targets.${item.targetKind}`)}: {target}
+          {item.slot === 'home_aisle' && item.targetKind === 'category'
+            ? t('form.targetsAisle.category')
+            : `${t(`form.targets.${item.targetKind}`)}: ${target}`}
           {item.categoryName && ` · ${t('onCategory', { name: item.categoryName.en ?? '' })}`}
           {item.keywords.length > 0 && ` · ${t('forKeywords', { list: item.keywords.join(', ') })}`}
         </p>

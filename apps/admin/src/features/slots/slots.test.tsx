@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { adminSlotItemSchema, type AdminSlotItem } from '@shopnetic/contracts';
 import { AdminApiError } from '@/features/admin-api/client';
-import { getCategory, listCategoriesPage } from '@/features/catalog/categories/api';
+import { getCategory, listCategories, listCategoriesPage } from '@/features/catalog/categories/api';
 import {
   listProductMedia,
   listProductsPage,
@@ -35,6 +35,7 @@ vi.mock('./api', () => ({
 }));
 vi.mock('@/features/catalog/categories/api', () => ({
   getCategory: vi.fn(),
+  listCategories: vi.fn(),
   listCategoriesPage: vi.fn(),
 }));
 vi.mock('@/features/catalog/products/api', () => ({
@@ -371,6 +372,42 @@ describe('slot form (plan/49 CM-T50)', () => {
     expect(
       await screen.findByText('The image must be at least 1200 × 375 px.'),
     ).toBeInTheDocument();
+  });
+
+  it('makes a home panel for a top-level department with its best sellers (plan/54 SR-T11)', async () => {
+    const category = (n: number, name: string, parentId: string | null) => ({
+      id: id(300 + n),
+      parentId,
+      slug: name.toLowerCase(),
+      name: { en: name },
+    });
+    vi.mocked(listCategories).mockResolvedValue([
+      category(1, 'Kitchen', null),
+      category(2, 'Mugs', id(301)),
+      category(3, 'Fashion', null),
+    ] as never);
+    const { onSaved } = form({ slot: 'home_aisle' });
+    click('Save');
+    expect(await screen.findByText('Choose a top-level department.')).toBeInTheDocument();
+    expect(createSlotItem).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText(/^Department/, { selector: 'button, input' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Kitchen/ }));
+    expect(screen.queryByRole('option', { name: /Mugs/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Headline/), { target: { value: 'Bright tools' } });
+    fireEvent.keyDown(screen.getByLabelText(/^Products on the panel/), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Best sellers of the department' }));
+    vi.mocked(createSlotItem).mockResolvedValue(item(9));
+    fireEvent.click(screen.getByRole('button', { name: 'Save', hidden: true }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(createSlotItem).mock.calls[0]?.[0]).toMatchObject({
+      slot: 'home_aisle',
+      targetKind: 'category',
+      categoryId: id(301),
+      targetCategoryId: id(301),
+      targetProductIds: [],
+      title: { en: 'Bright tools' },
+    });
   });
 
   it('orders and removes picked products, and stops at the limit', async () => {

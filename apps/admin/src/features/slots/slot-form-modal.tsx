@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import {
+  SLOT_AISLE_PRODUCTS_MAX,
   SLOT_FEATURED_PRODUCTS_MAX,
   SLOT_RAIL_PRODUCTS_MAX,
   slotItemCreateBodySchema,
@@ -28,7 +29,7 @@ import { FormModal } from '@/components/crud/form-modal';
 import { AdminApiError } from '@/features/admin-api/client';
 import { listCampaigns } from '@/features/campaigns/api';
 import { BannerUploadField } from '@/features/campaigns/banner-upload-field';
-import { listCategoriesPage } from '@/features/catalog/categories/api';
+import { listCategories, listCategoriesPage } from '@/features/catalog/categories/api';
 import { createSlotItem, requestSlotImageUploadUrl, updateSlotItem } from './api';
 import { slotError } from './slot-errors';
 import { SlotProductPicker, type PickedProduct } from './slot-product-picker';
@@ -36,10 +37,23 @@ import { SlotProductPicker, type PickedProduct } from './slot-product-picker';
 /** What each slot can point to (plan/49 CM-T42). */
 const TARGETS: Record<SlotKind, readonly [SlotTargetKind, ...SlotTargetKind[]]> = {
   home_hero: ['campaign', 'category', 'url'],
+  home_aisle: ['products', 'category'],
   home_rail: ['products', 'category', 'campaign'],
   category_banner: ['campaign', 'category', 'url'],
   search_featured: ['products'],
 };
+
+const MAX_PRODUCTS: Partial<Record<SlotKind, number>> = {
+  home_aisle: SLOT_AISLE_PRODUCTS_MAX,
+  home_rail: SLOT_RAIL_PRODUCTS_MAX,
+};
+const PRODUCTS_HINT = {
+  home_aisle: 'productsHintAisle',
+  home_rail: 'productsHintRail',
+  home_hero: 'productsHintFeatured',
+  category_banner: 'productsHintFeatured',
+  search_featured: 'productsHintFeatured',
+} as const satisfies Record<SlotKind, string>;
 
 interface Values {
   targetKind: SlotTargetKind;
@@ -107,11 +121,13 @@ function bodyOf(v: Values, slot: SlotKind, item: AdminSlotItem | null): Record<s
     stored && toDatetimeLocal(stored) === local ? stored : local ? toIsoFromLocal(local) : null;
   const to = (kind: SlotTargetKind): boolean => v.targetKind === kind;
   const hasImage = slot === 'home_hero' || slot === 'category_banner';
+  // A home panel's best sellers are those of its own department (plan/54 SR-T11).
+  const targetCategory = slot === 'home_aisle' ? v.category : v.targetCategory;
   return {
     slot,
     targetKind: v.targetKind,
     targetCampaignId: to('campaign') ? (v.campaign[0]?.id ?? null) : null,
-    targetCategoryId: to('category') ? (v.targetCategory[0]?.id ?? null) : null,
+    targetCategoryId: to('category') ? (targetCategory[0]?.id ?? null) : null,
     targetProductIds: to('products') ? v.products.map((p) => p.id) : [],
     targetUrl: to('url') ? v.targetUrl : null,
     title: v.title.trim() ? { ...item?.title, en: v.title.trim() } : null,
@@ -148,7 +164,8 @@ export function SlotFormModal({
   const [saving, setSaving] = useState(false);
   const readOnly = item?.state === 'ended';
   const hasImage = slot === 'home_hero' || slot === 'category_banner';
-  const maxProducts = slot === 'home_rail' ? SLOT_RAIL_PRODUCTS_MAX : SLOT_FEATURED_PRODUCTS_MAX;
+  const isAisle = slot === 'home_aisle';
+  const maxProducts = MAX_PRODUCTS[slot] ?? SLOT_FEATURED_PRODUCTS_MAX;
 
   const set = (change: Partial<Values>): void => {
     setValues((prev) => ({ ...prev, ...change }));
@@ -164,7 +181,9 @@ export function SlotFormModal({
       const own =
         field === 'targetCategoryId' && values.targetCategory.length > 0 && path === field
           ? 'targetCategoryId_self'
-          : path;
+          : isAisle && path === 'categoryId'
+            ? 'categoryId_not_department'
+            : path;
       const key = `errors.${own}`;
       next[field] ??= t(t.has(key) ? key : `errors.${field}`);
     }
@@ -208,7 +227,12 @@ export function SlotFormModal({
     loadOptions: (q: string) => Promise<AsyncMultiSelectOption[]>,
     hint?: string,
   ) => (
-    <Field label={t(field)} htmlFor={`slot-${field}`} error={errors[errorField]} hint={hint}>
+    <Field
+      label={t(isAisle ? 'department' : field)}
+      htmlFor={`slot-${field}`}
+      error={errors[errorField]}
+      hint={hint}
+    >
       <AsyncMultiSelect
         id={`slot-${field}`}
         max={1}
@@ -234,7 +258,12 @@ export function SlotFormModal({
     hint?: string,
     type = 'text',
   ) => (
-    <Field label={t(field)} htmlFor={`slot-${field}`} error={errors[field]} hint={hint}>
+    <Field
+      label={t(isAisle && field === 'title' ? 'headline' : field)}
+      htmlFor={`slot-${field}`}
+      error={errors[field]}
+      hint={hint}
+    >
       <Input
         id={`slot-${field}`}
         type={type}
@@ -289,8 +318,14 @@ export function SlotFormModal({
 
         {slot === 'category_banner' && picker('category', 'categoryId', loadCategories)}
 
+        {isAisle && picker('category', 'categoryId', loadDepartments)}
+
         {TARGETS[slot].length > 1 && (
-          <Field label={t('targetKind')} htmlFor="slot-targetKind" error={errors.targetKind}>
+          <Field
+            label={t(isAisle ? 'aisleProducts' : 'targetKind')}
+            htmlFor="slot-targetKind"
+            error={errors.targetKind}
+          >
             <Select
               value={values.targetKind}
               disabled={readOnly}
@@ -304,7 +339,9 @@ export function SlotFormModal({
               <SelectContent>
                 {TARGETS[slot].map((kind) => (
                   <SelectItem key={kind} value={kind}>
-                    {t(`targets.${kind}`)}
+                    {isAisle && (kind === 'products' || kind === 'category')
+                      ? t(`targetsAisle.${kind}`)
+                      : t(`targets.${kind}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -314,6 +351,7 @@ export function SlotFormModal({
 
         {values.targetKind === 'campaign' && picker('campaign', 'targetCampaignId', loadCampaigns)}
         {values.targetKind === 'category' &&
+          !isAisle &&
           picker('targetCategory', 'targetCategoryId', loadCategories)}
         {values.targetKind === 'url' && textField('targetUrl', t('targetUrlHint'))}
         {values.targetKind === 'products' && (
@@ -321,7 +359,7 @@ export function SlotFormModal({
             label={t('products')}
             htmlFor="slot-products"
             error={errors.targetProductIds}
-            hint={t(slot === 'home_rail' ? 'productsHintRail' : 'productsHintFeatured')}
+            hint={t(PRODUCTS_HINT[slot])}
           >
             <SlotProductPicker
               id="slot-products"
@@ -340,9 +378,11 @@ export function SlotFormModal({
 
         {textField(
           'title',
-          values.targetKind === 'campaign' || values.targetKind === 'category'
-            ? t('titleFallbackHint')
-            : undefined,
+          isAisle
+            ? t('headlineHint')
+            : values.targetKind === 'campaign' || values.targetKind === 'category'
+              ? t('titleFallbackHint')
+              : undefined,
         )}
 
         {slot === 'search_featured' && (
@@ -376,6 +416,15 @@ export function SlotFormModal({
 async function loadCategories(q: string): Promise<AsyncMultiSelectOption[]> {
   const page = await listCategoriesPage({ ...(q ? { q } : {}), limit: 20 });
   return page.categories.map((c) => ({ id: c.id, label: c.name.en ?? c.slug, sublabel: c.slug }));
+}
+
+/** Top-level categories only (plan/54 SR-T11); a shop has few, so they are filtered here. */
+async function loadDepartments(q: string): Promise<AsyncMultiSelectOption[]> {
+  const find = q.trim().toLowerCase();
+  return (await listCategories())
+    .filter((c) => c.parentId === null)
+    .map((c) => ({ id: c.id, label: c.name.en ?? c.slug, sublabel: c.slug }))
+    .filter((c) => `${c.label} ${c.sublabel}`.toLowerCase().includes(find));
 }
 
 /** Campaigns that can still show: an ended or cancelled one would hide the item at once. */

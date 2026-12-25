@@ -6,6 +6,7 @@ import {
   campaignVersionBodySchema,
 } from './campaigns.js';
 import { localizedTextSchema } from './catalog.js';
+import { productDepartmentSchema } from './product-department.js';
 import { searchDocumentSchema } from './search.js';
 
 /**
@@ -15,12 +16,15 @@ import { searchDocumentSchema } from './search.js';
 export const SLOT_LIMITS = {
   home_hero: 5,
   home_rail: 4,
+  home_aisle: 5,
   category_banner: 1,
   search_featured: 1,
 } as const;
 
 export const SLOT_RAIL_PRODUCTS_MIN = 4;
 export const SLOT_RAIL_PRODUCTS_MAX = 12;
+/** plan/54 SR-T11: one main and two small products; best sellers fill what is missing. */
+export const SLOT_AISLE_PRODUCTS_MAX = 3;
 export const SLOT_FEATURED_PRODUCTS_MIN = 1;
 export const SLOT_FEATURED_PRODUCTS_MAX = 4;
 export const SLOT_KEYWORD_MIN_COUNT = 1;
@@ -31,11 +35,20 @@ export const SLOT_PAGE_SIZE = 50;
 
 export const slotKindSchema = z.enum([
   'home_hero',
+  'home_aisle',
   'home_rail',
   'category_banner',
   'search_featured',
 ]);
 export type SlotKind = z.infer<typeof slotKindSchema>;
+
+/** Slots with several items at once, in an order staff choose. */
+export const orderedSlotKindSchema = z.enum(['home_hero', 'home_aisle', 'home_rail']);
+export type OrderedSlotKind = z.infer<typeof orderedSlotKindSchema>;
+
+export function isOrderedSlot(slot: SlotKind): slot is OrderedSlotKind {
+  return orderedSlotKindSchema.safeParse(slot).success;
+}
 
 export const slotTargetKindSchema = z.enum(['campaign', 'category', 'products', 'url']);
 export type SlotTargetKind = z.infer<typeof slotTargetKindSchema>;
@@ -128,6 +141,28 @@ const slotItemBaseSchema = z.object({
   startsAt: z.string().datetime(),
   endsAt: z.string().datetime().nullable().default(null),
 });
+
+/** plan/54 SR-T11: a department with a headline, and up to three products or its best sellers. */
+function validateHomeAisle(data: z.infer<typeof slotItemBaseSchema>, ctx: z.RefinementCtx): void {
+  const issue = (path: (string | number)[], message: string): void =>
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
+  if (data.targetKind !== 'products' && data.targetKind !== 'category') {
+    issue(['targetKind'], 'Choose products or best sellers');
+  }
+  if (!data.categoryId) {
+    issue(['categoryId'], 'Choose a department');
+  } else if (data.targetKind === 'category' && data.targetCategoryId !== data.categoryId) {
+    issue(['targetCategoryId'], 'Best sellers come from the panel’s own department');
+  }
+  if (data.targetProductIds.length > SLOT_AISLE_PRODUCTS_MAX) {
+    issue(['targetProductIds'], `Choose 1 to ${SLOT_AISLE_PRODUCTS_MAX} products`);
+  }
+  if (!data.title?.en?.trim()) issue(['title', 'en'], 'Enter a headline');
+  if (data.imageKey !== null || data.imageMobileKey !== null) {
+    issue(['imageKey'], 'Home panels do not take banner images');
+  }
+  if (data.keywords.length > 0) issue(['keywords'], 'Keywords apply only to Featured rows');
+}
 
 function validateSlotItemRules(
   data: z.infer<typeof slotItemBaseSchema>,
@@ -315,6 +350,8 @@ function validateSlotItemRules(
         message: 'Keywords apply only to Featured rows',
       });
     }
+  } else if (data.slot === 'home_aisle') {
+    validateHomeAisle(data, ctx);
   } else if (data.slot === 'search_featured') {
     if (data.targetKind !== 'products') {
       ctx.addIssue({
@@ -386,7 +423,7 @@ export const adminSlotListQuerySchema = z.object({
 export type AdminSlotListQuery = z.infer<typeof adminSlotListQuerySchema>;
 
 export const adminSlotOrderBodySchema = z.object({
-  slot: z.enum(['home_hero', 'home_rail']),
+  slot: orderedSlotKindSchema,
   /** Every item of the slot that has not ended, in the new order. */
   itemIds: z.array(z.string().uuid()).min(1).max(500),
 });
@@ -476,8 +513,20 @@ export const publicSlotRailSchema = z.object({
 });
 export type PublicSlotRail = z.infer<typeof publicSlotRailSchema>;
 
+/** plan/54 SR-T11: one big department panel; the first product is the large one. */
+export const publicSlotAisleSchema = z.object({
+  id: z.string().uuid(),
+  title: localizedTextSchema,
+  department: productDepartmentSchema,
+  href: z.string(),
+  products: z.array(searchDocumentSchema).min(1).max(SLOT_AISLE_PRODUCTS_MAX),
+});
+export type PublicSlotAisle = z.infer<typeof publicSlotAisleSchema>;
+
 export const publicHomeSlotsResponseSchema = z.object({
   hero: z.array(publicSlotHeroSlideSchema),
+  /** Empty: the storefront shows its standard departments. */
+  aisles: z.array(publicSlotAisleSchema).default([]),
   rails: z.array(publicSlotRailSchema),
 });
 export type PublicHomeSlotsResponse = z.infer<typeof publicHomeSlotsResponseSchema>;

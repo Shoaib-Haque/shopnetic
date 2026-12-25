@@ -10,11 +10,12 @@ import type {
 import type { CategoryItem, MerchandisingRails } from '@/features/catalog/api';
 import { slotHref } from '@/features/slots/slot-picture';
 import { localized } from '@/lib/localized';
-import { aisleClassName, resolveAisleColor, type AisleColorToken } from '../aisle-palette';
+import { aisleClassName, resolveAisleColor } from '../aisle-palette';
 import type { DepartmentMenu } from '../department-menu';
+import { buildHomePanels } from '../home-panels';
 import { AisleDepartments } from './aisle-departments';
 import { AisleRail } from './aisle-rail';
-import { AisleHall, type AisleHallPanel } from './aisle-hall';
+import { AisleHall } from './aisle-hall';
 import { AisleCampaignTile } from './aisle-campaign-tile';
 import { AisleClock } from './aisle-clock';
 import { AisleProductTile } from './aisle-product-tile';
@@ -35,33 +36,6 @@ interface AisleHomeViewProps {
   catalogPool?: SearchDocument[];
   /** Real live flash campaign (plan/49). Never fakes a sale or midnight timer (REPORT Must-fix 1). */
   liveFlash?: LiveFlashCampaignData | null;
-}
-
-function pickByToken(
-  products: SearchDocument[],
-  token: AisleColorToken,
-  usedIds: Set<string>,
-): SearchDocument[] {
-  const matched = products.filter(
-    (p) =>
-      p.primaryImageUrl &&
-      !usedIds.has(p.productId) &&
-      resolveAisleColor({ categoryPath: p.categoryPath }) === token,
-  );
-  if (matched.length > 0) return matched;
-  return products.filter((p) => p.primaryImageUrl && !usedIds.has(p.productId));
-}
-
-function toHeroProduct(p: SearchDocument | undefined) {
-  if (!p) return null;
-  const price = p.buyBoxPriceMinor ?? p.priceRangeMinor.min;
-  return {
-    slug: p.slug,
-    title: p.title,
-    priceMinor: price,
-    currency: p.buyBoxCurrency || 'USD',
-    imageUrl: p.primaryImageUrl,
-  };
 }
 
 /**
@@ -105,50 +79,20 @@ export async function AisleHomeView({
   const realProducts = allProductsRaw.filter((p) => !isFixture(p) && p.primaryImageUrl);
   const allProducts = realProducts.length >= 6 ? realProducts : allProductsRaw;
 
-  // Build 5 interactive aisle panels (SR-D8, SR-D9, SR-D10)
-  const usedInAisles = new Set<string>();
-  const tokens: readonly AisleColorToken[] = ['kitchen', 'tech', 'home', 'sport', 'style'];
-  const slugByToken: Partial<Record<AisleColorToken, string>> = {
-    kitchen: 'home-kitchen',
-    tech: 'electronics',
-    home: 'home-decor',
-    sport: 'sports-outdoors',
-    style: 'fashion',
-  };
-
-  const panels: AisleHallPanel[] = tokens.map((token, idx) => {
-    const label = tDepartment(token);
-    const headline = t(`home.panels.${token}.headline`);
-    const preferredSlug = slugByToken[token];
-    const catExists = preferredSlug ? categories.some((c) => c.slug === preferredSlug) : false;
-    const picks = pickByToken(allProducts, token, usedInAisles).slice(0, 3);
-    for (const p of picks) usedInAisles.add(p.productId);
-    const hero = picks[0];
-
-    // First live hero banner takes over aisle 0 (SR-D8 / SR-P11)
-    const banner = idx === 0 ? homeSlots?.hero[0] : undefined;
-    const bannerTitle = banner?.title ? localized(banner.title, locale, headline) : null;
-    const bannerHref = banner?.href ? slotHref(locale, banner.href) : null;
-
-    return {
-      key: `${token}-${idx}`,
-      token,
-      name: bannerTitle ? t('home.panels.featured') : label,
-      headline: bannerTitle ?? headline,
-      tagline: t(`home.panels.${token}.tagline`),
-      href:
-        bannerHref ??
-        (catExists && preferredSlug ? `/${locale}/c/${preferredSlug}` : `/${locale}/search`),
-      ctaLabel: bannerTitle
-        ? t('home.panels.shopEvent')
-        : t('home.panels.shopDepartment', { name: label.toLowerCase() }),
-      ...(bannerTitle ? { badge: t('home.panels.featuredEvent') } : {}),
-      heroProduct: toHeroProduct(hero),
-      secondaryImages: picks
-        .slice(1)
-        .map((p) => p.primaryImageUrl)
-        .filter((u): u is string => Boolean(u)),
-    };
+  const panels = buildHomePanels({
+    locale,
+    slots: homeSlots,
+    products: allProducts,
+    departmentSlugs: new Set(categories.map((c) => c.slug)),
+    texts: {
+      label: (token) => tDepartment(token),
+      headline: (token) => t(`home.panels.${token}.headline`),
+      tagline: (token) => t(`home.panels.${token}.tagline`),
+      shopDepartment: (name) => t('home.panels.shopDepartment', { name }),
+      featured: t('home.panels.featured'),
+      featuredEvent: t('home.panels.featuredEvent'),
+      shopEvent: t('home.panels.shopEvent'),
+    },
   });
 
   // Extra campaign banners render as a strip under the aisles (SR-P11)

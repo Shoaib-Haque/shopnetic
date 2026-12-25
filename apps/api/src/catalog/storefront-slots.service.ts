@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  SLOT_AISLE_PRODUCTS_MAX,
   SLOT_RAIL_PRODUCTS_MAX,
+  aisleColorTokenSchema,
   normalizeInternalSlotUrl,
   normalizeSlotKeyword,
   type LocalizedText,
@@ -8,6 +10,7 @@ import {
   type PublicFeaturedSlotResponse,
   type PublicFeaturedSlotsQuery,
   type PublicHomeSlotsResponse,
+  type PublicSlotAisle,
   type PublicSlotHeroSlide,
   type PublicSlotRail,
   type SearchDocument,
@@ -115,6 +118,63 @@ export class StorefrontSlotsService {
     return productIds.flatMap((id) => byId.get(id) ?? []);
   }
 
+  private async bestSellers(categorySlug: string, limit: number): Promise<SearchDocument[]> {
+    const res = await this.searchService.search({
+      categoryPath: categorySlug,
+      sortBy: 'best_selling',
+      inStockOnly: true,
+      limit,
+      page: 1,
+    });
+    return res.hits;
+  }
+
+  /** plan/54 SR-T11: the chosen products first, then the department's best sellers. */
+  private async aisles(rows: SlotItem[], ctx: SlotVisibilityContext): Promise<PublicSlotAisle[]> {
+    if (rows.length === 0) return [];
+    const departments = await this.prisma.category.findMany({
+      where: { id: { in: rows.flatMap((r) => r.categoryId ?? []) } },
+      select: { id: true, slug: true, nameI18n: true, colorToken: true },
+    });
+    const aisles = await Promise.all(
+      rows.map(async (row): Promise<PublicSlotAisle[]> => {
+        const department = departments.find((d) => d.id === row.categoryId);
+        if (!department) return [];
+        try {
+          const chosen = await this.cards(
+            row.targetProductIds.filter((id) => ctx.showableProductIds.has(id)),
+          );
+          const missing = SLOT_AISLE_PRODUCTS_MAX - chosen.length;
+          const ids = new Set(chosen.map((p) => p.productId));
+          const backup =
+            missing > 0 ? await this.bestSellers(department.slug, SLOT_AISLE_PRODUCTS_MAX) : [];
+          const products = [
+            ...chosen,
+            ...backup.filter((p) => !ids.has(p.productId)).slice(0, missing),
+          ];
+          if (products.length === 0) return [];
+          return [
+            {
+              id: row.id,
+              title: asLocalizedText(row.title, department.slug),
+              department: {
+                slug: department.slug,
+                name: asLocalizedText(department.nameI18n, department.slug),
+                colorToken: aisleColorTokenSchema.safeParse(department.colorToken).data ?? null,
+              },
+              href: `/c/${department.slug}`,
+              products,
+            },
+          ];
+        } catch (err: unknown) {
+          log.warn({ err, slotItemId: row.id }, 'home panel left out');
+          return [];
+        }
+      }),
+    );
+    return aisles.flat();
+  }
+
   private async railProducts(
     row: SlotItem,
     ctx: SlotVisibilityContext,
@@ -132,26 +192,23 @@ export class StorefrontSlotsService {
     }
     if (category) {
       // By path, not by id: products sit in the sub-categories of a department.
-      const res = await this.searchService.search({
-        categoryPath: category.slug,
-        sortBy: 'best_selling',
-        inStockOnly: true,
-        limit: RAIL_SIZE,
-        page: 1,
-      });
-      return res.hits;
+      return this.bestSellers(category.slug, RAIL_SIZE);
     }
     return this.cards(row.targetProductIds.filter((id) => ctx.showableProductIds.has(id)));
   }
 
   async getHomeSlots(now = new Date()): Promise<PublicHomeSlotsResponse> {
     const { rows, ctx } = await this.visibleItems(
-      { slot: { in: ['home_hero', 'home_rail'] } },
+      { slot: { in: ['home_hero', 'home_aisle', 'home_rail'] } },
       now,
     );
     const hero = rows
       .filter((r) => r.slot === 'home_hero')
       .flatMap((r) => this.banner(r, ctx) ?? []);
+    const aisles = this.aisles(
+      rows.filter((r) => r.slot === 'home_aisle'),
+      ctx,
+    );
     const rails = await Promise.all(
       rows
         .filter((r) => r.slot === 'home_rail')
@@ -174,7 +231,7 @@ export class StorefrontSlotsService {
           ];
         }),
     );
-    return { hero, rails: rails.flat() };
+    return { hero, aisles: await aisles, rails: rails.flat() };
   }
 
   /** The category itself, then its parent, and so on; empty when it is not on the storefront. */
