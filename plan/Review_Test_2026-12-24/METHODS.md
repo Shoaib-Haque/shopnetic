@@ -411,9 +411,21 @@ What the alerts mean: missing frame, CSP and other headers (RV-43), `X-Powered-B
 
 **What went wrong:** the scan had no size limit and `-T` does not cap the attack part. Its session file reached 63 GB and filled the main disk (RV-155). A repeat should use one page per type, a time limit and a free-space stop.
 
+### 4.21 ZAP signed in, and role check (2026-12-25)
+
+- **Setup:** the seller and admin sites were started on the copy (ports 3021 and 3022, copy API 4020, own database). Seeded test accounts only: a buyer, a seller and the test admin.
+- **Requests:** about 20 per role, read requests picked by hand (pages, lists with search, reports, CSV) plus one write each (address, saved reply, brand). Each API request was first checked signed in and signed out, so the scan did not just hit sign-in errors. The sign-in still worked after the scan.
+- **Limits:** 11 minutes per scan, 3 GB memory each, stop below 40 GB free disk. The three ran side by side in 168 s.
+- **High alerts, all false alarms:** "Path Traversal" (1, seller orders search) and "Source Code Disclosure" (4 seller, 9 admin). ZAP sent a word such as `orders` or `brands` as search text and compared the answers. By hand `route.ts`, `../../package.json` and `/etc/passwd` return only normal search results.
+- **"Insecure HTTP Method DELETE":** the seller and admin proxies offer DELETE on every address because some screens need it; the API decides what is allowed.
+- **Real, already known for the storefront, now also seen on seller and admin:** no Content-Security-Policy, no clickjacking header, no `X-Content-Type-Options`, and `X-Powered-By` is sent. Part of the launch work.
+- **Not covered:** payment, checkout and payout routes, most write actions, DOM-based cross-site scripting.
+- **Role check:** 12 admin and 6 seller read routes on the API with the wrong role's token and with none: 401, 403 or 404 every time.
+- Only a summary is kept in `evidence/launch/zap-signed-in/`; the raw scan files hold session cookies and stay in the ignored `tmp/` folder.
+
 ## 5. What could not be run on this PC
 
-- ZAP on signed-in pages and on the seller and admin sites (section 4.20).
+- ZAP on payment, checkout and payout routes and on most write actions (section 4.21).
 - Production sizing: several API processes, Postgres on its own server, a CDN, a load balancer, autoscaling. The load generator was on the same PC.
 - Real Stripe at volume (the copy used the fake provider); real carrier; real SMTP at volume.
 - More than about 1–2k VUs of HTTP traffic, or a long storefront soak (blocked by RV-12).
