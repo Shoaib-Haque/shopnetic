@@ -130,6 +130,9 @@ Design notes that come with this order (each plan doc must follow them):
 | 7 | Seller depth | Health metrics (ODR, LSR, CR), warning → suppression → suspension ladder, staff sub-accounts with scoped roles, shop policies, traffic and conversion reports, scheduled digests, XLSX export | 5–7 | `30` reports, `43` seller management, `03` RBAC | Metric thresholds, sub-account roles |
 | 8 | Fraud | Rules engine, velocity checks, manual review hold at checkout, admin review queue, counterfeit / misinformation report queue | 3–4 | `35` fraud reports, `43` suspend / ban, `44` 3-D Secure | Which signals hold an order vs. only flag it |
 
+After #8 and before launch: the storefront redesign (`54`, batches SR0–SR7, owner 2026-12-25). Not
+counted in the total below.
+
 Total about 32–42 batches (about 5–7 weeks at the 2026-12 pace), plus the planning of each and the
 remaining launch work (hardening list above; Reports shipped 2026-12-10). Shipping (partial
 shipments), digital goods and seller sub-accounts change shipped core flows, so they carry the

@@ -2,6 +2,7 @@
 
 > Owner: product owner · Written 2026-11-19 · Status: **closed 2026-11-24** (known open items under Group 16)
 > Starts after 14c (closed 2026-11-19), before order lifecycle and Phase 15 (reviews).
+> A redesign that would replace this look is drafted in `54` (2026-12-25, not built).
 > Related: `04` (buyer features, Group 14 rows 14.9–14.15), `09` section 5 (design system),
 > `28` (page loading), `CODING-RULES.md` section G (design rules G1–G16), `VERIFY_RULES.md`.
 

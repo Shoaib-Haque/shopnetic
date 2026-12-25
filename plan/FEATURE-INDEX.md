@@ -112,7 +112,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
 | Buyer auth (register/verify/login/refresh/logout) | Shipped | `04` | |
-| Home / category browse / search / PDP (storefront pages) | Shipped | `04` | Plus brand pages, shop page, dark mode and the Phase 14.5 visual refresh (`40`). |
+| Home / category browse / search / PDP (storefront pages) | Shipped | `04` | Plus brand pages, shop page, dark mode and the Phase 14.5 visual refresh (`40`). A full redesign is planned in `54` (after fraud, before launch; not built). |
 | Cart, checkout, order tracking | Shipped | `04` / `12` | Cart, checkout, order history and detail, statuses after placement with cancel and live updates (`42` OL-3 to OL-5). All passed on review. |
 | Wishlist / save-for-later + back-in-stock & price-drop alerts | Shipped (partial) | `04` / `29` | Save-for-later and cart price/stock alerts are built. Wishlist and back-in-stock alerts are not. |
 | Follow sellers | Planned, unscheduled | `04` | |
