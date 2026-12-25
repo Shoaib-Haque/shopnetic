@@ -5,6 +5,8 @@ import { formatMoney, type CheckoutSessionView } from '@shopnetic/contracts';
 import { Button, ResponsiveImage } from '@shopnetic/ui';
 import { MotionButton, AnimatedCollapse, CountdownRing } from '@shopnetic/ui/motion';
 import { DeliveryTime } from './delivery-time';
+import { linePictureClass } from '@/features/redesign/aisle-palette';
+import { LineDepartment } from '@/features/redesign/components/line-department';
 
 export interface StepReviewPlaceProps {
   session: CheckoutSessionView;
@@ -177,7 +179,9 @@ export function StepReviewPlace({
                         key={line.id}
                         className="py-2.5 first:pt-0 last:pb-0 flex items-center gap-3"
                       >
-                        <div className="h-12 w-12 shrink-0 overflow-hidden rounded border border-border bg-surface-sunken">
+                        <div
+                          className={`${linePictureClass(line.department)} h-12 w-12 shrink-0 overflow-hidden rounded border border-border bg-surface-sunken`}
+                        >
                           <ResponsiveImage
                             fileKey={line.mediaKey}
                             alt={title}
@@ -185,6 +189,7 @@ export function StepReviewPlace({
                           />
                         </div>
                         <div className="flex-1 min-w-0">
+                          <LineDepartment department={line.department} locale={locale} />
                           <p className="text-caption font-medium text-foreground line-clamp-1">
                             {title}
                           </p>

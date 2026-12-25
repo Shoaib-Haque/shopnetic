@@ -323,6 +323,8 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     expect(session.lines[0]!.sellerName).toBe('Test Seller Shop');
     expect(session.groups).toHaveLength(1);
     expect(session.groups[0]!.handlingDays).toBe(2);
+    // plan/54 SR-P3: every line carries its top-level department.
+    expect(session.groups[0]!.lines[0]!.department?.slug).toBeTruthy();
 
     // Calling createSession again with same cart reuses the session
     const session2 = await checkoutService.createSession(buyer1Id);

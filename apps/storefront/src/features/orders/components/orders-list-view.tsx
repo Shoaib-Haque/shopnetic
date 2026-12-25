@@ -16,6 +16,8 @@ import {
 } from '@shopnetic/ui';
 import { FadeIn } from '@shopnetic/ui/motion';
 import { OrderStatusBadge } from './order-status-badge';
+import { linePictureClass } from '@/features/redesign/aisle-palette';
+import { LineDepartment } from '@/features/redesign/components/line-department';
 
 export function OrdersListView({ locale }: { locale: string }) {
   const t = useTranslations('orders.account');
@@ -137,24 +139,27 @@ export function OrdersListView({ locale }: { locale: string }) {
     new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(iso));
   const detailsHref = (n: string) => `/${locale}/account/orders/${n}`;
   const thumbs = (order: OrderSummaryView, max: number) => (
-    <div className="flex items-center gap-2">
-      {order.itemThumbnails.slice(0, max).map((thumb, idx) => (
-        <div
-          key={idx}
-          className="size-14 shrink-0 overflow-hidden rounded-control bg-surface-sunken"
-        >
-          <ResponsiveImage
-            fileKey={thumb}
-            alt={t('itemImageAlt', { orderNumber: order.orderNumber })}
-            className="h-full w-full object-contain p-1"
-          />
-        </div>
-      ))}
-      {order.itemThumbnails.length > max && (
-        <div className="flex size-14 shrink-0 items-center justify-center rounded-control bg-surface-sunken text-caption text-muted-foreground">
-          +{order.itemThumbnails.length - max}
-        </div>
-      )}
+    <div className="space-y-1">
+      <LineDepartment department={order.departments?.[0]} locale={locale} />
+      <div className="flex items-center gap-2">
+        {order.itemThumbnails.slice(0, max).map((thumb, idx) => (
+          <div
+            key={idx}
+            className={`${linePictureClass(order.departments?.[0])} size-14 shrink-0 overflow-hidden rounded-control bg-surface-sunken`}
+          >
+            <ResponsiveImage
+              fileKey={thumb}
+              alt={t('itemImageAlt', { orderNumber: order.orderNumber })}
+              className="h-full w-full object-contain p-1"
+            />
+          </div>
+        ))}
+        {order.itemThumbnails.length > max && (
+          <div className="flex size-14 shrink-0 items-center justify-center rounded-control bg-surface-sunken text-caption text-muted-foreground">
+            +{order.itemThumbnails.length - max}
+          </div>
+        )}
+      </div>
     </div>
   );
 

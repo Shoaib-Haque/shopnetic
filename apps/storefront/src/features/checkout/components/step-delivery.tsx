@@ -8,6 +8,8 @@ import { AnimatedCollapse } from '@shopnetic/ui/motion';
 import { DealBannerList, DealLineNote } from '@/features/cart/components/deal-banner';
 import { VolumePriceNote } from '@/features/cart/components/volume-price-note';
 import { DeliveryTime, isServed } from './delivery-time';
+import { linePictureClass } from '@/features/redesign/aisle-palette';
+import { LineDepartment } from '@/features/redesign/components/line-department';
 
 export interface StepDeliveryProps {
   session: CheckoutSessionView;
@@ -189,7 +191,9 @@ export function StepDelivery({
                         key={line.id}
                         className="py-3 first:pt-0 last:pb-0 flex items-center gap-3"
                       >
-                        <div className="h-14 w-14 shrink-0 overflow-hidden rounded-control border border-border bg-surface-sunken">
+                        <div
+                          className={`${linePictureClass(line.department)} h-14 w-14 shrink-0 overflow-hidden rounded-control border border-border bg-surface-sunken`}
+                        >
                           <ResponsiveImage
                             fileKey={line.mediaKey}
                             alt={title}
@@ -198,6 +202,7 @@ export function StepDelivery({
                         </div>
 
                         <div className="flex-1 min-w-0">
+                          <LineDepartment department={line.department} locale={locale} />
                           <p className="text-body-sm font-medium text-foreground line-clamp-1">
                             {title}
                           </p>

@@ -5,6 +5,7 @@ import { appliedSpendTierViewSchema, spendTierNudgeViewSchema } from './spend-ti
 import { appliedDealViewSchema, dealNudgeViewSchema } from './bogo-deals.js';
 import { volumeNudgeViewSchema } from './volume-prices.js';
 import { cartShippingSchema } from './shipping.js';
+import { productDepartmentSchema } from './product-department.js';
 
 export const PLATFORM_LINE_QTY_CAP = 10;
 export const MAX_CART_LINES = 50;
@@ -99,6 +100,8 @@ export const cartLineItemSchema = z.object({
   campaignDealClaimedPct: z.number().int().min(0).max(100).nullable().default(null),
   /** plan/51 DG-T35: a digital item has no shipping or delivery day. */
   digital: z.boolean().optional(),
+  /** plan/54 SR-P3: missing or null when the product is gone. */
+  department: productDepartmentSchema.nullable().optional(),
   updatedAt: z.string().datetime(),
 });
 export type CartLineItem = z.infer<typeof cartLineItemSchema>;

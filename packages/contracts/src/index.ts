@@ -56,4 +56,5 @@ export * from './slots.js';
 export * from './reco.js';
 export * from './seller-team.js';
 export * from './wishlist.js';
+export * from './product-department.js';
 export * from './zip-state.js';

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { productDepartmentSchema } from './product-department.js';
 import { addressViewSchema } from './address.js';
 import { documentParcelStatusSchema, documentViewSchema } from './documents.js';
 import { parcelReturnSummarySchema } from './returns.js';
@@ -78,6 +79,8 @@ export const orderLineViewSchema = z.object({
   productId: z.string().uuid(),
   title: z.string(),
   mediaKey: z.string().nullable(),
+  /** plan/54 SR-P3: missing or null when the product is gone. */
+  department: productDepartmentSchema.nullable().optional(),
   qty: z.number().int().min(1),
   unitPriceMinor: z.number().int().min(0),
   listUnitPriceMinor: z.number().int().min(0).nullable().default(null),
@@ -237,6 +240,8 @@ export const orderSummaryViewSchema = z.object({
   placedAt: z.string().datetime(),
   sellerNames: z.array(z.string()),
   itemThumbnails: z.array(z.string()),
+  /** plan/54 SR-P18: the departments in the order, the one with most items first. */
+  departments: z.array(productDepartmentSchema).optional(),
   /** plan/51 DG-T3: every part is digital, so the order reads "Ready", never "Delivered". */
   allDigital: z.boolean().default(false),
 });

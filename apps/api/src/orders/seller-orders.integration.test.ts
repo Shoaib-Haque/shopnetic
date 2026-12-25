@@ -120,6 +120,9 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
       },
     });
     categoryId = category.id;
+    await prisma.$executeRaw`
+      UPDATE catalog.category SET path = ${category.id.replaceAll('-', '')}::ltree
+      WHERE id = ${category.id}::uuid`;
     const product = await prisma.product.create({
       data: { titleI18n: { en: s('p') }, slug: s('p'), categoryId, status: 'active' },
     });
@@ -342,6 +345,12 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
       const normal = await placed({ status: 'packed' });
       const view = await buyerOrders.getMyOrderByNumber(other.accountId, normal.orderNumber);
       expect(view.subOrders[0]).toMatchObject({ canCancel: false, late: false });
+      // plan/54 SR-P18: department on each line, and on the order in the list.
+      expect(view.subOrders[0]?.lines[0]?.department).toMatchObject({ slug: s('cat') });
+      const inList = (await buyerOrders.listMyOrders(other.accountId, 50)).data.find(
+        (o) => o.orderNumber === normal.orderNumber,
+      );
+      expect(inList?.departments).toMatchObject([{ slug: s('cat') }]);
       await expect(cancel(normal)).rejects.toMatchObject({ code: 'INVALID_TRANSITION' });
 
       const late = await placed({ status: 'packed', shipBy: past });

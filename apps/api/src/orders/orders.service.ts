@@ -10,6 +10,7 @@ import {
   type OrdersListResponse,
   type ParcelStatus,
   type SubOrderStatus,
+  type ProductDepartment,
 } from '@shopnetic/contracts';
 import { cashDueMinor } from '@shopnetic/payments';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -26,6 +27,7 @@ import { OrderDocumentsService } from './order-documents.service.js';
 import { ReturnsService } from './returns.service.js';
 import { disputeRefusals } from './dispute-window.js';
 import { toOrderDetailView } from './order-mapper.js';
+import { loadProductDepartments } from '../catalog/product-department.js';
 import { parcelPayments } from './parcel-payment.js';
 import { cancelLocked, cancelOneBox, lockSubOrder } from './sub-order-change.js';
 
@@ -70,7 +72,13 @@ export class OrdersService {
     const pageRows = hasMore ? rows.slice(0, take) : rows;
     const nextCursor = hasMore ? (pageRows[pageRows.length - 1]?.id ?? null) : null;
 
+    const departments = await loadProductDepartments(
+      this.prisma,
+      pageRows.flatMap((o) => o.subOrders.flatMap((so) => so.lines.map((l) => l.productId))),
+    );
+
     const data: OrderSummaryView[] = pageRows.map((o) => {
+      const byDepartment = new Map<string, { department: ProductDepartment; qty: number }>();
       let itemCount = 0;
       const sellerNames = new Set<string>();
       const itemThumbnails: string[] = [];
@@ -79,6 +87,12 @@ export class OrdersService {
         sellerNames.add(so.sellerNameSnapshot);
         for (const line of so.lines) {
           itemCount += line.qty;
+          const department = departments.get(line.productId);
+          if (department) {
+            const entry = byDepartment.get(department.slug) ?? { department, qty: 0 };
+            entry.qty += line.qty;
+            byDepartment.set(department.slug, entry);
+          }
           if (line.mediaKey && !itemThumbnails.includes(line.mediaKey)) {
             itemThumbnails.push(line.mediaKey);
           }
@@ -98,6 +112,9 @@ export class OrdersService {
         placedAt: o.placedAt.toISOString(),
         sellerNames: Array.from(sellerNames),
         itemThumbnails,
+        departments: [...byDepartment.values()]
+          .sort((a, b) => b.qty - a.qty)
+          .map((d) => d.department),
         allDigital: o.subOrders.length > 0 && o.subOrders.every((so) => so.kind === 'digital'),
       };
     });
@@ -197,7 +214,12 @@ export class OrdersService {
         o.subOrders.flatMap((x) => x.parcels.flatMap((b) => (b.way === 'carrier' ? b.id : []))),
       ),
     ]);
+    const departments = await loadProductDepartments(
+      this.prisma,
+      o.subOrders.flatMap((x) => x.lines.map((l) => l.productId)),
+    );
     return toOrderDetailView(o, {
+      departments,
       codes,
       captured: new Set(captures.map((c) => c.subOrderId)),
       labels,

@@ -20,6 +20,7 @@ import {
   type SellerCartGroup,
 } from '@shopnetic/contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { loadProductDepartments } from '../catalog/product-department.js';
 import { OfferService } from '../inventory/offer.service.js';
 import { SellerService } from '../seller/seller.service.js';
 import { AppError } from '../common/app-error.js';
@@ -295,15 +296,21 @@ export class CartRevalidationService {
       }
     }
 
+    // plan/54 SR-P3: every line shows its department, sold-out ones too.
+    const variants = await this.prisma.variant.findMany({
+      where: { id: { in: cart.items.map((i) => i.variantId) } },
+      select: { id: true, productId: true },
+    });
+    const productByVariant = new Map(variants.map((v) => [v.id, v.productId]));
+    const departments = await loadProductDepartments(this.prisma, [...productByVariant.values()]);
+    for (const line of [...availableLines, ...unavailableLines]) {
+      line.department = departments.get(productByVariant.get(line.variantId) ?? '') ?? null;
+    }
+
     // C5 volume prices (VP3, VP5): after the price-change alerts, which compare the offer price,
     // so a quantity change never raises a price alert. All variants of a product count together.
     let volumeNudges: CartResponse['volumeNudges'] = [];
     if (availableEvalLines.length > 0) {
-      const variants = await this.prisma.variant.findMany({
-        where: { id: { in: availableEvalLines.map((l) => l.variantId) } },
-        select: { id: true, productId: true },
-      });
-      const productByVariant = new Map(variants.map((v) => [v.id, v.productId]));
       for (const l of availableEvalLines) l.productId = productByVariant.get(l.variantId);
       const volumeInputs: VolumeLineInput[] = availableEvalLines.flatMap((l) => {
         const prices = listAndSale.get(l.id);

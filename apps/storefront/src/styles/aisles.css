@@ -139,6 +139,23 @@ html[data-redesign='aisles'] main h1.aisle-h1-code:not(.aisle-heading) {
   font-size: clamp(1.4rem, 3vw, 2.4rem);
   white-space: nowrap;
 }
+/* Cart, checkout and order lines on their department colour, with its name (SR-P3, SR-P4). */
+.aisle-line-dept {
+  display: none;
+}
+html[data-redesign='aisles'] .aisle-line-dept {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--soft);
+}
+html[data-redesign='aisles'] .aisle-line-pic {
+  background: var(--a, var(--mist));
+  border-color: transparent;
+}
+html[data-redesign='aisles'] .aisle-line-pic img {
+  mix-blend-mode: multiply;
+}
 /* Order summary of the cart and the checkout. */
 html[data-redesign='aisles'] .aisle-bill {
   background: var(--mist);

@@ -391,6 +391,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A23 | Footer: every link, "Back to top" | Each opens a real page; the page scrolls to the top |
 | A24 | Cart, checkout, account, orders, points, wallet, messages, notifications, sign-in at 390 and 1440, light and dark | Ink pill buttons, teal links, boxes with a visible edge, one page title, no sideways scroll |
 | A25 | Order with one delivered item on a 360 px phone | Price, "Buy again" and "Write a Product Review" all on the screen; the order number stays on one line |
+| A26 | Cart, slide-over cart, checkout, confirmation, order page and order list with products of three departments | Each picture on its department's colour, the name written above the title; the list uses the department with most items |
 
 ### Group B: Buying
 
@@ -452,7 +453,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 
 ## 11. Next step
 
-SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in the new style) is built too. Next: department colours on cart, checkout and order lines (SR-P3, SR-P18).
+SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in the new style) is built too. SR5b (department colours on cart, checkout and order lines) is built.
 
 ## 12. Change log
 
@@ -523,3 +524,7 @@ SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in 
   one title, "Coming in 2 parcels, one from each shop.", summary on mist. Texts of the cart, the ZIP line
   and the slide-over cart moved to messages. Fixed in both looks: item buttons ran off a phone screen
   on the order page. Tests A24 and A25 added. Review check open.
+- 2026-12-25 — SR5b built (SR-P3, SR-P4, SR-P18): cart, checkout and order lines carry `department` (slug, name,
+  colour), the order list `departments`, read in one query (`loadProductDepartments`). A line without one
+  gets the grey box. The wishlist API sent only the subcategory, so its colours could be wrong; it now
+  sends the department first. Saved-for-later and sold-out lines stay grey. Test A26 added. Review check open.

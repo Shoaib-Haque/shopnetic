@@ -15,6 +15,8 @@ import { cartStore, useCartCount } from '@/features/cart/cart-store';
 import { localized } from '@/lib/localized';
 import { AISLE_CART_UPDATED_EVENT } from './aisle-quick-add';
 import { AislePrice } from './aisle-price';
+import { LineDepartment } from './line-department';
+import { linePictureClass } from '../aisle-palette';
 
 interface AisleCartDrawerProps {
   locale: string;
@@ -186,12 +188,15 @@ export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
                   const busy = mutatingId === item.id;
                   return (
                     <div key={item.id} className="grid grid-cols-[104px_1fr] items-stretch">
-                      <div className="grid min-h-[112px] place-items-center bg-[var(--mist)] p-3">
+                      <div
+                        className={`${linePictureClass(item.department)} grid min-h-[112px] place-items-center p-3`}
+                      >
                         {imgSrc ? (
                           <img src={imgSrc} alt="" className="h-20 w-20 object-contain" />
                         ) : null}
                       </div>
                       <div className="flex min-w-0 flex-col border-b border-[var(--line)] px-5 py-3.5">
+                        <LineDepartment department={item.department} locale={locale} />
                         <p className="line-clamp-2 font-semibold leading-snug">{title}</p>
                         <span className="mt-0.5 text-xs text-[var(--soft)]">
                           {item.snapshot.variantTitle

@@ -34,6 +34,7 @@ import {
   POINTS_STEP,
   partKindOf,
   type PartKind,
+  type ProductDepartment,
 } from '@shopnetic/contracts';
 import {
   allocateWallet,
@@ -88,6 +89,7 @@ import {
 import { generateOrderNumber } from '../orders/order-number.js';
 import { toAddressView } from '../identity/address.service.js';
 import { toOrderDetailView } from '../orders/order-mapper.js';
+import { loadProductDepartments } from '../catalog/product-department.js';
 import { commissionMinor, shipBy } from '../orders/order-state.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import {
@@ -316,6 +318,7 @@ export function toCheckoutSessionView(
   },
   wallet: CheckoutWalletView | null = null,
   campaignNames: ReadonlyMap<string, string> = new Map(),
+  departments: ReadonlyMap<string, ProductDepartment> = new Map(),
 ): CheckoutSessionView {
   // One group per seller part (plan/51 DG-T1). Every map passed in is keyed by `partKey`.
   const sellerMap = new Map<
@@ -346,6 +349,7 @@ export function toCheckoutSessionView(
       lineTotalMinor: Number(line.unitPriceMinor) * line.qty,
       title,
       mediaKey: line.mediaKey,
+      department: departments.get(line.productId) ?? null,
       sellerName: line.sellerNameSnapshot,
       dealDiscountMinor: Number(deals.perLineDeal?.get(line.id) ?? 0n),
       volumeBps: line.volumeBps,
@@ -879,6 +883,10 @@ export class CheckoutService {
           })
         : Promise.resolve([]),
     ]);
+    const departments = await loadProductDepartments(
+      this.prisma,
+      session.lines.map((l) => l.productId),
+    );
     const campaignNames = new Map<string, string>(
       campaignEntries.map((e) => {
         const parsed = localizedTextSchema.safeParse(e.campaign.name);
@@ -1134,6 +1142,7 @@ export class CheckoutService {
       { status: taxStatus, exempt: taxExempt },
       wallet,
       campaignNames,
+      departments,
     );
   }
 

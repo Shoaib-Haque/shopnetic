@@ -15,6 +15,8 @@ import { localized } from '@/lib/localized';
 import { ProductMedia } from '@/components/product-media';
 import { DealLineNote } from './deal-banner';
 import { VolumeNudge, VolumePriceNote } from './volume-price-note';
+import { linePictureClass } from '@/features/redesign/aisle-palette';
+import { LineDepartment } from '@/features/redesign/components/line-department';
 
 interface CartLineItemProps {
   item: CartLineItemType;
@@ -140,7 +142,12 @@ export function CartLineItem({
     <div id={`cart-item-${item.id}`} className="flex flex-col gap-3 py-4">
       <div className="flex gap-3 sm:gap-4">
         {/* Image well: 72px at 390, 96px from sm (plan/40 section 5.5). */}
-        <div className="relative size-[4.5rem] shrink-0 overflow-hidden rounded-control bg-surface-sunken sm:size-24">
+        <div
+          className={cn(
+            linePictureClass(item.department),
+            'relative size-[4.5rem] shrink-0 overflow-hidden rounded-control bg-surface-sunken sm:size-24',
+          )}
+        >
           <ProductMedia
             fileKey={snapshot.mediaStorageKey}
             alt={productTitle}
@@ -151,6 +158,7 @@ export function CartLineItem({
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
+              <LineDepartment department={item.department} locale={locale} />
               <h3 className="line-clamp-2 text-body-sm font-medium text-foreground">
                 {productTitle}
               </h3>

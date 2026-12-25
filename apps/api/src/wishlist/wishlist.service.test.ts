@@ -8,6 +8,10 @@ const env = { STORAGE_PUBLIC_BASE_URL: 'https://cdn.shopnetic.test/uploads' } as
 describe('WishlistService (plan/54 SR-T12, REPORT N3 & N4)', () => {
   it('uses buy-box/offer price & stock, full media URLs, and marks removed products', async () => {
     const prisma = {
+      // `loadProductDepartments`: the department goes first in `categoryPath`.
+      $queryRaw: vi.fn(async () => [
+        { product_id: 'p-live', slug: 'dept', name_i18n: { en: 'Dept' }, color_token: null },
+      ]),
       wishlistItem: {
         findMany: vi.fn().mockResolvedValue([
           {
@@ -97,6 +101,7 @@ describe('WishlistService (plan/54 SR-T12, REPORT N3 & N4)', () => {
       priceFrom: true,
       inStock: true,
       removed: false,
+      categoryPath: ['dept', 'fashion'],
       imageUrl: 'https://cdn.shopnetic.test/uploads/product/p-live/main.webp',
     });
     expect(res.items[1]).toMatchObject({

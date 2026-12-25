@@ -16,6 +16,7 @@ import {
   type DocumentView,
   type ParcelReturnSummary,
   type PaymentMethodType,
+  type ProductDepartment,
 } from '@shopnetic/contracts';
 import { isRecord } from '../common/is-record.js';
 import { orderBox, type BoxLabelRow, type BoxRow } from './box-view.js';
@@ -138,6 +139,8 @@ export interface BuyerExtras {
     { canReturn: boolean; returnWindowEndsAt: string | null }
   >;
   returns?: ReadonlyMap<string, ParcelReturnSummary[]>;
+  /** plan/54 SR-P18: by product id. */
+  departments?: ReadonlyMap<string, ProductDepartment>;
 }
 const NO_EXTRAS: BuyerExtras = {
   codes: new Map(),
@@ -262,6 +265,7 @@ export function toOrderDetailView(
             productId: l.productId,
             title: lineTitle(l.titleSnapshot),
             mediaKey: l.mediaKey,
+            department: extras.departments?.get(l.productId) ?? null,
             qty: l.qty,
             unitPriceMinor: Number(l.unitPriceMinor),
             listUnitPriceMinor: l.listUnitPriceMinor !== null ? Number(l.listUnitPriceMinor) : null,

@@ -1,3 +1,5 @@
+import type { ProductDepartment } from '@shopnetic/contracts';
+
 /**
  * Department colour tokens for the "aisles" storefront redesign (plan/54 SR-P3, SR-T3, SR-T9).
  * Colours always belong to a top-level department and come strictly from this
@@ -114,6 +116,16 @@ export function resolveAisleColor(options: {
 
 export function aisleClassName(token: AisleColorToken): string {
   return `a-${token}`;
+}
+
+/**
+ * Picture box of a cart, checkout or order line. The classes only have an effect in the redesign
+ * (`aisles.css`), so shared components may always set them.
+ */
+export function linePictureClass(department: ProductDepartment | null | undefined): string {
+  if (!department) return 'aisle-line-pic';
+  const token = resolveAisleColor({ colorToken: department.colorToken, slug: department.slug });
+  return `aisle-line-pic ${aisleClassName(token)}`;
 }
 
 export function aisleShortLabel(token: AisleColorToken): string {

@@ -29,6 +29,8 @@ import { OpenDisputeModal } from '@/features/reviews/dispute-modal';
 import { OrderWalletRows, PaymentMethodLabel } from './order-wallet-rows';
 import { OrderDiscountRows, OrderShippingDiscountRow } from './order-discount-rows';
 import { LineBuyAgainButton } from '@/features/reco/components/line-buy-again-button';
+import { linePictureClass } from '@/features/redesign/aisle-palette';
+import { LineDepartment } from '@/features/redesign/components/line-department';
 
 export function OrderDetailView({ locale, orderNumber }: { locale: string; orderNumber: string }) {
   const t = useTranslations('orders.detail');
@@ -318,7 +320,9 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                   <div className="divide-y divide-border/60">
                     {sub.lines.map((line) => (
                       <div key={line.id} className="py-3 first:pt-0 last:pb-0 flex flex-wrap gap-4">
-                        <div className="h-16 w-16 rounded-control bg-muted shrink-0 overflow-hidden border border-border/40">
+                        <div
+                          className={`${linePictureClass(line.department)} h-16 w-16 rounded-control bg-muted shrink-0 overflow-hidden border border-border/40`}
+                        >
                           <ResponsiveImage
                             fileKey={line.mediaKey}
                             alt={line.title}
@@ -327,6 +331,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                         </div>
 
                         <div className="flex-1 min-w-0 space-y-1">
+                          <LineDepartment department={line.department} locale={locale} />
                           <p className="text-body-sm font-semibold text-foreground line-clamp-2">
                             {line.title}
                           </p>

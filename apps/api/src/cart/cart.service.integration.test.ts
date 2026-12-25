@@ -277,6 +277,8 @@ describe.skipIf(!hasDb)('CartService (integration)', () => {
       const owner: CartOwner = { accountId: account.id, anonTokenHash: null };
       const without = await cartService.addItem(owner, { offerId: offer1Id, qty: 2 });
       expect(without.groups[0]?.shipping).toBeNull();
+      // plan/54 SR-P3: the line carries its top-level department.
+      expect(without.groups[0]?.items[0]?.department).toMatchObject({ slug: s('cat-slug') });
 
       await prisma.address.create({
         data: {

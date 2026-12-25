@@ -10,6 +10,7 @@ import { digitalAvailable } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { loadProductDepartments } from '../catalog/product-department.js';
 
 interface LivePrice {
   priceMinor: number;
@@ -73,7 +74,15 @@ export class WishlistService {
         select: { id: true, productId: true },
       }),
     ]);
-    const live = await this.livePrices(variants);
+    const [live, departments] = await Promise.all([
+      this.livePrices(variants),
+      loadProductDepartments(this.prisma, productIds),
+    ]);
+    // Department first: the storefront takes the colour from it (plan/54 SR-P3).
+    const pathOf = (p: { id: string; category: { slug: string } }): string[] => {
+      const root = departments.get(p.id)?.slug;
+      return root && root !== p.category.slug ? [root, p.category.slug] : [p.category.slug];
+    };
 
     const productMap = new Map(products.map((p) => [p.id, p]));
     const imageMap = new Map<string, string>();
@@ -98,7 +107,7 @@ export class WishlistService {
           currency: p?.currency ?? 'USD',
           inStock: false,
           removed: true,
-          categoryPath: p ? [p.category.slug] : [],
+          categoryPath: p ? pathOf(p) : [],
           createdAt: row.createdAt.toISOString(),
         };
       }
@@ -116,7 +125,7 @@ export class WishlistService {
         currency: price?.currency ?? p.currency ?? 'USD',
         inStock: price?.inStock ?? false,
         removed: false,
-        categoryPath: [p.category.slug],
+        categoryPath: pathOf(p),
         createdAt: row.createdAt.toISOString(),
       };
     });

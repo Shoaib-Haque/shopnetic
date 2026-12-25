@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { productDepartmentSchema } from './product-department.js';
 import { addressViewSchema } from './address.js';
 import { paymentMethodTypeSchema } from './orders.js';
 import { appliedCouponViewSchema } from './coupons.js';
@@ -26,6 +27,8 @@ export const checkoutLineViewSchema = z.object({
   lineTotalMinor: z.number().int().min(0),
   title: z.string(),
   mediaKey: z.string().nullable(),
+  /** plan/54 SR-P3: missing or null when the product is gone. */
+  department: productDepartmentSchema.nullable().optional(),
   sellerName: z.string(),
   /** C4 deal saving on this line (get units only; BG11). */
   dealDiscountMinor: z.number().int().min(0).default(0),
