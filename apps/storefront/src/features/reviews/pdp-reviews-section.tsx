@@ -1,8 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { AlertCircle, CheckCircle2, MessageSquare, Star, ThumbsUp } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  MessageSquare,
+  Star,
+  ThumbsUp,
+} from 'lucide-react';
 import {
   productReviewsResponseSchema,
   reviewEligibilitySchema,
@@ -386,6 +394,7 @@ export function PdpReviewsSection({ productId, locale }: PdpReviewsSectionProps)
                             key={m.id}
                             type="button"
                             onClick={() => setLightboxUrl(m.url)}
+                            aria-label="Open review photo viewer"
                             className="h-16 w-16 overflow-hidden rounded-control border border-border bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                           >
                             <img src={m.url} alt="" className="h-full w-full object-cover" />
@@ -447,13 +456,116 @@ export function PdpReviewsSection({ productId, locale }: PdpReviewsSectionProps)
         onSaved={handleReviewSaved}
       />
 
-      <Modal open={Boolean(lightboxUrl)} onOpenChange={(v: boolean) => !v && setLightboxUrl(null)}>
-        <ModalContent className="max-w-2xl p-2">
-          {lightboxUrl ? (
-            <img src={lightboxUrl} alt="" className="max-h-[75vh] w-full object-contain" />
-          ) : null}
-        </ModalContent>
-      </Modal>
+      <UnifiedReviewPhotoLightbox
+        items={data?.items ?? []}
+        activeUrl={lightboxUrl}
+        onChangeUrl={setLightboxUrl}
+      />
     </section>
+  );
+}
+
+/**
+ * Unified buyer review photo viewer across all loaded reviews (plan/54 SR-D15, SR-T21).
+ * Supports Prev/Next buttons, photo index counter, and keyboard ArrowLeft/ArrowRight.
+ */
+function UnifiedReviewPhotoLightbox({
+  items,
+  activeUrl,
+  onChangeUrl,
+}: {
+  items: ReviewItemDto[];
+  activeUrl: string | null;
+  onChangeUrl: (url: string | null) => void;
+}) {
+  const allPhotos = useMemo(
+    () =>
+      items.flatMap((r) =>
+        r.media
+          .filter((m) => m.mediaType === 'image')
+          .map((m) => ({
+            id: m.id,
+            url: m.url,
+            author: r.authorLabel || 'Verified buyer',
+            rating: r.rating,
+          })),
+      ),
+    [items],
+  );
+
+  const activeIdx = activeUrl ? allPhotos.findIndex((p) => p.url === activeUrl) : -1;
+  const active = activeIdx >= 0 ? allPhotos[activeIdx] : undefined;
+
+  const go = useCallback(
+    (delta: number) => {
+      if (allPhotos.length === 0 || activeIdx < 0) return;
+      const next = (activeIdx + delta + allPhotos.length) % allPhotos.length;
+      const target = allPhotos[next];
+      if (target) onChangeUrl(target.url);
+    },
+    [activeIdx, allPhotos, onChangeUrl],
+  );
+
+  useEffect(() => {
+    if (!activeUrl || allPhotos.length <= 1) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        go(1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        go(-1);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeUrl, allPhotos.length, go]);
+
+  return (
+    <Modal open={Boolean(activeUrl)} onOpenChange={(v: boolean) => !v && onChangeUrl(null)}>
+      <ModalContent className="max-w-3xl p-4">
+        {activeUrl ? (
+          <div className="flex flex-col gap-3">
+            <div className="relative flex items-center justify-center">
+              {allPhotos.length > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => go(-1)}
+                  aria-label="Previous review photo"
+                  className="absolute left-2 z-10 grid size-10 place-items-center rounded-full bg-background/90 text-foreground shadow hover:bg-background"
+                >
+                  <ChevronLeft className="size-5" aria-hidden="true" />
+                </button>
+              ) : null}
+              <img
+                src={activeUrl}
+                alt=""
+                className="max-h-[70vh] w-full rounded-lg object-contain"
+              />
+              {allPhotos.length > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => go(1)}
+                  aria-label="Next review photo"
+                  className="absolute right-2 z-10 grid size-10 place-items-center rounded-full bg-background/90 text-foreground shadow hover:bg-background"
+                >
+                  <ChevronRight className="size-5" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+            {active ? (
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>
+                  {active.author} · &#9733; {active.rating}/5
+                </span>
+                <span className="tabular-nums font-medium">
+                  {activeIdx + 1} / {allPhotos.length}
+                </span>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </ModalContent>
+    </Modal>
   );
 }

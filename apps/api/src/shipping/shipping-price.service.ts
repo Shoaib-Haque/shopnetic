@@ -107,6 +107,37 @@ export class ShippingPriceService {
     return { delivers, daysMin, daysMax };
   }
 
+  /**
+   * Public visitor delivery estimate by postal/ZIP code (plan/54 SR-D13, SR-T19).
+   * Returns zone delivery window and estimated base fee (using default item weight).
+   */
+  async estimateForPostalCode(postalCode: string): Promise<{
+    postalCode: string;
+    delivers: boolean;
+    daysMin: number;
+    daysMax: number;
+    feeMinor: number;
+  }> {
+    const [zones, settings] = await Promise.all([
+      this.liveZones(),
+      this.prisma.platformShipping.findUniqueOrThrow({
+        where: { id: PLATFORM_SHIPPING_ID },
+        select: { defaultWeightG: true },
+      }),
+    ]);
+    const zone = resolveZone({ state: '', postalCode }, zones);
+    const { feeMinor } = zone.delivers
+      ? zonePrice(zone, settings.defaultWeightG, 0n)
+      : { feeMinor: 0n };
+    return {
+      postalCode,
+      delivers: zone.delivers,
+      daysMin: zone.daysMin,
+      daysMax: zone.daysMax,
+      feeMinor: Number(feeMinor),
+    };
+  }
+
   private liveZones(): Promise<ShippingZone[]> {
     return this.prisma.shippingZone.findMany({ where: { archivedAt: null } });
   }

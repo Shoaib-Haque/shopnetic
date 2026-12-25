@@ -28,6 +28,7 @@ import { ShopHeader } from '@/features/shop/components/shop-header';
 import { ShopPolicies } from '@/features/shop/components/shop-policies';
 import { storeLd } from '@/features/shop/shop-ld';
 import { JsonLd, breadcrumbListLd } from '@/lib/json-ld';
+import { isAislesEnabled } from '@/features/redesign/switch';
 
 interface Props {
   params: Promise<{ locale: string; slug: string }>;
@@ -92,7 +93,11 @@ export default async function ShopPage({ params, searchParams }: Props) {
   const tc = await getTranslations('common');
   const listing = shopListing(await searchParams, slug);
 
-  const [shop, categories] = await Promise.all([loadShop(slug, listing), fetchCategories()]);
+  const [shop, categories, aisles] = await Promise.all([
+    loadShop(slug, listing),
+    fetchCategories(),
+    isAislesEnabled(),
+  ]);
   if (!shop) notFound();
   const [publicCoupons, publicSpendTiers, publicDeals] = await Promise.all([
     fetchPublicCoupons(shop.id),
@@ -111,6 +116,17 @@ export default async function ShopPage({ params, searchParams }: Props) {
       <JsonLd data={storeLd(shop, basePath)} />
       <JsonLd data={breadcrumbListLd(crumbs)} />
       <Container className="flex flex-col gap-4 py-6">
+        {aisles ? (
+          <div className="a-tech -mx-4 bg-[var(--a)] px-[var(--gut)] py-8 text-[var(--on)] sm:mx-0 sm:rounded-2xl">
+            <p className="text-xs font-bold uppercase tracking-[0.06em] opacity-80">
+              Independent seller
+            </p>
+            <p className="aisle-heading mt-1 text-[clamp(2rem,4.5vw,3.6rem)]">{shop.storeName}</p>
+            {shop.description ? (
+              <p className="mt-2 max-w-[56ch] text-sm opacity-90">{shop.description}</p>
+            ) : null}
+          </div>
+        ) : null}
         <Breadcrumbs items={crumbs} />
         <ShopHeader shop={shop} locale={locale} basePath={basePath} q={listing.q} />
         <PublicCouponBadges

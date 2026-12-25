@@ -13,6 +13,8 @@ const schema = z.object({
   SEARCH_BFF_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
   /** Header autocomplete upstream timeout — short, a stale panel is worse than none. */
   SEARCH_SUGGEST_TIMEOUT_MS: z.coerce.number().int().positive().default(1500),
+  /** Feature switch for the "aisles" storefront redesign (plan/54 SR-P8). */
+  STOREFRONT_REDESIGN: z.enum(['true', 'false']).default('false'),
 });
 
 export const serverEnv = schema.parse(process.env);

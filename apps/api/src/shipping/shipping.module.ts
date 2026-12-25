@@ -7,6 +7,7 @@ import { LabelsAdminController } from './labels-admin.controller.js';
 import { LabelsAdminService } from './labels-admin.service.js';
 import { CarrierWebhookController } from './carrier-webhook.controller.js';
 import { DeliveryEstimateController } from './delivery-estimate.controller.js';
+import { PublicZipEstimateController } from './public-zip-estimate.controller.js';
 import { ShippingCostsController } from './shipping-costs.controller.js';
 import { ShippingCostsService } from './shipping-costs.service.js';
 import { ShippingPriceService } from './shipping-price.service.js';
@@ -18,6 +19,7 @@ import { ShippingZonesService } from './shipping-zones.service.js';
   controllers: [
     ShippingZonesController,
     DeliveryEstimateController,
+    PublicZipEstimateController,
     LabelsAdminController,
     ShippingCostsController,
     CarrierWebhookController,

@@ -14,6 +14,7 @@ import {
   fetchDepartmentTiles,
   fetchHomeSlots,
   fetchMerchandisingRails,
+  searchProducts,
 } from '@/features/catalog/api';
 import { HomeHeroCarousel } from '@/features/slots/home-hero-carousel';
 import { slotHref } from '@/features/slots/slot-picture';
@@ -22,6 +23,8 @@ import { ProductRail } from '@/features/catalog/components/product-rail';
 import { HomePersonalRails } from '@/features/reco/components/home-personal-rails';
 import { DepartmentTiles, fallbackTiles } from '@/features/home/components/department-tiles';
 import { Container } from '@/components/layout/container';
+import { isAislesEnabled } from '@/features/redesign/switch';
+import { AisleHomeView } from '@/features/redesign/components/aisle-home-view';
 
 /**
  * Rendered per request, so an ended sale in the hero is gone within a minute even for the first
@@ -63,12 +66,29 @@ export default async function HomePage({ params }: Props) {
   const t = await getTranslations('catalog');
   const tCommon = await getTranslations('common');
 
-  const [rails, categories, tiles, homeSlots] = await Promise.all([
+  const [rails, categories, tiles, homeSlots, aisles] = await Promise.all([
     fetchMerchandisingRails(),
     fetchCategories(),
     fetchDepartmentTiles(NAV_CATEGORY_SLUGS),
     fetchHomeSlots(),
+    isAislesEnabled(),
   ]);
+
+  if (aisles) {
+    const [kitchenPool, generalPool] = await Promise.all([
+      searchProducts({ categoryPath: 'home-kitchen', inStockOnly: true, page: 1, limit: 8 }),
+      searchProducts({ inStockOnly: true, page: 1, limit: 24 }),
+    ]);
+    return (
+      <AisleHomeView
+        locale={locale}
+        categories={categories}
+        rails={rails}
+        homeSlots={homeSlots}
+        catalogPool={[...(kitchenPool?.hits ?? []), ...(generalPool?.hits ?? [])]}
+      />
+    );
+  }
   const { newArrivals = [], deals = [], trending = [] } = rails ?? {};
   const curatedRails = (homeSlots?.rails ?? []).map(
     (rail): RailBand => ({

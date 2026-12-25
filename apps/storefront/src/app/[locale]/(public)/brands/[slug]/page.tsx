@@ -17,6 +17,9 @@ import {
 } from '@/features/catalog/listing/params';
 import { JsonLd, breadcrumbListLd, absoluteUrl } from '@/lib/json-ld';
 import { localized } from '@/lib/localized';
+import { isAislesEnabled } from '@/features/redesign/switch';
+import { AisleListingView } from '@/features/redesign/components/aisle-listing-view';
+import { resolveAisleColor } from '@/features/redesign/aisle-palette';
 
 export const revalidate = 300;
 
@@ -111,6 +114,28 @@ export default async function BrandDetailPage({ params, searchParams }: Props) {
     url: absoluteUrl(basePath),
     ...(brand.logoUrl ? { logo: brand.logoUrl, image: brand.logoUrl } : {}),
   };
+
+  const aisles = await isAislesEnabled();
+  if (aisles) {
+    const minRatingRaw = Number(
+      Array.isArray(rawParams.minRating) ? rawParams.minRating[0] : rawParams.minRating,
+    );
+    return (
+      <>
+        <JsonLd data={brandLd} />
+        <JsonLd data={breadcrumbListLd(crumbs)} />
+        <AisleListingView
+          locale={locale}
+          title={displayName}
+          subtitle={`${brand.productCount} products from ${displayName}`}
+          basePath={basePath}
+          params={{ ...listingParams, brands: [brand.slug] }}
+          categoryToken={resolveAisleColor({ slug: brand.slug })}
+          minRating={Number.isFinite(minRatingRaw) ? minRatingRaw : undefined}
+        />
+      </>
+    );
+  }
 
   return (
     <main>

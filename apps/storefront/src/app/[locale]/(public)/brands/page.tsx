@@ -8,6 +8,7 @@ import { fetchBrandDirectory } from '@/features/catalog/api';
 import { Breadcrumbs } from '@/features/catalog/components/breadcrumbs';
 import { JsonLd, breadcrumbListLd, absoluteUrl } from '@/lib/json-ld';
 import { localized } from '@/lib/localized';
+import { isAislesEnabled } from '@/features/redesign/switch';
 
 export const revalidate = 300;
 
@@ -35,11 +36,12 @@ export default async function BrandDirectoryPage({ params }: Props) {
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const [t, tc, tl, brands] = await Promise.all([
+  const [t, tc, tl, brands, aisles] = await Promise.all([
     getTranslations({ locale, namespace: 'catalog.brands' }),
     getTranslations({ locale, namespace: 'common' }),
     getTranslations({ locale, namespace: 'catalog.listing' }),
     fetchBrandDirectory(),
+    isAislesEnabled(),
   ]);
 
   const crumbs = [
@@ -76,7 +78,15 @@ export default async function BrandDirectoryPage({ params }: Props) {
         <Breadcrumbs items={crumbs} />
 
         <div className="flex flex-col gap-2">
-          <h1 className="text-h1 text-foreground">{t('directoryTitle')}</h1>
+          <h1
+            className={
+              aisles
+                ? 'aisle-heading text-[clamp(2.4rem,5.5vw,4.6rem)] text-[var(--ink)]'
+                : 'text-h1 text-foreground'
+            }
+          >
+            {t('directoryTitle')}
+          </h1>
           <p className="text-body-sm text-muted-foreground">{t('directoryMetaDescription')}</p>
         </div>
 

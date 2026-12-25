@@ -10,8 +10,8 @@
       "priceMinor": 999,
       "weightGrams": 400,
       "files": [
-        "scale/essence-mascara-lash-princess-0-0.webp",
-        "scale/essence-mascara-lash-princess-0-1.webp"
+        "scale/essence-mascara-lash-princess-0-1.webp",
+        "scale/essence-mascara-lash-princess-0-0.webp"
       ]
     },
     {
@@ -22,8 +22,8 @@
       "priceMinor": 1999,
       "weightGrams": 900,
       "files": [
-        "scale/eyeshadow-palette-with-mirror-1-0.webp",
-        "scale/eyeshadow-palette-with-mirror-1-1.webp"
+        "scale/eyeshadow-palette-with-mirror-1-1.webp",
+        "scale/eyeshadow-palette-with-mirror-1-0.webp"
       ]
     },
     {
@@ -33,7 +33,7 @@
       "brand": "Velvet Touch",
       "priceMinor": 1499,
       "weightGrams": 800,
-      "files": ["scale/powder-canister-2-0.webp", "scale/powder-canister-2-1.webp"]
+      "files": ["scale/powder-canister-2-1.webp", "scale/powder-canister-2-0.webp"]
     },
     {
       "title": "Red Lipstick",
@@ -42,7 +42,7 @@
       "brand": "Chic Cosmetics",
       "priceMinor": 1299,
       "weightGrams": 100,
-      "files": ["scale/red-lipstick-3-0.webp", "scale/red-lipstick-3-1.webp"]
+      "files": ["scale/red-lipstick-3-1.webp", "scale/red-lipstick-3-0.webp"]
     },
     {
       "title": "Red Nail Polish",
@@ -51,7 +51,7 @@
       "brand": "Nail Couture",
       "priceMinor": 899,
       "weightGrams": 800,
-      "files": ["scale/red-nail-polish-4-0.webp", "scale/red-nail-polish-4-1.webp"]
+      "files": ["scale/red-nail-polish-4-1.webp", "scale/red-nail-polish-4-0.webp"]
     },
     {
       "title": "Calvin Klein CK One",
@@ -60,7 +60,7 @@
       "brand": "Calvin Klein",
       "priceMinor": 4999,
       "weightGrams": 700,
-      "files": ["scale/calvin-klein-ck-one-5-0.webp", "scale/calvin-klein-ck-one-5-1.webp"]
+      "files": ["scale/calvin-klein-ck-one-5-1.webp", "scale/calvin-klein-ck-one-5-0.webp"]
     },
     {
       "title": "Chanel Coco Noir Eau De",
@@ -69,7 +69,7 @@
       "brand": "Chanel",
       "priceMinor": 12999,
       "weightGrams": 700,
-      "files": ["scale/chanel-coco-noir-eau-de-6-0.webp", "scale/chanel-coco-noir-eau-de-6-1.webp"]
+      "files": ["scale/chanel-coco-noir-eau-de-6-1.webp", "scale/chanel-coco-noir-eau-de-6-0.webp"]
     },
     {
       "title": "Dior J'adore",
@@ -78,7 +78,7 @@
       "brand": "Dior",
       "priceMinor": 8999,
       "weightGrams": 400,
-      "files": ["scale/dior-j-adore-7-0.webp", "scale/dior-j-adore-7-1.webp"]
+      "files": ["scale/dior-j-adore-7-1.webp", "scale/dior-j-adore-7-0.webp"]
     },
     {
       "title": "Dolce Shine Eau de",
@@ -87,7 +87,7 @@
       "brand": "Dolce & Gabbana",
       "priceMinor": 6999,
       "weightGrams": 600,
-      "files": ["scale/dolce-shine-eau-de-8-0.webp", "scale/dolce-shine-eau-de-8-1.webp"]
+      "files": ["scale/dolce-shine-eau-de-8-1.webp", "scale/dolce-shine-eau-de-8-0.webp"]
     },
     {
       "title": "Gucci Bloom Eau de",
@@ -96,7 +96,7 @@
       "brand": "Gucci",
       "priceMinor": 7999,
       "weightGrams": 700,
-      "files": ["scale/gucci-bloom-eau-de-9-0.webp", "scale/gucci-bloom-eau-de-9-1.webp"]
+      "files": ["scale/gucci-bloom-eau-de-9-1.webp", "scale/gucci-bloom-eau-de-9-0.webp"]
     },
     {
       "title": "Annibale Colombo Bed",
@@ -105,7 +105,7 @@
       "brand": "Annibale Colombo",
       "priceMinor": 189999,
       "weightGrams": 1000,
-      "files": ["scale/annibale-colombo-bed-10-0.webp", "scale/annibale-colombo-bed-10-1.webp"]
+      "files": ["scale/annibale-colombo-bed-10-1.webp", "scale/annibale-colombo-bed-10-0.webp"]
     },
     {
       "title": "Annibale Colombo Sofa",
@@ -114,7 +114,7 @@
       "brand": "Annibale Colombo",
       "priceMinor": 249999,
       "weightGrams": 600,
-      "files": ["scale/annibale-colombo-sofa-11-0.webp", "scale/annibale-colombo-sofa-11-1.webp"]
+      "files": ["scale/annibale-colombo-sofa-11-1.webp", "scale/annibale-colombo-sofa-11-0.webp"]
     },
     {
       "title": "Bedside Table African Cherry",
@@ -124,8 +124,8 @@
       "priceMinor": 29999,
       "weightGrams": 200,
       "files": [
-        "scale/bedside-table-african-cherry-12-0.webp",
-        "scale/bedside-table-african-cherry-12-1.webp"
+        "scale/bedside-table-african-cherry-12-1.webp",
+        "scale/bedside-table-african-cherry-12-0.webp"
       ]
     },
     {
@@ -136,8 +136,8 @@
       "priceMinor": 49999,
       "weightGrams": 1000,
       "files": [
-        "scale/knoll-saarinen-executive-conference-chair-13-0.webp",
-        "scale/knoll-saarinen-executive-conference-chair-13-1.webp"
+        "scale/knoll-saarinen-executive-conference-chair-13-1.webp",
+        "scale/knoll-saarinen-executive-conference-chair-13-0.webp"
       ]
     },
     {
@@ -148,8 +148,8 @@
       "priceMinor": 79999,
       "weightGrams": 1000,
       "files": [
-        "scale/wooden-bathroom-sink-with-mirror-14-0.webp",
-        "scale/wooden-bathroom-sink-with-mirror-14-1.webp"
+        "scale/wooden-bathroom-sink-with-mirror-14-1.webp",
+        "scale/wooden-bathroom-sink-with-mirror-14-0.webp"
       ]
     },
     {
@@ -159,7 +159,7 @@
       "brand": null,
       "priceMinor": 199,
       "weightGrams": 900,
-      "files": ["scale/apple-15-0.webp", "scale/apple-15-1.webp"]
+      "files": ["scale/apple-15-1.webp", "scale/apple-15-0.webp"]
     },
     {
       "title": "Beef Steak",
@@ -168,7 +168,7 @@
       "brand": null,
       "priceMinor": 1299,
       "weightGrams": 1000,
-      "files": ["scale/beef-steak-16-0.webp", "scale/beef-steak-16-1.webp"]
+      "files": ["scale/beef-steak-16-1.webp", "scale/beef-steak-16-0.webp"]
     },
     {
       "title": "Cat Food",
@@ -177,7 +177,7 @@
       "brand": null,
       "priceMinor": 899,
       "weightGrams": 1000,
-      "files": ["scale/cat-food-17-0.webp", "scale/cat-food-17-1.webp"]
+      "files": ["scale/cat-food-17-1.webp", "scale/cat-food-17-0.webp"]
     },
     {
       "title": "Chicken Meat",
@@ -186,7 +186,7 @@
       "brand": null,
       "priceMinor": 999,
       "weightGrams": 100,
-      "files": ["scale/chicken-meat-18-0.webp", "scale/chicken-meat-18-1.webp"]
+      "files": ["scale/chicken-meat-18-1.webp", "scale/chicken-meat-18-0.webp"]
     },
     {
       "title": "Cooking Oil",
@@ -195,7 +195,7 @@
       "brand": null,
       "priceMinor": 499,
       "weightGrams": 500,
-      "files": ["scale/cooking-oil-19-0.webp", "scale/cooking-oil-19-1.webp"]
+      "files": ["scale/cooking-oil-19-1.webp", "scale/cooking-oil-19-0.webp"]
     },
     {
       "title": "Cucumber",
@@ -204,7 +204,7 @@
       "brand": null,
       "priceMinor": 199,
       "weightGrams": 400,
-      "files": ["scale/cucumber-20-0.webp", "scale/cucumber-20-1.webp"]
+      "files": ["scale/cucumber-20-1.webp", "scale/cucumber-20-0.webp"]
     },
     {
       "title": "Dog Food",
@@ -213,7 +213,7 @@
       "brand": null,
       "priceMinor": 1099,
       "weightGrams": 1000,
-      "files": ["scale/dog-food-21-0.webp", "scale/dog-food-21-1.webp"]
+      "files": ["scale/dog-food-21-1.webp", "scale/dog-food-21-0.webp"]
     },
     {
       "title": "Eggs",
@@ -222,7 +222,7 @@
       "brand": null,
       "priceMinor": 299,
       "weightGrams": 200,
-      "files": ["scale/eggs-22-0.webp", "scale/eggs-22-1.webp"]
+      "files": ["scale/eggs-22-1.webp", "scale/eggs-22-0.webp"]
     },
     {
       "title": "Fish Steak",
@@ -231,7 +231,7 @@
       "brand": null,
       "priceMinor": 1499,
       "weightGrams": 600,
-      "files": ["scale/fish-steak-23-0.webp", "scale/fish-steak-23-1.webp"]
+      "files": ["scale/fish-steak-23-1.webp", "scale/fish-steak-23-0.webp"]
     },
     {
       "title": "Green Bell Pepper",
@@ -240,7 +240,7 @@
       "brand": null,
       "priceMinor": 199,
       "weightGrams": 200,
-      "files": ["scale/green-bell-pepper-24-0.webp", "scale/green-bell-pepper-24-1.webp"]
+      "files": ["scale/green-bell-pepper-24-1.webp", "scale/green-bell-pepper-24-0.webp"]
     },
     {
       "title": "Green Chili Pepper",
@@ -249,7 +249,7 @@
       "brand": null,
       "priceMinor": 199,
       "weightGrams": 700,
-      "files": ["scale/green-chili-pepper-25-0.webp", "scale/green-chili-pepper-25-1.webp"]
+      "files": ["scale/green-chili-pepper-25-1.webp", "scale/green-chili-pepper-25-0.webp"]
     },
     {
       "title": "Honey Jar",
@@ -258,7 +258,7 @@
       "brand": null,
       "priceMinor": 699,
       "weightGrams": 200,
-      "files": ["scale/honey-jar-26-0.webp", "scale/honey-jar-26-1.webp"]
+      "files": ["scale/honey-jar-26-1.webp", "scale/honey-jar-26-0.webp"]
     },
     {
       "title": "Ice Cream",
@@ -267,7 +267,7 @@
       "brand": null,
       "priceMinor": 549,
       "weightGrams": 100,
-      "files": ["scale/ice-cream-27-0.webp", "scale/ice-cream-27-1.webp"]
+      "files": ["scale/ice-cream-27-1.webp", "scale/ice-cream-27-0.webp"]
     },
     {
       "title": "Juice",
@@ -276,7 +276,7 @@
       "brand": null,
       "priceMinor": 399,
       "weightGrams": 100,
-      "files": ["scale/juice-28-0.webp", "scale/juice-28-1.webp"]
+      "files": ["scale/juice-28-1.webp", "scale/juice-28-0.webp"]
     },
     {
       "title": "Kiwi",
@@ -285,7 +285,7 @@
       "brand": null,
       "priceMinor": 249,
       "weightGrams": 500,
-      "files": ["scale/kiwi-29-0.webp", "scale/kiwi-29-1.webp"]
+      "files": ["scale/kiwi-29-1.webp", "scale/kiwi-29-0.webp"]
     },
     {
       "title": "Lemon",
@@ -294,7 +294,7 @@
       "brand": null,
       "priceMinor": 199,
       "weightGrams": 300,
-      "files": ["scale/lemon-30-0.webp", "scale/lemon-30-1.webp"]
+      "files": ["scale/lemon-30-1.webp", "scale/lemon-30-0.webp"]
     },
     {
       "title": "Milk",
@@ -303,7 +303,7 @@
       "brand": null,
       "priceMinor": 349,
       "weightGrams": 500,
-      "files": ["scale/milk-31-0.webp", "scale/milk-31-1.webp"]
+      "files": ["scale/milk-31-1.webp", "scale/milk-31-0.webp"]
     },
     {
       "title": "Mulberry",
@@ -312,7 +312,7 @@
       "brand": null,
       "priceMinor": 499,
       "weightGrams": 500,
-      "files": ["scale/mulberry-32-0.webp", "scale/mulberry-32-1.webp"]
+      "files": ["scale/mulberry-32-1.webp", "scale/mulberry-32-0.webp"]
     },
     {
       "title": "Nescafe Coffee",
@@ -321,7 +321,7 @@
       "brand": null,
       "priceMinor": 799,
       "weightGrams": 600,
-      "files": ["scale/nescafe-coffee-33-0.webp", "scale/nescafe-coffee-33-1.webp"]
+      "files": ["scale/nescafe-coffee-33-1.webp", "scale/nescafe-coffee-33-0.webp"]
     },
     {
       "title": "Potatoes",
@@ -330,7 +330,7 @@
       "brand": null,
       "priceMinor": 229,
       "weightGrams": 900,
-      "files": ["scale/potatoes-34-0.webp", "scale/potatoes-34-1.webp"]
+      "files": ["scale/potatoes-34-1.webp", "scale/potatoes-34-0.webp"]
     },
     {
       "title": "Protein Powder",
@@ -339,7 +339,7 @@
       "brand": null,
       "priceMinor": 1999,
       "weightGrams": 900,
-      "files": ["scale/protein-powder-35-0.webp", "scale/protein-powder-35-1.webp"]
+      "files": ["scale/protein-powder-35-1.webp", "scale/protein-powder-35-0.webp"]
     },
     {
       "title": "Red Onions",
@@ -348,7 +348,7 @@
       "brand": null,
       "priceMinor": 199,
       "weightGrams": 900,
-      "files": ["scale/red-onions-36-0.webp", "scale/red-onions-36-1.webp"]
+      "files": ["scale/red-onions-36-1.webp", "scale/red-onions-36-0.webp"]
     },
     {
       "title": "Rice",
@@ -357,7 +357,7 @@
       "brand": null,
       "priceMinor": 599,
       "weightGrams": 500,
-      "files": ["scale/rice-37-0.webp", "scale/rice-37-1.webp"]
+      "files": ["scale/rice-37-1.webp", "scale/rice-37-0.webp"]
     },
     {
       "title": "Soft Drinks",
@@ -366,7 +366,7 @@
       "brand": null,
       "priceMinor": 199,
       "weightGrams": 900,
-      "files": ["scale/soft-drinks-38-0.webp", "scale/soft-drinks-38-1.webp"]
+      "files": ["scale/soft-drinks-38-1.webp", "scale/soft-drinks-38-0.webp"]
     },
     {
       "title": "Strawberry",
@@ -375,7 +375,7 @@
       "brand": null,
       "priceMinor": 399,
       "weightGrams": 100,
-      "files": ["scale/strawberry-39-0.webp", "scale/strawberry-39-1.webp"]
+      "files": ["scale/strawberry-39-1.webp", "scale/strawberry-39-0.webp"]
     },
     {
       "title": "Tissue Paper Box",
@@ -384,7 +384,7 @@
       "brand": null,
       "priceMinor": 249,
       "weightGrams": 100,
-      "files": ["scale/tissue-paper-box-40-0.webp", "scale/tissue-paper-box-40-1.webp"]
+      "files": ["scale/tissue-paper-box-40-1.webp", "scale/tissue-paper-box-40-0.webp"]
     },
     {
       "title": "Water",
@@ -393,7 +393,7 @@
       "brand": null,
       "priceMinor": 199,
       "weightGrams": 400,
-      "files": ["scale/water-41-0.webp", "scale/water-41-1.webp"]
+      "files": ["scale/water-41-1.webp", "scale/water-41-0.webp"]
     },
     {
       "title": "Decoration Swing",
@@ -402,7 +402,7 @@
       "brand": null,
       "priceMinor": 5999,
       "weightGrams": 400,
-      "files": ["scale/decoration-swing-42-0.webp", "scale/decoration-swing-42-1.webp"]
+      "files": ["scale/decoration-swing-42-1.webp", "scale/decoration-swing-42-0.webp"]
     },
     {
       "title": "Family Tree Photo Frame",
@@ -412,8 +412,8 @@
       "priceMinor": 2999,
       "weightGrams": 100,
       "files": [
-        "scale/family-tree-photo-frame-43-0.webp",
-        "scale/family-tree-photo-frame-43-1.webp"
+        "scale/family-tree-photo-frame-43-1.webp",
+        "scale/family-tree-photo-frame-43-0.webp"
       ]
     },
     {
@@ -423,7 +423,7 @@
       "brand": null,
       "priceMinor": 3999,
       "weightGrams": 800,
-      "files": ["scale/house-showpiece-plant-44-0.webp", "scale/house-showpiece-plant-44-1.webp"]
+      "files": ["scale/house-showpiece-plant-44-1.webp", "scale/house-showpiece-plant-44-0.webp"]
     },
     {
       "title": "Plant Pot",
@@ -432,7 +432,7 @@
       "brand": null,
       "priceMinor": 1499,
       "weightGrams": 900,
-      "files": ["scale/plant-pot-45-0.webp", "scale/plant-pot-45-1.webp"]
+      "files": ["scale/plant-pot-45-1.webp", "scale/plant-pot-45-0.webp"]
     },
     {
       "title": "Table Lamp",
@@ -441,7 +441,7 @@
       "brand": null,
       "priceMinor": 4999,
       "weightGrams": 400,
-      "files": ["scale/table-lamp-46-0.webp", "scale/table-lamp-46-1.webp"]
+      "files": ["scale/table-lamp-46-1.webp", "scale/table-lamp-46-0.webp"]
     },
     {
       "title": "Bamboo Spatula",
@@ -450,7 +450,7 @@
       "brand": null,
       "priceMinor": 799,
       "weightGrams": 300,
-      "files": ["scale/bamboo-spatula-47-0.webp", "scale/bamboo-spatula-47-1.webp"]
+      "files": ["scale/bamboo-spatula-47-1.webp", "scale/bamboo-spatula-47-0.webp"]
     },
     {
       "title": "Black Aluminium Cup",
@@ -459,7 +459,7 @@
       "brand": null,
       "priceMinor": 599,
       "weightGrams": 700,
-      "files": ["scale/black-aluminium-cup-48-0.webp", "scale/black-aluminium-cup-48-1.webp"]
+      "files": ["scale/black-aluminium-cup-48-1.webp", "scale/black-aluminium-cup-48-0.webp"]
     },
     {
       "title": "Black Whisk",
@@ -468,7 +468,7 @@
       "brand": null,
       "priceMinor": 999,
       "weightGrams": 100,
-      "files": ["scale/black-whisk-49-0.webp", "scale/black-whisk-49-1.webp"]
+      "files": ["scale/black-whisk-49-1.webp", "scale/black-whisk-49-0.webp"]
     },
     {
       "title": "Boxed Blender",
@@ -477,7 +477,7 @@
       "brand": null,
       "priceMinor": 3999,
       "weightGrams": 100,
-      "files": ["scale/boxed-blender-50-0.webp", "scale/boxed-blender-50-1.webp"]
+      "files": ["scale/boxed-blender-50-1.webp", "scale/boxed-blender-50-0.webp"]
     },
     {
       "title": "Carbon Steel Wok",
@@ -486,7 +486,7 @@
       "brand": null,
       "priceMinor": 2999,
       "weightGrams": 200,
-      "files": ["scale/carbon-steel-wok-51-0.webp", "scale/carbon-steel-wok-51-1.webp"]
+      "files": ["scale/carbon-steel-wok-51-1.webp", "scale/carbon-steel-wok-51-0.webp"]
     },
     {
       "title": "Chopping Board",
@@ -495,7 +495,7 @@
       "brand": null,
       "priceMinor": 1299,
       "weightGrams": 200,
-      "files": ["scale/chopping-board-52-0.webp", "scale/chopping-board-52-1.webp"]
+      "files": ["scale/chopping-board-52-1.webp", "scale/chopping-board-52-0.webp"]
     },
     {
       "title": "Citrus Squeezer Yellow",
@@ -504,7 +504,7 @@
       "brand": null,
       "priceMinor": 899,
       "weightGrams": 200,
-      "files": ["scale/citrus-squeezer-yellow-53-0.webp", "scale/citrus-squeezer-yellow-53-1.webp"]
+      "files": ["scale/citrus-squeezer-yellow-53-1.webp", "scale/citrus-squeezer-yellow-53-0.webp"]
     },
     {
       "title": "Egg Slicer",
@@ -513,7 +513,7 @@
       "brand": null,
       "priceMinor": 699,
       "weightGrams": 200,
-      "files": ["scale/egg-slicer-54-0.webp", "scale/egg-slicer-54-1.webp"]
+      "files": ["scale/egg-slicer-54-1.webp", "scale/egg-slicer-54-0.webp"]
     },
     {
       "title": "Electric Stove",
@@ -522,7 +522,7 @@
       "brand": null,
       "priceMinor": 4999,
       "weightGrams": 500,
-      "files": ["scale/electric-stove-55-0.webp", "scale/electric-stove-55-1.webp"]
+      "files": ["scale/electric-stove-55-1.webp", "scale/electric-stove-55-0.webp"]
     },
     {
       "title": "Fine Mesh Strainer",
@@ -531,7 +531,7 @@
       "brand": null,
       "priceMinor": 999,
       "weightGrams": 900,
-      "files": ["scale/fine-mesh-strainer-56-0.webp", "scale/fine-mesh-strainer-56-1.webp"]
+      "files": ["scale/fine-mesh-strainer-56-1.webp", "scale/fine-mesh-strainer-56-0.webp"]
     },
     {
       "title": "Fork",
@@ -540,7 +540,7 @@
       "brand": null,
       "priceMinor": 399,
       "weightGrams": 900,
-      "files": ["scale/fork-57-0.webp", "scale/fork-57-1.webp"]
+      "files": ["scale/fork-57-1.webp", "scale/fork-57-0.webp"]
     },
     {
       "title": "Glass",
@@ -549,7 +549,7 @@
       "brand": null,
       "priceMinor": 499,
       "weightGrams": 1000,
-      "files": ["scale/glass-58-0.webp", "scale/glass-58-1.webp"]
+      "files": ["scale/glass-58-1.webp", "scale/glass-58-0.webp"]
     },
     {
       "title": "Grater Black",
@@ -558,7 +558,7 @@
       "brand": null,
       "priceMinor": 1099,
       "weightGrams": 300,
-      "files": ["scale/grater-black-59-0.webp", "scale/grater-black-59-1.webp"]
+      "files": ["scale/grater-black-59-1.webp", "scale/grater-black-59-0.webp"]
     },
     {
       "title": "Hand Blender",
@@ -567,7 +567,7 @@
       "brand": null,
       "priceMinor": 3499,
       "weightGrams": 500,
-      "files": ["scale/hand-blender-60-0.webp", "scale/hand-blender-60-1.webp"]
+      "files": ["scale/hand-blender-60-1.webp", "scale/hand-blender-60-0.webp"]
     },
     {
       "title": "Ice Cube Tray",
@@ -576,7 +576,7 @@
       "brand": null,
       "priceMinor": 599,
       "weightGrams": 300,
-      "files": ["scale/ice-cube-tray-61-0.webp", "scale/ice-cube-tray-61-1.webp"]
+      "files": ["scale/ice-cube-tray-61-1.webp", "scale/ice-cube-tray-61-0.webp"]
     },
     {
       "title": "Kitchen Sieve",
@@ -585,7 +585,7 @@
       "brand": null,
       "priceMinor": 799,
       "weightGrams": 500,
-      "files": ["scale/kitchen-sieve-62-0.webp", "scale/kitchen-sieve-62-1.webp"]
+      "files": ["scale/kitchen-sieve-62-1.webp", "scale/kitchen-sieve-62-0.webp"]
     },
     {
       "title": "Knife",
@@ -594,7 +594,7 @@
       "brand": null,
       "priceMinor": 1499,
       "weightGrams": 300,
-      "files": ["scale/knife-63-0.webp", "scale/knife-63-1.webp"]
+      "files": ["scale/knife-63-1.webp", "scale/knife-63-0.webp"]
     },
     {
       "title": "Lunch Box",
@@ -603,7 +603,7 @@
       "brand": null,
       "priceMinor": 1299,
       "weightGrams": 900,
-      "files": ["scale/lunch-box-64-0.webp", "scale/lunch-box-64-1.webp"]
+      "files": ["scale/lunch-box-64-1.webp", "scale/lunch-box-64-0.webp"]
     },
     {
       "title": "Microwave Oven",
@@ -612,7 +612,7 @@
       "brand": null,
       "priceMinor": 8999,
       "weightGrams": 900,
-      "files": ["scale/microwave-oven-65-0.webp", "scale/microwave-oven-65-1.webp"]
+      "files": ["scale/microwave-oven-65-1.webp", "scale/microwave-oven-65-0.webp"]
     },
     {
       "title": "Mug Tree Stand",
@@ -621,7 +621,7 @@
       "brand": null,
       "priceMinor": 1599,
       "weightGrams": 300,
-      "files": ["scale/mug-tree-stand-66-0.webp", "scale/mug-tree-stand-66-1.webp"]
+      "files": ["scale/mug-tree-stand-66-1.webp", "scale/mug-tree-stand-66-0.webp"]
     },
     {
       "title": "Pan",
@@ -630,7 +630,7 @@
       "brand": null,
       "priceMinor": 2499,
       "weightGrams": 800,
-      "files": ["scale/pan-67-0.webp", "scale/pan-67-1.webp"]
+      "files": ["scale/pan-67-1.webp", "scale/pan-67-0.webp"]
     },
     {
       "title": "Plate",
@@ -639,7 +639,7 @@
       "brand": null,
       "priceMinor": 399,
       "weightGrams": 400,
-      "files": ["scale/plate-68-0.webp", "scale/plate-68-1.webp"]
+      "files": ["scale/plate-68-1.webp", "scale/plate-68-0.webp"]
     },
     {
       "title": "Red Tongs",
@@ -648,7 +648,7 @@
       "brand": null,
       "priceMinor": 699,
       "weightGrams": 700,
-      "files": ["scale/red-tongs-69-0.webp", "scale/red-tongs-69-1.webp"]
+      "files": ["scale/red-tongs-69-1.webp", "scale/red-tongs-69-0.webp"]
     },
     {
       "title": "Silver Pot With Glass Cap",
@@ -658,8 +658,8 @@
       "priceMinor": 3999,
       "weightGrams": 700,
       "files": [
-        "scale/silver-pot-with-glass-cap-70-0.webp",
-        "scale/silver-pot-with-glass-cap-70-1.webp"
+        "scale/silver-pot-with-glass-cap-70-1.webp",
+        "scale/silver-pot-with-glass-cap-70-0.webp"
       ]
     },
     {
@@ -669,7 +669,7 @@
       "brand": null,
       "priceMinor": 899,
       "weightGrams": 800,
-      "files": ["scale/slotted-turner-71-0.webp", "scale/slotted-turner-71-1.webp"]
+      "files": ["scale/slotted-turner-71-1.webp", "scale/slotted-turner-71-0.webp"]
     },
     {
       "title": "Spice Rack",
@@ -678,7 +678,7 @@
       "brand": null,
       "priceMinor": 1999,
       "weightGrams": 700,
-      "files": ["scale/spice-rack-72-0.webp", "scale/spice-rack-72-1.webp"]
+      "files": ["scale/spice-rack-72-1.webp", "scale/spice-rack-72-0.webp"]
     },
     {
       "title": "Spoon",
@@ -687,7 +687,7 @@
       "brand": null,
       "priceMinor": 499,
       "weightGrams": 600,
-      "files": ["scale/spoon-73-0.webp", "scale/spoon-73-1.webp"]
+      "files": ["scale/spoon-73-1.webp", "scale/spoon-73-0.webp"]
     },
     {
       "title": "Tray",
@@ -696,7 +696,7 @@
       "brand": null,
       "priceMinor": 1699,
       "weightGrams": 1000,
-      "files": ["scale/tray-74-0.webp", "scale/tray-74-1.webp"]
+      "files": ["scale/tray-74-1.webp", "scale/tray-74-0.webp"]
     },
     {
       "title": "Wooden Rolling Pin",
@@ -705,7 +705,7 @@
       "brand": null,
       "priceMinor": 1199,
       "weightGrams": 700,
-      "files": ["scale/wooden-rolling-pin-75-0.webp", "scale/wooden-rolling-pin-75-1.webp"]
+      "files": ["scale/wooden-rolling-pin-75-1.webp", "scale/wooden-rolling-pin-75-0.webp"]
     },
     {
       "title": "Yellow Peeler",
@@ -714,7 +714,7 @@
       "brand": null,
       "priceMinor": 599,
       "weightGrams": 700,
-      "files": ["scale/yellow-peeler-76-0.webp", "scale/yellow-peeler-76-1.webp"]
+      "files": ["scale/yellow-peeler-76-1.webp", "scale/yellow-peeler-76-0.webp"]
     },
     {
       "title": "Apple MacBook Pro 14 Inch Space Grey",
@@ -724,8 +724,8 @@
       "priceMinor": 199999,
       "weightGrams": 900,
       "files": [
-        "scale/apple-macbook-pro-14-inch-space-grey-77-0.webp",
-        "scale/apple-macbook-pro-14-inch-space-grey-77-1.webp"
+        "scale/apple-macbook-pro-14-inch-space-grey-77-1.webp",
+        "scale/apple-macbook-pro-14-inch-space-grey-77-0.webp"
       ]
     },
     {
@@ -736,8 +736,8 @@
       "priceMinor": 179999,
       "weightGrams": 900,
       "files": [
-        "scale/asus-zenbook-pro-dual-screen-laptop-78-0.webp",
-        "scale/asus-zenbook-pro-dual-screen-laptop-78-1.webp"
+        "scale/asus-zenbook-pro-dual-screen-laptop-78-1.webp",
+        "scale/asus-zenbook-pro-dual-screen-laptop-78-0.webp"
       ]
     },
     {
@@ -747,7 +747,7 @@
       "brand": "Huawei",
       "priceMinor": 139999,
       "weightGrams": 900,
-      "files": ["scale/huawei-matebook-x-pro-79-0.webp", "scale/huawei-matebook-x-pro-79-1.webp"]
+      "files": ["scale/huawei-matebook-x-pro-79-1.webp", "scale/huawei-matebook-x-pro-79-0.webp"]
     },
     {
       "title": "Lenovo Yoga 920",
@@ -756,7 +756,7 @@
       "brand": "Lenovo",
       "priceMinor": 109999,
       "weightGrams": 900,
-      "files": ["scale/lenovo-yoga-920-80-0.webp", "scale/lenovo-yoga-920-80-1.webp"]
+      "files": ["scale/lenovo-yoga-920-80-1.webp", "scale/lenovo-yoga-920-80-0.webp"]
     },
     {
       "title": "New DELL XPS 13 9300 Laptop",
@@ -766,8 +766,8 @@
       "priceMinor": 149999,
       "weightGrams": 200,
       "files": [
-        "scale/new-dell-xps-13-9300-laptop-81-0.webp",
-        "scale/new-dell-xps-13-9300-laptop-81-1.webp"
+        "scale/new-dell-xps-13-9300-laptop-81-1.webp",
+        "scale/new-dell-xps-13-9300-laptop-81-0.webp"
       ]
     },
     {
@@ -777,7 +777,7 @@
       "brand": "Fashion Trends",
       "priceMinor": 2999,
       "weightGrams": 400,
-      "files": ["scale/blue-black-check-shirt-82-0.webp", "scale/blue-black-check-shirt-82-1.webp"]
+      "files": ["scale/blue-black-check-shirt-82-1.webp", "scale/blue-black-check-shirt-82-0.webp"]
     },
     {
       "title": "Gigabyte Aorus Men Tshirt",
@@ -787,8 +787,8 @@
       "priceMinor": 2499,
       "weightGrams": 400,
       "files": [
-        "scale/gigabyte-aorus-men-tshirt-83-0.webp",
-        "scale/gigabyte-aorus-men-tshirt-83-1.webp"
+        "scale/gigabyte-aorus-men-tshirt-83-1.webp",
+        "scale/gigabyte-aorus-men-tshirt-83-0.webp"
       ]
     },
     {
@@ -798,7 +798,7 @@
       "brand": "Classic Wear",
       "priceMinor": 3499,
       "weightGrams": 300,
-      "files": ["scale/man-plaid-shirt-84-0.webp", "scale/man-plaid-shirt-84-1.webp"]
+      "files": ["scale/man-plaid-shirt-84-1.webp", "scale/man-plaid-shirt-84-0.webp"]
     },
     {
       "title": "Man Short Sleeve Shirt",
@@ -807,7 +807,7 @@
       "brand": "Casual Comfort",
       "priceMinor": 1999,
       "weightGrams": 200,
-      "files": ["scale/man-short-sleeve-shirt-85-0.webp", "scale/man-short-sleeve-shirt-85-1.webp"]
+      "files": ["scale/man-short-sleeve-shirt-85-1.webp", "scale/man-short-sleeve-shirt-85-0.webp"]
     },
     {
       "title": "Men Check Shirt",
@@ -816,7 +816,7 @@
       "brand": "Urban Chic",
       "priceMinor": 2799,
       "weightGrams": 1000,
-      "files": ["scale/men-check-shirt-86-0.webp", "scale/men-check-shirt-86-1.webp"]
+      "files": ["scale/men-check-shirt-86-1.webp", "scale/men-check-shirt-86-0.webp"]
     },
     {
       "title": "Nike Air Jordan 1 Red And Black",
@@ -826,8 +826,8 @@
       "priceMinor": 14999,
       "weightGrams": 300,
       "files": [
-        "scale/nike-air-jordan-1-red-and-black-87-0.webp",
-        "scale/nike-air-jordan-1-red-and-black-87-1.webp"
+        "scale/nike-air-jordan-1-red-and-black-87-1.webp",
+        "scale/nike-air-jordan-1-red-and-black-87-0.webp"
       ]
     },
     {
@@ -837,7 +837,7 @@
       "brand": "Nike",
       "priceMinor": 7999,
       "weightGrams": 900,
-      "files": ["scale/nike-baseball-cleats-88-0.webp", "scale/nike-baseball-cleats-88-1.webp"]
+      "files": ["scale/nike-baseball-cleats-88-1.webp", "scale/nike-baseball-cleats-88-0.webp"]
     },
     {
       "title": "Puma Future Rider Trainers",
@@ -847,8 +847,8 @@
       "priceMinor": 8999,
       "weightGrams": 600,
       "files": [
-        "scale/puma-future-rider-trainers-89-0.webp",
-        "scale/puma-future-rider-trainers-89-1.webp"
+        "scale/puma-future-rider-trainers-89-1.webp",
+        "scale/puma-future-rider-trainers-89-0.webp"
       ]
     },
     {
@@ -859,8 +859,8 @@
       "priceMinor": 11999,
       "weightGrams": 700,
       "files": [
-        "scale/sports-sneakers-off-white-red-90-0.webp",
-        "scale/sports-sneakers-off-white-red-90-1.webp"
+        "scale/sports-sneakers-off-white-red-90-1.webp",
+        "scale/sports-sneakers-off-white-red-90-0.webp"
       ]
     },
     {
@@ -871,8 +871,8 @@
       "priceMinor": 10999,
       "weightGrams": 900,
       "files": [
-        "scale/sports-sneakers-off-white-red-91-0.webp",
-        "scale/sports-sneakers-off-white-red-91-1.webp"
+        "scale/sports-sneakers-off-white-red-91-1.webp",
+        "scale/sports-sneakers-off-white-red-91-0.webp"
       ]
     },
     {
@@ -883,8 +883,8 @@
       "priceMinor": 8999,
       "weightGrams": 1000,
       "files": [
-        "scale/brown-leather-belt-watch-92-0.webp",
-        "scale/brown-leather-belt-watch-92-1.webp"
+        "scale/brown-leather-belt-watch-92-1.webp",
+        "scale/brown-leather-belt-watch-92-0.webp"
       ]
     },
     {
@@ -895,8 +895,8 @@
       "priceMinor": 149999,
       "weightGrams": 400,
       "files": [
-        "scale/longines-master-collection-93-0.webp",
-        "scale/longines-master-collection-93-1.webp"
+        "scale/longines-master-collection-93-1.webp",
+        "scale/longines-master-collection-93-0.webp"
       ]
     },
     {
@@ -907,8 +907,8 @@
       "priceMinor": 899999,
       "weightGrams": 200,
       "files": [
-        "scale/rolex-cellini-date-black-dial-94-0.webp",
-        "scale/rolex-cellini-date-black-dial-94-1.webp"
+        "scale/rolex-cellini-date-black-dial-94-1.webp",
+        "scale/rolex-cellini-date-black-dial-94-0.webp"
       ]
     },
     {
@@ -919,8 +919,8 @@
       "priceMinor": 1299999,
       "weightGrams": 200,
       "files": [
-        "scale/rolex-cellini-moonphase-95-0.webp",
-        "scale/rolex-cellini-moonphase-95-1.webp"
+        "scale/rolex-cellini-moonphase-95-1.webp",
+        "scale/rolex-cellini-moonphase-95-0.webp"
       ]
     },
     {
@@ -930,7 +930,7 @@
       "brand": "Rolex",
       "priceMinor": 1099999,
       "weightGrams": 400,
-      "files": ["scale/rolex-datejust-96-0.webp", "scale/rolex-datejust-96-1.webp"]
+      "files": ["scale/rolex-datejust-96-1.webp", "scale/rolex-datejust-96-0.webp"]
     },
     {
       "title": "Rolex Submariner Watch",
@@ -939,7 +939,7 @@
       "brand": "Rolex",
       "priceMinor": 1399999,
       "weightGrams": 400,
-      "files": ["scale/rolex-submariner-watch-97-0.webp", "scale/rolex-submariner-watch-97-1.webp"]
+      "files": ["scale/rolex-submariner-watch-97-1.webp", "scale/rolex-submariner-watch-97-0.webp"]
     },
     {
       "title": "Amazon Echo Plus",
@@ -948,7 +948,7 @@
       "brand": "Amazon",
       "priceMinor": 9999,
       "weightGrams": 500,
-      "files": ["scale/amazon-echo-plus-98-0.webp", "scale/amazon-echo-plus-98-1.webp"]
+      "files": ["scale/amazon-echo-plus-98-1.webp", "scale/amazon-echo-plus-98-0.webp"]
     },
     {
       "title": "Apple Airpods",
@@ -957,7 +957,7 @@
       "brand": "Apple",
       "priceMinor": 12999,
       "weightGrams": 400,
-      "files": ["scale/apple-airpods-99-0.webp", "scale/apple-airpods-99-1.webp"]
+      "files": ["scale/apple-airpods-99-1.webp", "scale/apple-airpods-99-0.webp"]
     },
     {
       "title": "Apple AirPods Max Silver",
@@ -967,8 +967,8 @@
       "priceMinor": 54999,
       "weightGrams": 200,
       "files": [
-        "scale/apple-airpods-max-silver-100-0.webp",
-        "scale/apple-airpods-max-silver-100-1.webp"
+        "scale/apple-airpods-max-silver-100-1.webp",
+        "scale/apple-airpods-max-silver-100-0.webp"
       ]
     },
     {
@@ -979,8 +979,8 @@
       "priceMinor": 7999,
       "weightGrams": 500,
       "files": [
-        "scale/apple-airpower-wireless-charger-101-0.webp",
-        "scale/apple-airpower-wireless-charger-101-1.webp"
+        "scale/apple-airpower-wireless-charger-101-1.webp",
+        "scale/apple-airpower-wireless-charger-101-0.webp"
       ]
     },
     {
@@ -991,8 +991,8 @@
       "priceMinor": 9999,
       "weightGrams": 1000,
       "files": [
-        "scale/apple-homepod-mini-cosmic-grey-102-0.webp",
-        "scale/apple-homepod-mini-cosmic-grey-102-1.webp"
+        "scale/apple-homepod-mini-cosmic-grey-102-1.webp",
+        "scale/apple-homepod-mini-cosmic-grey-102-0.webp"
       ]
     },
     {
@@ -1002,7 +1002,7 @@
       "brand": "Apple",
       "priceMinor": 1999,
       "weightGrams": 100,
-      "files": ["scale/apple-iphone-charger-103-0.webp", "scale/apple-iphone-charger-103-1.webp"]
+      "files": ["scale/apple-iphone-charger-103-1.webp", "scale/apple-iphone-charger-103-0.webp"]
     },
     {
       "title": "Apple MagSafe Battery Pack",
@@ -1012,8 +1012,8 @@
       "priceMinor": 9999,
       "weightGrams": 600,
       "files": [
-        "scale/apple-magsafe-battery-pack-104-0.webp",
-        "scale/apple-magsafe-battery-pack-104-1.webp"
+        "scale/apple-magsafe-battery-pack-104-1.webp",
+        "scale/apple-magsafe-battery-pack-104-0.webp"
       ]
     },
     {
@@ -1024,8 +1024,8 @@
       "priceMinor": 34999,
       "weightGrams": 600,
       "files": [
-        "scale/apple-watch-series-4-gold-105-0.webp",
-        "scale/apple-watch-series-4-gold-105-1.webp"
+        "scale/apple-watch-series-4-gold-105-1.webp",
+        "scale/apple-watch-series-4-gold-105-0.webp"
       ]
     },
     {
@@ -1036,8 +1036,8 @@
       "priceMinor": 4999,
       "weightGrams": 800,
       "files": [
-        "scale/beats-flex-wireless-earphones-106-0.webp",
-        "scale/beats-flex-wireless-earphones-106-1.webp"
+        "scale/beats-flex-wireless-earphones-106-1.webp",
+        "scale/beats-flex-wireless-earphones-106-0.webp"
       ]
     },
     {
@@ -1048,8 +1048,8 @@
       "priceMinor": 2999,
       "weightGrams": 700,
       "files": [
-        "scale/iphone-12-silicone-case-with-magsafe-plum-107-0.webp",
-        "scale/iphone-12-silicone-case-with-magsafe-plum-107-1.webp"
+        "scale/iphone-12-silicone-case-with-magsafe-plum-107-1.webp",
+        "scale/iphone-12-silicone-case-with-magsafe-plum-107-0.webp"
       ]
     },
     {
@@ -1059,7 +1059,7 @@
       "brand": "TechGear",
       "priceMinor": 1999,
       "weightGrams": 1000,
-      "files": ["scale/monopod-108-0.webp", "scale/monopod-108-1.webp"]
+      "files": ["scale/monopod-108-1.webp", "scale/monopod-108-0.webp"]
     },
     {
       "title": "Selfie Lamp with iPhone",
@@ -1069,8 +1069,8 @@
       "priceMinor": 1499,
       "weightGrams": 1000,
       "files": [
-        "scale/selfie-lamp-with-iphone-109-0.webp",
-        "scale/selfie-lamp-with-iphone-109-1.webp"
+        "scale/selfie-lamp-with-iphone-109-1.webp",
+        "scale/selfie-lamp-with-iphone-109-0.webp"
       ]
     },
     {
@@ -1080,7 +1080,7 @@
       "brand": "SnapTech",
       "priceMinor": 1299,
       "weightGrams": 200,
-      "files": ["scale/selfie-stick-monopod-110-0.webp", "scale/selfie-stick-monopod-110-1.webp"]
+      "files": ["scale/selfie-stick-monopod-110-1.webp", "scale/selfie-stick-monopod-110-0.webp"]
     },
     {
       "title": "TV Studio Camera Pedestal",
@@ -1090,8 +1090,8 @@
       "priceMinor": 49999,
       "weightGrams": 400,
       "files": [
-        "scale/tv-studio-camera-pedestal-111-0.webp",
-        "scale/tv-studio-camera-pedestal-111-1.webp"
+        "scale/tv-studio-camera-pedestal-111-1.webp",
+        "scale/tv-studio-camera-pedestal-111-0.webp"
       ]
     },
     {
@@ -1101,7 +1101,7 @@
       "brand": "Generic Motors",
       "priceMinor": 399999,
       "weightGrams": 800,
-      "files": ["scale/generic-motorcycle-112-0.webp", "scale/generic-motorcycle-112-1.webp"]
+      "files": ["scale/generic-motorcycle-112-1.webp", "scale/generic-motorcycle-112-0.webp"]
     },
     {
       "title": "Kawasaki Z800",
@@ -1110,7 +1110,7 @@
       "brand": "Kawasaki",
       "priceMinor": 899999,
       "weightGrams": 900,
-      "files": ["scale/kawasaki-z800-113-0.webp", "scale/kawasaki-z800-113-1.webp"]
+      "files": ["scale/kawasaki-z800-113-1.webp", "scale/kawasaki-z800-113-0.webp"]
     },
     {
       "title": "MotoGP CI.H1",
@@ -1119,7 +1119,7 @@
       "brand": "MotoGP",
       "priceMinor": 1499999,
       "weightGrams": 100,
-      "files": ["scale/motogp-ci-h1-114-0.webp", "scale/motogp-ci-h1-114-1.webp"]
+      "files": ["scale/motogp-ci-h1-114-1.webp", "scale/motogp-ci-h1-114-0.webp"]
     },
     {
       "title": "Scooter Motorcycle",
@@ -1128,7 +1128,7 @@
       "brand": "ScootMaster",
       "priceMinor": 299999,
       "weightGrams": 700,
-      "files": ["scale/scooter-motorcycle-115-0.webp", "scale/scooter-motorcycle-115-1.webp"]
+      "files": ["scale/scooter-motorcycle-115-1.webp", "scale/scooter-motorcycle-115-0.webp"]
     },
     {
       "title": "Sportbike Motorcycle",
@@ -1137,7 +1137,7 @@
       "brand": "SpeedMaster",
       "priceMinor": 749999,
       "weightGrams": 1000,
-      "files": ["scale/sportbike-motorcycle-116-0.webp", "scale/sportbike-motorcycle-116-1.webp"]
+      "files": ["scale/sportbike-motorcycle-116-1.webp", "scale/sportbike-motorcycle-116-0.webp"]
     },
     {
       "title": "Attitude Super Leaves Hand Soap",
@@ -1147,8 +1147,8 @@
       "priceMinor": 899,
       "weightGrams": 100,
       "files": [
-        "scale/attitude-super-leaves-hand-soap-117-0.webp",
-        "scale/attitude-super-leaves-hand-soap-117-1.webp"
+        "scale/attitude-super-leaves-hand-soap-117-1.webp",
+        "scale/attitude-super-leaves-hand-soap-117-0.webp"
       ]
     },
     {
@@ -1159,8 +1159,8 @@
       "priceMinor": 1299,
       "weightGrams": 400,
       "files": [
-        "scale/olay-ultra-moisture-shea-butter-body-wash-118-0.webp",
-        "scale/olay-ultra-moisture-shea-butter-body-wash-118-1.webp"
+        "scale/olay-ultra-moisture-shea-butter-body-wash-118-1.webp",
+        "scale/olay-ultra-moisture-shea-butter-body-wash-118-0.webp"
       ]
     },
     {
@@ -1171,8 +1171,8 @@
       "priceMinor": 999,
       "weightGrams": 400,
       "files": [
-        "scale/vaseline-men-body-and-face-lotion-119-0.webp",
-        "scale/vaseline-men-body-and-face-lotion-119-1.webp"
+        "scale/vaseline-men-body-and-face-lotion-119-1.webp",
+        "scale/vaseline-men-body-and-face-lotion-119-0.webp"
       ]
     },
     {
@@ -1182,7 +1182,7 @@
       "brand": "Apple",
       "priceMinor": 19999,
       "weightGrams": 200,
-      "files": ["scale/iphone-5s-120-0.webp", "scale/iphone-5s-120-1.webp"]
+      "files": ["scale/iphone-5s-120-1.webp", "scale/iphone-5s-120-0.webp"]
     },
     {
       "title": "iPhone 6",
@@ -1191,7 +1191,7 @@
       "brand": "Apple",
       "priceMinor": 29999,
       "weightGrams": 700,
-      "files": ["scale/iphone-6-121-0.webp", "scale/iphone-6-121-1.webp"]
+      "files": ["scale/iphone-6-121-1.webp", "scale/iphone-6-121-0.webp"]
     },
     {
       "title": "iPhone 13 Pro",
@@ -1200,7 +1200,7 @@
       "brand": "Apple",
       "priceMinor": 109999,
       "weightGrams": 800,
-      "files": ["scale/iphone-13-pro-122-0.webp", "scale/iphone-13-pro-122-1.webp"]
+      "files": ["scale/iphone-13-pro-122-1.webp", "scale/iphone-13-pro-122-0.webp"]
     },
     {
       "title": "iPhone X",
@@ -1209,7 +1209,7 @@
       "brand": "Apple",
       "priceMinor": 89999,
       "weightGrams": 100,
-      "files": ["scale/iphone-x-123-0.webp", "scale/iphone-x-123-1.webp"]
+      "files": ["scale/iphone-x-123-1.webp", "scale/iphone-x-123-0.webp"]
     },
     {
       "title": "Oppo A57",
@@ -1218,7 +1218,7 @@
       "brand": "Oppo",
       "priceMinor": 24999,
       "weightGrams": 500,
-      "files": ["scale/oppo-a57-124-0.webp", "scale/oppo-a57-124-1.webp"]
+      "files": ["scale/oppo-a57-124-1.webp", "scale/oppo-a57-124-0.webp"]
     },
     {
       "title": "Oppo F19 Pro Plus",
@@ -1227,7 +1227,7 @@
       "brand": "Oppo",
       "priceMinor": 39999,
       "weightGrams": 600,
-      "files": ["scale/oppo-f19-pro-plus-125-0.webp", "scale/oppo-f19-pro-plus-125-1.webp"]
+      "files": ["scale/oppo-f19-pro-plus-125-1.webp", "scale/oppo-f19-pro-plus-125-0.webp"]
     },
     {
       "title": "Oppo K1",
@@ -1236,7 +1236,7 @@
       "brand": "Oppo",
       "priceMinor": 29999,
       "weightGrams": 500,
-      "files": ["scale/oppo-k1-126-0.webp", "scale/oppo-k1-126-1.webp"]
+      "files": ["scale/oppo-k1-126-1.webp", "scale/oppo-k1-126-0.webp"]
     },
     {
       "title": "Realme C35",
@@ -1245,7 +1245,7 @@
       "brand": "Realme",
       "priceMinor": 14999,
       "weightGrams": 200,
-      "files": ["scale/realme-c35-127-0.webp", "scale/realme-c35-127-1.webp"]
+      "files": ["scale/realme-c35-127-1.webp", "scale/realme-c35-127-0.webp"]
     },
     {
       "title": "Realme X",
@@ -1254,7 +1254,7 @@
       "brand": "Realme",
       "priceMinor": 29999,
       "weightGrams": 400,
-      "files": ["scale/realme-x-128-0.webp", "scale/realme-x-128-1.webp"]
+      "files": ["scale/realme-x-128-1.webp", "scale/realme-x-128-0.webp"]
     },
     {
       "title": "Realme XT",
@@ -1263,7 +1263,7 @@
       "brand": "Realme",
       "priceMinor": 34999,
       "weightGrams": 300,
-      "files": ["scale/realme-xt-129-0.webp", "scale/realme-xt-129-1.webp"]
+      "files": ["scale/realme-xt-129-1.webp", "scale/realme-xt-129-0.webp"]
     },
     {
       "title": "Samsung Galaxy S7",
@@ -1272,7 +1272,7 @@
       "brand": "Samsung",
       "priceMinor": 29999,
       "weightGrams": 1000,
-      "files": ["scale/samsung-galaxy-s7-130-0.webp", "scale/samsung-galaxy-s7-130-1.webp"]
+      "files": ["scale/samsung-galaxy-s7-130-1.webp", "scale/samsung-galaxy-s7-130-0.webp"]
     },
     {
       "title": "Samsung Galaxy S8",
@@ -1281,7 +1281,7 @@
       "brand": "Samsung",
       "priceMinor": 49999,
       "weightGrams": 600,
-      "files": ["scale/samsung-galaxy-s8-131-0.webp", "scale/samsung-galaxy-s8-131-1.webp"]
+      "files": ["scale/samsung-galaxy-s8-131-1.webp", "scale/samsung-galaxy-s8-131-0.webp"]
     },
     {
       "title": "Samsung Galaxy S10",
@@ -1290,7 +1290,7 @@
       "brand": "Samsung",
       "priceMinor": 69999,
       "weightGrams": 900,
-      "files": ["scale/samsung-galaxy-s10-132-0.webp", "scale/samsung-galaxy-s10-132-1.webp"]
+      "files": ["scale/samsung-galaxy-s10-132-1.webp", "scale/samsung-galaxy-s10-132-0.webp"]
     },
     {
       "title": "Vivo S1",
@@ -1299,7 +1299,7 @@
       "brand": "Vivo",
       "priceMinor": 24999,
       "weightGrams": 400,
-      "files": ["scale/vivo-s1-133-0.webp", "scale/vivo-s1-133-1.webp"]
+      "files": ["scale/vivo-s1-133-1.webp", "scale/vivo-s1-133-0.webp"]
     },
     {
       "title": "Vivo V9",
@@ -1308,7 +1308,7 @@
       "brand": "Vivo",
       "priceMinor": 29999,
       "weightGrams": 400,
-      "files": ["scale/vivo-v9-134-0.webp", "scale/vivo-v9-134-1.webp"]
+      "files": ["scale/vivo-v9-134-1.webp", "scale/vivo-v9-134-0.webp"]
     },
     {
       "title": "Vivo X21",
@@ -1317,7 +1317,7 @@
       "brand": "Vivo",
       "priceMinor": 49999,
       "weightGrams": 1000,
-      "files": ["scale/vivo-x21-135-0.webp", "scale/vivo-x21-135-1.webp"]
+      "files": ["scale/vivo-x21-135-1.webp", "scale/vivo-x21-135-0.webp"]
     },
     {
       "title": "American Football",
@@ -1326,7 +1326,7 @@
       "brand": null,
       "priceMinor": 1999,
       "weightGrams": 200,
-      "files": ["scale/american-football-136-0.webp", "scale/american-football-136-1.webp"]
+      "files": ["scale/american-football-136-1.webp", "scale/american-football-136-0.webp"]
     },
     {
       "title": "Baseball Ball",
@@ -1335,7 +1335,7 @@
       "brand": null,
       "priceMinor": 899,
       "weightGrams": 500,
-      "files": ["scale/baseball-ball-137-0.webp", "scale/baseball-ball-137-1.webp"]
+      "files": ["scale/baseball-ball-137-1.webp", "scale/baseball-ball-137-0.webp"]
     },
     {
       "title": "Baseball Glove",
@@ -1344,7 +1344,7 @@
       "brand": null,
       "priceMinor": 2499,
       "weightGrams": 100,
-      "files": ["scale/baseball-glove-138-0.webp", "scale/baseball-glove-138-1.webp"]
+      "files": ["scale/baseball-glove-138-1.webp", "scale/baseball-glove-138-0.webp"]
     },
     {
       "title": "Basketball",
@@ -1353,7 +1353,7 @@
       "brand": null,
       "priceMinor": 1499,
       "weightGrams": 700,
-      "files": ["scale/basketball-139-0.webp", "scale/basketball-139-1.webp"]
+      "files": ["scale/basketball-139-1.webp", "scale/basketball-139-0.webp"]
     },
     {
       "title": "Basketball Rim",
@@ -1362,7 +1362,7 @@
       "brand": null,
       "priceMinor": 3999,
       "weightGrams": 100,
-      "files": ["scale/basketball-rim-140-0.webp", "scale/basketball-rim-140-1.webp"]
+      "files": ["scale/basketball-rim-140-1.webp", "scale/basketball-rim-140-0.webp"]
     },
     {
       "title": "Cricket Ball",
@@ -1371,7 +1371,7 @@
       "brand": null,
       "priceMinor": 1299,
       "weightGrams": 700,
-      "files": ["scale/cricket-ball-141-0.webp", "scale/cricket-ball-141-1.webp"]
+      "files": ["scale/cricket-ball-141-1.webp", "scale/cricket-ball-141-0.webp"]
     },
     {
       "title": "Cricket Bat",
@@ -1380,7 +1380,7 @@
       "brand": null,
       "priceMinor": 2999,
       "weightGrams": 1000,
-      "files": ["scale/cricket-bat-142-0.webp", "scale/cricket-bat-142-1.webp"]
+      "files": ["scale/cricket-bat-142-1.webp", "scale/cricket-bat-142-0.webp"]
     },
     {
       "title": "Cricket Helmet",
@@ -1389,7 +1389,7 @@
       "brand": null,
       "priceMinor": 4499,
       "weightGrams": 1000,
-      "files": ["scale/cricket-helmet-143-0.webp", "scale/cricket-helmet-143-1.webp"]
+      "files": ["scale/cricket-helmet-143-1.webp", "scale/cricket-helmet-143-0.webp"]
     },
     {
       "title": "Cricket Wicket",
@@ -1398,7 +1398,7 @@
       "brand": null,
       "priceMinor": 2999,
       "weightGrams": 500,
-      "files": ["scale/cricket-wicket-144-0.webp", "scale/cricket-wicket-144-1.webp"]
+      "files": ["scale/cricket-wicket-144-1.webp", "scale/cricket-wicket-144-0.webp"]
     },
     {
       "title": "Feather Shuttlecock",
@@ -1407,7 +1407,7 @@
       "brand": null,
       "priceMinor": 599,
       "weightGrams": 400,
-      "files": ["scale/feather-shuttlecock-145-0.webp", "scale/feather-shuttlecock-145-1.webp"]
+      "files": ["scale/feather-shuttlecock-145-1.webp", "scale/feather-shuttlecock-145-0.webp"]
     },
     {
       "title": "Football",
@@ -1416,7 +1416,7 @@
       "brand": null,
       "priceMinor": 1799,
       "weightGrams": 100,
-      "files": ["scale/football-146-0.webp", "scale/football-146-1.webp"]
+      "files": ["scale/football-146-1.webp", "scale/football-146-0.webp"]
     },
     {
       "title": "Golf Ball",
@@ -1425,7 +1425,7 @@
       "brand": null,
       "priceMinor": 999,
       "weightGrams": 300,
-      "files": ["scale/golf-ball-147-0.webp", "scale/golf-ball-147-1.webp"]
+      "files": ["scale/golf-ball-147-1.webp", "scale/golf-ball-147-0.webp"]
     },
     {
       "title": "Iron Golf",
@@ -1434,7 +1434,7 @@
       "brand": null,
       "priceMinor": 4999,
       "weightGrams": 200,
-      "files": ["scale/iron-golf-148-0.webp", "scale/iron-golf-148-1.webp"]
+      "files": ["scale/iron-golf-148-1.webp", "scale/iron-golf-148-0.webp"]
     },
     {
       "title": "Metal Baseball Bat",
@@ -1443,7 +1443,7 @@
       "brand": null,
       "priceMinor": 2999,
       "weightGrams": 700,
-      "files": ["scale/metal-baseball-bat-149-0.webp", "scale/metal-baseball-bat-149-1.webp"]
+      "files": ["scale/metal-baseball-bat-149-1.webp", "scale/metal-baseball-bat-149-0.webp"]
     },
     {
       "title": "Tennis Ball",
@@ -1452,7 +1452,7 @@
       "brand": null,
       "priceMinor": 699,
       "weightGrams": 300,
-      "files": ["scale/tennis-ball-150-0.webp", "scale/tennis-ball-150-1.webp"]
+      "files": ["scale/tennis-ball-150-1.webp", "scale/tennis-ball-150-0.webp"]
     },
     {
       "title": "Tennis Racket",
@@ -1461,7 +1461,7 @@
       "brand": null,
       "priceMinor": 4999,
       "weightGrams": 700,
-      "files": ["scale/tennis-racket-151-0.webp", "scale/tennis-racket-151-1.webp"]
+      "files": ["scale/tennis-racket-151-1.webp", "scale/tennis-racket-151-0.webp"]
     },
     {
       "title": "Volleyball",
@@ -1470,7 +1470,7 @@
       "brand": null,
       "priceMinor": 1199,
       "weightGrams": 300,
-      "files": ["scale/volleyball-152-0.webp", "scale/volleyball-152-1.webp"]
+      "files": ["scale/volleyball-152-1.webp", "scale/volleyball-152-0.webp"]
     },
     {
       "title": "Black Sun Glasses",
@@ -1479,7 +1479,7 @@
       "brand": "Fashion Shades",
       "priceMinor": 2999,
       "weightGrams": 100,
-      "files": ["scale/black-sun-glasses-153-0.webp", "scale/black-sun-glasses-153-1.webp"]
+      "files": ["scale/black-sun-glasses-153-1.webp", "scale/black-sun-glasses-153-0.webp"]
     },
     {
       "title": "Classic Sun Glasses",
@@ -1488,7 +1488,7 @@
       "brand": "Fashion Shades",
       "priceMinor": 2499,
       "weightGrams": 800,
-      "files": ["scale/classic-sun-glasses-154-0.webp", "scale/classic-sun-glasses-154-1.webp"]
+      "files": ["scale/classic-sun-glasses-154-1.webp", "scale/classic-sun-glasses-154-0.webp"]
     },
     {
       "title": "Green and Black Glasses",
@@ -1498,8 +1498,8 @@
       "priceMinor": 3499,
       "weightGrams": 700,
       "files": [
-        "scale/green-and-black-glasses-155-0.webp",
-        "scale/green-and-black-glasses-155-1.webp"
+        "scale/green-and-black-glasses-155-1.webp",
+        "scale/green-and-black-glasses-155-0.webp"
       ]
     },
     {
@@ -1509,7 +1509,7 @@
       "brand": "Fashion Fun",
       "priceMinor": 1999,
       "weightGrams": 900,
-      "files": ["scale/party-glasses-156-0.webp", "scale/party-glasses-156-1.webp"]
+      "files": ["scale/party-glasses-156-1.webp", "scale/party-glasses-156-0.webp"]
     },
     {
       "title": "Sunglasses",
@@ -1518,7 +1518,7 @@
       "brand": "Fashion Shades",
       "priceMinor": 2299,
       "weightGrams": 100,
-      "files": ["scale/sunglasses-157-0.webp", "scale/sunglasses-157-1.webp"]
+      "files": ["scale/sunglasses-157-1.webp", "scale/sunglasses-157-0.webp"]
     },
     {
       "title": "iPad Mini 2021 Starlight",
@@ -1528,8 +1528,8 @@
       "priceMinor": 49999,
       "weightGrams": 500,
       "files": [
-        "scale/ipad-mini-2021-starlight-158-0.webp",
-        "scale/ipad-mini-2021-starlight-158-1.webp"
+        "scale/ipad-mini-2021-starlight-158-1.webp",
+        "scale/ipad-mini-2021-starlight-158-0.webp"
       ]
     },
     {
@@ -1540,8 +1540,8 @@
       "priceMinor": 59999,
       "weightGrams": 100,
       "files": [
-        "scale/samsung-galaxy-tab-s8-plus-grey-159-0.webp",
-        "scale/samsung-galaxy-tab-s8-plus-grey-159-1.webp"
+        "scale/samsung-galaxy-tab-s8-plus-grey-159-1.webp",
+        "scale/samsung-galaxy-tab-s8-plus-grey-159-0.webp"
       ]
     },
     {
@@ -1552,8 +1552,8 @@
       "priceMinor": 34999,
       "weightGrams": 500,
       "files": [
-        "scale/samsung-galaxy-tab-white-160-0.webp",
-        "scale/samsung-galaxy-tab-white-160-1.webp"
+        "scale/samsung-galaxy-tab-white-160-1.webp",
+        "scale/samsung-galaxy-tab-white-160-0.webp"
       ]
     },
     {
@@ -1563,7 +1563,7 @@
       "brand": null,
       "priceMinor": 2999,
       "weightGrams": 500,
-      "files": ["scale/blue-frock-161-0.webp", "scale/blue-frock-161-1.webp"]
+      "files": ["scale/blue-frock-161-1.webp", "scale/blue-frock-161-0.webp"]
     },
     {
       "title": "Girl Summer Dress",
@@ -1572,7 +1572,7 @@
       "brand": null,
       "priceMinor": 1999,
       "weightGrams": 500,
-      "files": ["scale/girl-summer-dress-162-0.webp", "scale/girl-summer-dress-162-1.webp"]
+      "files": ["scale/girl-summer-dress-162-1.webp", "scale/girl-summer-dress-162-0.webp"]
     },
     {
       "title": "Gray Dress",
@@ -1581,7 +1581,7 @@
       "brand": null,
       "priceMinor": 3499,
       "weightGrams": 100,
-      "files": ["scale/gray-dress-163-0.webp", "scale/gray-dress-163-1.webp"]
+      "files": ["scale/gray-dress-163-1.webp", "scale/gray-dress-163-0.webp"]
     },
     {
       "title": "Short Frock",
@@ -1590,7 +1590,7 @@
       "brand": null,
       "priceMinor": 2499,
       "weightGrams": 1000,
-      "files": ["scale/short-frock-164-0.webp", "scale/short-frock-164-1.webp"]
+      "files": ["scale/short-frock-164-1.webp", "scale/short-frock-164-0.webp"]
     },
     {
       "title": "Tartan Dress",
@@ -1599,7 +1599,7 @@
       "brand": null,
       "priceMinor": 3999,
       "weightGrams": 800,
-      "files": ["scale/tartan-dress-165-0.webp", "scale/tartan-dress-165-1.webp"]
+      "files": ["scale/tartan-dress-165-1.webp", "scale/tartan-dress-165-0.webp"]
     },
     {
       "title": "300 Touring",
@@ -1608,7 +1608,7 @@
       "brand": "Chrysler",
       "priceMinor": 2899999,
       "weightGrams": 900,
-      "files": ["scale/300-touring-166-0.webp", "scale/300-touring-166-1.webp"]
+      "files": ["scale/300-touring-166-1.webp", "scale/300-touring-166-0.webp"]
     },
     {
       "title": "Charger SXT RWD",
@@ -1617,7 +1617,7 @@
       "brand": "Dodge",
       "priceMinor": 3299999,
       "weightGrams": 600,
-      "files": ["scale/charger-sxt-rwd-167-0.webp", "scale/charger-sxt-rwd-167-1.webp"]
+      "files": ["scale/charger-sxt-rwd-167-1.webp", "scale/charger-sxt-rwd-167-0.webp"]
     },
     {
       "title": "Dodge Hornet GT Plus",
@@ -1626,7 +1626,7 @@
       "brand": "Dodge",
       "priceMinor": 2499999,
       "weightGrams": 800,
-      "files": ["scale/dodge-hornet-gt-plus-168-0.webp", "scale/dodge-hornet-gt-plus-168-1.webp"]
+      "files": ["scale/dodge-hornet-gt-plus-168-1.webp", "scale/dodge-hornet-gt-plus-168-0.webp"]
     },
     {
       "title": "Durango SXT RWD",
@@ -1635,7 +1635,7 @@
       "brand": "Dodge",
       "priceMinor": 3699999,
       "weightGrams": 100,
-      "files": ["scale/durango-sxt-rwd-169-0.webp", "scale/durango-sxt-rwd-169-1.webp"]
+      "files": ["scale/durango-sxt-rwd-169-1.webp", "scale/durango-sxt-rwd-169-0.webp"]
     },
     {
       "title": "Pacifica Touring",
@@ -1644,7 +1644,7 @@
       "brand": "Chrysler",
       "priceMinor": 3199999,
       "weightGrams": 900,
-      "files": ["scale/pacifica-touring-170-0.webp", "scale/pacifica-touring-170-1.webp"]
+      "files": ["scale/pacifica-touring-170-1.webp", "scale/pacifica-touring-170-0.webp"]
     },
     {
       "title": "Blue Women's Handbag",
@@ -1653,7 +1653,7 @@
       "brand": "Fashionista",
       "priceMinor": 4999,
       "weightGrams": 700,
-      "files": ["scale/blue-women-s-handbag-171-0.webp", "scale/blue-women-s-handbag-171-1.webp"]
+      "files": ["scale/blue-women-s-handbag-171-1.webp", "scale/blue-women-s-handbag-171-0.webp"]
     },
     {
       "title": "Heshe Women's Leather Bag",
@@ -1663,8 +1663,8 @@
       "priceMinor": 12999,
       "weightGrams": 300,
       "files": [
-        "scale/heshe-women-s-leather-bag-172-0.webp",
-        "scale/heshe-women-s-leather-bag-172-1.webp"
+        "scale/heshe-women-s-leather-bag-172-1.webp",
+        "scale/heshe-women-s-leather-bag-172-0.webp"
       ]
     },
     {
@@ -1674,7 +1674,7 @@
       "brand": "Prada",
       "priceMinor": 59999,
       "weightGrams": 400,
-      "files": ["scale/prada-women-bag-173-0.webp", "scale/prada-women-bag-173-1.webp"]
+      "files": ["scale/prada-women-bag-173-1.webp", "scale/prada-women-bag-173-0.webp"]
     },
     {
       "title": "White Faux Leather Backpack",
@@ -1684,8 +1684,8 @@
       "priceMinor": 3999,
       "weightGrams": 700,
       "files": [
-        "scale/white-faux-leather-backpack-174-0.webp",
-        "scale/white-faux-leather-backpack-174-1.webp"
+        "scale/white-faux-leather-backpack-174-1.webp",
+        "scale/white-faux-leather-backpack-174-0.webp"
       ]
     },
     {
@@ -1695,7 +1695,7 @@
       "brand": "Elegance Collection",
       "priceMinor": 5999,
       "weightGrams": 600,
-      "files": ["scale/women-handbag-black-175-0.webp", "scale/women-handbag-black-175-1.webp"]
+      "files": ["scale/women-handbag-black-175-1.webp", "scale/women-handbag-black-175-0.webp"]
     },
     {
       "title": "Black Women's Gown",
@@ -1704,7 +1704,7 @@
       "brand": null,
       "priceMinor": 12999,
       "weightGrams": 200,
-      "files": ["scale/black-women-s-gown-176-0.webp", "scale/black-women-s-gown-176-1.webp"]
+      "files": ["scale/black-women-s-gown-176-1.webp", "scale/black-women-s-gown-176-0.webp"]
     },
     {
       "title": "Corset Leather With Skirt",
@@ -1714,8 +1714,8 @@
       "priceMinor": 8999,
       "weightGrams": 100,
       "files": [
-        "scale/corset-leather-with-skirt-177-0.webp",
-        "scale/corset-leather-with-skirt-177-1.webp"
+        "scale/corset-leather-with-skirt-177-1.webp",
+        "scale/corset-leather-with-skirt-177-0.webp"
       ]
     },
     {
@@ -1726,8 +1726,8 @@
       "priceMinor": 7999,
       "weightGrams": 700,
       "files": [
-        "scale/corset-with-black-skirt-178-0.webp",
-        "scale/corset-with-black-skirt-178-1.webp"
+        "scale/corset-with-black-skirt-178-1.webp",
+        "scale/corset-with-black-skirt-178-0.webp"
       ]
     },
     {
@@ -1737,7 +1737,7 @@
       "brand": null,
       "priceMinor": 4999,
       "weightGrams": 100,
-      "files": ["scale/dress-pea-179-0.webp", "scale/dress-pea-179-1.webp"]
+      "files": ["scale/dress-pea-179-1.webp", "scale/dress-pea-179-0.webp"]
     },
     {
       "title": "Marni Red & Black Suit",
@@ -1746,7 +1746,7 @@
       "brand": null,
       "priceMinor": 17999,
       "weightGrams": 300,
-      "files": ["scale/marni-red-black-suit-180-0.webp", "scale/marni-red-black-suit-180-1.webp"]
+      "files": ["scale/marni-red-black-suit-180-1.webp", "scale/marni-red-black-suit-180-0.webp"]
     },
     {
       "title": "Green Crystal Earring",
@@ -1755,7 +1755,7 @@
       "brand": null,
       "priceMinor": 2999,
       "weightGrams": 200,
-      "files": ["scale/green-crystal-earring-181-0.webp", "scale/green-crystal-earring-181-1.webp"]
+      "files": ["scale/green-crystal-earring-181-1.webp", "scale/green-crystal-earring-181-0.webp"]
     },
     {
       "title": "Green Oval Earring",
@@ -1764,7 +1764,7 @@
       "brand": null,
       "priceMinor": 2499,
       "weightGrams": 1000,
-      "files": ["scale/green-oval-earring-182-0.webp", "scale/green-oval-earring-182-1.webp"]
+      "files": ["scale/green-oval-earring-182-1.webp", "scale/green-oval-earring-182-0.webp"]
     },
     {
       "title": "Tropical Earring",
@@ -1773,7 +1773,7 @@
       "brand": null,
       "priceMinor": 1999,
       "weightGrams": 300,
-      "files": ["scale/tropical-earring-183-0.webp", "scale/tropical-earring-183-1.webp"]
+      "files": ["scale/tropical-earring-183-1.webp", "scale/tropical-earring-183-0.webp"]
     },
     {
       "title": "Black & Brown Slipper",
@@ -1782,7 +1782,7 @@
       "brand": "Comfort Trends",
       "priceMinor": 1999,
       "weightGrams": 500,
-      "files": ["scale/black-brown-slipper-184-0.webp", "scale/black-brown-slipper-184-1.webp"]
+      "files": ["scale/black-brown-slipper-184-1.webp", "scale/black-brown-slipper-184-0.webp"]
     },
     {
       "title": "Calvin Klein Heel Shoes",
@@ -1792,8 +1792,8 @@
       "priceMinor": 7999,
       "weightGrams": 600,
       "files": [
-        "scale/calvin-klein-heel-shoes-185-0.webp",
-        "scale/calvin-klein-heel-shoes-185-1.webp"
+        "scale/calvin-klein-heel-shoes-185-1.webp",
+        "scale/calvin-klein-heel-shoes-185-0.webp"
       ]
     },
     {
@@ -1803,7 +1803,7 @@
       "brand": "Fashion Diva",
       "priceMinor": 4999,
       "weightGrams": 400,
-      "files": ["scale/golden-shoes-woman-186-0.webp", "scale/golden-shoes-woman-186-1.webp"]
+      "files": ["scale/golden-shoes-woman-186-1.webp", "scale/golden-shoes-woman-186-0.webp"]
     },
     {
       "title": "Pampi Shoes",
@@ -1812,7 +1812,7 @@
       "brand": "Pampi",
       "priceMinor": 2999,
       "weightGrams": 700,
-      "files": ["scale/pampi-shoes-187-0.webp", "scale/pampi-shoes-187-1.webp"]
+      "files": ["scale/pampi-shoes-187-1.webp", "scale/pampi-shoes-187-0.webp"]
     },
     {
       "title": "Red Shoes",
@@ -1821,7 +1821,7 @@
       "brand": "Fashion Express",
       "priceMinor": 3499,
       "weightGrams": 1000,
-      "files": ["scale/red-shoes-188-0.webp", "scale/red-shoes-188-1.webp"]
+      "files": ["scale/red-shoes-188-1.webp", "scale/red-shoes-188-0.webp"]
     },
     {
       "title": "IWC Ingenieur Automatic Steel",
@@ -1831,8 +1831,8 @@
       "priceMinor": 499999,
       "weightGrams": 300,
       "files": [
-        "scale/iwc-ingenieur-automatic-steel-189-0.webp",
-        "scale/iwc-ingenieur-automatic-steel-189-1.webp"
+        "scale/iwc-ingenieur-automatic-steel-189-1.webp",
+        "scale/iwc-ingenieur-automatic-steel-189-0.webp"
       ]
     },
     {
@@ -1843,8 +1843,8 @@
       "priceMinor": 1599999,
       "weightGrams": 1000,
       "files": [
-        "scale/rolex-cellini-moonphase-190-0.webp",
-        "scale/rolex-cellini-moonphase-190-1.webp"
+        "scale/rolex-cellini-moonphase-190-1.webp",
+        "scale/rolex-cellini-moonphase-190-0.webp"
       ]
     },
     {
@@ -1854,7 +1854,7 @@
       "brand": "Rolex",
       "priceMinor": 1099999,
       "weightGrams": 300,
-      "files": ["scale/rolex-datejust-women-191-0.webp", "scale/rolex-datejust-women-191-1.webp"]
+      "files": ["scale/rolex-datejust-women-191-1.webp", "scale/rolex-datejust-women-191-0.webp"]
     },
     {
       "title": "Watch Gold for Women",
@@ -1863,7 +1863,7 @@
       "brand": "Fashion Gold",
       "priceMinor": 79999,
       "weightGrams": 100,
-      "files": ["scale/watch-gold-for-women-192-0.webp", "scale/watch-gold-for-women-192-1.webp"]
+      "files": ["scale/watch-gold-for-women-192-1.webp", "scale/watch-gold-for-women-192-0.webp"]
     },
     {
       "title": "Women's Wrist Watch",
@@ -1872,7 +1872,7 @@
       "brand": "Fashion Co.",
       "priceMinor": 12999,
       "weightGrams": 100,
-      "files": ["scale/women-s-wrist-watch-193-0.webp", "scale/women-s-wrist-watch-193-1.webp"]
+      "files": ["scale/women-s-wrist-watch-193-1.webp", "scale/women-s-wrist-watch-193-0.webp"]
     },
     {
       "title": "Fjallraven - Foldsack No. 1 Backpack, Fits 15 Laptops",

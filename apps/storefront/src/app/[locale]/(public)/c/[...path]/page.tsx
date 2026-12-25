@@ -19,6 +19,9 @@ import {
 } from '@/features/catalog/listing/params';
 import { JsonLd, breadcrumbListLd } from '@/lib/json-ld';
 import { localized } from '@/lib/localized';
+import { isAislesEnabled } from '@/features/redesign/switch';
+import { AisleListingView } from '@/features/redesign/components/aisle-listing-view';
+import { resolveAisleColor } from '@/features/redesign/aisle-palette';
 
 interface Props {
   params: Promise<{ locale: string; path: string[] }>;
@@ -86,6 +89,37 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   }
 
   const leaf = chain[chain.length - 1];
+  const aisles = await isAislesEnabled();
+  if (aisles && leaf) {
+    const subcategories = categories.filter((c) => c.parentId === leaf.id);
+    const minRatingRaw = Number(Array.isArray(raw.minRating) ? raw.minRating[0] : raw.minRating);
+    return (
+      <>
+        <JsonLd
+          data={breadcrumbListLd([
+            { label: t('home'), href: `/${locale}` },
+            ...chain.map((c, i) => ({
+              label: localized(c.nameI18n, locale, c.slug),
+              href: `/${locale}/c/${chain
+                .slice(0, i + 1)
+                .map((x) => x.slug)
+                .join('/')}`,
+            })),
+          ])}
+        />
+        <AisleListingView
+          locale={locale}
+          title={localized(leaf.nameI18n, locale, leaf.slug)}
+          basePath={basePath}
+          params={listing}
+          categorySlug={leaf.slug}
+          categoryToken={resolveAisleColor({ categoryPath: chain.map((c) => c.slug) })}
+          subcategories={subcategories}
+          minRating={Number.isFinite(minRatingRaw) ? minRatingRaw : undefined}
+        />
+      </>
+    );
+  }
   const showBanner = Boolean(
     leaf && listing.page === 1 && !listing.q && !hasActiveFilters(listing),
   );

@@ -12,6 +12,8 @@ import {
   type RawSearchParams,
 } from '@/features/catalog/listing/params';
 import { localized } from '@/lib/localized';
+import { isAislesEnabled } from '@/features/redesign/switch';
+import { AisleListingView } from '@/features/redesign/components/aisle-listing-view';
 
 interface Props {
   params: Promise<{ locale: string }>;
@@ -48,6 +50,26 @@ export default async function SearchPage({ params, searchParams }: Props) {
       : t('listing.allProducts');
 
   const basePath = `/${locale}/search`;
+  const raw = await searchParams;
+  const aisles = await isAislesEnabled();
+
+  if (aisles) {
+    const minRatingRaw = Number(Array.isArray(raw.minRating) ? raw.minRating[0] : raw.minRating);
+    return (
+      <AisleListingView
+        locale={locale}
+        title={heading}
+        subtitle={
+          listing.q
+            ? `Search results for "${listing.q}"`
+            : 'Browse every department across independent sellers.'
+        }
+        basePath={basePath}
+        params={listing}
+        minRating={Number.isFinite(minRatingRaw) ? minRatingRaw : undefined}
+      />
+    );
+  }
 
   return (
     <main>

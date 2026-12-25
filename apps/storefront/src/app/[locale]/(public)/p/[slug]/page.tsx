@@ -45,6 +45,14 @@ import { productLd } from '@/features/catalog/pdp/product-ld';
 import { resolveGallery, resolveVariantParam } from '@/features/catalog/pdp/variant-model';
 import { JsonLd, breadcrumbListLd } from '@/lib/json-ld';
 import { localized } from '@/lib/localized';
+import { isAislesEnabled } from '@/features/redesign/switch';
+import { aisleShortLabel, resolveAisleColor } from '@/features/redesign/aisle-palette';
+import { AislePdpStage } from '@/features/redesign/components/aisle-pdp-stage';
+import { AislePdpPriceBar } from '@/features/redesign/components/aisle-pdp-price-bar';
+import { AislePdpZipNote } from '@/features/redesign/components/aisle-pdp-zip-note';
+import { AisleWishlistHeart } from '@/features/redesign/components/aisle-wishlist-heart';
+import { AisleSizeGuide } from '@/features/redesign/components/aisle-size-guide';
+import { AislePdpDock } from '@/features/redesign/components/aisle-pdp-dock';
 
 interface Props {
   params: Promise<{ locale: string; slug: string }>;
@@ -161,6 +169,158 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
     } catch {
       // Non-fatal for PDP SSR; client section still loads reviews interactively.
     }
+  }
+
+  const aisles = await isAislesEnabled();
+  if (aisles) {
+    const aisleToken = resolveAisleColor({ categoryPath: product.categoryPath });
+    const pathLower = product.categoryPath.join(' ').toLowerCase();
+    const sizeKind: 'shoes' | 'apparel' | null = /shoe|sneaker|boot/.test(pathLower)
+      ? 'shoes'
+      : /shirt|top|dress|cloth|apparel|fashion|jacket/.test(pathLower)
+        ? 'apparel'
+        : null;
+    const primaryImg = firstImageUrl(product, variant) ?? null;
+
+    return (
+      <main className="pb-24 md:pb-0">
+        <JsonLd
+          data={productLd({
+            product,
+            variant,
+            locale,
+            title,
+            description: plainDescription(product, locale),
+            reviews: ldReviews,
+          })}
+        />
+        <JsonLd data={breadcrumbListLd(crumbs)} />
+        <PdpViewTracker productId={product.id} />
+        <CatalogRealtimeSync
+          productId={product.id}
+          slug={product.slug}
+          realtimeUrl={serverEnv.REALTIME_URL}
+        />
+
+        <PdpSelectionProvider
+          product={product}
+          locale={locale}
+          initialVariantId={variant?.id ?? null}
+        >
+          <section className="aisle-pd">
+            <AislePdpStage title={title} token={aisleToken} crumbs={crumbs} />
+
+            <div className="aisle-buy">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-[0.05em] text-[var(--soft)]">
+                    <span>{aisleShortLabel(aisleToken)}</span>
+                    {product.brandName && product.brandSlug ? (
+                      <>
+                        <span aria-hidden="true">&middot;</span>
+                        <Link
+                          href={`/${locale}/brands/${encodeURIComponent(product.brandSlug)}`}
+                          className="normal-case tracking-normal text-[var(--link)] hover:underline"
+                        >
+                          {t('brandStore', { brand: product.brandName })}
+                        </Link>
+                      </>
+                    ) : null}
+                  </div>
+                  <h1 className="aisle-heading text-[clamp(2rem,3.3vw,3.1rem)] text-[var(--ink)]">
+                    {title}
+                  </h1>
+                  {product.ratingCount > 0 ? (
+                    <RatingStars
+                      value={product.ratingAvg}
+                      count={product.ratingCount}
+                      label={title}
+                    />
+                  ) : null}
+                </div>
+
+                <AisleWishlistHeart
+                  entry={{
+                    slug: product.slug,
+                    title,
+                    imageUrl: primaryImg,
+                    priceMinor: buyBox ? effectivePriceMinor(buyBox) : null,
+                    currency: buyBox?.currency ?? 'USD',
+                    aisle: aisleToken,
+                    inStock: buyBox?.inStock ?? false,
+                  }}
+                  className="!static shrink-0 border border-[var(--line)]"
+                />
+              </div>
+
+              <AislePdpPriceBar />
+              <AislePdpZipNote />
+
+              {staleParam ? (
+                <p
+                  role="status"
+                  className="flex items-center gap-2 rounded-xl bg-[var(--mist)] px-4 py-3 text-sm"
+                >
+                  <Info className="size-4 shrink-0 text-[var(--link)]" aria-hidden="true" />
+                  {t('staleVariant')}
+                </p>
+              ) : null}
+
+              <PdpVariantPicker />
+              <AisleSizeGuide categoryKind={sizeKind} />
+
+              <PublicCouponBadges
+                coupons={publicCoupons}
+                spendTiers={publicSpendTiers}
+                deals={publicDeals}
+                locale={locale}
+                isSalePrice={isSalePrice}
+                isDigital={product.kind === 'digital_file' || product.kind === 'digital_key'}
+              />
+              <VolumePriceTable rule={volumePrice} />
+              <div id="aisle-buy-anchor">
+                <PdpBuyBox />
+              </div>
+              <ReportProductButton productId={product.id} />
+            </div>
+          </section>
+          <AislePdpDock title={title} />
+        </PdpSelectionProvider>
+
+        <div className="mx-auto max-w-screen-2xl space-y-12 px-[var(--gut)] py-12">
+          {doc ? (
+            <section>
+              <h2 className="aisle-heading aisle-h2 mb-4 text-[var(--ink)]">{t('description')}</h2>
+              <div className="rounded-2xl bg-[var(--mist)] p-6">
+                <RichText
+                  doc={doc}
+                  className="flex max-w-prose flex-col gap-3 text-body [&_li]:mt-1"
+                />
+              </div>
+            </section>
+          ) : null}
+
+          <PdpReviewsSection productId={product.id} locale={locale} />
+          <PdpQaSection productId={product.id} locale={locale} />
+
+          <Suspense fallback={<RailSkeleton label={tReco('loading')} />}>
+            <PdpSuggestions
+              productId={product.id}
+              locale={locale}
+              buyBox={
+                buyBox && buyBox.inStock
+                  ? {
+                      offerId: buyBox.id,
+                      priceMinor: effectivePriceMinor(buyBox),
+                      currency: buyBox.currency,
+                    }
+                  : undefined
+              }
+            />
+          </Suspense>
+        </div>
+      </main>
+    );
   }
 
   return (

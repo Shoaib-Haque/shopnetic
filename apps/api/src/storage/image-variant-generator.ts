@@ -85,9 +85,10 @@ export async function generateImageVariantsBuffers(
       actualHeight: webpRes.info.height,
     });
 
-    // JPEG (quality: 85)
+    // JPEG (quality: 85) — flatten alpha onto white so cutouts never turn black (plan/54 SR-T18)
     const jpegRes = await pipeline
       .clone()
+      .flatten({ background: '#ffffff' })
       .jpeg({ quality: 85 })
       .toBuffer({ resolveWithObject: true });
     results.push({

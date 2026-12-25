@@ -59,4 +59,27 @@ describe('image-variant-generator', () => {
       expect(record[wStr]?.jpeg?.url).toContain('.jpg');
     }
   }, 15000);
+
+  it('flattens transparent cutout backgrounds to white for JPEG variants (SR-T18)', async () => {
+    const transparentPng = await sharp({
+      create: {
+        width: 400,
+        height: 400,
+        channels: 4,
+        background: { r: 0, g: 0, b: 0, alpha: 0 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    const variants = await generateImageVariantsBuffers(transparentPng, 'product/p2/cutout.png');
+    const jpeg320 = variants.find((v) => v.width === 320 && v.format === 'jpeg');
+    expect(jpeg320).toBeDefined();
+
+    const { data } = await sharp(jpeg320!.data).raw().toBuffer({ resolveWithObject: true });
+    // Corner pixel (0, 0) must be white (near 255,255,255), never black
+    expect(data[0]).toBeGreaterThan(245);
+    expect(data[1]).toBeGreaterThan(245);
+    expect(data[2]).toBeGreaterThan(245);
+  }, 15000);
 });

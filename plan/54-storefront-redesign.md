@@ -1,7 +1,6 @@
 # 54 — Storefront redesign ("aisles")
 
-Status: **Direction decided 2026-12-25, nothing built.** Owner decisions SR-D1 to SR-D17 are taken.
-The proposals in section 5 still need the owner's OK, except SR-P2 (accepted as part of SR-D5).
+Status: **All proposals SR-P1–SR-P19 approved by owner 2026-12-25. SR0 proof complete; SR1–SR6 implemented behind `STOREFRONT_REDESIGN` switch (unstaged, awaiting review & switch-over).** Owner decisions SR-D1 to SR-D17 are taken.
 Build starts after the fraud engine and before launch (SR-D4).
 Replaces the look defined in `40` (Phase 14.5) once built; `40` stays the record of today's look.
 Related: `04` buyer features, `09` section 5 (design system), `10` (SEO, budgets), `20` (speed
@@ -386,3 +385,17 @@ it can run at any time, even before SD3–SD6; SR1 waits for the fraud engine.
 - 2026-12-25 — Owner OK for seller photo upload before the redesign: SR-D12, SR-T18 and batch SRU added.
 - 2026-12-25 — Plan checked against outside research; owner decisions SR-D13 to SR-D17 (ZIP code for
   visitors, tiles, ratings, size help, wallet test), SR-T19 to SR-T24, batch SRS, tests B8 to B12.
+- 2026-12-25 — Owner approved all proposals (SR-P1, SR-P3–SR-P19). Completed SR0 proof matrix + WCAG AA
+  contrast verification (`old@0.82` passes across all 5 aisles in light & dark, Sport dark 4.99:1),
+  reordered 194/214 scale seed items to place largest photo first (`SR-T17`), fixed JPEG alpha flattening
+  to white in both `apps/api` and `apps/workers` (`SR-T18`), and implemented SR1–SR6 behind the
+  `STOREFRONT_REDESIGN` feature switch (`sn_redesign` dev cookie override): scoped `aisles.css`, local
+  `Archivo` variable font, header/ZIP/search/cart-drawer/theme toggle, 5 interactive aisles, flash sale
+  night strip + live countdown, edge-to-edge quilt listings with `4★ & up` chip, PDP colour stage/zoom +
+  size guide, guest wishlist, campaign landing header, and cart intro. Admin/Seller untouched.
+- 2026-12-25 — Second pass completed (all unstaged): clean non-fixture home aisle/flash-sale padding
+  (`home-1440-v4.png`), `/departments` directory (`SR-D10`), sticky PDP bottom buy dock, unified review
+  photo lightbox with Prev/Next & keyboard arrows (`SR-D15`, `SR-T21`), public ZIP estimate API
+  (`GET /shipping/v1/estimate-by-zip`, rate-limited) + BFF proxy + live `AislePdpZipNote` (`SR-T19`),
+  on-demand `AisleQuickPickSheet` (`SR-P17`, `SR-T16`), redesigned Brands/Shop/Checkout/Order
+  Confirmation headers, and unit tests for `AisleSizeGuide` and `AisleWishlistHeart`.

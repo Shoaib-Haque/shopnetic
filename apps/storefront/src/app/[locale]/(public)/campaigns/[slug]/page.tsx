@@ -17,6 +17,8 @@ import {
 } from '@/features/campaigns/campaign-landing';
 import { JsonLd, absoluteUrl } from '@/lib/json-ld';
 import { localized } from '@/lib/localized';
+import { isAislesEnabled } from '@/features/redesign/switch';
+import { AisleClock } from '@/features/redesign/components/aisle-clock';
 
 export const revalidate = 60;
 
@@ -100,6 +102,44 @@ export default async function CampaignLandingPage({ params, searchParams }: Prop
     url: pageUrl,
     ...(campaign.bannerUrl ? { image: campaign.bannerUrl } : {}),
   };
+
+  const aisles = await isAislesEnabled();
+  if (aisles) {
+    return (
+      <main>
+        <JsonLd data={jsonLd} />
+        <section className="aisle-night px-[var(--gut)] py-14">
+          <div className="flex flex-wrap items-end justify-between gap-8">
+            <div>
+              <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-xs font-semibold uppercase tracking-[0.06em] text-white">
+                {campaign.type === 'flash' ? 'Flash sale' : 'Event'} &middot; {campaign.status}
+              </span>
+              <h1 className="aisle-heading mt-4 text-[clamp(2.6rem,6vw,5.2rem)] text-white">
+                {title}
+              </h1>
+              {description ? (
+                <p className="mt-3 max-w-[52ch] text-base text-white/80">{description}</p>
+              ) : null}
+            </div>
+            {campaign.status === 'live' ? (
+              <AisleClock
+                targetAt={campaign.endsAt}
+                className="text-[clamp(2.6rem,5.5vw,4.8rem)] text-white"
+              />
+            ) : null}
+          </div>
+        </section>
+
+        {campaign.status === 'live' ? (
+          <div className="px-[var(--gut)] py-8">
+            <Suspense key={JSON.stringify(parsedQuery)} fallback={<CampaignProductsSkeleton />}>
+              <LiveProducts campaign={campaign} locale={locale} query={parsedQuery} />
+            </Suspense>
+          </div>
+        ) : null}
+      </main>
+    );
+  }
 
   return (
     <>
