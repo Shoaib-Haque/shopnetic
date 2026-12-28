@@ -131,6 +131,63 @@ describe('AisleProductTile (plan/54 SR-T3, SR-T4, SR-T20, SR-P19)', () => {
     expect(screen.getByText('Instant download')).toBeTruthy();
   });
 
+  it('says "unavailable", never $0.00, when nobody sells the product (L3)', () => {
+    const { container } = render(
+      <AisleProductTile
+        locale="en"
+        product={{
+          ...baseProduct,
+          buyBoxPriceMinor: null,
+          buyBoxListPriceMinor: null,
+          priceRangeMinor: { min: 0, max: 0 },
+          sellerCount: 0,
+          buyBoxWinningSellerName: null,
+        }}
+      />,
+    );
+    expect(screen.getByText('Currently unavailable')).toBeTruthy();
+    expect(container.textContent).not.toContain('$');
+  });
+
+  it('shows the rating and the offers with their lowest price together (L4, L8)', () => {
+    render(
+      <AisleProductTile
+        locale="en"
+        product={{ ...baseProduct, priceRangeMinor: { min: 11900, max: 15900 } }}
+      />,
+    );
+    expect(screen.getByRole('img', { name: '4.8 out of 5 stars' })).toBeTruthy();
+    expect(screen.getByText('2 offers from $119.00')).toBeTruthy();
+  });
+
+  it('names the only seller, and links the brand to its page (L4, L5)', () => {
+    render(<AisleProductTile locale="en" product={{ ...baseProduct, sellerCount: 1 }} />);
+    expect(screen.getByText('Sold by Field House')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Stride' }).getAttribute('href')).toBe(
+      '/en/brands/stride',
+    );
+  });
+
+  it('says when the deal is sold out, and keeps the digital badge next to another one (L6, L7)', () => {
+    render(
+      <AisleProductTile
+        locale="en"
+        product={{
+          ...baseProduct,
+          buyBoxCampaignName: 'Winter',
+          buyBoxCampaignSoldOut: true,
+          isDigital: true,
+          productKind: 'digital_key',
+          inStock: false,
+        }}
+      />,
+    );
+    expect(screen.getByText('Sold out at deal price')).toBeTruthy();
+    expect(screen.queryByText('Winter')).toBeNull();
+    expect(screen.getByText('Out of stock')).toBeTruthy();
+    expect(screen.getByText('Licence key')).toBeTruthy();
+  });
+
   describe('on a shop page', () => {
     const offer: SearchDocument['sellerOffers'][number] = {
       sellerSlug: 'second-shop',

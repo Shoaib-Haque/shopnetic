@@ -6,6 +6,7 @@ import { localized } from '@/lib/localized';
 import { aisleClassName, resolveAisleColor } from '../aisle-palette';
 import { AislePrice } from './aisle-price';
 import { AisleSafeImage } from './aisle-safe-image';
+import { AisleTileKicker, AisleTileRating } from './aisle-tile-parts';
 import { AisleWishlistHeart } from './aisle-wishlist-heart';
 
 interface AisleCampaignTileProps {
@@ -81,11 +82,16 @@ export function AisleCampaignTile({
         )}
       </div>
       <div className="aisle-tile-body flex flex-1 flex-col">
-        {product.department ? (
-          <span className="mb-1 text-[0.75rem] font-semibold uppercase tracking-[0.04em] opacity-85">
-            {localized(product.department.name, locale, product.department.slug)}
-          </span>
-        ) : null}
+        <AisleTileKicker
+          department={
+            product.department
+              ? localized(product.department.name, locale, product.department.slug)
+              : null
+          }
+          brandName={product.brandName}
+          brandSlug={product.brandSlug}
+          locale={locale}
+        />
         <h3 className="aisle-tile-tt">
           <Link href={`/${locale}/p/${product.slug}`} className="focus-visible:outline-none">
             {title}
@@ -93,10 +99,7 @@ export function AisleCampaignTile({
         </h3>
         {product.ratingCount > 0 ? (
           <div className="aisle-tile-meta">
-            <span className="font-semibold">
-              &#9733; {product.ratingAvg.toFixed(1)}{' '}
-              <span className="font-normal">({product.ratingCount})</span>
-            </span>
+            <AisleTileRating average={product.ratingAvg} count={product.ratingCount} />
           </div>
         ) : null}
         {product.campaignSoldOut ? (

@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import type { SearchDocument } from '@shopnetic/contracts';
+import { formatMoney, type SearchDocument } from '@shopnetic/contracts';
 import { DUMMY_MEDIA_PLACEHOLDER, cn } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
 import { aisleClassName, resolveAisleColor, type AisleColorToken } from '../aisle-palette';
 import { AislePrice } from './aisle-price';
 import { AisleQuickAdd } from './aisle-quick-add';
 import { AisleSafeImage } from './aisle-safe-image';
+import { AisleTileKicker, AisleTileRating } from './aisle-tile-parts';
 import { AisleWishlistHeart } from './aisle-wishlist-heart';
 import { CampaignCountdown } from '@/features/campaigns/campaign-countdown';
 
@@ -65,7 +66,10 @@ export function AisleProductTile({
     Array.isArray(swatches) && swatches.length > 0 ? swatches : product.swatchHexes;
   const effectiveVariantCount = variantCount ?? product.variantCount;
   const priceMinor =
-    shopOffer?.priceMinor ?? product.buyBoxPriceMinor ?? product.priceRangeMinor.min ?? null;
+    shopOffer?.priceMinor ??
+    product.buyBoxPriceMinor ??
+    // 0 means that nobody sells it (L3).
+    (product.priceRangeMinor.min > 0 ? product.priceRangeMinor.min : null);
   const listPriceMinor = shopOffer
     ? shopOffer.listPriceMinor
     : (product.buyBoxListPriceMinor ?? null);
@@ -97,6 +101,19 @@ export function AisleProductTile({
     product.isDigital ||
     product.productKind === 'digital_file' ||
     product.productKind === 'digital_key';
+  // The shop page already says whose offer it is.
+  const sellerLine = shopSlug
+    ? null
+    : product.sellerCount > 1
+      ? product.priceRangeMinor.min > 0 && product.priceRangeMinor.max > product.priceRangeMinor.min
+        ? t('offersFrom', {
+            count: product.sellerCount,
+            price: formatMoney(product.priceRangeMinor.min, currency, locale),
+          })
+        : t('offers', { count: product.sellerCount })
+      : product.buyBoxWinningSellerName
+        ? t('soldBy', { seller: product.buyBoxWinningSellerName })
+        : null;
   const showSwatches = Array.isArray(effectiveSwatches) && effectiveSwatches.length > 0;
   const visibleSwatches = showSwatches ? effectiveSwatches.slice(0, 5) : [];
   const extraSwatches =
@@ -114,16 +131,19 @@ export function AisleProductTile({
         className,
       )}
     >
-      {/* Top badges: discount or out-of-stock or digital */}
-      {!inStock ? (
-        <span className="aisle-off">{t('outOfStock')}</span>
-      ) : discountPct ? (
-        <span className="aisle-off">&minus;{discountPct}%</span>
-      ) : isDigital ? (
-        <span className="aisle-off">
-          {t(product.productKind === 'digital_file' ? 'instantDownload' : 'licenceKey')}
-        </span>
-      ) : null}
+      {/* Out of stock or the discount, and next to it the kind of digital product (L7) */}
+      <div className="aisle-offs">
+        {!inStock ? (
+          <span className="aisle-off">{t('outOfStock')}</span>
+        ) : discountPct ? (
+          <span className="aisle-off">&minus;{discountPct}%</span>
+        ) : null}
+        {isDigital ? (
+          <span className="aisle-off">
+            {t(product.productKind === 'digital_file' ? 'instantDownload' : 'licenceKey')}
+          </span>
+        ) : null}
+      </div>
 
       {/* Wishlist heart (SR-D11) */}
       <AisleWishlistHeart
@@ -174,17 +194,12 @@ export function AisleProductTile({
 
       {/* Text & price body (aligned consistently per SR-T14) */}
       <div className="aisle-tile-body flex flex-1 flex-col">
-        <div className="mb-1 flex items-center gap-2 text-[0.75rem] font-semibold uppercase tracking-[0.04em] opacity-85">
-          <span>{deptLabel}</span>
-          {product.brandName ? (
-            <>
-              <span aria-hidden="true">&middot;</span>
-              <span className="truncate normal-case tracking-normal font-medium">
-                {product.brandName}
-              </span>
-            </>
-          ) : null}
-        </div>
+        <AisleTileKicker
+          department={deptLabel}
+          brandName={product.brandName}
+          brandSlug={product.brandSlug}
+          locale={locale}
+        />
 
         <h3 className="aisle-tile-tt">
           <Link href={`/${locale}/p/${product.slug}`} className="focus-visible:outline-none">
@@ -210,26 +225,17 @@ export function AisleProductTile({
 
         <div className="aisle-tile-meta">
           {product.ratingCount > 0 ? (
-            <span className="font-semibold">
-              &#9733; {product.ratingAvg.toFixed(1)}{' '}
-              <span className="font-normal">({product.ratingCount})</span>
-            </span>
-          ) : shopSlug ? (
-            <span>&nbsp;</span>
-          ) : product.sellerCount > 1 ? (
-            <span>{t('offers', { count: product.sellerCount })}</span>
-          ) : product.buyBoxWinningSellerName ? (
-            <span className="truncate">{product.buyBoxWinningSellerName}</span>
-          ) : (
-            <span>&nbsp;</span>
-          )}
+            <AisleTileRating average={product.ratingAvg} count={product.ratingCount} />
+          ) : null}
+          {sellerLine ? <span className="block truncate">{sellerLine}</span> : null}
           {hasVolumePrice ? (
             <span className="block text-[0.8rem] font-semibold">{t('volumeDiscount')}</span>
           ) : null}
         </div>
 
-        {/* Campaign countdown */}
-        {campaign.name && !campaign.soldOut ? (
+        {campaign.name && campaign.soldOut ? (
+          <p className="mt-2 text-[0.78rem] font-semibold">{t('dealSoldOut')}</p>
+        ) : campaign.name ? (
           <div className="mt-2">
             <span className="inline-block rounded-full bg-[rgb(13_31_43/0.12)] px-2.5 py-0.5 text-[0.72rem] font-semibold">
               {campaign.name}

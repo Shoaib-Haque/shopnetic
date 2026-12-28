@@ -941,6 +941,21 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   max-width: calc(100% - 78px);
   line-height: 1.25;
 }
+/* Two badges next to each other, under each other when they do not fit. */
+.aisle-tile .aisle-offs {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100% - 78px);
+}
+.aisle-tile .aisle-offs .aisle-off {
+  position: static;
+  max-width: 100%;
+}
 .aisle-tile .aisle-heart {
   position: absolute;
   right: 14px;

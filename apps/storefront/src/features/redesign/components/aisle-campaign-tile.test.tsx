@@ -57,4 +57,11 @@ describe('AisleCampaignTile (plan/54 SR-P3, plan/49)', () => {
     show({ campaignSoldOut: true, inStock: false });
     expect(screen.getByText('Out of stock')).toBeTruthy();
   });
+
+  it('links the brand to its page (L5)', () => {
+    show({ brandName: 'Stride', brandSlug: 'stride' });
+    expect(screen.getByRole('link', { name: 'Stride' }).getAttribute('href')).toBe(
+      '/en/brands/stride',
+    );
+  });
 });
