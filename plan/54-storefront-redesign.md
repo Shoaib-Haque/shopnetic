@@ -93,6 +93,8 @@ SR-Q1 to SR-Q6 were answered on 2026-12-25 (SR-D3 to SR-D7). Still open:
 | SR-Q8 | Is the removal on by default, with the seller able to turn it off per picture, or does the seller ask for it? | Before SR9 |
 | SR-Q9 | Wishlist: does it work for guests too, and are they asked to sign in later? (Baymard 2026: 89 % of shops do not let guests save; it advises to allow it.) | Before SR4 design |
 | SR-Q10 | Wishlist: are price-drop and back-in-stock alerts part of it (`29` describes them), or later? | Before SR4 design |
+| SR-Q11 | "Shop by department" on home: bring back up to four subcategories per department as small photos (as before), as text links, or leave them in the menu? Proposal: text links. | Before SRL-3 |
+| SR-Q12 | Movement: bring back the picture flying to the cart and the photo growing from tile to product page, and leave out the rolling number and rows fading in? Proposal: yes. | Before SRL-6 |
 
 ## 5. Proposals
 
@@ -208,6 +210,46 @@ the search, Ctrl/⌘ K, arrow keys, and clear messages for offline and server er
 
 New with it: the current department is marked, and the department row hides on the way down and
 returns on the way up.
+
+### Second comparison with the old look, 2026-12-28 (batch SRL)
+
+The original storefront (`19228bfa`) and the new look (`d50d17f5`) were compared twice in the code, separately,
+and the two lists were merged. Points marked B were also seen in the browser on review; the others come from the code.
+L = a point of this list.
+
+| # | What is missing or wrong in the new look | What we build | Batch |
+| ---: | --- | --- | --- |
+| L1 | B: phone product page: the "Buy options" bar covers the bar with "Add to cart" | One bar per screen size: "Add to cart" below 768 px, "Buy options" above | SRL-1 |
+| L2 | Product page photos: no swipe, no previous and next arrows, no "2 / 5", no preview on hover over a small photo, zoom 1.6 instead of 2 | All five back on the colour stage | SRL-1 |
+| L3 | B: a tile without an offer shows $0.00 | "Unavailable" when there is no price above zero | SRL-2 |
+| L4 | B: "3 offers from $25" lost the price; offers and seller disappear when a product has ratings | Rating line and seller line both show; the price is back | SRL-2 |
+| L5 | B: brand name is not a link; campaign tiles show no brand | Link to the brand page on both tiles | SRL-2 |
+| L6 | "Deal sold out" is missing on normal tiles | Back under the price | SRL-2 |
+| L7 | "Instant download" or "Licence key" is hidden on sale or when out of stock | Own badge next to the other one | SRL-2 |
+| L8 | Stars on tiles have no spoken text | "Rated 4.0 out of 5, 12 ratings" for screen readers; one star stays | SRL-2 |
+| L9 | Live campaign: the clock stays at 00:00:00 and the page does not refresh | "Ended" and a refresh, as in `49` CM-T36 | SRL-3 |
+| L10 | Staff banners on home have no "starts in" or "ends in" | Back on the panel and on the wide pictures | SRL-3 |
+| L11 | B: subcategories are missing in "Shop by department"; a department without a picture shows an empty space | Letter mark for no picture; subcategories after SR-Q11 | SRL-3 |
+| L12 | Row arrows stay active at the first and last tile | Switched off at the ends | SRL-3 |
+| L13 | B: the searched words do not stay in the header | Shown in the search field on the results page | SRL-4 |
+| L14 | One recent search cannot be removed | x button and Delete key | SRL-4 |
+| L15 | Search has no clear button, no Search button and no bold matching letters; a product without a picture shows an empty space | All back | SRL-4 |
+| L16 | Search says nothing about the number of results to screen readers, and its shortcut is not announced | Spoken count and `aria-keyshortcuts`; arrow keys stay as they are | SRL-4 |
+| L17 | Search and cart in the header do nothing without JavaScript | Real links to the search page and to the cart, opened as panels when JavaScript runs | SRL-4 |
+| L18 | Cart button: no "99+", a changed count is not spoken | Both back | SRL-4 |
+| L19 | Phone menu: the sign-in buttons jump in after loading | Placeholder while the session loads | SRL-4 |
+| L20 | Confirmation says "thank you" in two main titles; a shop page shows its name and text twice | One main title and one header each | SRL-5 |
+| L21 | Fixed English text: confirmation title, "Independent seller", review photo viewer | Translation messages (CODING-RULES L1) | SRL-5 |
+| L22 | Uploaded photos load as one large file, without the small AVIF and WebP files and the blurred preview | `ResponsiveImage` on the product page and wherever the data has the files. Check tiles first: the search document has only an address | SRL-6 |
+| L23 | Picture flying to the cart (test B1 asks for it) and photo growing from tile to product page | After SR-Q12 | SRL-6 |
+
+**Left out on purpose:** the hero carousel (section 5, "No carousel"); the product name at the end of the path (the
+title is next to it); the light and dark button without "System" (the account menu and phone menu have it); the
+"Shop brands" button on home (menu and footer have it); five stars on tiles, the word "Cart", the rolling number and
+rows fading in.
+
+**Not lost, checked:** cart, checkout, orders and account; search engine data, view and search counting; the other
+14 points of SR-D19. Point 6 of SR-D19 is only half done (L11).
 
 ## 8. Technical notes (from the code, 2026-12-25)
 
@@ -369,6 +411,7 @@ returns on the way up.
 | **SR1** Foundations | Tokens (teal links, ink buttons), one spacing, type and motion scale (SR-T14), font, today's logo, department colour (SR-T3), buttons, price, both tiles, header, footer, search panel, the switch (SR-P8) | Admin and seller screenshots unchanged |
 | **SR2** Home and lists | Aisles, admin screen for them, campaign aisle (SR-T10, SR-T11), "All departments", filter design round, sale strip, tile grid, department, search, brand and shop pages, quick-add (SR-T4) | Filters, slots and rails all still there |
 | **SRR** Bring back (SR-D19) | **SRR-1** menus and search picker, **SRR-2** category and search, **SRR-3** home, product page and footer; margins of SR-D18 in each. Then compare cart, checkout and account | All 15 points of section 7 checked on review, tests A11 to A19 and E9 pass |
+| **SRL** Second bring back (L1 to L23) | **SRL-1** product page, **SRL-2** tiles, **SRL-3** campaign and home, **SRL-4** search, cart button and phone menu, **SRL-5** titles and texts, **SRL-6** photos and movement. One commit each | Tests A52 to A66, C7 and E14 to E16 pass on review, on desktop and phone |
 | **SR3** Product page | Stage, zoom, options, seller choice, trust block (SR-P13), bought together, reviews, Q&A, sticky buy bar | Every product type in section 7 checked |
 | **SR4** Wishlist | Data, API, heart on tiles and PDP, wishlist page (SR-D11, SR-T12) | SR-Q9 and SR-Q10 answered; group D passes |
 | **SRS** Size help | Size tables with admin screen, fit question in reviews, both on the PDP (SR-T22). After SR3 | A size table and a fit result show on a shoe and a shirt, nothing on a lamp |
@@ -440,6 +483,21 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A49 | Categories: edit a top-level category, choose another department colour; open a sub-category | Menu, home panel, department and product pages take the colour (within an hour, tiles after a reindex); a sub-category has no such field |
 | A50 | Seller, Proposals > Propose new product: add a main photo on white, then one with its own background; choose a category, type title and price | Both tile looks with that title, price and department colour; the right one says "Your photo"; a new main photo is checked again |
 | A51 | The same with the redesign switched off | No tile preview; the three photo tips are there |
+| A52 | Phone, product page: scroll past the buy box | One bar, with "Add to cart"; it adds the chosen variant. Desktop: one bar with "Buy options" |
+| A53 | Product with five photos and a video: swipe on touch, arrows with a mouse, arrow keys, hover over a small photo | Next picture each time, "2 / 5" follows, no accidental full-size viewer after a swipe |
+| A54 | Tile of a product nobody sells | "Unavailable", never $0.00 |
+| A55 | Tile with ratings and three sellers; one seller; none | Rating and "3 offers from $25"; seller name; no empty jump in the row |
+| A56 | Press the brand on a tile, a campaign tile and a row; then the rest of the tile | Brand page; product page |
+| A57 | Digital product on sale, and one out of stock | Both badges, not over the heart, at 390 px too |
+| A58 | Product whose deal is sold out | "Deal sold out" and the normal price |
+| A59 | Live campaign that ends while the page is open | "Ended", then the page refreshes to the ended view |
+| A60 | Home: panel and wide picture of a live and of a scheduled campaign | "Ends in" and "Starts in" |
+| A61 | Home: "Shop by department" with a department without a picture | Letter mark; subcategories as decided in SR-Q11 |
+| A62 | Row arrows at the first and last tile | Switched off there |
+| A63 | Search "shirt", then open the search again | The words are in the header field; the search starts from them |
+| A64 | Recent searches: remove one with x, one with Delete | Only that one goes, also after a reload |
+| A65 | Cart with 120 pieces | "99+" on the button, the real number in the cart |
+| A66 | Confirmation and shop page | One main title; shop name and text once |
 
 ### Group B: Buying
 
@@ -469,6 +527,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | C4 | Text contrast on every aisle colour, light and dark | 4.5 or more |
 | C5 | Lighthouse mobile: home, department, PDP | LCP 2.5 s or less, CLS 0.1 or less, JS not above the SR0 baseline |
 | C6 | Firefox and Safari, home to checkout | Same as Chrome |
+| C7 | JavaScript off: header search and cart. Screen reader on: add to cart, type in the search, a tile with ratings | Both open their page; count, number of results and rating are spoken |
 
 ### Group D: Wishlist (exact rows after SR-Q9 and SR-Q10)
 
@@ -499,6 +558,9 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | E11 | The home rows request fails | Departments, a grid of catalog products and the seller section still show |
 | E12 | A product picture is broken before the page's code has loaded | Placeholder on tiles and on the product page, no "View full size" |
 | E13 | Admin Home panels: slow (2.5 s), 500 and offline while saving; storefront home with the API down | Old rows leave at once, Save locks, 500 and offline each say so and keep the text; home still shows the five standard panels |
+| E14 | Product page: photo loads slowly (3 s) or fails while swiping | Preview or placeholder, next photo still reachable, no jump |
+| E15 | Phone bar: "Add to cart" slow, 500 and offline; pressed twice | Spinner, one item only; message, and the count goes back |
+| E16 | Campaign reaches zero while offline or with the API down | "Ended" stays, no error page |
 
 ## 11. Next step
 
@@ -506,6 +568,8 @@ SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in 
 
 SR-T10 (campaign panel with its own colour and picture) is built. SRS (size tables and fit votes)
 is built. The staff field for a department's colour (SR-T3) is built. SR-P12 (seller tile preview) is built. Need the owner: review check, HTML emails (mockup first), SR-Q7 and SR-Q8, SR-T23, SR8, SR9.
+
+**Next to build:** batch SRL (L1 to L23 in section 7), after the owner's yes.
 
 ## 12. Change log
 
@@ -633,3 +697,5 @@ is built. The staff field for a department's colour (SR-T3) is built. SR-P12 (se
 - 2026-12-28 — Second round on review: the five fixes above pass on desktop and phone; seller tile follows the category
   (mouse and keyboard); wishlist, options sheet and "load more" checked with slow, failing and offline requests. Fixed:
   the options sheet had no offline message of its own. Speed is still open: it needs a production build.
+- 2026-12-28 — Second comparison with the original storefront: 23 points in section 7, batch SRL (SRL-1 to SRL-6),
+  SR-Q11 and SR-Q12, tests A52 to A66, C7 and E14 to E16. Nothing of it is built yet.
