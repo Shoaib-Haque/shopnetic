@@ -6,6 +6,7 @@ import { Flag } from 'lucide-react';
 import {
   Button,
   Modal,
+  ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader,
@@ -100,56 +101,60 @@ export function ReportProductButton({ productId }: { productId: string }) {
       </Button>
 
       <Modal open={open} onOpenChange={setOpen}>
-        <ModalContent className="p-6 sm:max-w-md">
+        <ModalContent className="sm:max-w-md">
           <ModalHeader>
             <ModalTitle>{t('title')}</ModalTitle>
           </ModalHeader>
-          <form noValidate onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label htmlFor="report-reason" className="text-body-sm font-medium text-foreground">
-                {t('reasonLabel')}
-              </label>
-              <select
-                id="report-reason"
-                value={reasonCategory}
-                onChange={(e) =>
-                  setReasonCategory(
-                    e.target.value as 'counterfeit' | 'misleading_specs' | 'offensive' | 'scam',
-                  )
-                }
-                className="min-h-11 w-full rounded-control border border-input bg-background px-3 text-body-sm text-foreground"
-              >
-                <option value="counterfeit">{t('reasons.counterfeit')}</option>
-                <option value="misleading_specs">{t('reasons.misleading_specs')}</option>
-                <option value="offensive">{t('reasons.offensive')}</option>
-                <option value="scam">{t('reasons.scam')}</option>
-              </select>
-            </div>
+          <form noValidate onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+            <ModalBody className="space-y-4">
+              <div className="space-y-1.5">
+                <label htmlFor="report-reason" className="text-body-sm font-medium text-foreground">
+                  {t('reasonLabel')}
+                </label>
+                <select
+                  id="report-reason"
+                  value={reasonCategory}
+                  onChange={(e) =>
+                    setReasonCategory(
+                      e.target.value as 'counterfeit' | 'misleading_specs' | 'offensive' | 'scam',
+                    )
+                  }
+                  className="min-h-11 w-full rounded-control border border-input bg-background px-3 text-body-sm text-foreground"
+                >
+                  <option value="counterfeit">{t('reasons.counterfeit')}</option>
+                  <option value="misleading_specs">{t('reasons.misleading_specs')}</option>
+                  <option value="offensive">{t('reasons.offensive')}</option>
+                  <option value="scam">{t('reasons.scam')}</option>
+                </select>
+              </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="report-evidence" className="text-body-sm font-medium text-foreground">
-                {t('evidenceLabel')}
-              </label>
-              <textarea
-                id="report-evidence"
-                value={evidenceText}
-                onChange={(e) => setEvidenceText(e.target.value)}
-                placeholder={t('evidencePlaceholder')}
-                minLength={10}
-                maxLength={2000}
-                rows={4}
-                required
-                className="flex w-full rounded-control border border-input bg-background px-3 py-2 text-body-sm text-foreground placeholder:text-muted-foreground"
-              />
-            </div>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="report-evidence"
+                  className="text-body-sm font-medium text-foreground"
+                >
+                  {t('evidenceLabel')}
+                </label>
+                <textarea
+                  id="report-evidence"
+                  value={evidenceText}
+                  onChange={(e) => setEvidenceText(e.target.value)}
+                  placeholder={t('evidencePlaceholder')}
+                  minLength={10}
+                  maxLength={2000}
+                  rows={4}
+                  required
+                  className="flex w-full rounded-control border border-input bg-background px-3 py-2 text-body-sm text-foreground placeholder:text-muted-foreground"
+                />
+              </div>
 
-            {error ? (
-              <p role="alert" className="text-body-sm text-destructive">
-                {error}
-              </p>
-            ) : null}
-
-            <ModalFooter className="gap-2 sm:gap-0">
+              {error ? (
+                <p role="alert" className="text-body-sm text-destructive">
+                  {error}
+                </p>
+              ) : null}
+            </ModalBody>
+            <ModalFooter>
               <Button
                 type="button"
                 variant="outline"

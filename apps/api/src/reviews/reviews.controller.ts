@@ -4,6 +4,7 @@ import {
   Get,
   Optional,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -41,6 +42,10 @@ import { STOREFRONT_AUDIENCE } from '../identity/access-token.service.js';
 import { QaService } from './qa.service.js';
 import { ReviewsService } from './reviews.service.js';
 
+const uuid = new ParseUUIDPipe({
+  exceptionFactory: () => new AppError('NOT_FOUND', 404, { detail: 'not found' }),
+});
+
 const uploadUrlBodySchema = z.object({
   fileName: z.string().min(1).max(160),
   contentType: z.string().min(1).max(80),
@@ -64,7 +69,7 @@ export class ReviewsController {
   @Get('products/:productId')
   async listForProduct(
     @Req() req: Request,
-    @Param('productId') productId: string,
+    @Param('productId', uuid) productId: string,
     @Query('sort') sort?: string,
     @Query('rating') rating?: string,
     @Query('cursor') cursor?: string,
@@ -102,14 +107,8 @@ export class ReviewsController {
   async eligibility(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
-    @Query('productId') productId?: string,
+    @Query('productId', uuid) productId: string,
   ) {
-    if (!productId) {
-      throw AppError.validation(
-        [{ field: 'productId', rule: 'required', message: 'errors.field.required' }],
-        'productId is required',
-      );
-    }
     return ok(req, await this.reviews.getEligibility(actor.accountId, productId));
   }
 
@@ -151,7 +150,7 @@ export class ReviewsController {
   async update(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
-    @Param('id') id: string,
+    @Param('id', uuid) id: string,
     @Body(updateReviewBody) body: UpdateReviewInput,
   ) {
     return ok(req, await this.reviews.updateReview(actor.accountId, id, body));
@@ -163,7 +162,7 @@ export class ReviewsController {
   async vote(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
-    @Param('id') id: string,
+    @Param('id', uuid) id: string,
     @Body(reviewVoteBody) body: ReviewVoteInput,
   ) {
     return ok(req, await this.reviews.voteReview(actor.accountId, id, body));
@@ -172,7 +171,7 @@ export class ReviewsController {
   @Get('products/:productId/questions')
   async listQuestions(
     @Req() req: Request,
-    @Param('productId') productId: string,
+    @Param('productId', uuid) productId: string,
     @Query('cursor') cursor?: string,
     @Query('limit') limit?: string,
   ) {
@@ -202,7 +201,7 @@ export class ReviewsController {
   async createAnswer(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
-    @Param('id') id: string,
+    @Param('id', uuid) id: string,
     @Body(createAnswerBody) body: CreateAnswerInput,
   ) {
     if (!this.qa) throw new AppError('NOT_FOUND', 404);

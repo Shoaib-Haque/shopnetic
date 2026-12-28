@@ -7,6 +7,7 @@ import { disputeRefusalSchema } from '@shopnetic/contracts';
 import {
   Button,
   Modal,
+  ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader,
@@ -98,55 +99,59 @@ export function OpenDisputeModal({
         <ModalHeader>
           <ModalTitle>{t('title', { seller: sellerName })}</ModalTitle>
         </ModalHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <p className="text-body-sm font-medium text-foreground">{t('reasonLabel')}</p>
-            <p id="dispute-reason" className="text-body-sm text-foreground">
-              {t(digitalHref ? 'reasons.digital' : 'reasons.not_received')}
-            </p>
-            {digitalHref ? (
-              <p className="text-caption text-muted-foreground" data-testid="dispute-digital-hint">
-                {t('digitalHint')}{' '}
-                <Link href={digitalHref} className="font-medium text-primary hover:underline">
-                  {t('digitalLink')}
-                </Link>
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <ModalBody className="space-y-4">
+            <div className="space-y-1.5">
+              <p className="text-body-sm font-medium text-foreground">{t('reasonLabel')}</p>
+              <p id="dispute-reason" className="text-body-sm text-foreground">
+                {t(digitalHref ? 'reasons.digital' : 'reasons.not_received')}
               </p>
-            ) : (
-              <p className="text-caption text-muted-foreground" data-testid="dispute-return-hint">
-                {t('returnHint')}{' '}
-                {returnHref ? (
-                  <Link href={returnHref} className="font-medium text-primary hover:underline">
-                    {t('returnLink')}
+              {digitalHref ? (
+                <p
+                  className="text-caption text-muted-foreground"
+                  data-testid="dispute-digital-hint"
+                >
+                  {t('digitalHint')}{' '}
+                  <Link href={digitalHref} className="font-medium text-primary hover:underline">
+                    {t('digitalLink')}
                   </Link>
-                ) : null}
+                </p>
+              ) : (
+                <p className="text-caption text-muted-foreground" data-testid="dispute-return-hint">
+                  {t('returnHint')}{' '}
+                  {returnHref ? (
+                    <Link href={returnHref} className="font-medium text-primary hover:underline">
+                      {t('returnLink')}
+                    </Link>
+                  ) : null}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="dispute-message" className="text-body-sm font-medium text-foreground">
+                {t('messageLabel')}
+              </label>
+              <textarea
+                id="dispute-message"
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder={t(digitalHref ? 'messagePlaceholderDigital' : 'messagePlaceholder')}
+                minLength={10}
+                maxLength={2000}
+                rows={4}
+                required
+                className="flex w-full rounded-control border border-input bg-background px-3 py-2 text-body-sm text-foreground placeholder:text-muted-foreground"
+              />
+            </div>
+
+            {error ? (
+              <p role="alert" className="text-body-sm text-destructive">
+                {error}
               </p>
-            )}
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor="dispute-message" className="text-body-sm font-medium text-foreground">
-              {t('messageLabel')}
-            </label>
-            <textarea
-              id="dispute-message"
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder={t(digitalHref ? 'messagePlaceholderDigital' : 'messagePlaceholder')}
-              minLength={10}
-              maxLength={2000}
-              rows={4}
-              required
-              className="flex w-full rounded-control border border-input bg-background px-3 py-2 text-body-sm text-foreground placeholder:text-muted-foreground"
-            />
-          </div>
-
-          {error ? (
-            <p role="alert" className="text-body-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
-
-          <ModalFooter className="gap-2 sm:gap-0">
+            ) : null}
+          </ModalBody>
+          <ModalFooter>
             <Button
               type="button"
               variant="outline"

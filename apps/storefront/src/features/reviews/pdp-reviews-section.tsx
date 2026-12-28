@@ -365,7 +365,6 @@ export function PdpReviewsSection({ productId, locale }: PdpReviewsSectionProps)
                       <div className="flex items-center gap-2">
                         <RatingStars
                           value={review.rating}
-                          count={0}
                           label={t('starLabel', { star: review.rating })}
                         />
                         <h3 className="font-semibold text-foreground">{review.title}</h3>

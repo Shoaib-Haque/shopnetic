@@ -80,6 +80,15 @@ describe('Reviews & AdminReviews HTTP controllers', () => {
     });
     expect(eligOk.status).toBe(200);
 
+    // A malformed id is "not found", never a database error.
+    for (const path of ['eligibility?productId=x', 'eligibility', 'products/x']) {
+      const bad = await app.request('GET', `/reviews/v1/${path}`, {
+        actor: buyerActor,
+        audience: STOREFRONT_AUDIENCE,
+      });
+      expect(bad.status).toBe(404);
+    }
+
     const adminAsBuyer = await app.request('GET', '/admin/v1/reviews', {
       actor: buyerActor,
       audience: STOREFRONT_AUDIENCE,

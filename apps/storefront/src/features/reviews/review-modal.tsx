@@ -15,6 +15,7 @@ import {
   Button,
   Input,
   Modal,
+  ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader,
@@ -242,157 +243,158 @@ export function ReviewFormModal({
           <ModalTitle>{existingReview ? t('modal.editTitle') : t('modal.createTitle')}</ModalTitle>
         </ModalHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="text-body-sm font-medium text-foreground">
-              {t('modal.ratingLabel')}
-            </label>
-            <div
-              className="flex items-center gap-1"
-              role="radiogroup"
-              aria-label={t('modal.ratingLabel')}
-            >
-              {[1, 2, 3, 4, 5].map((star) => {
-                const active = star <= rating;
-                return (
-                  <button
-                    key={star}
-                    type="button"
-                    role="radio"
-                    aria-checked={rating === star}
-                    aria-label={t('modal.starAria', { star })}
-                    onClick={() => setRating(star)}
-                    className="flex min-h-11 min-w-11 items-center justify-center rounded-control text-warning transition hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  >
-                    <Star
-                      className={`size-6 ${active ? 'fill-current' : 'text-muted-foreground/40'}`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {asksFit ? (
-            <fieldset className="space-y-1.5">
-              <legend className="text-body-sm font-medium text-foreground">
-                {t('modal.fitLabel')}
-              </legend>
-              <div className="flex flex-wrap gap-2">
-                {reviewFitVoteSchema.options.map((vote) => (
-                  <button
-                    key={vote}
-                    type="button"
-                    aria-pressed={fitVote === vote}
-                    // Pressed again it is taken back: the question is optional.
-                    onClick={() => setFitVote(fitVote === vote ? null : vote)}
-                    className={cn(
-                      'min-h-11 rounded-full border px-4 text-body-sm transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-                      fitVote === vote
-                        ? 'border-primary bg-primary text-primary-foreground'
-                        : 'border-border hover:bg-muted',
-                    )}
-                  >
-                    {t(`modal.fit.${vote}`)}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-          ) : null}
-
-          <div className="space-y-1.5">
-            <label htmlFor="review-title" className="text-body-sm font-medium text-foreground">
-              {t('modal.titleLabel')}
-            </label>
-            <Input
-              id="review-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={t('modal.titlePlaceholder')}
-              minLength={3}
-              maxLength={128}
-              required
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor="review-body" className="text-body-sm font-medium text-foreground">
-              {t('modal.bodyLabel')}
-            </label>
-            <textarea
-              id="review-body"
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              placeholder={t('modal.bodyPlaceholder')}
-              minLength={10}
-              maxLength={2000}
-              rows={4}
-              required
-              className="flex w-full rounded-control border border-input bg-background px-3 py-2 text-body-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <ModalBody className="space-y-4">
+            <div className="space-y-1.5">
               <label className="text-body-sm font-medium text-foreground">
-                {t('modal.photosLabel')}
+                {t('modal.ratingLabel')}
               </label>
-              {photos.length < MAX_REVIEW_MEDIA ? (
-                <>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    multiple
-                    className="sr-only"
-                    onChange={(e) => void handleFileSelect(e.target.files)}
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="min-h-11"
-                    loading={uploading}
-                    disabled={uploading}
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <ImagePlus className="mr-1.5 size-4" aria-hidden="true" />
-                    {uploading ? t('modal.uploading') : t('modal.uploadPhoto')}
-                  </Button>
-                </>
+              <div
+                className="flex items-center gap-1"
+                role="radiogroup"
+                aria-label={t('modal.ratingLabel')}
+              >
+                {[1, 2, 3, 4, 5].map((star) => {
+                  const active = star <= rating;
+                  return (
+                    <button
+                      key={star}
+                      type="button"
+                      role="radio"
+                      aria-checked={rating === star}
+                      aria-label={t('modal.starAria', { star })}
+                      onClick={() => setRating(star)}
+                      className="flex min-h-11 min-w-11 items-center justify-center rounded-control text-warning transition hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    >
+                      <Star
+                        className={`size-6 ${active ? 'fill-current' : 'text-muted-foreground/40'}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {asksFit ? (
+              <fieldset className="space-y-1.5">
+                <legend className="text-body-sm font-medium text-foreground">
+                  {t('modal.fitLabel')}
+                </legend>
+                <div className="flex flex-wrap gap-2">
+                  {reviewFitVoteSchema.options.map((vote) => (
+                    <button
+                      key={vote}
+                      type="button"
+                      aria-pressed={fitVote === vote}
+                      // Pressed again it is taken back: the question is optional.
+                      onClick={() => setFitVote(fitVote === vote ? null : vote)}
+                      className={cn(
+                        'min-h-11 rounded-full border px-4 text-body-sm transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                        fitVote === vote
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-border hover:bg-muted',
+                      )}
+                    >
+                      {t(`modal.fit.${vote}`)}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
+
+            <div className="space-y-1.5">
+              <label htmlFor="review-title" className="text-body-sm font-medium text-foreground">
+                {t('modal.titleLabel')}
+              </label>
+              <Input
+                id="review-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder={t('modal.titlePlaceholder')}
+                minLength={3}
+                maxLength={128}
+                required
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="review-body" className="text-body-sm font-medium text-foreground">
+                {t('modal.bodyLabel')}
+              </label>
+              <textarea
+                id="review-body"
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                placeholder={t('modal.bodyPlaceholder')}
+                minLength={10}
+                maxLength={2000}
+                rows={4}
+                required
+                className="flex w-full rounded-control border border-input bg-background px-3 py-2 text-body-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-body-sm font-medium text-foreground">
+                  {t('modal.photosLabel')}
+                </label>
+                {photos.length < MAX_REVIEW_MEDIA ? (
+                  <>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      className="sr-only"
+                      onChange={(e) => void handleFileSelect(e.target.files)}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="min-h-11"
+                      loading={uploading}
+                      disabled={uploading}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <ImagePlus className="mr-1.5 size-4" aria-hidden="true" />
+                      {uploading ? t('modal.uploading') : t('modal.uploadPhoto')}
+                    </Button>
+                  </>
+                ) : null}
+              </div>
+
+              {photos.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {photos.map((photo, idx) => (
+                    <div
+                      key={photo.storageKey}
+                      className="relative h-20 w-20 overflow-hidden rounded-control border border-border bg-muted"
+                    >
+                      <img src={photo.previewUrl} alt="" className="h-full w-full object-cover" />
+                      <button
+                        type="button"
+                        aria-label={t('modal.removePhoto')}
+                        onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                        className="absolute right-0.5 top-0.5 flex size-7 items-center justify-center rounded-full bg-background/85 text-foreground shadow-1 hover:bg-destructive hover:text-destructive-foreground"
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               ) : null}
             </div>
 
-            {photos.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
-                {photos.map((photo, idx) => (
-                  <div
-                    key={photo.storageKey}
-                    className="relative h-20 w-20 overflow-hidden rounded-control border border-border bg-muted"
-                  >
-                    <img src={photo.previewUrl} alt="" className="h-full w-full object-cover" />
-                    <button
-                      type="button"
-                      aria-label={t('modal.removePhoto')}
-                      onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
-                      className="absolute right-0.5 top-0.5 flex size-7 items-center justify-center rounded-full bg-background/85 text-foreground shadow-1 hover:bg-destructive hover:text-destructive-foreground"
-                    >
-                      <Trash2 className="size-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+            {error ? (
+              <p role="alert" className="text-body-sm text-destructive">
+                {error}
+              </p>
             ) : null}
-          </div>
-
-          {error ? (
-            <p role="alert" className="text-body-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
-
-          <ModalFooter className="gap-2 sm:gap-0">
+          </ModalBody>
+          <ModalFooter>
             <Button
               type="button"
               variant="outline"

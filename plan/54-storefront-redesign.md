@@ -624,3 +624,9 @@ is built. The staff field for a department's colour (SR-T3) is built. SR-P12 (se
 - 2026-12-28 — SR-P12 built: sellers see their main photo on both tile looks before sending a proposal, with three
   photo tips. When the switch is turned on, set `STOREFRONT_REDESIGN=true` in the seller portal as well.
   Tests A50 and A51 added.
+- 2026-12-28 — Checked on review in Chrome: size tables in admin (A41, A42, the duplicate and wrong cell of A44, archive
+  and undo), fit question and result (A47, the shirt of A46), department colour (A49), campaign panel (A35, A37, A39),
+  signed-in pages, wishlist and dark mode; axe finds nothing on 8 screens. Fixed: wrong fields were not red in several
+  forms, size grid too wide, review, report and dispute forms without side padding, a stray "0" behind each review's
+  stars, 500 for a malformed product id. Open: demo photos are web addresses, so `media:backfill-cutout` skips them;
+  Firefox, Safari and speed.
