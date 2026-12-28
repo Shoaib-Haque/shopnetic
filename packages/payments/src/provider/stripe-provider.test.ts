@@ -243,6 +243,20 @@ describe('StripePaymentProvider', () => {
     ).rejects.toThrow(/Stripe 500/);
   });
 
+  it('reads the card code of a refused card, and stays quiet when it cannot (plan/55)', async () => {
+    const base = fakeStripeClient();
+    const retrieve = vi
+      .fn()
+      .mockResolvedValueOnce({ id: 'pm_1', card: { fingerprint: 'fp_1' } })
+      .mockRejectedValueOnce(apiError());
+    const provider = new StripePaymentProvider({
+      ...base,
+      paymentMethods: { ...base.paymentMethods, retrieve },
+    });
+    expect(await provider.cardFingerprint('pm_1')).toBe('fp_1');
+    expect(await provider.cardFingerprint('pm_1')).toBeNull();
+  });
+
   it('captures with feeMinor and chargeRef, handles null fee, and maps expired holds', async () => {
     const client = fakeStripeClient({
       paymentIntents: {

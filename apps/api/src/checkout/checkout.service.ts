@@ -2621,7 +2621,11 @@ export class CheckoutService {
               this.logger.warn(
                 `Stripe attachPaymentMethod declined (${declineCode}): ${err instanceof Error ? err.message : String(err)}`,
               );
-              await this.fraud.endCardTry(cardTryId, { result: 'declined', declineCode }, null);
+              await this.fraud.endCardTry(
+                cardTryId,
+                { result: 'declined', declineCode },
+                await this.paymentProvider.cardFingerprint(pmRef),
+              );
               await this.releaseHoldsInternal(sessionId);
               throw new AppError('PAYMENT_DECLINED', 402, {
                 detail: 'Payment authorization declined',

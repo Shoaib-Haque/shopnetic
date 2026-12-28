@@ -268,6 +268,19 @@ export class StripePaymentProvider implements PaymentProvider {
     };
   }
 
+  /**
+   * plan/55: which card it was, for a card refused while it was attached; that error does not say.
+   * `null` when it cannot be read: this must never change the answer the buyer gets.
+   */
+  async cardFingerprint(paymentMethodRef: string): Promise<string | null> {
+    try {
+      const pm = await this.client.paymentMethods.retrieve?.(paymentMethodRef);
+      return pm?.card?.fingerprint ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   async retrieveChargeWithFee(
     chargeId: string,
   ): Promise<{ chargeRef: string; feeMinor: bigint | null }> {

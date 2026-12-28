@@ -201,4 +201,4 @@ and paid Stripe Radar rules. They can come later on the same tables.
 ## 8. Change log
 
 - 2026-12-28: first draft from the owner's four decisions and a read of the code.
-- 2026-12-28: accepted. FR0 built: tables, rules, card try limit, check written with every order. Holds do not exist yet. Added FR-T18 to FR-T21. Tests: 29 rule tests, 14 on the database, provider and checkout page tests. Not checked in a browser yet (FR-U7).
+- 2026-12-28: accepted. FR0 built: tables, rules, card try limit, check written with every order. Holds do not exist yet. Added FR-T18 to FR-T21. Tests: 29 rule tests, 14 on the database, provider and checkout page tests. On review with Stripe test cards: signs for risk, postcode and earlier fraud, sixth card try refused, cash still works, message seen on desktop and phone (FR-U7; reopening after an hour only in the database test). Found there and fixed: a card refused at the first step was saved without its card code.

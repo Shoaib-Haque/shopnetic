@@ -28,6 +28,7 @@ export interface StripeClient {
   paymentMethods: {
     attach(id: string, params: Stripe.PaymentMethodAttachParams): Promise<Stripe.PaymentMethod>;
     detach(id: string): Promise<Stripe.PaymentMethod>;
+    retrieve?(id: string): Promise<Stripe.PaymentMethod>;
   };
   paymentIntents: {
     create(
@@ -160,6 +161,7 @@ export function createStripeClient(secretKey: string): StripeClient {
     paymentMethods: {
       attach: (id, params) => sdk.paymentMethods.attach(id, params),
       detach: (id) => sdk.paymentMethods.detach(id),
+      retrieve: (id) => sdk.paymentMethods.retrieve(id),
     },
     paymentIntents: {
       create: (params, options) => sdk.paymentIntents.create(params, options),
