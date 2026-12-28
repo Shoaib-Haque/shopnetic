@@ -93,8 +93,9 @@ SR-Q1 to SR-Q6 were answered on 2026-12-25 (SR-D3 to SR-D7). Still open:
 | SR-Q8 | Is the removal on by default, with the seller able to turn it off per picture, or does the seller ask for it? | Before SR9 |
 | SR-Q9 | Wishlist: does it work for guests too, and are they asked to sign in later? (Baymard 2026: 89 % of shops do not let guests save; it advises to allow it.) | Before SR4 design |
 | SR-Q10 | Wishlist: are price-drop and back-in-stock alerts part of it (`29` describes them), or later? | Before SR4 design |
-| SR-Q11 | "Shop by department" on home: bring back up to four subcategories per department as small photos (as before), as text links, or leave them in the menu? Proposal: text links. | Before SRL-3 |
-| SR-Q12 | Movement: bring back the picture flying to the cart and the photo growing from tile to product page, and leave out the rolling number and rows fading in? Proposal: yes. | Before SRL-6 |
+
+Answered on 2026-12-28: SR-Q11, subcategories on home are text links, up to four per department. SR-Q12, the picture
+flying to the cart and the photo growing from tile to product page are back; no rolling number, no rows fading in.
 
 ## 5. Proposals
 
@@ -215,7 +216,7 @@ returns on the way up.
 
 The original storefront (`19228bfa`) and the new look (`d50d17f5`) were compared twice in the code, separately,
 and the two lists were merged. Points marked B were also seen in the browser on review; the others come from the code.
-L = a point of this list.
+L = a point of this list. **All 23 are built (2026-12-28); the check on review is open.**
 
 | # | What is missing or wrong in the new look | What we build | Batch |
 | ---: | --- | --- | --- |
@@ -229,7 +230,7 @@ L = a point of this list.
 | L8 | Stars on tiles have no spoken text | "Rated 4.0 out of 5, 12 ratings" for screen readers; one star stays | SRL-2 |
 | L9 | Live campaign: the clock stays at 00:00:00 and the page does not refresh | "Ended" and a refresh, as in `49` CM-T36 | SRL-3 |
 | L10 | Staff banners on home have no "starts in" or "ends in" | Back on the panel and on the wide pictures | SRL-3 |
-| L11 | B: subcategories are missing in "Shop by department"; a department without a picture shows an empty space | Letter mark for no picture; subcategories after SR-Q11 | SRL-3 |
+| L11 | B: subcategories are missing in "Shop by department"; a department without a picture shows an empty space | Letter mark for no picture; up to four subcategories as text links | SRL-3 |
 | L12 | Row arrows stay active at the first and last tile | Switched off at the ends | SRL-3 |
 | L13 | B: the searched words do not stay in the header | Shown in the search field on the results page | SRL-4 |
 | L14 | One recent search cannot be removed | x button and Delete key | SRL-4 |
@@ -241,7 +242,10 @@ L = a point of this list.
 | L20 | Confirmation says "thank you" in two main titles; a shop page shows its name and text twice | One main title and one header each | SRL-5 |
 | L21 | Fixed English text: confirmation title, "Independent seller", review photo viewer | Translation messages (CODING-RULES L1) | SRL-5 |
 | L22 | Uploaded photos load as one large file, without the small AVIF and WebP files and the blurred preview | `ResponsiveImage` on the product page and wherever the data has the files. Check tiles first: the search document has only an address | SRL-6 |
-| L23 | Picture flying to the cart (test B1 asks for it) and photo growing from tile to product page | After SR-Q12 | SRL-6 |
+| L23 | Picture flying to the cart (test B1 asks for it) and photo growing from tile to product page | Both, also from a tile's plus button | SRL-6 |
+
+L22 in detail: only the product page has the small files. Tiles never had them, also not in the old look: the search
+document holds one address per picture. Adding them there is a separate speed step, to decide after measuring (C5).
 
 **Left out on purpose:** the hero carousel (section 5, "No carousel"); the product name at the end of the path (the
 title is next to it); the light and dark button without "System" (the account menu and phone menu have it); the
@@ -492,7 +496,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A58 | Product whose deal is sold out | "Deal sold out" and the normal price |
 | A59 | Live campaign that ends while the page is open | "Ended", then the page refreshes to the ended view |
 | A60 | Home: panel and wide picture of a live and of a scheduled campaign | "Ends in" and "Starts in" |
-| A61 | Home: "Shop by department" with a department without a picture | Letter mark; subcategories as decided in SR-Q11 |
+| A61 | Home: "Shop by department" with a department without a picture | Letter mark; up to four subcategories as links below, empty ones left out |
 | A62 | Row arrows at the first and last tile | Switched off there |
 | A63 | Search "shirt", then open the search again | The words are in the header field; the search starts from them |
 | A64 | Recent searches: remove one with x, one with Delete | Only that one goes, also after a reload |
@@ -569,7 +573,7 @@ SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in 
 SR-T10 (campaign panel with its own colour and picture) is built. SRS (size tables and fit votes)
 is built. The staff field for a department's colour (SR-T3) is built. SR-P12 (seller tile preview) is built. Need the owner: review check, HTML emails (mockup first), SR-Q7 and SR-Q8, SR-T23, SR8, SR9.
 
-**Next to build:** batch SRL (L1 to L23 in section 7), after the owner's yes.
+Batch SRL (L1 to L23 in section 7) is built and waits for its review check.
 
 ## 12. Change log
 
@@ -698,4 +702,7 @@ is built. The staff field for a department's colour (SR-T3) is built. SR-P12 (se
   (mouse and keyboard); wishlist, options sheet and "load more" checked with slow, failing and offline requests. Fixed:
   the options sheet had no offline message of its own. Speed is still open: it needs a production build.
 - 2026-12-28 — Second comparison with the original storefront: 23 points in section 7, batch SRL (SRL-1 to SRL-6),
-  SR-Q11 and SR-Q12, tests A52 to A66, C7 and E14 to E16. Nothing of it is built yet.
+  SR-Q11 and SR-Q12, tests A52 to A66, C7 and E14 to E16.
+- 2026-12-28 — SRL-1 to SRL-6 built. Found on the way and fixed: the confirmation page said "thank you" for an order
+  that does not exist or fails to load; the letter mark cut an emoji in half, which made home load twice. Tried in
+  Chrome on desktop and phone with a local copy, with slow, failing and offline requests. Review check open.
