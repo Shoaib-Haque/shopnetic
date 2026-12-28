@@ -1476,4 +1476,9 @@ Partly checked, the rest needs more data on review: T631 (real DevTools offline)
         there today (integration tests cover it). When review has such a list: the next run that writes 0 shows one row
         "Suggestions job wrote nothing" in Admin -> Payments -> Reconciliation, and "Last job runs" on Suggestions shows the open
         issue count with a link there (Admin with payment:reconcile).
-
+[ ] T661. A push notice shows on screen and opens the right page (seller depth). [53 F13]
+        1. Seller portal in normal Chrome: sign in as the shop owner -> Settings -> Notifications -> "Enable push alerts", allow it.
+        2. Storefront, another window: as buyer@ order something from that shop.
+           Expect: a desktop notice about the new order within some seconds, also with the portal tab in the background.
+        3. Click the notice. Expect: that order opens in the seller portal.
+        4. "Disable push alerts" on the same page. Expect: the next order brings no desktop notice.
