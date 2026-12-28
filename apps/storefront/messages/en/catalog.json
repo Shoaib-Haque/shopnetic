@@ -407,7 +407,8 @@
       "gone": "No longer available",
       "noPrice": "Unavailable",
       "from": "From",
-      "view": "View"
+      "view": "View",
+      "metaTitle": "Wishlist | Shopnetic"
     },
     "redesign": {
       "departments": {
@@ -489,6 +490,13 @@
         "failed": "Shipping to ZIP {zip} is calculated at checkout.",
         "checking": "Checking delivery to ZIP {zip}…",
         "fromAddress": "This is the ZIP code of your default address. You can choose another address at checkout."
+      },
+      "departmentsPage": {
+        "metaTitle": "All departments | Shopnetic",
+        "title": "All departments",
+        "intro": "Every department carries its own colour across listings, product pages, and your cart.",
+        "browseAll": "Browse all items in {name}.",
+        "shop": "Shop {name}"
       }
     }
   }

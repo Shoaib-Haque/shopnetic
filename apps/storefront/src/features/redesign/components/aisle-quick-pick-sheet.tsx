@@ -20,6 +20,8 @@ interface AisleQuickPickSheetProps {
   slug: string;
   locale: string;
   title: string;
+  /** The variant whose price the tile shows; chosen first while it is in stock. */
+  variantId?: string | undefined;
   onAdded: () => void;
 }
 
@@ -33,6 +35,7 @@ export function AisleQuickPickSheet({
   slug,
   locale,
   title,
+  variantId,
   onAdded,
 }: AisleQuickPickSheetProps) {
   const t = useTranslations('catalog.redesign.add');
@@ -62,8 +65,11 @@ export function AisleQuickPickSheet({
           return;
         }
         setProduct(json.data);
+        const { variants } = json.data;
         const firstInStock =
-          json.data.variants.find((v) => buyBoxOffer(v)?.inStock) ?? json.data.variants[0];
+          variants.find((v) => v.id === variantId && buyBoxOffer(v)?.inStock) ??
+          variants.find((v) => buyBoxOffer(v)?.inStock) ??
+          variants[0];
         setSelectedVariantId(firstInStock?.id ?? null);
       })
       .catch(() => {
@@ -74,7 +80,7 @@ export function AisleQuickPickSheet({
       });
 
     return () => ctrl.abort();
-  }, [open, slug]);
+  }, [open, slug, variantId]);
 
   const variant: StorefrontVariant | undefined = product?.variants.find(
     (v) => v.id === selectedVariantId,

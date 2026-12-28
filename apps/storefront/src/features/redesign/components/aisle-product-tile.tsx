@@ -286,6 +286,7 @@ export function AisleProductTile({
               title={product.title}
               inStock={inStock}
               offerId={product.buyBoxWinnerOfferId}
+              variantId={product.variantId}
               variantCount={effectiveVariantCount}
             />
           ) : null}

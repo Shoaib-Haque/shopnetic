@@ -1,23 +1,36 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { setRequestLocale } from 'next-intl/server';
+import { notFound } from 'next/navigation';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { fetchCategories } from '@/features/catalog/api';
 import { localized } from '@/lib/localized';
 import { aisleClassName, resolveAisleColor } from '@/features/redesign/aisle-palette';
+import { isAislesEnabled } from '@/features/redesign/switch';
 
-export const metadata: Metadata = {
-  title: 'All departments | Shopnetic',
-};
+interface DepartmentsPageProps {
+  params: Promise<{ locale: string }>;
+}
+
+export async function generateMetadata({ params }: DepartmentsPageProps): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: 'catalog.redesign.departmentsPage' });
+  return { title: t('metaTitle'), description: t('intro') };
+}
 
 /**
  * Full department directory page (plan/54 SR-D10, test A10).
  * Every active department gets its assigned palette colour plus written name (SR-P4)
  * and links to its subcategories.
  */
-export default async function DepartmentsPage({ params }: { params: Promise<{ locale: string }> }) {
+export default async function DepartmentsPage({ params }: DepartmentsPageProps) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const categories = await fetchCategories();
+  // Part of the redesign only; the old look has no such page (SR-P8).
+  if (!(await isAislesEnabled())) notFound();
+  const [t, categories] = await Promise.all([
+    getTranslations('catalog.redesign.departmentsPage'),
+    fetchCategories(),
+  ]);
   const visible = categories.filter(
     (c) => !/^fx[- ]/i.test(c.slug) && !/^FX\s/.test(c.nameI18n.en ?? ''),
   );
@@ -36,11 +49,9 @@ export default async function DepartmentsPage({ params }: { params: Promise<{ lo
     <main>
       <section className="px-[var(--gut)] pb-6 pt-12">
         <h1 className="aisle-heading text-[clamp(2.4rem,5.5vw,4.6rem)] text-[var(--ink)]">
-          All departments
+          {t('title')}
         </h1>
-        <p className="mt-2 max-w-xl text-sm text-[var(--soft)]">
-          Every department carries its own colour across listings, product pages, and your cart.
-        </p>
+        <p className="mt-2 max-w-xl text-sm text-[var(--soft)]">{t('intro')}</p>
       </section>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
@@ -74,13 +85,13 @@ export default async function DepartmentsPage({ params }: { params: Promise<{ lo
                   ))}
                 </ul>
               ) : (
-                <p className="mt-4 text-sm opacity-80">Browse all items in {rootName}.</p>
+                <p className="mt-4 text-sm opacity-80">{t('browseAll', { name: rootName })}</p>
               )}
               <Link
                 href={`/${locale}/c/${root.slug}`}
                 className="mt-auto pt-6 text-sm font-bold underline underline-offset-4"
               >
-                Shop {rootName} &rarr;
+                {t('shop', { name: rootName })} <span aria-hidden="true">&rarr;</span>
               </Link>
             </section>
           );

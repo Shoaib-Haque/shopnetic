@@ -773,3 +773,6 @@ Batch SRL (L1 to L23 in section 7) is built and checked on review in Chrome.
   or place rewrites its products in search (`reindex_category`, SR-T3), which took a full reindex before. Checked in
   Chrome on main with review's data, desktop and phone: Orders and cart (rows filled by hand), add from a tile. Tests
   A40 and E23 added. Review check open.
+- 2026-12-28 — The quick-add sheet opens on the variant whose price the tile shows (SR-T4). `/departments` and
+  `/wishlist` answer "not found" while the redesign is off (SR-P8), and the departments page takes its text from the
+  messages. E23 passes on review: a department's colour reached search about 2 s after the change.

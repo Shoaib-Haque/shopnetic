@@ -16,6 +16,8 @@ interface AisleQuickAddProps {
   title: string;
   inStock: boolean;
   offerId?: string | null | undefined;
+  /** The variant the tile shows. */
+  variantId?: string | undefined;
   variantCount?: number | undefined;
   className?: string | undefined;
 }
@@ -32,6 +34,7 @@ export function AisleQuickAdd({
   title,
   inStock,
   offerId,
+  variantId,
   variantCount,
   className,
 }: AisleQuickAddProps) {
@@ -113,6 +116,7 @@ export function AisleQuickAdd({
           slug={slug}
           locale={locale}
           title={title}
+          variantId={variantId}
           onAdded={() => {
             window.dispatchEvent(new CustomEvent(AISLE_CART_UPDATED_EVENT));
           }}

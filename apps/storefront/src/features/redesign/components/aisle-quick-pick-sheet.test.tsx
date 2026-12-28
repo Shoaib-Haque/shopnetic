@@ -11,7 +11,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const open = () =>
+const open = (variantId?: string) =>
   render(
     <NextIntlClientProvider locale="en" messages={catalog}>
       <AisleQuickPickSheet
@@ -20,6 +20,7 @@ const open = () =>
         slug="tee"
         locale="en"
         title="Tee"
+        variantId={variantId}
         onAdded={() => undefined}
       />
     </NextIntlClientProvider>,
@@ -38,4 +39,30 @@ it('says the options could not be loaded when the server fails', async () => {
   expect((await screen.findByRole('alert')).textContent).toBe(
     'Could not load the options right now.',
   );
+});
+
+it('opens on the variant the tile shows, or on the first one in stock when that is sold out', async () => {
+  const variant = (id: string, priceMinor: number, inStock: boolean) => ({
+    id,
+    sku: id,
+    title: id,
+    options: [],
+    buyBoxOfferId: `offer-${id}`,
+    offers: [{ id: `offer-${id}`, priceMinor, currency: 'USD', inStock, sellerName: 'Shop' }],
+  });
+  const data = {
+    media: [],
+    variants: [variant('S', 1999, true), variant('M', 1403, true), variant('L', 1500, false)],
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify({ data }))),
+  );
+  const chosen = async () =>
+    (await screen.findAllByRole('button', { pressed: true })).map((b) => b.textContent);
+  open('M');
+  expect(await chosen()).toEqual(['M']);
+  cleanup();
+  open('L');
+  expect(await chosen()).toEqual(['S']);
 });
