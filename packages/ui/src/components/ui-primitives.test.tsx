@@ -87,6 +87,11 @@ describe('UI Primitives (plan/40 section 4)', () => {
   });
 
   describe('Monogram (plan/40 section 4.8 & D6)', () => {
+    it('keeps an emoji whole', () => {
+      render(<Monogram name="FX 🎧 Audio" />);
+      expect(screen.getByText('F🎧')).toBeTruthy();
+    });
+
     it('renders 1-2 initials from brand/category name', () => {
       render(<Monogram name="Shopnetic Retail" />);
       const el = screen.getByRole('img', { name: 'Shopnetic Retail' });

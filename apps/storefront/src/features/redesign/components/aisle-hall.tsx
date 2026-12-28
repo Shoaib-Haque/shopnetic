@@ -4,6 +4,8 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { cn } from '@shopnetic/ui';
+import { CampaignCountdown } from '@/features/campaigns/campaign-countdown';
+import type { SlideCountdown } from '@/features/slots/slide-countdown';
 import { aisleClassName, type AisleColorToken } from '../aisle-palette';
 import { AislePrice } from './aisle-price';
 import { AisleSafeImage } from './aisle-safe-image';
@@ -23,6 +25,8 @@ export interface AisleHallPanel {
   href: string;
   ctaLabel: string;
   badge?: string;
+  /** Start or end of a banner's campaign (L10). */
+  countdown?: SlideCountdown | null;
   heroProduct: {
     slug: string;
     title: string;
@@ -134,11 +138,21 @@ export function AisleHall({ panels, locale }: AisleHallProps) {
               ) : null}
               <h2 className="big">{panel.headline}</h2>
               {panel.tagline ? <p>{panel.tagline}</p> : null}
+              {panel.countdown ? (
+                <p>
+                  <CampaignCountdown
+                    {...panel.countdown}
+                    refreshOnZero
+                    locale={locale}
+                    className="text-base font-semibold text-current"
+                  />
+                </p>
+              ) : null}
               <div className="foot">
                 <Link href={panel.href} className="aisle-btn">
                   {panel.ctaLabel}
                 </Link>
-                {panel.heroProduct ? (
+                {panel.heroProduct && panel.heroProduct.priceMinor > 0 ? (
                   <Link
                     href={`/${locale}/p/${panel.heroProduct.slug}`}
                     aria-label={panel.heroProduct.title}

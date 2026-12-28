@@ -42,7 +42,8 @@ export function Monogram({ name, size = 'md', className, decorative = false }: M
     words.length > 0
       ? words
           .slice(0, 2)
-          .map((w) => w[0]?.toUpperCase() ?? '')
+          // By character, not by code unit: `w[0]` cuts an emoji in half.
+          .map((w) => Array.from(w)[0]?.toUpperCase() ?? '')
           .join('')
       : '?';
 

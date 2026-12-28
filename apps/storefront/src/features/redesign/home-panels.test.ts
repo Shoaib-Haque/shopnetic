@@ -179,6 +179,7 @@ describe('campaign panel (plan/54 SR-T10)', () => {
       href: '/en/campaigns/b1',
       ctaLabel: 'Shop the event',
       badge: 'Featured event',
+      countdown: { targetAt: '2026-12-31T00:00:00.000Z', type: 'event', mode: 'ends' },
       heroProduct: null,
       secondaryImages: [],
       campaignPicture: { url: 'http://media.test/tent.png', isPhoto: false },

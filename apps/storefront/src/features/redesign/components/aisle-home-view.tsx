@@ -17,6 +17,8 @@ import { AisleDepartments } from './aisle-departments';
 import { AisleRail } from './aisle-rail';
 import { AisleHall } from './aisle-hall';
 import { AisleCampaignTile } from './aisle-campaign-tile';
+import { CampaignCountdown } from '@/features/campaigns/campaign-countdown';
+import { slideCountdown } from '@/features/slots/slide-countdown';
 import { AisleClock } from './aisle-clock';
 import { AisleProductTile } from './aisle-product-tile';
 import { HomePersonalRails } from '@/features/reco/components/home-personal-rails';
@@ -164,29 +166,40 @@ export async function AisleHomeView({
           aria-label={t('home.panels.featured')}
           className={cn('grid gap-3 px-[var(--gut)] py-6', strips.length > 1 && 'md:grid-cols-2')}
         >
-          {strips.map((b) => (
-            <Link
-              key={b.id}
-              href={slotHref(locale, b.href)}
-              className="group block overflow-hidden rounded-2xl bg-[var(--mist)]"
-            >
-              {/* The title is right below, so the picture adds nothing for screen readers. */}
-              <SlotPicture
-                imageUrl={b.imageUrl}
-                imageMobileUrl={b.imageMobileUrl}
-                alt=""
-                priority={false}
-              />
-              <span className="flex items-center justify-between gap-4 px-5 py-4">
-                <span className="aisle-heading text-lg text-[var(--ink)] group-hover:underline">
-                  {localized(b.title, locale, t('home.bannerFallback'))}
+          {strips.map((b) => {
+            const countdown = slideCountdown(b.campaign);
+            return (
+              <Link
+                key={b.id}
+                href={slotHref(locale, b.href)}
+                className="group block overflow-hidden rounded-2xl bg-[var(--mist)]"
+              >
+                {/* The title is right below, so the picture adds nothing for screen readers. */}
+                <SlotPicture
+                  imageUrl={b.imageUrl}
+                  imageMobileUrl={b.imageMobileUrl}
+                  alt=""
+                  priority={false}
+                />
+                <span className="flex items-center justify-between gap-4 px-5 py-4">
+                  <span className="aisle-heading text-lg text-[var(--ink)] group-hover:underline">
+                    {localized(b.title, locale, t('home.bannerFallback'))}
+                  </span>
+                  {countdown ? (
+                    <CampaignCountdown
+                      {...countdown}
+                      refreshOnZero
+                      locale={locale}
+                      className="ml-auto text-sm font-semibold text-[var(--ink)]"
+                    />
+                  ) : null}
+                  <span aria-hidden="true" className="text-xl font-bold text-[var(--ink)]">
+                    &rarr;
+                  </span>
                 </span>
-                <span aria-hidden="true" className="text-xl font-bold text-[var(--ink)]">
-                  &rarr;
-                </span>
-              </span>
-            </Link>
-          ))}
+              </Link>
+            );
+          })}
         </section>
       ) : null}
 

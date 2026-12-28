@@ -4,6 +4,7 @@ import type {
   PublicSlotHeroSlide,
   SearchDocument,
 } from '@shopnetic/contracts';
+import { slideCountdown } from '@/features/slots/slide-countdown';
 import { slotHref } from '@/features/slots/slot-picture';
 import { localized } from '@/lib/localized';
 import { resolveAisleColor, type AisleColorToken } from './aisle-palette';
@@ -145,6 +146,7 @@ function bannerPanel(banner: PanelBanner, { locale, texts }: HomePanelInput): Ai
     href: slotHref(locale, banner.href),
     ctaLabel: isEvent ? texts.shopEvent : texts.explore,
     ...(isEvent ? { badge: texts.featuredEvent } : {}),
+    countdown: slideCountdown(banner.campaign),
     heroProduct: null,
     secondaryImages: [],
     campaignPicture: { url: banner.panel.imageUrl, isPhoto: banner.panel.isPhoto },

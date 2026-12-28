@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { cn } from '@shopnetic/ui';
+import { useRefreshAtZero } from './use-refresh-at-zero';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -56,12 +56,8 @@ export function CampaignCountdown({
   className,
 }: CampaignCountdownProps) {
   const t = useTranslations('catalog.campaigns.countdown');
-  const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const [nowMs, setNowMs] = useState(0);
-  const refreshedRef = useRef(false);
-  const routerRef = useRef(router);
-  routerRef.current = router;
 
   const targetMs = Date.parse(targetAt);
   const dateLabel = formatUtcDate(targetAt, locale);
@@ -79,37 +75,12 @@ export function CampaignCountdown({
   const remainingMs = mounted && Number.isFinite(targetMs) ? targetMs - nowMs : 0;
   const reachedZero = mounted && Number.isFinite(targetMs) && remainingMs <= 0;
 
-  useEffect(() => {
-    refreshedRef.current = false;
-  }, [targetAt, mode]);
-
-  useEffect(() => {
-    if (!reachedZero || !refreshOnZero || refreshedRef.current) return;
-    refreshedRef.current = true;
-    const delayMs = Math.floor(Math.random() * 5000);
-    let retryInterval: ReturnType<typeof setInterval> | null = null;
-    let retries = 0;
-
-    const timeout = setTimeout(() => {
-      routerRef.current.refresh();
-      if (!retryRefresh) return;
-      retryInterval = setInterval(() => {
-        retries += 1;
-        routerRef.current.refresh();
-        if (retries >= 5 && retryInterval !== null) {
-          clearInterval(retryInterval);
-          retryInterval = null;
-        }
-      }, 30_000);
-    }, delayMs);
-
-    return () => {
-      clearTimeout(timeout);
-      if (retryInterval !== null) {
-        clearInterval(retryInterval);
-      }
-    };
-  }, [reachedZero, refreshOnZero, retryRefresh, targetAt, mode]);
+  useRefreshAtZero({
+    reachedZero,
+    refresh: refreshOnZero,
+    retry: retryRefresh,
+    resetKey: `${targetAt} ${mode}`,
+  });
 
   let visibleText = staticLabel;
   if (reachedZero) {

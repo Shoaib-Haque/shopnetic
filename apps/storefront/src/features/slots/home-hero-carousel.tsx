@@ -4,6 +4,7 @@ import type { PublicSlotHeroSlide } from '@shopnetic/contracts';
 import { Carousel } from '@shopnetic/ui';
 import { CampaignCountdown } from '@/features/campaigns/campaign-countdown';
 import { localized } from '@/lib/localized';
+import { slideCountdown } from './slide-countdown';
 import { SlotPicture, slotHref } from './slot-picture';
 
 /**
@@ -19,7 +20,6 @@ export function HomeHeroCarousel({
   locale: string;
 }) {
   const t = useTranslations('catalog.campaigns.slots');
-  const now = Date.now();
 
   return (
     <Carousel
@@ -31,7 +31,7 @@ export function HomeHeroCarousel({
     >
       {slides.map((slide, index) => {
         const title = localized(slide.title, locale, '');
-        const starts = slide.campaign !== null && Date.parse(slide.campaign.startsAt) > now;
+        const countdown = slideCountdown(slide.campaign);
         return (
           <Link
             key={slide.id}
@@ -47,11 +47,9 @@ export function HomeHeroCarousel({
             />
             <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 sm:px-5">
               <span className="text-h3 text-foreground group-hover:underline">{title}</span>
-              {slide.campaign && (
+              {countdown && (
                 <CampaignCountdown
-                  targetAt={starts ? slide.campaign.startsAt : slide.campaign.endsAt}
-                  type={slide.campaign.type}
-                  mode={starts ? 'starts' : 'ends'}
+                  {...countdown}
                   refreshOnZero
                   locale={locale}
                   className="text-body-sm"

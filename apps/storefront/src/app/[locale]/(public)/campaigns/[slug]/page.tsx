@@ -128,6 +128,7 @@ export default async function CampaignLandingPage({ params, searchParams }: Prop
             </div>
             <AisleClock
               targetAt={campaign.endsAt}
+              retryRefresh
               className="text-[clamp(2.6rem,5.5vw,4.8rem)] text-white"
             />
           </div>

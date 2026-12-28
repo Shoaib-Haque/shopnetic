@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 
@@ -32,6 +32,26 @@ export function AisleRail({
   const row = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
+  // The arrows switch off at the first and the last tile (L12).
+  const [ends, setEnds] = useState({ start: true, end: false });
+
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const measure = () => {
+      const start = el.scrollLeft <= 1;
+      const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+      setEnds((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+    };
+    measure();
+    el.addEventListener('scroll', measure, { passive: true });
+    window.addEventListener('resize', measure);
+    return () => {
+      el.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+
   const move = (direction: 1 | -1) => {
     const el = row.current;
     // Smoothness comes from the CSS, which reduced motion switches off.
@@ -53,6 +73,7 @@ export function AisleRail({
             type="button"
             className="aisle-ic max-sm:!hidden"
             aria-label={prevLabel}
+            disabled={ends.start}
             onClick={() => move(-1)}
           >
             <ArrowLeft className="size-5" aria-hidden="true" />
@@ -61,6 +82,7 @@ export function AisleRail({
             type="button"
             className="aisle-ic max-sm:!hidden"
             aria-label={nextLabel}
+            disabled={ends.end}
             onClick={() => move(1)}
           >
             <ArrowRight className="size-5" aria-hidden="true" />

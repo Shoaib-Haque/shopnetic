@@ -373,7 +373,11 @@ html[data-redesign='aisles'].dark .aisle-btn:hover {
   position: relative;
   color: var(--ink);
 }
-.aisle-ic:hover {
+.aisle-ic:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.aisle-ic:hover:not(:disabled) {
   background: var(--mist);
 }
 .aisle-cartb {
@@ -1128,10 +1132,9 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   padding-inline: var(--gut);
 }
 .aisle-deps li {
-  display: grid;
   min-width: 0;
 }
-.aisle-deps a {
+.aisle-deps .dep {
   background: var(--a, var(--mist));
   color: var(--on);
   border-radius: var(--aisle-rad);
@@ -1142,10 +1145,10 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   overflow: hidden;
   padding: 18px;
 }
-.aisle-deps a.plain {
+.aisle-deps .dep.plain {
   color: var(--ink);
 }
-.aisle-deps a:focus-visible {
+.aisle-deps .dep:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
@@ -1156,7 +1159,7 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   mix-blend-mode: multiply;
   transition: transform 0.5s var(--aisle-ease);
 }
-.aisle-deps a:hover img {
+.aisle-deps .dep:hover img {
   transform: scale(1.1) rotate(-3deg);
 }
 .aisle-deps b {
@@ -1466,7 +1469,7 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .aisle-deps a {
+  .aisle-deps .dep {
     min-height: 185px;
     padding: 14px;
   }
