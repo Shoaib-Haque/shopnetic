@@ -243,13 +243,17 @@ export interface ImageVariantJob {
   isPoster?: boolean;
 }
 
-/** Rendered and ready to send — the worker knows nothing about templates or
- * locales, only SMTP delivery (`plan/31-background-jobs-and-queues.md`
+/** Rendered text, ready to send — the worker knows nothing about templates or
+ * locales; it adds the HTML part from the same text and sends (`plan/31-background-jobs-and-queues.md`
  * section 3: `apps/api` renders, `apps/workers` sends). */
 export interface MailSendJob {
   to: string;
   subject: string;
   text: string;
+  /** Event key, e.g. `account.verify_email`: colour and heading of the HTML part (plan/54 SR-P14). */
+  key?: string;
+  /** Order email: pictures and prices of its items, and the link to it. */
+  order?: { id: string; number: string };
 }
 
 export interface BulkImportJob {

@@ -1,3 +1,4 @@
+import type { EmailRenderer } from '../mail/email-renderer.js';
 import type { Job } from 'bullmq';
 import type { Transporter } from 'nodemailer';
 import { sendNotification, setVapidDetails } from 'web-push';
@@ -62,6 +63,8 @@ export interface NotificationDispatchDeps {
   logger: Logger;
   redisPub?: NotificationRedisPublisherLike;
   dispatchQueue?: NotificationDispatchQueueLike;
+  /** Without it, or when it gives `null`, the email has only its text part. */
+  renderEmail?: EmailRenderer;
   storage?: DocumentBufferStore;
   findDocument?: DocumentLookup;
   vapid?: {
@@ -628,11 +631,22 @@ export function processNotificationDispatchJob(
               }
             }
           } else if (channel === 'email') {
+            const html = await deps.renderEmail?.({
+              subject,
+              text: bodyText,
+              key: eventKey,
+              vars: safePayload,
+              subOrderId:
+                typeof safePayload['subOrderId'] === 'string'
+                  ? safePayload['subOrderId']
+                  : undefined,
+            });
             const info = await deps.transporter.sendMail({
               from: deps.mailFrom,
               to: emailTo ?? account.email,
               subject,
               text: bodyText,
+              ...(html ? { html } : {}),
               ...(emailAttachments ? { attachments: emailAttachments } : {}),
             });
             providerMessageId = typeof info?.messageId === 'string' ? info.messageId : null;

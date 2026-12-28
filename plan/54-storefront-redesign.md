@@ -502,6 +502,10 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A64 | Recent searches: remove one with x, one with Delete | Only that one goes, also after a reload |
 | A65 | Cart with 120 pieces | "99+" on the button, the real number in the cart |
 | A66 | Confirmation and shop page | One main title; shop name and text once |
+| A67 | Place an order, read the email | Green top "Order placed, thank you!", photos, prices, address, totals, "View your order" opens the order |
+| A68 | The parcel is picked up, then delivered | Blue "It’s on its way" with three of four steps done, then green with all four |
+| A69 | Sign up, seller warning, refund, new order for the seller | Yellow, orange, green and blue tops; one clear button; the text part says the same |
+| A70 | Read an email on a phone and in dark mode | Nothing runs off the side; dark background, readable text |
 
 ### Group B: Buying
 
@@ -565,13 +569,15 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | E14 | Product page: photo loads slowly (3 s) or fails while swiping | Preview or placeholder, next photo still reachable, no jump |
 | E15 | Phone bar: "Add to cart" slow, 500 and offline; pressed twice | Spinner, one item only; message, and the count goes back |
 | E16 | Campaign reaches zero while offline or with the API down | "Ended" stays, no error page |
+| E17 | Any email while the database cannot give the pictures | The email is sent without pictures, never not at all |
+| E18 | A name or note with `<b>` or a script in an email | Shown as typed, nothing runs |
 
 ## 11. Next step
 
 SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in the new style) is built too. SR5b (department colours on cart, checkout and order lines) is built. SRU (seller photos) is built. SR-T11 (home panels filled by staff) is built.
 
 SR-T10 (campaign panel with its own colour and picture) is built. SRS (size tables and fit votes)
-is built. The staff field for a department's colour (SR-T3) is built. SR-P12 (seller tile preview) is built. Need the owner: review check, HTML emails (mockup first), SR-Q7 and SR-Q8, SR-T23, SR8, SR9.
+is built. The staff field for a department's colour (SR-T3) is built. SR-P12 (seller tile preview) is built. HTML emails (SR-P14) are built from the approved mockup; review check and real mail programs open. Need the owner: SR-Q7 and SR-Q8, SR-T23, SR8, SR9.
 
 Batch SRL (L1 to L23 in section 7) is built and checked on review in Chrome.
 
@@ -713,3 +719,10 @@ Batch SRL (L1 to L23 in section 7) is built and checked on review in Chrome.
   shown): home old 1.2 s, new 1.4 s; product 1.0 s both; department old 3.0 s, new 3.2 s (target 2.5 s, C5 still open
   there). Found and fixed: a department without best sellers kept room for that row and then closed it, so the products
   jumped (layout shift 0.255). The page now waits up to 0.3 s for the answer before it draws the placeholder.
+- 2026-12-28 — SR-P14 emails: every email now also has an HTML part in the look of the redesign (owner approved the
+  mockup). It is made in `apps/workers/src/mail/` from the plain text, at the two places that send mail, so templates
+  stay plain text, also the ones staff edit. `email-look.ts` picks the colour by event key: green good news, blue on
+  the move, yellow a small task, orange act now, grey cancelled. Order emails look up pictures and prices when they are
+  sent; if that fails the email goes without them. The logo is `apps/storefront/public/email/logo.png`. Not behind the
+  redesign switch. Open: Gmail and Outlook with a real address; Outlook on Windows shows square corners and cannot show
+  WebP pictures.

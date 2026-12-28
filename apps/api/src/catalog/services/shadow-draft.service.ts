@@ -1265,6 +1265,7 @@ export class ShadowDraftService {
       if (request.action === 'approve') {
         await this.mailQueue.enqueue({
           to: proposerAccount.email,
+          key: 'seller.catalog_update.approved',
           subject: `Catalog update approved: ${productTitle}`,
           text: `Your proposed changes for "${productTitle}" have been approved by administration and applied to the live catalog.\n\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
         });
@@ -1273,6 +1274,7 @@ export class ShadowDraftService {
           draft.rejectionReason ?? request.rejectionReason?.trim() ?? 'Administrative review';
         await this.mailQueue.enqueue({
           to: proposerAccount.email,
+          key: 'seller.catalog_update.declined',
           subject: `Catalog update declined: ${productTitle}`,
           text: `Your proposed changes for "${productTitle}" were declined by administration.\n\nReason: ${reasonText}\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
         });
@@ -1309,6 +1311,7 @@ export class ShadowDraftService {
           : '';
 
         await this.mailQueue.enqueue({
+          key: 'seller.catalog_update.needs_revision',
           to: proposerAccount.email,
           subject,
           text: `${lead}\n\nApproved fields: ${humanizeList(request.approvedFields)}\nRejected fields: ${humanizeList(request.rejectedFields)}${pendingLine}\nReason: ${reasonText}\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,

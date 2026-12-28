@@ -439,7 +439,13 @@ ${payload.paymentMethodType === 'cod' && restMinor > 0 ? codText(payload.parcels
   if (mailQueue) {
     await mailQueue.add(
       'send',
-      { to: payload.email, subject: `Order Confirmation — ${payload.orderNumber}`, text },
+      {
+        to: payload.email,
+        subject: `Order Confirmation — ${payload.orderNumber}`,
+        text,
+        key: 'buyer.order_placed',
+        order: { id: payload.orderId, number: payload.orderNumber },
+      },
       sendOnce(`${job.id}_confirmation`),
     );
     log.info(
@@ -492,7 +498,7 @@ export function processDomainEventJob(
       // Staff-only notices (order:manage) continue to go directly to mailQueue.
       const list = await notices.of(data);
       for (const { key, to, subject, text } of list) {
-        await mailQueue.add('send', { to, subject, text }, sendOnce(key));
+        await mailQueue.add('send', { to, subject, text, key: 'staff.order' }, sendOnce(key));
       }
       if (list.length > 0) {
         log.info(

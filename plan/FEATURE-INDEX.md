@@ -275,7 +275,7 @@ Batches 16a (schema, migration `20261130100000_realtime_notifications_prefs_temp
 |---|---|---|---|
 | Realtime Gateway (Socket.IO, namespaces/rooms, event projection) | Shipped | `15` section 1 | Batch 16b + Batch 4: `@socket.io/redis-adapter`, `/buyer`, `/seller`, `/admin`, `/catalog` namespaces, outbox `live-event-publisher`, debounced PDP/order live sync, localized admin bell alerts. Passed on review 2026-11-27: buyer order page, PDP stock, admin bell. |
 | Notification Service (multi-channel, preferences, templates, delivery tracking) | Shipped (partial) | `15` section 2 | Batches 16a–16d + Batch 5 + Batch 6 + Batch 7: `notification_pref` (audience-filtered, locked transactional email), `notification_template` (v1 seeded, partial unique active index + 409 conflict handling, test-send to own email @ 10/hr/staff), `notification_delivery` idempotency, quiet-hours delayed BullMQ deferral, `QueueName.NOTIFICATION_DISPATCH`, `safeParse` list skipping, and real VAPID Web Push (`sw.js`, 6 buyer/seller events, takeover/logout revoke). Passed on review 2026-11-27: in-app, email with case templates, preferences, template CMS and test send. Web Push in the browser and quiet hours: built, review pending. |
-| Transactional mail via BullMQ (`mail.send` queue) | Shipped | `15` / `31` section 8 | Includes order confirmation, lifecycle emails, and template test-send. |
+| Transactional mail via BullMQ (`mail.send` queue) | Shipped | `15` / `31` section 8 | Includes order confirmation, lifecycle emails, and template test-send. HTML version of every email in the redesign look built 2026-12-28 (`54` SR-P14), review check open. |
 
 ## 16 — Security
 

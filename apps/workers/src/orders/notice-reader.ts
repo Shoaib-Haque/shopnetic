@@ -17,7 +17,7 @@ const include = {
 
 type Row = Prisma.SubOrderGetPayload<{ include: typeof include }>;
 
-function title(snapshot: Prisma.JsonValue): string {
+export function title(snapshot: Prisma.JsonValue): string {
   if (typeof snapshot === 'string') return snapshot;
   if (snapshot !== null && typeof snapshot === 'object' && !Array.isArray(snapshot)) {
     const en = snapshot['en'];

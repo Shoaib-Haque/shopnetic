@@ -664,7 +664,7 @@ export async function sendOverdueDailyMail({
   for (const admin of admins) {
     await mailQueue.add(
       'send',
-      { to: admin.email, subject, text },
+      { to: admin.email, subject, text, key: 'staff.overdue' },
       {
         jobId: `overdue_daily_${dateKey}_${admin.accountId}`,
         attempts: 5,

@@ -137,6 +137,7 @@ describe('NotificationsService preferences & templates (Batch 16c)', () => {
       to: 'staff@shopnetic.test',
       subject: '[TEST] Order SN-42',
       text: 'Hi Alice',
+      key: 'order.placed',
     });
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -22,7 +22,7 @@ export class MailService {
 
   async sendVerification(to: string, link: string, locale: MailLocale = 'en'): Promise<void> {
     const { subject, text } = renderTemplate(identityMail(locale).verifyEmail, { link });
-    await this.send(to, subject, text);
+    await this.send(to, subject, text, 'account.verify_email');
     this.logger.log(`verification email queued for ${maskEmail(to)}`);
   }
 
@@ -34,7 +34,7 @@ export class MailService {
     const { subject, text } = renderTemplate(identityMail(locale).alreadyRegistered, {
       link: loginUrl,
     });
-    await this.send(to, subject, text);
+    await this.send(to, subject, text, 'account.already_registered');
     this.logger.log(`already-registered notice queued for ${maskEmail(to)}`);
   }
 
@@ -48,7 +48,7 @@ export class MailService {
       link: acceptUrl,
       role,
     });
-    await this.send(to, subject, text);
+    await this.send(to, subject, text, 'account.staff_invite');
     this.logger.log(`staff invite queued for ${maskEmail(to)} (${role})`);
   }
 
@@ -64,13 +64,13 @@ export class MailService {
       shop,
       role: SHOP_ROLE_NAMES[role],
     });
-    await this.send(to, subject, text);
+    await this.send(to, subject, text, 'account.shop_invite');
     this.logger.log(`shop invite queued for ${maskEmail(to)} (${role})`);
   }
 
   async sendShopMemberRemoved(to: string, shop: string, locale: MailLocale = 'en'): Promise<void> {
     const { subject, text } = renderTemplate(identityMail(locale).shopMemberRemoved, { shop });
-    await this.send(to, subject, text);
+    await this.send(to, subject, text, 'account.shop_member_removed');
     this.logger.log(`shop removal notice queued for ${maskEmail(to)}`);
   }
 
@@ -82,12 +82,12 @@ export class MailService {
     const { subject, text } = renderTemplate(identityMail(locale).staffPasswordReset, {
       link: resetUrl,
     });
-    await this.send(to, subject, text);
+    await this.send(to, subject, text, 'account.staff_password_reset');
     this.logger.log(`staff password-reset email queued for ${maskEmail(to)}`);
   }
 
-  private async send(to: string, subject: string, text: string): Promise<void> {
-    await this.queue.enqueue({ to, subject, text });
+  private async send(to: string, subject: string, text: string, key: string): Promise<void> {
+    await this.queue.enqueue({ to, subject, text, key });
   }
 }
 

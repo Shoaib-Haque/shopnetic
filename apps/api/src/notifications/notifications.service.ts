@@ -470,6 +470,7 @@ export class NotificationsService {
         to: recipientEmail,
         subject: `[TEST] ${renderedSubject}`,
         text: renderedBody,
+        key: template.eventKey,
       });
     }
 

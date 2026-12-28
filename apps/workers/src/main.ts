@@ -27,6 +27,7 @@ import {
   StripePaymentProvider,
 } from '@shopnetic/payments';
 import { loadWorkersEnv } from './config/env.js';
+import { createEmailRenderer } from './mail/email-renderer.js';
 import { createMailTransport, processMailJob } from './mail/mail-processor.js';
 import { createStorageCleaner, processMediaCleanupJob } from './media/media-cleanup-processor.js';
 import {
@@ -302,7 +303,10 @@ function main(): void {
   const connection = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null });
   const transporter = createMailTransport(env);
 
-  const mailWorker = new Worker(QueueName.MAIL, processMailJob(transporter, env), {
+  const prisma = getPrismaClient();
+  const renderEmail = createEmailRenderer({ prisma, env, logger: log });
+
+  const mailWorker = new Worker(QueueName.MAIL, processMailJob(transporter, env, renderEmail), {
     connection,
     concurrency: 5,
   });
@@ -311,7 +315,6 @@ function main(): void {
     log.warn({ jobId: job?.id, err: err.message }, 'mail job failed'),
   );
 
-  const prisma = getPrismaClient();
   const storageCleaner = createStorageCleaner(env);
 
   const mediaCleanupWorker = new Worker(
@@ -1721,6 +1724,7 @@ function main(): void {
       prisma,
       transporter,
       mailFrom: env.MAIL_FROM,
+      renderEmail,
       smsProvider,
       logger: log,
       redisPub: pubRedis,
