@@ -943,6 +943,8 @@
       "cancelled": "Cancelled"
     },
     "late": "Late",
+    "paymentCheck": "Payment check",
+    "paymentCheckHint": "We are checking the payment, usually within a day. Please do not send anything yet. We will tell you when you can start.",
     "parcelCode": "Parcel code",
     "paymentFailed": "Payment declined. This parcel will not be picked up. Please cancel the order.",
     "label": {
@@ -1038,6 +1040,7 @@
       "hold_expired": "Payment hold ran out",
       "capture_failed": "Payment failed",
       "carrier_lost": "Lost by carrier",
+      "fraud_check": "Could not be confirmed",
       "other": "Other reason"
     },
     "itemsTitle": "Items",
@@ -1073,6 +1076,7 @@
       "offline": "You appear to be offline. Check your connection and try again.",
       "changed": "This order was changed in the meantime. The latest state is shown.",
       "paymentPending": "A payment for this order is being processed. Please try again in a minute.",
+      "paymentCheck": "We are still checking the payment of this order. We will tell you when you can start.",
       "notFound": "This order was not found.",
       "labelNeeded": "A box that goes by carrier is packed by getting its label. Get the label for that box first.",
       "labelPending": "A label for this box is being bought. Please wait a minute.",

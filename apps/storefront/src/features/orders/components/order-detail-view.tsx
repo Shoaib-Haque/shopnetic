@@ -18,6 +18,7 @@ import { PARCEL_TONE, dateTime } from '../order-status';
 import { useOnline } from '../use-online';
 import { CancelParcelDialog, type CancelTarget } from './cancel-parcel-dialog';
 import { ParcelHistory, ParcelSteps } from './parcel-progress';
+import { OrderCheckNotice } from './order-check-notice';
 import { OrderStatusBadge } from './order-status-badge';
 import { ParcelDocuments } from './parcel-documents';
 import { DeliverBy } from './deliver-by';
@@ -222,9 +223,12 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
             <OrderStatusBadge
               status={order.status}
               allDigital={allDigital}
+              isBeingChecked={order.isBeingChecked}
               className="self-start sm:self-auto"
             />
           </div>
+
+          {order.isBeingChecked ? <OrderCheckNotice /> : null}
 
           {/* Details Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

@@ -19,7 +19,7 @@ import { orderErrorKey } from './error-copy';
 import { LocalTime } from './local-time';
 import { OrderButtons } from './order-buttons';
 import { CancelOrderDialog, ParcelCodeDialog, ReceivedBackDialog } from './order-dialogs';
-import { OrderBadges, ParcelCode, PaymentFailed, ReturnReason } from './status';
+import { OrderBadges, ParcelCode, PaymentCheckHint, PaymentFailed, ReturnReason } from './status';
 import { isToBePacked, tabOfOrder } from './boxes';
 import { useOnline } from './use-online';
 import { useOrderActions } from './use-order-actions';
@@ -313,6 +313,7 @@ function OrderRow({
         </p>
         <ParcelCode order={order} locale={locale} />
         <PaymentFailed order={order} />
+        <PaymentCheckHint order={order} />
         <ReturnReason order={order} />
         {order.cancelReason ? (
           <p className="text-xs text-muted-foreground">{t(`reason.${order.cancelReason}`)}</p>

@@ -179,7 +179,11 @@ export function OrdersListView({ locale }: { locale: string }) {
                     {t('orderCard.placedOn', { date: dateOf(order.placedAt) })}
                   </p>
                 </div>
-                <OrderStatusBadge status={order.status} allDigital={order.allDigital} />
+                <OrderStatusBadge
+                  status={order.status}
+                  allDigital={order.allDigital}
+                  isBeingChecked={order.isBeingChecked}
+                />
               </div>
               {thumbs(order, 4)}
               <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
@@ -247,7 +251,11 @@ export function OrdersListView({ locale }: { locale: string }) {
                   {formatMoney(order.grandTotalMinor, order.currency, locale)}
                 </td>
                 <td className="px-4 py-3">
-                  <OrderStatusBadge status={order.status} allDigital={order.allDigital} />
+                  <OrderStatusBadge
+                    status={order.status}
+                    allDigital={order.allDigital}
+                    isBeingChecked={order.isBeingChecked}
+                  />
                 </td>
               </tr>
             ))}

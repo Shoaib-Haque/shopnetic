@@ -15,7 +15,7 @@ import { OrderButtons } from './order-buttons';
 import { useDealRewardText } from '@/features/bogo-deals/seller-bogo-deals-view';
 import { CancelOrderDialog, ParcelCodeDialog, ReceivedBackDialog } from './order-dialogs';
 import { ParcelDocuments } from './parcel-documents';
-import { OrderBadges, ParcelCode, PaymentFailed, ReturnReason } from './status';
+import { OrderBadges, ParcelCode, PaymentCheckHint, PaymentFailed, ReturnReason } from './status';
 import { LABEL_POLL_MS, isBoxRefunded, isLabelInProgress, isToBePacked, tabOfOrder } from './boxes';
 import { fetchOrder } from './api';
 import { GetLabelDialog, VoidLabelDialog } from './carrier-label';
@@ -93,6 +93,7 @@ export function OrderDetailView({
           </p>
           <ParcelCode order={order} locale={locale} />
           <PaymentFailed order={order} />
+          <PaymentCheckHint order={order} />
           <ReturnReason order={order} />
           <SingleBoxLabel order={order} actions={actions} />
         </div>

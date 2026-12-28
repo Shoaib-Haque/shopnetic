@@ -12,6 +12,7 @@ import { Container } from '@/components/layout/container';
 import { OrderWalletRows, PaymentMethodLabel } from './order-wallet-rows';
 import { OrderDiscountRows, OrderShippingDiscountRow } from './order-discount-rows';
 import { DeliverBy } from './deliver-by';
+import { OrderCheckNotice } from './order-check-notice';
 import { linePictureClass } from '@/features/redesign/aisle-palette';
 import { LineDepartment } from '@/features/redesign/components/line-department';
 
@@ -210,6 +211,8 @@ export function OrderConfirmationView({
               </div>
             </div>
           )}
+
+          {order.isBeingChecked ? <OrderCheckNotice /> : null}
 
           {/* Action Links */}
           <div className="flex flex-wrap items-center justify-center gap-3">

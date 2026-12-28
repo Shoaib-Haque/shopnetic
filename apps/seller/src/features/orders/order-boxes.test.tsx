@@ -47,6 +47,7 @@ const packedBox = (n: number, code: string): SellerOrderBox =>
 function order(over: Partial<SellerOrderDetail> = {}): SellerOrderDetail {
   return {
     id: uuid(5),
+    paymentCheck: false,
     orderNumber: 'SN-261125-AAAA01',
     status: 'confirmed',
     placedAt: AT,

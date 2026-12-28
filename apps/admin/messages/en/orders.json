@@ -125,6 +125,10 @@
       "payment_refunded": "Refunded",
       "payment_refund_failed": "Refund declined",
       "payment_cash_collected": "Cash taken",
+      "payment_check_started": "Waiting for the payment check",
+      "payment_check_approved": "Payment check: approved",
+      "payment_check_cancelled": "Payment check: cancelled",
+      "payment_check_expired": "Payment check: time ran out",
       "box_split": "Items to be sent later"
     },
     "reason": "Reason",
@@ -154,6 +158,7 @@
         "capture_failed": "Card capture failed",
         "carrier_lost": "Lost by carrier",
         "late": "Late",
+        "fraud_check": "Could not be confirmed",
         "other": "Other reason"
       },
       "titleBox": "Cancel box {no} from {shop}",

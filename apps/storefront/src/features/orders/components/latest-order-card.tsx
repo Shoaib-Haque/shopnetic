@@ -84,7 +84,11 @@ export function LatestOrderCard({ locale }: { locale: string }) {
             >
               {t('latestOrder', { number: state.order.orderNumber })}
             </Link>
-            <OrderStatusBadge status={state.order.status} allDigital={state.order.allDigital} />
+            <OrderStatusBadge
+              status={state.order.status}
+              allDigital={state.order.allDigital}
+              isBeingChecked={state.order.isBeingChecked}
+            />
           </div>
           <p className="text-sm text-muted-foreground">
             {t('latestOrderMeta', {

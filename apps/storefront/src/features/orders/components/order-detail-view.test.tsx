@@ -195,6 +195,23 @@ async function openAndChoose(reason: string) {
 const confirm = (dialog: HTMLElement) =>
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel parcel' }));
 
+describe('payment check (plan/55 FR-D3)', () => {
+  it('says how long it takes, not why; the buyer can still cancel', async () => {
+    await show(order([parcel(1)], { isBeingChecked: true }));
+    expect(screen.getByText('Being checked')).toBeTruthy();
+    expect(screen.getByTestId('order-check-notice').textContent).toContain(
+      'We are checking your order, usually within a day.',
+    );
+    expect(screen.getByRole('button', { name: 'Cancel parcel from Shop 1' })).toBeTruthy();
+  });
+
+  it('nothing on a normal order', async () => {
+    await show(order([parcel(1)]));
+    expect(screen.queryByTestId('order-check-notice')).toBeNull();
+    expect(screen.queryByText('Being checked')).toBeNull();
+  });
+});
+
 describe('order page', () => {
   it('offers a dispute only where the API allows it', async () => {
     await show(

@@ -24,3 +24,15 @@ describe('OrderBadges (plan/47 RT5)', () => {
     expect(screen.queryByText(/Replacement/)).toBeNull();
   });
 });
+
+describe('payment check (plan/55 FR-D3)', () => {
+  it('shows a neutral badge in place of "to confirm"', () => {
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <OrderBadges order={{ status: 'pending', late: false, paymentCheck: true }} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText('Payment check')).toBeTruthy();
+    expect(screen.queryByText(messages.orders.status.pending)).toBeNull();
+  });
+});

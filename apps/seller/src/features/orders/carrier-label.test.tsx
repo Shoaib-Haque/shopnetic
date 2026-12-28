@@ -60,6 +60,7 @@ function box(n: number, over: Partial<SellerOrderBox> = {}): SellerOrderBox {
 function order(over: Partial<SellerOrderDetail> = {}): SellerOrderDetail {
   return {
     id: uuid(5),
+    paymentCheck: false,
     orderNumber: 'SN-261217-AAAA01',
     status: 'confirmed',
     placedAt: AT,

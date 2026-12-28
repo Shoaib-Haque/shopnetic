@@ -12,6 +12,7 @@ const order: OrderSummaryView = {
   id: '0193a000-0000-7000-8000-000000000001',
   orderNumber: 'SN-261201-ABC123',
   status: 'shipped',
+  isBeingChecked: false,
   currency: 'USD',
   itemsSubtotalMinor: 5000,
   shippingTotalMinor: 499,

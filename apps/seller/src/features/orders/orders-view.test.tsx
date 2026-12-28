@@ -18,6 +18,7 @@ function order(n: number, over: Partial<SellerOrderSummary> = {}): SellerOrderSu
   return {
     boxes: [],
     id: id(n),
+    paymentCheck: false,
     orderNumber: `SN-261125-AAAA0${n}`,
     status: 'pending',
     placedAt: '2026-11-25T08:00:00.000Z',
@@ -154,6 +155,14 @@ describe('orders list', () => {
     expect(row(1).getByText(/Jane Buyer, Austin/)).toBeInTheDocument();
     expect(tab(/To confirm 2/)).toHaveAttribute('aria-current', 'page');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('an order in the payment check can only be cancelled (plan/55 FR-D3)', () => {
+    show({ initialPage: page([order(1, { paymentCheck: true, shipBy: null })]) });
+    expect(screen.getByText('Payment check')).toBeTruthy();
+    expect(screen.getByText(/Please do not send anything yet/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Cancel/ }).length).toBeGreaterThan(0);
   });
 
   it('marks a late order', () => {

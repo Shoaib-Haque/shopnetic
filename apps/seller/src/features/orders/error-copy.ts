@@ -9,6 +9,8 @@ export function orderErrorKey(err: unknown) {
     case 'CONFLICT':
     case 'INVALID_TRANSITION':
       return 'changed';
+    case 'ORDER_ON_HOLD':
+      return 'paymentCheck';
     case 'PAYMENT_PENDING':
       return 'paymentPending';
     case 'ORDER_NOT_FOUND':

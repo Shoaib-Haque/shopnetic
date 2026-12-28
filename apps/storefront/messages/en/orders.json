@@ -37,7 +37,7 @@
       "errorLoad": "Failed to load order confirmation. Please try again.",
       "errorGeneric": "Something went wrong",
       "tryAgain": "Try again",
-      "subheadingPlaced": "Your order has been placed and confirmed.",
+      "subheadingPlaced": "Your order has been placed.",
       "title": "Order {orderNumber} | Shopnetic",
       "titleNotFound": "Order not found | Shopnetic",
       "paymentMethod": "Payment",
@@ -173,6 +173,7 @@
         "hold_expired": "Reason: the payment hold ran out",
         "capture_failed": "Reason: the payment failed",
         "carrier_lost": "Reason: lost by carrier",
+        "fraud_check": "Reason: your order could not be confirmed",
         "other": "Reason: other"
       },
       "history": {
@@ -399,7 +400,12 @@
       },
       "unavailableThread": "Conversation"
     },
+    "check": {
+      "title": "We are checking your order, usually within a day.",
+      "body": "You do not need to do anything. We will email you when it is done. You can still cancel it."
+    },
     "status": {
+      "being_checked": "Being checked",
       "placed": "Placed",
       "partially_shipped": "Partly shipped",
       "shipped": "Shipped",

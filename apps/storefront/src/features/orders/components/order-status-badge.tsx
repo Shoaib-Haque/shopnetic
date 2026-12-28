@@ -12,14 +12,24 @@ import { ORDER_TONE } from '../order-status';
 export function OrderStatusBadge({
   status,
   allDigital,
+  isBeingChecked = false,
   className,
 }: {
   status: OrderStatus;
   allDigital: boolean;
+  /** plan/55: waits for the payment check. */
+  isBeingChecked?: boolean;
   className?: string;
 }) {
   const tStatus = useTranslations('orders.status');
   const tDigital = useTranslations('common.digital');
+  if (isBeingChecked) {
+    return (
+      <StatusBadge tone="warning" {...(className ? { className } : {})}>
+        {tStatus('being_checked')}
+      </StatusBadge>
+    );
+  }
   const digitalState =
     status === 'delivered' ? 'ready' : status === 'cancelled' ? 'cancelled' : 'waiting';
   return (

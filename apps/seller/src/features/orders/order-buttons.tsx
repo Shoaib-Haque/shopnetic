@@ -63,7 +63,7 @@ export function OrderButtons({
           {t('actions.received')}
         </Button>
       ) : null}
-      {status === 'pending' ? (
+      {status === 'pending' && !order.paymentCheck ? (
         <Button
           onClick={() => actions.confirm(order)}
           disabled={blocked}

@@ -21,12 +21,16 @@ export function OrderBadges({
   order,
 }: {
   order: Pick<SellerOrderSummary, 'status' | 'late'> &
-    Partial<Pick<SellerOrderSummary, 'replacementOfReturnNumber'>>;
+    Partial<Pick<SellerOrderSummary, 'replacementOfReturnNumber' | 'paymentCheck'>>;
 }) {
   const t = useTranslations('orders');
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
-      <StatusBadge tone={TONE[order.status]}>{t(`status.${order.status}`)}</StatusBadge>
+      {order.paymentCheck ? (
+        <StatusBadge tone="neutral">{t('paymentCheck')}</StatusBadge>
+      ) : (
+        <StatusBadge tone={TONE[order.status]}>{t(`status.${order.status}`)}</StatusBadge>
+      )}
       {order.replacementOfReturnNumber ? (
         <StatusBadge tone="neutral" data-testid="replacement-badge">
           {t('replacement', { returnNumber: order.replacementOfReturnNumber })}
@@ -120,6 +124,14 @@ export function ReturnReason({ order }: { order: Pick<SellerOrderSummary, 'retur
 }
 
 /** Nobody will come for this parcel; the seller can only cancel it (plan/42 section 5). */
+/** plan/55 FR-D3: why there is no Confirm button yet. */
+export function PaymentCheckHint({ order }: { order: Pick<SellerOrderSummary, 'paymentCheck'> }) {
+  const t = useTranslations('orders');
+  return order.paymentCheck ? (
+    <p className="text-sm text-muted-foreground">{t('paymentCheckHint')}</p>
+  ) : null;
+}
+
 export function PaymentFailed({ order }: { order: Pick<SellerOrderSummary, 'paymentFailed'> }) {
   const t = useTranslations('orders');
   return order.paymentFailed ? (
