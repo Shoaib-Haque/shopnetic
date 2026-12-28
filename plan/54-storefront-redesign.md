@@ -388,6 +388,17 @@ rows fading in.
   one Apple Pay or Google Pay approval cover several holds, partial capture, and a refund, with one
   shop and with three? Also needs HTTPS and a registered domain. Stripe test mode, no storefront code.
   Result and size of the work go to the owner.
+- **SR-T25 Background removal (SR9). Built 2026-12-28**, review check open. Model: BiRefNet, full version (MIT), fetched
+  once per server by `media:background-model` with a fixed checksum, not in git. The queue `image-background` (`31`)
+  does one photo at a time in a separate program without any of our keys; it stops after a quiet minute. It starts
+  only with 10 GB of free memory, otherwise it tries again up to four times (1, 2, 4 and 8 minutes later).
+  On its own it only touches the photo on the product's tile, and only when that photo has a background: products on
+  white already look right, and other gallery photos often need their surroundings. Staff can ask for any photo.
+  `media_asset.file_key` is always the picture buyers see; the upload is kept in `original_file_key`, the cutout in
+  `cutout_file_key`, and `background_state` says waiting, removed, original (a person chose it) or failed. A cutout
+  with less than 8 % or more than 92 % product is not used. A bite taken out by a hand is not noticed, so the seller
+  compares both photos in the proposals list until staff decided, and staff in the media window at any time.
+  Switches: `BACKGROUND_MODEL_PATH` (workers), `PHOTO_BACKGROUND_REMOVAL` (API and seller portal).
 - **SR-T24 Clothes on a person.** Baymard advises to show clothing on a person, not only as a cutout.
   The photo tile (SR-P2) must look as good as the cutout tile for Style; SR0 checks it.
 - **SR-T25 Departments menu (SR-D19).** Built from the real category tree, never from a fixed list, with
@@ -522,6 +533,11 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | B10 | Filter "4 stars and up", sort by rating | Only 4.0 or more; one 5-star review does not beat many good ones |
 | B11 | Open a review photo and go through all | Every buyer photo in one viewer, keyboard and swipe work |
 | B12 | Size guide on a shoe; product with 4 and with 5 fit votes | Table opens next to the sizes; the fit result shows only from 5 votes |
+| B13 | Seller sends a proposal with a photo on a busy background, "Remove the background" ticked | List says "Removing the photo background…", then "Photo background removed" without a reload |
+| B14 | Seller opens "Compare photos" and takes the own photo, then the other one again | Both shown on a colour, the one in use is marked, the list picture follows |
+| B15 | Seller unticks "Remove the background" | The photo stays as uploaded |
+| B16 | Staff: media window of a product with a photo on a busy background | "Remove background", "Use original photo" and "Use without background" work; other photos are not touched on their own |
+| B17 | Storefront tile and product page after the removal | The product stands on the department colour |
 
 ### Group C: Accessibility and speed
 
@@ -569,13 +585,16 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | E16 | Campaign reaches zero while offline or with the API down | "Ended" stays, no error page |
 | E17 | Any email while the database cannot give the pictures | The email is sent without pictures, never not at all |
 | E18 | A name or note with `<b>` or a script in an email | Shown as typed, nothing runs |
+| E19 | Background removal: workers stopped, or too little memory | The original stays on sale, the state says it is waiting; done later by itself |
+| E20 | Background removal: a scene where the product cannot be found | "We could not remove the background cleanly", the original stays |
+| E21 | "Use this photo" while offline, on a server error, or after staff decided | Each has its own message, nothing changes |
 
 ## 11. Next step
 
 SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in the new style) is built too. SR5b (department colours on cart, checkout and order lines) is built. SRU (seller photos) is built. SR-T11 (home panels filled by staff) is built.
 
 SR-T10 (campaign panel with its own colour and picture) is built. SRS (size tables and fit votes)
-is built. The staff field for a department's colour (SR-T3) is built. SR-P12 (seller tile preview) is built. HTML emails (SR-P14) are built from the approved mockup; review check and real mail programs open. Need the owner: SR-T23, SR8, SR9.
+is built. The staff field for a department's colour (SR-T3) is built. SR-P12 (seller tile preview) is built. HTML emails (SR-P14) are built from the approved mockup; review check and real mail programs open. SR9 (background removal) is built. Need the owner: SR-T23, SR8.
 
 Batch SRL (L1 to L23 in section 7) is built and checked on review in Chrome.
 
@@ -727,5 +746,7 @@ Batch SRL (L1 to L23 in section 7) is built and checked on review in Chrome.
 - 2026-12-28 — SR9 trial, outside the project: BiRefNet (MIT licence) small and full on 20 photos, on a normal
   processor. One photo with 4 threads: small 7 s and 6.8 GB memory at the peak, full 14 s and 8.2 GB. Full had cleaner
   edges on a cable, a phone, a laptop and a person. Both cut a piece out of the product when a hand holds it, and both
-  cut the wrong thing in one busy scene. RMBG-2.0 is out: its free version is not for commercial use. Version not
-  chosen yet.
+  cut the wrong thing in one busy scene. RMBG-2.0 is out: its free version is not for commercial use. The owner chose
+  the full version.
+- 2026-12-28 — SR9 background removal built with the full version (SR-T25), off until the server has the model. Review
+  check open.

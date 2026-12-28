@@ -693,3 +693,4 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 - 2026-12-14 — `47` RT5 checked on review: not passed; fixes made in main, recheck pending. No status or count changes.
 - 2026-12-24 — `53` SD0 + SD1 checked on review (appeal PDF upload failed; SD1-fix built). Rows unchanged, still Building; 136/245.
 - 2026-12-24 — `53` SD1-fix checked on review (ladder row text). SD2 built: Shop policies row Planned, unscheduled → Building (Planned, unscheduled 39 → 38, Building 2 → 3). Done unchanged at 136/245.
+- 2026-12-28 — `54` SR9 (background removal of main product photos on our own server) built, off by default, review check open. No status changes; Done unchanged at 136/245.
