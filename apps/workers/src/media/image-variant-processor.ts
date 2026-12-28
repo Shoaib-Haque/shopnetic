@@ -4,7 +4,7 @@ import { dirname, resolve, sep } from 'node:path';
 import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import type { Job } from 'bullmq';
 import type { ImageVariantJob } from '@shopnetic/events';
-import type { MediaVariants } from '@shopnetic/contracts';
+import { buildTileSrcSet, mediaVariantsSchema, type MediaVariants } from '@shopnetic/contracts';
 import { createLogger } from '@shopnetic/observability';
 import type { WorkersEnv } from '../config/env.js';
 import {
@@ -133,6 +133,7 @@ export interface ImageVariantPrisma {
         ownerType: true;
         ownerId: true;
         isCutout: true;
+        variants: true;
         fileKey: true;
         cutoutFileKey: true;
       };
@@ -143,6 +144,7 @@ export interface ImageVariantPrisma {
       ownerType?: string;
       ownerId?: string;
       isCutout?: boolean | null;
+      variants?: unknown;
     } | null>;
     update: (args: {
       where: { id: string };
@@ -161,7 +163,7 @@ export function processImageVariantJob(
   storage: ImageVariantStorageDriver,
   prisma: ImageVariantPrisma,
   publicBaseUrl?: string,
-  /** Puts a product back in the search queue, whose tiles need `isCutout` (plan/54 SR-P2). */
+  /** Puts a product back in the search queue, whose tiles need `isCutout` and the small copies (plan/54). */
   refreshSearch?: (productId: string) => Promise<unknown>,
   /** Called for a photo with a background; decides itself whether to remove it (plan/54 SR9). */
   queueBackgroundRemoval?: (mediaAssetId: string) => Promise<unknown>,
@@ -194,6 +196,7 @@ export function processImageVariantJob(
               ownerType: true,
               ownerId: true,
               isCutout: true,
+              variants: true,
               fileKey: true,
               cutoutFileKey: true,
             },
@@ -224,7 +227,9 @@ export function processImageVariantJob(
       isCutout !== null &&
       existing?.ownerType === 'product' &&
       existing.ownerId &&
-      existing.isCutout !== isCutout
+      (existing.isCutout !== isCutout ||
+        buildTileSrcSet(mediaVariantsSchema.safeParse(existing.variants).data) !==
+          buildTileSrcSet(variantsRecord))
     ) {
       // The picture itself is done; a missed refresh is no reason to make it again.
       await refreshSearch(existing.ownerId).catch((err: unknown) =>

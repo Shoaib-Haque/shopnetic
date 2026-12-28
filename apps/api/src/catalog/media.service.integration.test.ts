@@ -332,9 +332,11 @@ describe.skipIf(!hasDb)('MediaService (integration)', () => {
     await media.remove(a.id, actor, {});
     await expect(media.get(a.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
 
-    const events = (await prisma.catalogOutbox.findMany({ where: { aggregateId: a.id } })).map(
-      (r) => r.eventType,
-    );
+    const rows = await prisma.catalogOutbox.findMany({ where: { aggregateId: a.id } });
+    // Without the owner the search queue cannot tell which product to look at again.
+    for (const r of rows)
+      expect(r.payload).toMatchObject({ ownerType: 'product', ownerId: productId });
+    const events = rows.map((r) => r.eventType);
     expect(events).toContain('media.created');
     expect(events).toContain('media.updated');
     expect(events).toContain('media.deleted');

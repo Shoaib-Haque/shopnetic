@@ -763,3 +763,6 @@ Batch SRL (L1 to L23 in section 7) is built and checked on review in Chrome.
   copies made by a local stand-in, because the demo photos have none: with those the pages stay as slow as before.
   C5 is met for departments with uploaded photos. A search document gets the field when it is next written, or with a
   full reindex.
+- 2026-12-28 — Found while checking SR-T29 on review and fixed: search was not told when staff edited, deleted, switched or
+  tagged a photo, because those events did not name the product; and a photo's small copies reached search only when
+  its cutout mark changed too.

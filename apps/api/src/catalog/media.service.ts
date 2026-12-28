@@ -471,6 +471,8 @@ export class MediaService {
         await tx.mediaAsset.update({ where: { id }, data });
         await writeCatalogOutbox(tx, 'media_asset', 'media.updated', id, {
           id,
+          ownerType: current.ownerType,
+          ownerId: current.ownerId,
           fields: Object.keys(data),
         });
       });
@@ -578,6 +580,8 @@ export class MediaService {
       }
       await writeCatalogOutbox(tx, 'media_asset', 'media.updated', id, {
         id,
+        ownerType: current.ownerType,
+        ownerId: current.ownerId,
         fields: ['background'],
       });
     });
@@ -597,7 +601,11 @@ export class MediaService {
     await this.assertOwner(current.ownerType, current.ownerId);
     await this.prisma.$transaction(async (tx) => {
       await tx.mediaAsset.delete({ where: { id } });
-      await writeCatalogOutbox(tx, 'media_asset', 'media.deleted', id, { id });
+      await writeCatalogOutbox(tx, 'media_asset', 'media.deleted', id, {
+        id,
+        ownerType: current.ownerType,
+        ownerId: current.ownerId,
+      });
     });
     if (this.storage) {
       await Promise.allSettled([
@@ -746,6 +754,8 @@ export class MediaService {
       });
       await writeCatalogOutbox(tx, 'media_asset', 'media.updated', id, {
         id,
+        ownerType: row.ownerType,
+        ownerId: row.ownerId,
         taggedAxis: optionTypeId,
       });
     });
@@ -787,6 +797,8 @@ export class MediaService {
       if (count === 0) throw new AppError('NOT_FOUND', 404, { detail: 'tag not found' });
       await writeCatalogOutbox(tx, 'media_asset', 'media.updated', id, {
         id,
+        ownerType: row.ownerType,
+        ownerId: row.ownerId,
         untaggedAxis: optionTypeId,
       });
     });

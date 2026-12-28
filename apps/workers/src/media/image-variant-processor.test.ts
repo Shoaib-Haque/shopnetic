@@ -71,6 +71,7 @@ describe('processImageVariantJob', () => {
         ownerType: true,
         ownerId: true,
         isCutout: true,
+        variants: true,
         fileKey: true,
         cutoutFileKey: true,
       },
@@ -215,7 +216,8 @@ describe('processImageVariantJob', () => {
       readBuffer: vi.fn().mockResolvedValue(photo),
       saveFile: vi.fn().mockResolvedValue(true),
     };
-    const row = { ownerType: 'product', ownerId: 'prod_1', isCutout: null as boolean | null };
+    const row: { ownerType: string; ownerId: string; isCutout: boolean | null; variants: unknown } =
+      { ownerType: 'product', ownerId: 'prod_1', isCutout: null, variants: null };
     const update = vi.fn().mockResolvedValue({});
     const prisma = { mediaAsset: { findUnique: vi.fn(async () => row), update } };
     const refresh = vi.fn().mockRejectedValue(new Error('queue down'));
@@ -226,9 +228,14 @@ describe('processImageVariantJob', () => {
     expect(update.mock.calls[0]?.[0].data.isCutout).toBe(false);
     expect(refresh).toHaveBeenCalledWith('prod_1');
 
-    // Judged the same before: nothing changes for search.
+    // Judged the same before, but tiles have no small copies of it yet (SR-T29).
     row.isCutout = false;
     await run(job);
-    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledTimes(2);
+
+    // Nothing new for search.
+    row.variants = update.mock.calls[0]?.[0].data.variants;
+    await run(job);
+    expect(refresh).toHaveBeenCalledTimes(2);
   }, 15000);
 });
