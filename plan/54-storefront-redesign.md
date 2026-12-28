@@ -630,3 +630,6 @@ is built. The staff field for a department's colour (SR-T3) is built. SR-P12 (se
   forms, size grid too wide, review, report and dispute forms without side padding, a stray "0" behind each review's
   stars, 500 for a malformed product id. Open: demo photos are web addresses, so `media:backfill-cutout` skips them;
   Firefox, Safari and speed.
+- 2026-12-28 — Second round on review: the five fixes above pass on desktop and phone; seller tile follows the category
+  (mouse and keyboard); wishlist, options sheet and "load more" checked with slow, failing and offline requests. Fixed:
+  the options sheet had no offline message of its own. Speed is still open: it needs a production build.

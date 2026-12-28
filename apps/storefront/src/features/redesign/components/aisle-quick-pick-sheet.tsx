@@ -39,7 +39,7 @@ export function AisleQuickPickSheet({
   const [product, setProduct] = useState<StorefrontProductDetail | null>(null);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'loadFailed' | 'offline' | null>(null);
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
 
@@ -47,18 +47,18 @@ export function AisleQuickPickSheet({
     if (!open) return;
     const ctrl = new AbortController();
     setLoading(true);
-    setError(false);
+    setError(null);
     setAdded(false);
 
     fetch(`/api/catalog/products/${encodeURIComponent(slug)}`, { signal: ctrl.signal })
       .then(async (res) => {
         if (!res.ok) {
-          setError(true);
+          setError('loadFailed');
           return;
         }
         const json = (await res.json()) as { data?: StorefrontProductDetail };
         if (!json.data) {
-          setError(true);
+          setError('loadFailed');
           return;
         }
         setProduct(json.data);
@@ -67,7 +67,7 @@ export function AisleQuickPickSheet({
         setSelectedVariantId(firstInStock?.id ?? null);
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) setError(true);
+        if (!ctrl.signal.aborted) setError(navigator.onLine ? 'loadFailed' : 'offline');
       })
       .finally(() => {
         if (!ctrl.signal.aborted) setLoading(false);
@@ -125,7 +125,9 @@ export function AisleQuickPickSheet({
           </div>
         ) : error || !product ? (
           <div className="grid gap-3 py-6 text-center">
-            <p className="text-sm text-[var(--soft)]">{t('loadFailed')}</p>
+            <p role="alert" className="text-sm text-[var(--soft)]">
+              {t(error ?? 'loadFailed')}
+            </p>
             <Link href={`/${locale}/p/${slug}`} className="aisle-btn">
               {t('openProduct')}
             </Link>
