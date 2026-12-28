@@ -190,6 +190,7 @@ export async function ListingResults({
   const token =
     scope.kind === 'category'
       ? resolveAisleColor({
+          colorToken: scope.chain[0]?.colorToken,
           categoryPath: scope.chain.map((c) => c.slug),
         })
       : undefined;
@@ -449,7 +450,9 @@ function buildDepartments({
       count: counts.get(c.slug) ?? 0,
       ...(colored
         ? {
-            colorClass: aisleClassName(resolveAisleColor({ categoryPath: [c.slug] })),
+            colorClass: aisleClassName(
+              resolveAisleColor({ colorToken: c.colorToken, slug: c.slug }),
+            ),
           }
         : {}),
     })),

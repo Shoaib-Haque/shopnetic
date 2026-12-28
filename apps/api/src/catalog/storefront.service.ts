@@ -1,12 +1,14 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
   activeSalePriceMinor,
+  aisleColorTokenSchema,
   listedPriceMinor,
   localizedTextSchema,
   SHOP_PAGE_SIZE,
   mediaVariantsSchema,
   productDescriptionValueSchema,
   resolveMediaVariantsUrls,
+  type AisleColorTokenDto,
   type StorefrontProductDetail,
   type StorefrontProductOption,
   type StorefrontSellerProfile,
@@ -125,6 +127,7 @@ export class StorefrontService {
       parentId: string | null;
       path: string | null;
       position: number;
+      colorToken: AisleColorTokenDto | null;
     }>
   > {
     const rows = await this.prisma.$queryRawUnsafe<
@@ -135,9 +138,10 @@ export class StorefrontService {
         parent_id: string | null;
         path: string | null;
         position: number;
+        color_token: string | null;
       }>
     >(
-      `SELECT id, slug, name_i18n, parent_id, path::text AS path, position
+      `SELECT id, slug, name_i18n, parent_id, path::text AS path, position, color_token
        FROM catalog.category
        WHERE deleted_at IS NULL AND is_active = true
        ORDER BY position ASC`,
@@ -150,6 +154,7 @@ export class StorefrontService {
       parentId: r.parent_id,
       path: r.path,
       position: r.position,
+      colorToken: aisleColorTokenSchema.safeParse(r.color_token).data ?? null,
     }));
   }
 
@@ -344,14 +349,15 @@ export class StorefrontService {
 
     // Category Path & changed-mind returnability resolution (plan/47 RT-T4)
     let categoryPathSegments: string[] = [product.category.slug];
+    let departmentColor: string | null = null;
     let categoryReturnableChain: CategoryReturnableNode[] = [
       { changedMindReturnable: product.category.changedMindReturnable ?? null },
     ];
     try {
       const catRows = await this.prisma.$queryRawUnsafe<
-        { slug: string; changed_mind_returnable: boolean | null }[]
+        { slug: string; changed_mind_returnable: boolean | null; color_token: string | null }[]
       >(
-        `SELECT c.slug, c.changed_mind_returnable
+        `SELECT c.slug, c.changed_mind_returnable, c.color_token
          FROM catalog.category c, catalog.category target
          WHERE target.id = $1::uuid
            AND target.path IS NOT NULL
@@ -362,6 +368,7 @@ export class StorefrontService {
       );
       if (catRows.length > 0) {
         categoryPathSegments = catRows.map((r) => r.slug);
+        departmentColor = catRows[0]?.color_token ?? null;
         categoryReturnableChain = catRows.map((r) => ({
           changedMindReturnable: r.changed_mind_returnable,
         }));
@@ -500,6 +507,7 @@ export class StorefrontService {
       categoryName: (product.category.nameI18n as LocalizedText) || { en: product.category.slug },
       categorySlug: product.category.slug,
       categoryPath: categoryPathSegments,
+      categoryColorToken: aisleColorTokenSchema.safeParse(departmentColor).data ?? null,
       brandId: product.brand?.id ?? null,
       brandName: product.brand?.name ?? null,
       brandSlug: product.brand?.slug ?? null,

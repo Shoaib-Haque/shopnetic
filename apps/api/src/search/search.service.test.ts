@@ -93,6 +93,7 @@ describe('SearchService', () => {
           brandName: 'Nike',
           categoryName: 'T-Shirts',
           categoryPath: ['fashion', 'mens-clothing', 't-shirts'],
+          categoryColorToken: 'sport',
           primaryImageUrl: null,
           buyBoxPriceMinor: 1535,
           buyBoxCurrency: 'USD',
@@ -109,6 +110,7 @@ describe('SearchService', () => {
     const args = mockSearch.mock.calls[0];
     expect(args?.[0]).toBe('tee');
     expect(args?.[1]).toMatchObject({ distinct: 'productId', facets: ['categoryPath'] });
+    expect(args?.[1].attributesToRetrieve).toContain('categoryColorToken');
     expect(args?.[1].filter).toBe('isActive = true AND categoryPath = "fashion"');
     expect(res.products).toEqual([
       {
@@ -119,6 +121,7 @@ describe('SearchService', () => {
         priceMinor: 1535,
         currency: 'USD',
         categoryPath: ['fashion', 'mens-clothing', 't-shirts'],
+        colorToken: 'sport',
       },
     ]);
     expect(res.categories).toEqual([
@@ -127,6 +130,7 @@ describe('SearchService', () => {
         path: ['fashion', 'mens-clothing', 't-shirts'],
         name: 'T-Shirts',
         count: 3,
+        colorToken: 'sport',
       },
     ]);
     expect(res.suggestions).toEqual([{ text: 'Classic Cotton Tee', highlight: [[15, 18]] }]);

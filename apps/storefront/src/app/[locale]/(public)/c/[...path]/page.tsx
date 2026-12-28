@@ -149,6 +149,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           title={name}
           crumbs={crumbs}
           token={resolveAisleColor({
+            colorToken: chain[0]?.colorToken,
             categoryPath: chain.map((c) => c.slug),
           })}
           slim={chain.length > 1}

@@ -265,6 +265,7 @@ export class SearchService {
           'brandName',
           'categoryName',
           'categoryPath',
+          'categoryColorToken',
           'primaryImageUrl',
           'buyBoxPriceMinor',
           'buyBoxCurrency',
@@ -434,7 +435,8 @@ type SuggestHit = Pick<
   | 'buyBoxPriceMinor'
   | 'buyBoxCurrency'
   | 'priceRangeMinor'
->;
+> &
+  Partial<Pick<SearchDocument, 'categoryColorToken'>>;
 
 /** Lower-cased alphanumeric words of the query (same idea as the admin token search). */
 export function suggestTokens(q: string): string[] {
@@ -519,6 +521,7 @@ export function buildSuggestResponse(
       path,
       name: hit.categoryName || leaf,
       count: categoryCounts[leaf] ?? 0,
+      colorToken: hit.categoryColorToken ?? null,
     });
   }
   categories.sort((a, b) => b.count - a.count);
@@ -535,6 +538,7 @@ export function buildSuggestResponse(
     priceMinor: hit.buyBoxPriceMinor ?? hit.priceRangeMinor?.min ?? null,
     currency: hit.buyBoxCurrency || 'USD',
     categoryPath: hit.categoryPath ?? [],
+    colorToken: hit.categoryColorToken ?? null,
   }));
 
   return {

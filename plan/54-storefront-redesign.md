@@ -217,7 +217,10 @@ returns on the way up.
   one file with weight and width is about 90 KB (latin). It replaces Inter, so only one font loads.
 - **SR-T3 Department colour.** `catalog.category` has no colour field. Add a nullable one that names
   a palette token, not a free colour, so contrast stays safe. Expand-only migration, admin field,
-  and the colour name in the search document (needs a reindex).
+  and the colour name in the search document (needs a reindex). Built 2026-12-28: staff choose it in the
+  form of a top-level category ("Automatic, from the name" or one of five colours); menu, home panels,
+  department and product pages, search suggestions and the wishlist follow it. The category list is cached
+  for an hour; tiles and suggestions read the search document, so they follow after a reindex.
 - **SR-T4 Add to cart on a tile.** The search document has `buyBoxWinnerOfferId` but no variant
   count, so a tile cannot know if a choice is needed. `40` left quick-add out for this reason. Add
   `variantCount`; with more than one variant the button opens the PDP.
@@ -430,6 +433,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A46 | Review a bought shirt, from the product page and from the order; then a lamp | "How does it fit?" with three answers, optional, a second press takes it back; not asked for the lamp |
 | A47 | Four reviews with a fit answer, then a fifth | Nothing at four; at five the product page shows, for example, "Runs small (3 of 5 buyers)" |
 | A48 | Size tables slow, failing, offline | Skeleton, then a message with Try again; Save shows a spinner and sends once |
+| A49 | Categories: edit a top-level category, choose another department colour; open a sub-category | Menu, home panel, department and product pages take the colour (within an hour, tiles after a reindex); a sub-category has no such field |
 
 ### Group B: Buying
 
@@ -495,7 +499,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in the new style) is built too. SR5b (department colours on cart, checkout and order lines) is built. SRU (seller photos) is built. SR-T11 (home panels filled by staff) is built.
 
 SR-T10 (campaign panel with its own colour and picture) is built. SRS (size tables and fit votes)
-is built. Left to build: the staff field for a department's colour (SR-T3), SR-P12 (seller tile preview). Need the owner: review check, HTML emails (mockup first), SR-Q7 and SR-Q8, SR-T23, SR8, SR9.
+is built. The staff field for a department's colour (SR-T3) is built. Left to build: SR-P12 (seller tile preview). Need the owner: review check, HTML emails (mockup first), SR-Q7 and SR-Q8, SR-T23, SR8, SR9.
 
 ## 12. Change log
 
@@ -609,3 +613,5 @@ is built. Left to build: the staff field for a department's colour (SR-T3), SR-P
 - 2026-12-28 — SRS built: size tables edited by staff, brand's own table first, inches and centimetres; fit
   question in the review form and the result on the product page. The tables fixed in the code are gone; their
   numbers are the "Clothing" and "Shoes" starting points in the staff form. Tests A41 to A48 added.
+- 2026-12-28 — SR-T3 finished: staff field for a department's colour, and every page follows the stored colour
+  (before, only tiles and staff-made panels did). Test A49 added.

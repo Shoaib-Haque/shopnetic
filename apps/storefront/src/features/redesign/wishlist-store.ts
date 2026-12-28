@@ -147,7 +147,10 @@ async function runSync(id: string): Promise<void> {
         priceMinor: it.priceMinor,
         priceFrom: it.priceFrom,
         currency: it.currency,
-        aisle: resolveAisleColor({ categoryPath: it.categoryPath }),
+        aisle: resolveAisleColor({
+          colorToken: it.departmentColorToken,
+          categoryPath: it.categoryPath,
+        }),
         departmentName: it.departmentName ?? null,
         imageIsCutout: it.imageIsCutout ?? null,
         inStock: it.inStock,

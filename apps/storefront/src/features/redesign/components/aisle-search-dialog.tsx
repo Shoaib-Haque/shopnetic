@@ -271,7 +271,7 @@ export function AisleSearchDialog({ locale, scopes }: AisleSearchDialogProps) {
                   data-option
                   href={`/${locale}/c/${c.path.join('/')}`}
                   onClick={remember}
-                  className={`${chip} ${aisleClassName(resolveAisleColor({ categoryPath: c.path }))} bg-[var(--a)] text-[var(--on)]`}
+                  className={`${chip} ${aisleClassName(resolveAisleColor({ colorToken: c.colorToken, categoryPath: c.path }))} bg-[var(--a)] text-[var(--on)]`}
                 >
                   {t('inCategory', { name: c.name })}
                 </Link>
@@ -291,7 +291,7 @@ export function AisleSearchDialog({ locale, scopes }: AisleSearchDialogProps) {
                   key={p.productId}
                   className={
                     p.categoryPath.length > 0
-                      ? `${aisleClassName(resolveAisleColor({ categoryPath: p.categoryPath }))} bg-[var(--a)] text-[var(--on)]`
+                      ? `${aisleClassName(resolveAisleColor({ colorToken: p.colorToken, categoryPath: p.categoryPath }))} bg-[var(--a)] text-[var(--on)]`
                       : 'bg-[var(--mist)]'
                   }
                 >

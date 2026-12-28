@@ -383,4 +383,37 @@ describe('CategoryFormModal — tax code (plan/33 TX-T3)', () => {
       }),
     );
   });
+
+  it('lets staff pick a colour for a top-level category, and go back to automatic (SR-T3)', async () => {
+    const root = cat('root', 'Garden', { colorToken: 'home' });
+    mockedUpdateCategory.mockResolvedValue(root);
+    const mount = (category: Category) =>
+      renderAdmin(
+        <CategoryFormModal
+          open
+          onOpenChange={vi.fn()}
+          mode="edit"
+          category={category}
+          allCategories={[root]}
+          onSaved={vi.fn()}
+        />,
+      );
+    const view = mount(root);
+    const trigger = await screen.findByRole('combobox', { name: 'Department colour' });
+    expect(trigger).toHaveTextContent('Green');
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole('option', { name: 'Automatic, from the name' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(mockedUpdateCategory).toHaveBeenCalledWith('root', {
+        colorToken: null,
+        expectedUpdatedAt: root.updatedAt,
+      }),
+    );
+    view.unmount();
+
+    mount(cat('sub', 'Pots', { parentId: 'root', path: 'root.sub' }));
+    await screen.findByRole('combobox', { name: 'Changed-mind returns' });
+    expect(screen.queryByRole('combobox', { name: 'Department colour' })).not.toBeInTheDocument();
+  });
 });

@@ -45,7 +45,11 @@ export function buildDepartmentMenu(
     .map(
       (root, i): Department => ({
         ...base(root),
-        token: resolveAisleColor({ slug: root.slug, fallbackIndex: i }),
+        token: resolveAisleColor({
+          colorToken: root.colorToken,
+          slug: root.slug,
+          fallbackIndex: i,
+        }),
         imageUrl: images[root.slug] ?? null,
         children: categories
           .filter((c) => c.parentId === root.id)

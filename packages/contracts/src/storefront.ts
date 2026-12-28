@@ -5,6 +5,7 @@ import { productDescriptionDocSchema } from './catalog-description.js';
 import { productKindSchema } from './digital.js';
 import { sellerReplyBucketSchema } from './messaging.js';
 import { storefrontShopPolicySchema } from './shop-policy.js';
+import { aisleColorTokenSchema } from './wishlist.js';
 
 export const storefrontProductOfferSchema = z.object({
   id: z.string().uuid(),
@@ -133,6 +134,8 @@ export const storefrontProductDetailSchema = z.object({
   categoryName: localizedTextSchema,
   categorySlug: z.string(),
   categoryPath: z.array(z.string()).default([]),
+  /** plan/54 SR-T3: colour staff gave the department; null = from its name. */
+  categoryColorToken: aisleColorTokenSchema.nullable().optional(),
   brandId: z.string().uuid().nullable().default(null),
   brandName: z.string().nullable().default(null),
   brandSlug: z.string().nullable().default(null),

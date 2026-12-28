@@ -86,6 +86,9 @@ export async function AisleHomeView({
     departmentNames: new Map(
       categories.map((c) => [c.slug, localized(c.nameI18n, locale, c.slug)]),
     ),
+    departmentColors: new Map(
+      categories.flatMap((c): [string, string][] => (c.colorToken ? [[c.slug, c.colorToken]] : [])),
+    ),
     texts: {
       label: (token) => tDepartment(token),
       headline: (token) => t(`home.panels.${token}.headline`),
@@ -307,7 +310,10 @@ export async function AisleHomeView({
                 </div>
                 <div className="trio">
                   {shop.products.slice(0, 3).map((prod) => {
-                    const token = resolveAisleColor({ categoryPath: prod.categoryPath });
+                    const token = resolveAisleColor({
+                      colorToken: prod.categoryColorToken,
+                      categoryPath: prod.categoryPath,
+                    });
                     return (
                       <Link
                         key={prod.productId}

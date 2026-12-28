@@ -50,6 +50,8 @@ export interface CategoryItem {
   parentId: string | null;
   path: string | null;
   position: number;
+  /** plan/54 SR-T3: colour staff gave a department; null = from its name. */
+  colorToken?: string | null;
 }
 
 export async function fetchCategories(): Promise<CategoryItem[]> {

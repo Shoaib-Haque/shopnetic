@@ -43,7 +43,11 @@ const aisle = (n: number, slug: string, name: string, colorToken: string | null 
 });
 const slots = (value: object) =>
   publicHomeSlotsResponseSchema.parse({ hero: [], rails: [], ...value });
-const build = (value: object | null, products: SearchDocument[] = []) =>
+const build = (
+  value: object | null,
+  products: SearchDocument[] = [],
+  colors: [string, string][] = [],
+) =>
   buildHomePanels({
     locale: 'en',
     slots: value && slots(value),
@@ -53,6 +57,7 @@ const build = (value: object | null, products: SearchDocument[] = []) =>
       ['electronics', 'Electronics'],
       ['fashion', 'Fashion'],
     ]),
+    departmentColors: new Map(colors),
     texts,
   });
 
@@ -70,6 +75,18 @@ describe('home panels (plan/54 SR-T11)', () => {
         '/en/c/fashion',
       ]);
     }
+  });
+
+  it('gives a standard panel the colour staff chose, with its own products and texts', () => {
+    // Fashion and electronics both blue: each still shows its own products.
+    const [, tech, , , fashion] = build(
+      null,
+      [doc(1, 'electronics'), doc(2, 'fashion')],
+      [['fashion', 'tech']],
+    );
+    expect(fashion).toMatchObject({ token: 'tech', headline: texts.headline('style') });
+    expect(fashion?.heroProduct?.slug).toBe('p2');
+    expect(tech?.heroProduct?.slug).toBe('p1');
   });
 
   it('puts staff panels first and fills up with departments that are not among them', () => {

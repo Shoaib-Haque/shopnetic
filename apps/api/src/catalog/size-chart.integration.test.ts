@@ -9,9 +9,11 @@ import {
 import { PrismaClient } from '@shopnetic/db';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
+import { loadApiEnv } from '../config/env.js';
 import { BrandService } from './brand.service.js';
 import { loadFitSummary, loadSizeCharts } from './size-chart-lookup.js';
 import { SizeChartService } from './size-chart.service.js';
+import { StorefrontService } from './storefront.service.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
 const tag = randomUUID().slice(0, 8);
@@ -178,6 +180,33 @@ describe.skipIf(!hasDb)('size tables (plan/54 SR-T22)', () => {
     });
     await expect(vote('huge')).rejects.toThrow('product_review_fit_vote_chk');
     await prisma.productReview.deleteMany({ where: { productId: product.id } });
+    await prisma.product.delete({ where: { id: product.id } });
+  });
+
+  it('puts the tables and the department colour on the product page (SR-T3)', async () => {
+    const page = new StorefrontService(prisma as never, loadApiEnv(), {} as never);
+    const product = await prisma.product.create({
+      data: {
+        slug: `z${tag}-page`,
+        titleI18n: { en: 'Shirt' },
+        categoryId: cat.leaf,
+        status: 'active',
+        currency: 'USD',
+      },
+    });
+    const colors = async () =>
+      new Map((await page.getCategories()).map((c) => [c.id, c.colorToken] as const));
+    expect((await page.getProductBySlug(product.slug)).categoryColorToken).toBeNull();
+    expect((await colors()).get(cat.top)).toBeNull();
+
+    await prisma.category.update({ where: { id: cat.top }, data: { colorToken: 'sport' } });
+    await create();
+    expect(await page.getProductBySlug(product.slug)).toMatchObject({
+      categoryColorToken: 'sport',
+      sizeCharts: [{ title: { en: 'Tops' }, brandName: null, unit: 'in' }],
+      fit: null,
+    });
+    expect((await colors()).get(cat.top)).toBe('sport');
     await prisma.product.delete({ where: { id: product.id } });
   });
 

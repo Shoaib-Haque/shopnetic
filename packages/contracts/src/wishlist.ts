@@ -37,6 +37,8 @@ export const wishlistItemDtoSchema = z.object({
   categoryPath: z.array(z.string()),
   /** Name of the top-level department, written on the tile (plan/54 SR-P4). */
   departmentName: localizedTextSchema.nullable().optional(),
+  /** plan/54 SR-T3: colour staff gave the department; null = from its name. */
+  departmentColorToken: z.string().nullable().optional(),
   /** plan/54 SR-P2: false for a photo with its own background. */
   imageIsCutout: z.boolean().nullable().optional(),
   createdAt: z.string(),

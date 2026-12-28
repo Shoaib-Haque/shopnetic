@@ -112,6 +112,7 @@ export class WishlistService {
           removed: true,
           categoryPath: p ? pathOf(p) : [],
           departmentName: departments.get(row.productId)?.name ?? null,
+          departmentColorToken: departments.get(row.productId)?.colorToken ?? null,
           imageIsCutout: imageMap.get(row.productId)?.isCutout ?? null,
           createdAt: row.createdAt.toISOString(),
         };
@@ -132,6 +133,7 @@ export class WishlistService {
         removed: false,
         categoryPath: pathOf(p),
         departmentName: departments.get(p.id)?.name ?? null,
+        departmentColorToken: departments.get(p.id)?.colorToken ?? null,
         imageIsCutout: imageMap.get(p.id)?.isCutout ?? null,
         createdAt: row.createdAt.toISOString(),
       };

@@ -5,7 +5,13 @@ import { Controller, useForm, type Path, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useTranslations } from 'next-intl';
-import { categoryChain, isReservedSlug, resolveTaxCode, type Category } from '@shopnetic/contracts';
+import {
+  aisleColorTokenSchema,
+  categoryChain,
+  isReservedSlug,
+  resolveTaxCode,
+  type Category,
+} from '@shopnetic/contracts';
 import {
   cn,
   Field,
@@ -54,6 +60,8 @@ const formSchema = z.object({
   taxCode: z.string().nullable(),
   /** 'inherit' = null, 'allowed' = true, 'not_allowed' = false (plan/47 RT-T4). */
   changedMindReturns: z.enum(['inherit', 'allowed', 'not_allowed']),
+  /** null = picked by the storefront from the name (plan/54 SR-T3). Top-level categories only. */
+  colorToken: aisleColorTokenSchema.nullable(),
 });
 type FormValues = z.infer<typeof formSchema>;
 
@@ -70,7 +78,11 @@ const EMPTY: FormValues = {
   requireSizeChart: false,
   taxCode: null,
   changedMindReturns: 'inherit',
+  colorToken: null,
 };
+
+/** A select item cannot have an empty value. */
+const AUTO_COLOUR = 'auto';
 
 /** API error code → the form field it belongs under. */
 const FIELD_FOR_CODE: Record<string, Path<FormValues>> = {
@@ -199,6 +211,7 @@ export function CategoryFormModal({
             : category.changedMindReturnable === false
               ? 'not_allowed'
               : 'inherit',
+        colorToken: category.colorToken ?? null,
       });
     } else {
       reset({ ...EMPTY, parentId: initialParentId ?? '' });
@@ -268,6 +281,7 @@ export function CategoryFormModal({
           ...(v.changedMindReturns !== 'inherit'
             ? { changedMindReturnable: v.changedMindReturns === 'allowed' }
             : {}),
+          ...(v.colorToken && !v.parentId ? { colorToken: v.colorToken } : {}),
         });
         onSaved('created', c);
       } else if (category) {
@@ -295,6 +309,7 @@ export function CategoryFormModal({
                   v.changedMindReturns === 'inherit' ? null : v.changedMindReturns === 'allowed',
               }
             : {}),
+          ...(d.colorToken ? { colorToken: v.colorToken } : {}),
           // guard against clobbering another admin's edit made since this form opened
           expectedUpdatedAt: category.updatedAt,
         });
@@ -596,6 +611,40 @@ export function CategoryFormModal({
           )}
         />
       </Field>
+
+      {!parentIdValue && (
+        <Field
+          label={t('categories.form.color')}
+          htmlFor="cat-color"
+          hint={t('categories.form.colorHint')}
+        >
+          <Controller
+            control={control}
+            name="colorToken"
+            render={({ field }) => (
+              <Select
+                value={field.value ?? AUTO_COLOUR}
+                onValueChange={(v) =>
+                  field.onChange(aisleColorTokenSchema.safeParse(v).data ?? null)
+                }
+                disabled={readOnly}
+              >
+                <SelectTrigger id="cat-color">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={AUTO_COLOUR}>{t('categories.form.colors.auto')}</SelectItem>
+                  {aisleColorTokenSchema.options.map((token) => (
+                    <SelectItem key={token} value={token}>
+                      {t(`categories.form.colors.${token}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+        </Field>
+      )}
 
       <div className="border-t border-border/80 pt-3 space-y-3">
         <div>

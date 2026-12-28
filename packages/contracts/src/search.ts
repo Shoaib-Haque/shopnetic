@@ -255,6 +255,8 @@ export const searchSuggestCategorySchema = z.object({
   path: z.array(z.string()).min(1),
   name: z.string(),
   count: z.number().int().nonnegative(),
+  /** plan/54 SR-T3: colour staff gave the department; null = from its name. */
+  colorToken: z.string().nullable().optional(),
 });
 export type SearchSuggestCategory = z.infer<typeof searchSuggestCategorySchema>;
 
@@ -268,6 +270,8 @@ export const searchSuggestProductSchema = z.object({
   currency: z.string(),
   /** Root → leaf slugs; gives the tile its department colour (plan/54 SR-P3). */
   categoryPath: z.array(z.string()).default([]),
+  /** plan/54 SR-T3: colour staff gave the department; null = from its name. */
+  colorToken: z.string().nullable().optional(),
 });
 export type SearchSuggestProduct = z.infer<typeof searchSuggestProductSchema>;
 

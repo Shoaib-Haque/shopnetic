@@ -45,7 +45,11 @@ export default async function DepartmentsPage({ params }: { params: Promise<{ lo
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
         {roots.map((root, idx) => {
-          const token = resolveAisleColor({ slug: root.slug, fallbackIndex: idx });
+          const token = resolveAisleColor({
+            colorToken: root.colorToken,
+            slug: root.slug,
+            fallbackIndex: idx,
+          });
           const children = (byParent.get(root.id) ?? []).sort((a, b) => a.position - b.position);
           const rootName = localized(root.nameI18n, locale, root.slug);
           return (

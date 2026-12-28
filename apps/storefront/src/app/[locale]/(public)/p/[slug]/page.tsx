@@ -172,7 +172,10 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
   const isDigital = product.kind === 'digital_file' || product.kind === 'digital_key';
   const aisles = await isAislesEnabled();
   if (aisles) {
-    const aisleToken = resolveAisleColor({ categoryPath: product.categoryPath });
+    const aisleToken = resolveAisleColor({
+      colorToken: product.categoryColorToken,
+      categoryPath: product.categoryPath,
+    });
     const primaryImg = firstImageUrl(product, variant) ?? null;
 
     return (

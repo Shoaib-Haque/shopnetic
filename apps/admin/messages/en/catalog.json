@@ -163,6 +163,16 @@
         "requireSizeChartHint": "Products must have at least one image designated as Size Chart before activation.",
         "maxVideoDuration": "Maximum Video Duration (seconds)",
         "taxCode": "Tax code",
+        "color": "Department colour",
+        "colorHint": "Background of this department's panels, tiles and product photos in the new storefront design. Use each colour once: side by side, two of the same look like one. Search results follow after the next search reindex.",
+        "colors": {
+          "auto": "Automatic, from the name",
+          "kitchen": "Yellow",
+          "home": "Green",
+          "tech": "Blue",
+          "sport": "Orange",
+          "style": "Pink"
+        },
         "changedMindReturns": "Changed-mind returns",
         "changedMindInherit": "Inherit ({inherited})",
         "changedMindAllowed": "Allowed",
