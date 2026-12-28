@@ -742,7 +742,17 @@ describe('redesign document fields (REPORT N1)', () => {
       buybox: { findUnique: vi.fn().mockResolvedValue(null) },
       mediaAsset: {
         findMany: vi.fn().mockResolvedValue([
-          { id: 'm1', fileKey: 'products/tee-1.webp', isCutout: false, tags: [] },
+          {
+            id: 'm1',
+            fileKey: 'products/tee-1.webp',
+            isCutout: false,
+            tags: [],
+            variants: {
+              '320': {
+                webp: { key: 'products/tee-1-w320.webp', url: '', width: 320, format: 'webp' },
+              },
+            },
+          },
           { id: 'm2', fileKey: 'products/tee-2.webp', tags: [] },
         ]),
       },
@@ -764,6 +774,10 @@ describe('redesign document fields (REPORT N1)', () => {
     });
     expect(doc?.primaryImageUrl).toBe('https://cdn.shopnetic.test/uploads/products/tee-1.webp');
     expect(doc?.secondaryImageUrl).toBe('https://cdn.shopnetic.test/uploads/products/tee-2.webp');
+    expect(doc?.primaryImageSrcSet).toBe(
+      'https://cdn.shopnetic.test/uploads/products/tee-1-w320.webp 320w',
+    );
+    expect(doc?.secondaryImageSrcSet).toBeNull();
     expect(doc?.swatchHexes).toEqual(['#111111', '#ff0000']);
     expect(doc?.variantCount).toBe(3);
     expect(doc?.categoryColorToken).toBe('style');

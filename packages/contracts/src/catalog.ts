@@ -1093,6 +1093,24 @@ export function buildResponsiveSrcSet(
   return parts.join(', ');
 }
 
+/** Widest small copy a tile, panel or list asks for; larger ones are for the product page. */
+const TILE_IMAGE_MAX_WIDTH = 800;
+
+/**
+ * The small copies of a photo as one `srcset`, for places that only get a photo's address, such as
+ * the search data (plan/54 SR-T29). WebP only: every browser we support shows it, and a second
+ * format would double the text. Null for a photo without copies.
+ */
+export function buildTileSrcSet(
+  variants: MediaVariants | null | undefined,
+  publicBaseUrl?: string,
+): string | null {
+  const small = Object.fromEntries(
+    Object.entries(variants ?? {}).filter(([width]) => Number(width) <= TILE_IMAGE_MAX_WIDTH),
+  );
+  return buildResponsiveSrcSet(small, 'webp', publicBaseUrl) || null;
+}
+
 export function getResponsiveImageSources(
   asset: Pick<MediaAsset, 'fileKey' | 'url' | 'variants'>,
   publicBaseUrl?: string,

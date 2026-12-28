@@ -1,6 +1,8 @@
 import { loadListedCampaignPrices, type PrismaClient } from '@shopnetic/db';
 import {
   activeSalePriceMinor,
+  buildTileSrcSet,
+  mediaVariantsSchema,
   effectivePriceMinor,
   listedPriceMinor,
   docToPlainText,
@@ -213,6 +215,11 @@ export async function buildSearchDocumentForVariant(
     resolveMediaUrl(fileKey, options.storagePublicBaseUrl) || null;
   const primaryImageUrl = resolveUrl(media?.fileKey);
   const secondaryImageUrl = resolveUrl(secondaryMedia?.fileKey);
+  const srcSetOf = (asset: typeof media): string | null =>
+    buildTileSrcSet(
+      mediaVariantsSchema.safeParse(asset?.variants).data,
+      options.storagePublicBaseUrl,
+    );
 
   // Active variant count + deduplicated colour swatch hexes (plan/54 SR-T4, SR-T20)
   const siblingVariants = await prisma.variant.findMany({
@@ -311,8 +318,10 @@ export async function buildSearchDocumentForVariant(
       max: maxPrice,
     },
     primaryImageUrl,
+    primaryImageSrcSet: srcSetOf(media),
     primaryImageIsCutout: media?.isCutout ?? null,
     secondaryImageUrl,
+    secondaryImageSrcSet: srcSetOf(secondaryMedia),
     swatchHexes,
     variantCount,
     categoryColorToken,

@@ -58,6 +58,8 @@ export const searchDocumentSchema = z.object({
     max: z.number().int().nonnegative(),
   }),
   primaryImageUrl: z.string().nullable().default(null),
+  /** plan/54 SR-T29: its small copies as a `srcset`; null or missing when it has none. */
+  primaryImageSrcSet: z.string().nullable().optional(),
   /**
    * plan/54 SR-P2: false for a photo with its own background, which tiles show edge to edge.
    * Null or missing until the picture was looked at.
@@ -65,6 +67,7 @@ export const searchDocumentSchema = z.object({
   primaryImageIsCutout: z.boolean().nullable().optional(),
   /** plan/54 SR-T20: secondary photo URL loaded only on tile hover/swipe. */
   secondaryImageUrl: z.string().nullable().default(null),
+  secondaryImageSrcSet: z.string().nullable().optional(),
   /** plan/54 SR-T20: deduplicated colour swatch hex values across variants (max 8). */
   swatchHexes: z.array(z.string()).default([]),
   /** plan/54 SR-T4: total active variant count so tiles know when to open Quick-Pick vs direct add. */

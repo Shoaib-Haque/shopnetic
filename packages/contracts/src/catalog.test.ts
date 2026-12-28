@@ -15,6 +15,7 @@ import {
   RESPONSIVE_IMAGE_WIDTHS,
   RESPONSIVE_IMAGE_FORMATS,
   buildResponsiveSrcSet,
+  buildTileSrcSet,
   getResponsiveImageSources,
   resolveMediaVariantsUrls,
   resolveStreamingManifestsUrls,
@@ -488,6 +489,17 @@ describe('catalog media contracts', () => {
         jpeg: { key: 'product/p1/variants/img-w800.jpg', width: 800, format: 'jpeg' },
       },
     };
+
+    it('buildTileSrcSet keeps the copies up to 800 px, or gives null (SR-T29)', () => {
+      const file = (w: number) => ({
+        webp: { key: `p/a-w${w}.webp`, url: '', width: w, format: 'webp' as const },
+      });
+      expect(
+        buildTileSrcSet({ '320': file(320), '800': file(800), '1200': file(1200) }, 'https://c.io'),
+      ).toBe('https://c.io/p/a-w320.webp 320w, https://c.io/p/a-w800.webp 800w');
+      expect(buildTileSrcSet(null)).toBeNull();
+      expect(buildTileSrcSet({ '1200': file(1200) })).toBeNull();
+    });
 
     it('buildResponsiveSrcSet formats srcSet in ascending width order', () => {
       const srcSet = buildResponsiveSrcSet(sampleVariants, 'webp', 'https://cdn.shopnetic.com');
