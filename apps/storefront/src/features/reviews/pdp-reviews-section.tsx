@@ -23,6 +23,7 @@ import {
   Button,
   Modal,
   ModalContent,
+  ModalTitle,
   RatingStars,
   SectionHeader,
   Skeleton,
@@ -393,7 +394,7 @@ export function PdpReviewsSection({ productId, locale }: PdpReviewsSectionProps)
                             key={m.id}
                             type="button"
                             onClick={() => setLightboxUrl(m.url)}
-                            aria-label="Open review photo viewer"
+                            aria-label={t('openPhoto')}
                             className="h-16 w-16 overflow-hidden rounded-control border border-border bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                           >
                             <img src={m.url} alt="" className="h-full w-full object-cover" />
@@ -478,6 +479,7 @@ function UnifiedReviewPhotoLightbox({
   activeUrl: string | null;
   onChangeUrl: (url: string | null) => void;
 }) {
+  const t = useTranslations('reviews');
   const allPhotos = useMemo(
     () =>
       items.flatMap((r) =>
@@ -486,11 +488,11 @@ function UnifiedReviewPhotoLightbox({
           .map((m) => ({
             id: m.id,
             url: m.url,
-            author: r.authorLabel || 'Verified buyer',
+            author: r.authorLabel || t('verifiedBuyer'),
             rating: r.rating,
           })),
       ),
-    [items],
+    [items, t],
   );
 
   const activeIdx = activeUrl ? allPhotos.findIndex((p) => p.url === activeUrl) : -1;
@@ -523,7 +525,8 @@ function UnifiedReviewPhotoLightbox({
 
   return (
     <Modal open={Boolean(activeUrl)} onOpenChange={(v: boolean) => !v && onChangeUrl(null)}>
-      <ModalContent className="max-w-3xl p-4">
+      <ModalContent className="max-w-3xl p-4" aria-describedby={undefined}>
+        <ModalTitle className="sr-only">{t('photoViewer')}</ModalTitle>
         {activeUrl ? (
           <div className="flex flex-col gap-3">
             <div className="relative flex items-center justify-center">
@@ -531,7 +534,7 @@ function UnifiedReviewPhotoLightbox({
                 <button
                   type="button"
                   onClick={() => go(-1)}
-                  aria-label="Previous review photo"
+                  aria-label={t('previousPhoto')}
                   className="absolute left-2 z-10 grid size-10 place-items-center rounded-full bg-background/90 text-foreground shadow hover:bg-background"
                 >
                   <ChevronLeft className="size-5" aria-hidden="true" />
@@ -546,7 +549,7 @@ function UnifiedReviewPhotoLightbox({
                 <button
                   type="button"
                   onClick={() => go(1)}
-                  aria-label="Next review photo"
+                  aria-label={t('nextPhoto')}
                   className="absolute right-2 z-10 grid size-10 place-items-center rounded-full bg-background/90 text-foreground shadow hover:bg-background"
                 >
                   <ChevronRight className="size-5" aria-hidden="true" />

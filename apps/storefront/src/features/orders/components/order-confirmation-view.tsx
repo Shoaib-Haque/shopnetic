@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { AlertCircle } from 'lucide-react';
 import { formatMoney, type OrderDetailView } from '@shopnetic/contracts';
-import { Button, ResponsiveImage, Skeleton } from '@shopnetic/ui';
+import { Button, ResponsiveImage, Skeleton, cn } from '@shopnetic/ui';
 import { SuccessCheckBurst, FadeIn } from '@shopnetic/ui/motion';
 import { Container } from '@/components/layout/container';
 import { OrderWalletRows, PaymentMethodLabel } from './order-wallet-rows';
@@ -18,9 +18,12 @@ import { LineDepartment } from '@/features/redesign/components/line-department';
 export function OrderConfirmationView({
   locale,
   orderNumber,
+  aisles = false,
 }: {
   locale: string;
   orderNumber: string;
+  /** The redesign (plan/54): the thank-you is a colour band. */
+  aisles?: boolean;
 }) {
   const t = useTranslations('orders.confirmation');
   const tDetail = useTranslations('orders.detail');
@@ -161,32 +164,52 @@ export function OrderConfirmationView({
   }).format(new Date(order.placedAt));
 
   return (
-    <main className="py-8 sm:py-12 min-h-[calc(100vh-140px)]">
+    <main className={cn('min-h-[calc(100vh-140px)]', aisles ? 'pb-12' : 'py-8 sm:py-12')}>
+      {/* Only once the order is found: never "thank you" above an error (plan/54 L20). */}
+      {aisles ? (
+        <section className="a-home mb-10 flex flex-wrap items-center gap-x-10 gap-y-6 bg-[var(--a)] px-[var(--gut)] py-14 text-[var(--on)]">
+          <SuccessCheckBurst size={88} />
+          <div className="min-w-0">
+            <h1 className="aisle-heading max-w-[16ch] text-[clamp(2.4rem,6vw,5rem)]">
+              {t('heading')}
+            </h1>
+            <p className="mt-3 break-words text-base">
+              {buyerEmail ? t('subheading', { email: buyerEmail }) : t('subheadingPlaced')}
+            </p>
+            <p className="mt-3 font-semibold tabular-nums">
+              {t('orderNumber', { orderNumber: order.orderNumber })} &middot;{' '}
+              {t('placedAt', { date: placedDate })}
+            </p>
+          </div>
+        </section>
+      ) : null}
       <Container className="max-w-4xl space-y-8">
         <FadeIn className="space-y-8">
           {/* Success Header with Motion Burst */}
-          <div className="rounded-card bg-surface p-6 sm:p-8 text-center space-y-4 shadow-1">
-            <div className="flex justify-center">
-              <SuccessCheckBurst size={64} />
-            </div>
+          {aisles ? null : (
+            <div className="rounded-card bg-surface p-6 sm:p-8 text-center space-y-4 shadow-1">
+              <div className="flex justify-center">
+                <SuccessCheckBurst size={64} />
+              </div>
 
-            <div className="space-y-1">
-              <h1 className="text-h1 text-foreground">{t('heading')}</h1>
-              <p className="text-body-sm text-muted-foreground">
-                {buyerEmail ? t('subheading', { email: buyerEmail }) : t('subheadingPlaced')}
-              </p>
-            </div>
+              <div className="space-y-1">
+                <h1 className="text-h1 text-foreground">{t('heading')}</h1>
+                <p className="text-body-sm text-muted-foreground">
+                  {buyerEmail ? t('subheading', { email: buyerEmail }) : t('subheadingPlaced')}
+                </p>
+              </div>
 
-            {/* Order number in text-h2, tabular (plan/40 section 5.6). */}
-            <div className="flex flex-col items-center gap-1 border-t border-border pt-4">
-              <p className="text-h2 tabular-nums text-foreground">
-                {t('orderNumber', { orderNumber: order.orderNumber })}
-              </p>
-              <p className="text-body-sm text-muted-foreground">
-                {t('placedAt', { date: placedDate })}
-              </p>
+              {/* Order number in text-h2, tabular (plan/40 section 5.6). */}
+              <div className="flex flex-col items-center gap-1 border-t border-border pt-4">
+                <p className="text-h2 tabular-nums text-foreground">
+                  {t('orderNumber', { orderNumber: order.orderNumber })}
+                </p>
+                <p className="text-body-sm text-muted-foreground">
+                  {t('placedAt', { date: placedDate })}
+                </p>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Action Links */}
           <div className="flex flex-wrap items-center justify-center gap-3">

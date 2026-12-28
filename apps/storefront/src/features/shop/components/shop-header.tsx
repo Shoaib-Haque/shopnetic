@@ -2,7 +2,7 @@ import Form from 'next/form';
 import { getTranslations } from 'next-intl/server';
 import { BadgeCheck, CalendarDays, MapPin, Search } from 'lucide-react';
 import type { StorefrontSellerProfile } from '@shopnetic/contracts';
-import { Monogram } from '@shopnetic/ui';
+import { Monogram, cn } from '@shopnetic/ui';
 import { SellerRating, formatSellerRatingAvg } from './seller-rating';
 import { MessageSellerButton } from '@/features/messaging/message-seller-button';
 
@@ -12,6 +12,8 @@ interface ShopHeaderProps {
   basePath: string;
   /** Current in-store query, kept in the box after searching. */
   q: string | undefined;
+  /** The redesign (plan/54): colour band and large name. */
+  aisles?: boolean;
 }
 
 function countryName(code: string, locale: string): string {
@@ -26,7 +28,7 @@ function countryName(code: string, locale: string): string {
  * Store header band (plan/40 section 5.8): banner, identity, trust facts and
  * an in-store search box (GET form, works without JS).
  */
-export async function ShopHeader({ shop, locale, basePath, q }: ShopHeaderProps) {
+export async function ShopHeader({ shop, locale, basePath, q, aisles = false }: ShopHeaderProps) {
   const t = await getTranslations('catalog.seller');
   const since = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(
     new Date(shop.createdAt),
@@ -37,7 +39,10 @@ export async function ShopHeader({ shop, locale, basePath, q }: ShopHeaderProps)
     <header className="overflow-hidden rounded-card bg-surface shadow-1">
       <div
         aria-hidden="true"
-        className="h-24 bg-band bg-cover bg-center sm:h-32"
+        className={cn(
+          'h-24 bg-cover bg-center sm:h-32',
+          aisles ? 'a-tech bg-[var(--a)]' : 'bg-band',
+        )}
         style={shop.bannerUrl ? { backgroundImage: `url("${shop.bannerUrl}")` } : undefined}
       />
       <div className="flex flex-col gap-4 px-4 pb-4 sm:flex-row sm:items-end sm:justify-between sm:px-6 sm:pb-5">
@@ -54,7 +59,12 @@ export async function ShopHeader({ shop, locale, basePath, q }: ShopHeaderProps)
             )}
           </div>
           <div className="flex min-w-0 flex-col gap-1 pt-2">
-            <h1 className="flex flex-wrap items-center gap-2 text-h1 text-foreground">
+            <h1
+              className={cn(
+                'flex flex-wrap items-center gap-2 text-foreground',
+                aisles ? 'aisle-heading text-[clamp(1.8rem,4vw,3.2rem)]' : 'text-h1',
+              )}
+            >
               {shop.storeName}
               {shop.isVerified && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-success-muted px-2 py-0.5 text-caption text-success">

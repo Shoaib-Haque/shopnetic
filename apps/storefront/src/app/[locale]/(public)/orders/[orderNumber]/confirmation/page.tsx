@@ -24,22 +24,5 @@ export default async function OrderConfirmationPage({ params }: Props) {
   setRequestLocale(locale);
   const aisles = await isAislesEnabled();
 
-  if (aisles) {
-    return (
-      <main>
-        <section className="a-home bg-[var(--a)] px-[var(--gut)] py-14 text-[var(--on)]">
-          <p className="text-xs font-bold uppercase tracking-[0.06em] opacity-80">
-            Order confirmed
-          </p>
-          <h1 className="aisle-heading mt-3 max-w-[14ch] text-[clamp(2.6rem,6vw,5.2rem)]">
-            Thank you for your order
-          </h1>
-          <p className="mt-3 text-base font-semibold tabular-nums">Order #{orderNumber}</p>
-        </section>
-        <OrderConfirmationView locale={locale} orderNumber={orderNumber} />
-      </main>
-    );
-  }
-
-  return <OrderConfirmationView locale={locale} orderNumber={orderNumber} />;
+  return <OrderConfirmationView locale={locale} orderNumber={orderNumber} aisles={aisles} />;
 }

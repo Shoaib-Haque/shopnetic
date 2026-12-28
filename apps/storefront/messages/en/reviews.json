@@ -1,6 +1,11 @@
 {
   "reviews": {
     "sectionTitle": "Customer reviews",
+    "photoViewer": "Review photos",
+    "openPhoto": "Open review photo viewer",
+    "previousPhoto": "Previous review photo",
+    "nextPhoto": "Next review photo",
+    "verifiedBuyer": "Verified buyer",
     "writeReview": "Write a product review",
     "editReview": "Edit your existing review",
     "averageOutOf": "{avg} out of 5",
