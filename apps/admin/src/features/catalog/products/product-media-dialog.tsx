@@ -35,6 +35,7 @@ import {
 import { ImageMagnifier } from './image-magnifier';
 import { OptionValueCombobox } from './option-value-combobox';
 import { BulkMediaUploadModal } from './bulk-media-upload-modal';
+import { MediaBackgroundControl } from './media-background-control';
 import { SmallPhotoNote, type PhotoSize } from './small-photo-note';
 import {
   deriveProductCoverMedia,
@@ -2548,6 +2549,10 @@ export function ProductMediaDialog({
     }
   };
 
+  const handleBackgroundChanged = (changed: MediaAsset) => {
+    setMediaAssets((prev) => prev.map((m) => (m.id === changed.id ? changed : m)));
+  };
+
   // ── Save / Update Handler (in-place state update without full-list reload) ─────
 
   const startVariantPolling = useCallback(
@@ -3491,6 +3496,11 @@ export function ProductMediaDialog({
                           {asset.kind === 'image' && (
                             <SmallPhotoNote width={asset.width} height={asset.height} />
                           )}
+                          <MediaBackgroundControl
+                            asset={asset}
+                            disabled={isReadOnly}
+                            onChanged={handleBackgroundChanged}
+                          />
                         </div>
 
                         {/* Variant Tagging Section */}

@@ -1,4 +1,5 @@
 import { isStorefrontRedesignOn } from '@/config/redesign';
+import { serverEnv } from '@/config/server-env';
 import { redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { cookies } from 'next/headers';
@@ -100,6 +101,7 @@ export default async function OffersPage({ params, searchParams }: OffersPagePro
         locale={locale}
         digitalAllowed={Boolean(seller.digitalAllowedAt)}
         tilePreview={await isStorefrontRedesignOn()}
+        removesBackground={serverEnv.PHOTO_BACKGROUND_REMOVAL === 'true'}
         openDigitalOfferId={openDigitalOfferId}
         defaultHandlingDays={defaultHandlingDays}
       />

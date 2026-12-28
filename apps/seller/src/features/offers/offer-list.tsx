@@ -63,6 +63,8 @@ export interface OfferListProps {
   digitalAllowed?: boolean;
   /** plan/54 SR-P12: show the tile buyers will see; only while the new storefront design is on. */
   tilePreview?: boolean;
+  /** plan/54 SR9: the background of a main photo is removed after it is sent. */
+  removesBackground?: boolean;
   /** `?digital=<offerId>` (from the refused-file notice) opens that offer's files or keys. */
   openDigitalOfferId?: string | undefined;
   /** plan/53 SD-T21: handling time of the shop policy, the default for new offers. */
@@ -96,6 +98,7 @@ export function OfferList({
   onProposeNewProduct,
   digitalAllowed = false,
   tilePreview = false,
+  removesBackground = false,
   openDigitalOfferId,
   defaultHandlingDays,
 }: OfferListProps) {
@@ -779,6 +782,7 @@ export function OfferList({
         onOpenChange={setProposeProductOpen}
         digitalAllowed={digitalAllowed}
         tilePreview={tilePreview}
+        removesBackground={removesBackground}
       />
 
       {/* plan/51: files or keys of a digital offer */}

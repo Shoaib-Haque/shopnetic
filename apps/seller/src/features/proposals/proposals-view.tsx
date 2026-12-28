@@ -5,9 +5,17 @@ import { useLocale, useTranslations } from 'next-intl';
 import type { Product } from '@shopnetic/contracts';
 import { Button, StatusBadge, formatCategoryBreadcrumb, type StatusTone } from '@shopnetic/ui';
 import { FileText, PackagePlus, RotateCcw } from 'lucide-react';
-import { fetchCatalogCategories, type CatalogCategoryOption } from '@/features/offers/api';
+import {
+  fetchCatalogCategories,
+  fetchProposedProducts,
+  type CatalogCategoryOption,
+} from '@/features/offers/api';
 import { ProposeProductModal } from '@/features/offers/propose-product-modal';
 import { LocalTime } from '@/features/orders/local-time';
+import { PhotoBackground } from './photo-background';
+
+const LOOK_EVERY_MS = 5_000;
+const LOOK_FOR_MS = 60_000;
 
 export interface ProposalsViewProps {
   initialProposals: Product[];
@@ -15,6 +23,8 @@ export interface ProposalsViewProps {
   digitalAllowed?: boolean;
   /** plan/54 SR-P12: show the tile buyers will see; only while the new storefront design is on. */
   tilePreview?: boolean;
+  /** plan/54 SR9: the background of a main photo is removed after it is sent. */
+  removesBackground?: boolean;
 }
 
 type ProposalState = 'pending' | 'approved' | 'rejected' | 'draft' | 'archived';
@@ -39,6 +49,7 @@ export function ProposalsView({
   initialProposals,
   digitalAllowed = false,
   tilePreview = false,
+  removesBackground = false,
 }: ProposalsViewProps) {
   const t = useTranslations('proposals');
   const locale = useLocale();
@@ -46,6 +57,8 @@ export function ProposalsView({
   const [categories, setCategories] = useState<CatalogCategoryOption[]>([]);
   const [editing, setEditing] = useState<Product | null>(null);
   const [proposeOpen, setProposeOpen] = useState(false);
+  // A photo just sent has no answer yet; look for one until this time.
+  const [lookUntil, setLookUntil] = useState(0);
 
   useEffect(() => {
     // Names for the category column only; the list still renders if this fails.
@@ -61,6 +74,28 @@ export function ProposalsView({
       return c ? formatCategoryBreadcrumb(c, map) : '—';
     };
   }, [categories]);
+
+  const isWaiting = proposals.some((p) => p.photos?.[0]?.background?.state === 'waiting');
+  useEffect(() => {
+    if (!isWaiting && Date.now() >= lookUntil) return;
+    const timer = setInterval(() => {
+      if (!isWaiting && Date.now() >= lookUntil) {
+        clearInterval(timer);
+        return;
+      }
+      fetchProposedProducts()
+        .then(setProposals)
+        .catch(() => undefined);
+    }, LOOK_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [isWaiting, lookUntil]);
+
+  const proposed = (saved: Product) => {
+    upsert(saved);
+    if (removesBackground && saved.photos?.length) setLookUntil(Date.now() + LOOK_FOR_MS);
+  };
+  const replace = (saved: Product) =>
+    setProposals((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
 
   const upsert = (saved: Product) => {
     setProposals((prev) => {
@@ -120,7 +155,17 @@ export function ProposalsView({
                               className="size-10 shrink-0 rounded border bg-white object-contain"
                             />
                           ) : null}
-                          <span className="line-clamp-2">{p.title['en'] ?? p.slug}</span>
+                          <div className="min-w-0">
+                            <span className="line-clamp-2">{p.title['en'] ?? p.slug}</span>
+                            {p.photos?.[0] ? (
+                              <PhotoBackground
+                                product={p}
+                                photo={p.photos[0]}
+                                canChange={state !== 'approved' && state !== 'archived'}
+                                onChanged={replace}
+                              />
+                            ) : null}
+                          </div>
                         </div>
                       </td>
                       <td className="px-4 py-3.5 text-muted-foreground">
@@ -171,9 +216,10 @@ export function ProposalsView({
       <ProposeProductModal
         open={proposeOpen}
         onOpenChange={setProposeOpen}
-        onProposed={upsert}
+        onProposed={proposed}
         digitalAllowed={digitalAllowed}
         tilePreview={tilePreview}
+        removesBackground={removesBackground}
       />
       <ProposeProductModal
         open={editing !== null}
@@ -182,7 +228,8 @@ export function ProposalsView({
         }}
         product={editing}
         tilePreview={tilePreview}
-        onProposed={upsert}
+        removesBackground={removesBackground}
+        onProposed={proposed}
       />
     </div>
   );

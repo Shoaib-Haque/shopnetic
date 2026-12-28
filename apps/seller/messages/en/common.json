@@ -701,7 +701,9 @@
         "checking": "Looking at the photo…",
         "unknown": "We could not tell which one this photo gets. It is decided after you send it.",
         "noTitle": "Product title",
-        "department": "Department"
+        "department": "Department",
+        "removeBackground": "Remove the background of the main photo",
+        "removeBackgroundHint": "This takes a moment after you send it. You can go back to your own photo in the proposals list."
       },
       "photos": {
         "label": "Photos (optional)",
@@ -1723,6 +1725,23 @@
       "rejected": "Rejected",
       "draft": "Not submitted",
       "archived": "Archived"
+    },
+    "background": {
+      "waiting": "Removing the photo background…",
+      "removed": "Photo background removed",
+      "original": "Your own photo is used",
+      "failed": "We could not remove the background cleanly. Your own photo is used.",
+      "compare": "Compare photos",
+      "title": "Main photo of {name}",
+      "description": "Buyers see the photo you choose. Check that no part of the product is missing.",
+      "cutoutPhoto": "Without background",
+      "originalPhoto": "Your own photo",
+      "inUse": "In use",
+      "use": "Use this photo",
+      "close": "Close",
+      "error": "The photo could not be changed. Please try again.",
+      "offline": "You are offline. Check your connection and try again.",
+      "decided": "This proposal was decided in the meantime, so its photo can no longer be changed here."
     }
   },
   "bogoDeals": {

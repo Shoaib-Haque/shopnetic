@@ -45,6 +45,7 @@ const CODE_TO_KEY: Record<string, string> = {
   VARIANT_ALREADY_ACTIVE: 'errors.variantAlreadyActive',
   MEDIA_TAG_INVALID: 'errors.mediaTagInvalid',
   MEDIA_FILE_KEY_CONFLICT: 'errors.mediaFileKeyConflict',
+  MEDIA_BACKGROUND_UNAVAILABLE: 'errors.mediaBackgroundUnavailable',
   MEDIA_TYPE_INVALID: 'errors.mediaTypeInvalid',
   MEDIA_VIDEO_DURATION_EXCEEDED: 'errors.mediaVideoDurationExceeded',
   MEDIA_VIDEO_RESOLUTION_EXCEEDED: 'errors.mediaVideoResolutionExceeded',

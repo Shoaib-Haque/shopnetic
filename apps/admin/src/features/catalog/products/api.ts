@@ -5,6 +5,7 @@ import type {
   Buybox,
   CategoryMediaRules,
   CommitImportResponse,
+  ChooseBackgroundRequest,
   CreateMediaRequest,
   CreateOfferRequest,
   CreateProductRequest,
@@ -274,6 +275,14 @@ export function updateMedia(id: string, body: UpdateMediaRequest): Promise<Media
     method: 'PATCH',
     body,
   });
+}
+
+/** plan/54 SR9. */
+export function chooseMediaBackground(
+  id: string,
+  show: ChooseBackgroundRequest['show'],
+): Promise<MediaAsset> {
+  return adminApi<MediaAsset>(`/media/${id}/background`, { method: 'PUT', body: { show } });
 }
 
 export function deleteMedia(id: string): Promise<void> {

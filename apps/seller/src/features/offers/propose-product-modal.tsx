@@ -19,6 +19,7 @@ import {
 } from '@shopnetic/contracts';
 import {
   Button,
+  Checkbox,
   CategoryCombobox,
   formatCategoryBreadcrumb,
   Field,
@@ -54,7 +55,7 @@ import {
 } from './api';
 import { ProposalPhotosField } from './proposal-photos-field';
 import { TilePreview } from './tile-preview';
-import { isUploading, newPhotoOf, useProposalPhotos } from './use-proposal-photos';
+import { isUploading, newPhotoOf, useProposalPhotos, type PhotoItem } from './use-proposal-photos';
 
 export interface ProposeProductModalProps {
   open: boolean;
@@ -66,6 +67,8 @@ export interface ProposeProductModalProps {
   digitalAllowed?: boolean;
   /** plan/54 SR-P12: show the tile buyers will see; only while the new storefront design is on. */
   tilePreview?: boolean;
+  /** plan/54 SR9: the background of a main photo is removed after it is sent. */
+  removesBackground?: boolean;
 }
 
 const proposeFormSchema = z
@@ -128,6 +131,7 @@ export function ProposeProductModal({
   product,
   digitalAllowed = false,
   tilePreview = false,
+  removesBackground = false,
 }: ProposeProductModalProps) {
   const isResubmit = Boolean(product);
   const t = useTranslations('offers');
@@ -155,6 +159,11 @@ export function ProposeProductModal({
 
   const photos = useProposalPhotos();
   const { reset: resetPhotos } = photos;
+  const [keepBackground, setKeepBackground] = useState(false);
+  const newPhoto = (photo: PhotoItem, i: number) => {
+    const fresh = newPhotoOf(photo);
+    return fresh && i === 0 && keepBackground ? { ...fresh, keepOriginal: true } : fresh;
+  };
   const photosBusy = photos.items.some(isUploading);
 
   const selectedCurrency = watch('currency');
@@ -168,6 +177,7 @@ export function ProposeProductModal({
     }
     // Closing also ends here: photos that were not sent are deleted.
     resetPhotos(open ? (product?.photos ?? []) : []);
+    setKeepBackground(false);
   }, [open, reset, resetPhotos, product]);
 
   useEffect(() => {
@@ -245,7 +255,7 @@ export function ProposeProductModal({
             description: description ?? null,
             basePriceMinor: pMinor ? Number(pMinor) : null,
             currency: data.price?.trim() ? data.currency : null,
-            photos: photos.items.map((p) => newPhotoOf(p) ?? { mediaId: p.id }),
+            photos: photos.items.map((p, i) => newPhoto(p, i) ?? { mediaId: p.id }),
             expectedUpdatedAt: product.updatedAt,
           })
         : await proposeProduct({
@@ -257,7 +267,7 @@ export function ProposeProductModal({
             currency: data.price?.trim() ? data.currency : null,
             initialVariantSku: data.sku?.trim() || undefined,
             kind: digitalAllowed ? data.kind : 'physical',
-            photos: photos.items.flatMap((p) => newPhotoOf(p) ?? []),
+            photos: photos.items.flatMap((p, i) => newPhoto(p, i) ?? []),
           });
 
       resetPhotos([], true);
@@ -523,6 +533,25 @@ export function ProposeProductModal({
                 categoryId={selectedCategoryId}
                 categories={categoryMap}
               />
+            ) : null}
+            {removesBackground && photos.items[0]?.file && !photos.items[0].error ? (
+              <div className="flex items-start gap-2">
+                <Checkbox
+                  id="prop-remove-background"
+                  checked={!keepBackground}
+                  disabled={isSubmitting}
+                  aria-describedby="prop-remove-background-hint"
+                  onCheckedChange={(checked) => setKeepBackground(checked !== true)}
+                />
+                <div>
+                  <label htmlFor="prop-remove-background" className="text-sm font-medium">
+                    {t('propose.tile.removeBackground')}
+                  </label>
+                  <p id="prop-remove-background-hint" className="text-xs text-muted-foreground">
+                    {t('propose.tile.removeBackgroundHint')}
+                  </p>
+                </div>
+              </div>
             ) : null}
           </ModalBody>
 

@@ -3,6 +3,7 @@ import type {
   BulkImportJob,
   EffectiveTaxCode,
   CatalogSearchResultItem,
+  ChooseBackgroundRequest,
   CommitImportResponse,
   CreateOfferRequest,
   DryRunImportResponse,
@@ -215,6 +216,23 @@ export async function resubmitProduct(
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(data),
   });
+  return handleResponse<Product>(res);
+}
+
+/** Shows the seller's own photo or the one without its background (plan/54 SR9). */
+export async function chooseProposalPhoto(
+  productId: string,
+  photoId: string,
+  show: ChooseBackgroundRequest['show'],
+): Promise<Product> {
+  const res = await fetch(
+    `/api/seller/products/proposed/${encodeURIComponent(productId)}/photos/${encodeURIComponent(photoId)}/background`,
+    {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ show }),
+    },
+  );
   return handleResponse<Product>(res);
 }
 
