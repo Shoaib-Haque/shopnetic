@@ -7,6 +7,7 @@ import {
   requestReturnRefund,
   beginVoid,
   cancelBox,
+  chargeDigitalPart,
   collectCash,
   PaymentError,
   receiveCash,
@@ -102,6 +103,17 @@ export class PaymentOperationsService {
   async finishCancel(call: PartCancelCall, actor: PaymentActor): Promise<void> {
     if (call.kind === 'void') return this.finishVoid(call.call, actor);
     return this.finishRefund(call.call, actor);
+  }
+
+  /** plan/55 FR-T9. Never throws: the digital charge job finishes what is left open. */
+  async finishDigitalCharge(subOrderId: string, actor: PaymentActor): Promise<void> {
+    try {
+      await chargeDigitalPart(this.ctx, subOrderId, actor);
+    } catch (err: unknown) {
+      this.logger.warn(
+        `digital charge of ${subOrderId} left to the job: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   /** After that transaction. Never throws: what is left open the settle job finishes. */
@@ -241,6 +253,7 @@ export async function mapPaymentErrors<T>(run: () => Promise<T>): Promise<T> {
       case 'REFUND_EXCEEDS_CAPTURED':
         throw AppError.conflict('REFUND_EXCEEDS_CAPTURED', err.message);
       case 'CARRIER_NOT_AVAILABLE':
+      case 'ORDER_ON_HOLD':
       case 'LABEL_NEEDED':
       case 'LABEL_PENDING':
       case 'LABEL_ALREADY_SCANNED':

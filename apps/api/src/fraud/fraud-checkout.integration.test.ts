@@ -2,7 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fraudSignSchema } from '@shopnetic/contracts';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
-import { clearBuyerData, FakePaymentProvider } from '@shopnetic/payments';
+import type { Actor } from '@shopnetic/auth';
+import { Permission } from '@shopnetic/auth';
+import {
+  chargeDigitalPart,
+  clearBuyerData,
+  collectCash,
+  FakePaymentProvider,
+  releaseDigitalPart,
+  requestPickup,
+} from '@shopnetic/payments';
 import { AuditService } from '../audit/audit.service.js';
 import { CheckoutService } from '../checkout/checkout.service.js';
 import { loadApiEnv } from '../config/env.js';
@@ -11,13 +20,20 @@ import { SecretBoxService } from '../crypto/secret-box.service.js';
 import { AddressService } from '../identity/address.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
+import { StockService } from '../inventory/stock.service.js';
+import { BuyboxService } from '../inventory/buybox.service.js';
+import { DeliveryCodeService } from '../orders/delivery-code.service.js';
+import { OrderHoldService } from '../orders/order-hold.service.js';
+import { OrdersService } from '../orders/orders.service.js';
+import { SellerOrdersService } from '../orders/seller-orders.service.js';
+import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import { TaxService } from '../tax/tax.service.js';
-import { FraudService } from './fraud.service.js';
+import { FraudService, holdDeadline } from './fraud.service.js';
 
 const url = process.env['DATABASE_URL'] ?? '';
 
-/** plan/55 FR0: signs are written with the order, nothing is held, too many declined cards stop. */
+/** plan/55 FR0 and FR1: signs, the card try limit, and orders that wait for staff. */
 describe.skipIf(!url)('Fraud checks at checkout (integration)', () => {
   let prisma: PrismaClient;
   let pr: PrismaService;
@@ -25,6 +41,12 @@ describe.skipIf(!url)('Fraud checks at checkout (integration)', () => {
   let fraud: FraudService;
   let addresses: AddressService;
   let redis: RedisService;
+  let holds: OrderHoldService;
+  let sellerOrders: SellerOrdersService;
+  let buyerOrders: OrdersService;
+  let sellerActor: Actor;
+  let staffId = '';
+  const provider = new FakePaymentProvider();
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 10_000)}`;
   const s = (x: string): string => `itest-fraud-${stamp}-${x}`;
   let ipNo = 0;
@@ -158,7 +180,7 @@ describe.skipIf(!url)('Fraud checks at checkout (integration)', () => {
       pr,
       new ShippingPriceService(pr),
       new TaxService(env),
-      new FakePaymentProvider(),
+      provider,
       audit,
       env,
       redis,
@@ -190,6 +212,32 @@ describe.skipIf(!url)('Fraud checks at checkout (integration)', () => {
       },
     });
     sellerId = seller.id;
+    sellerActor = {
+      accountId: owner.id,
+      plane: 'marketplace',
+      grants: [
+        {
+          role: 'SELLER',
+          scopeType: 'seller',
+          scopeId: seller.id,
+          permissions: [Permission.SELLER_ORDER_FULFIL, Permission.SELLER_SHIPMENTS_MANAGE],
+        },
+      ],
+    };
+    const staff = await prisma.account.create({
+      data: { email: s('staff@test.local'), plane: 'staff' },
+    });
+    staffId = staff.id;
+    const payments = new PaymentOperationsService(pr, provider);
+    const stock = new StockService(pr, audit, new BuyboxService(pr));
+    holds = new OrderHoldService(pr, payments, stock);
+    sellerOrders = new SellerOrdersService(pr, payments, stock);
+    buyerOrders = new OrdersService(
+      pr,
+      new DeliveryCodeService(pr, new SecretBoxService(env)),
+      payments,
+      stock,
+    );
     cheap = await offer('cheap', 2_000n, warehouse.id);
     dear = await offer('dear', 60_000n, warehouse.id);
   });
@@ -363,7 +411,11 @@ describe.skipIf(!url)('Fraud checks at checkout (integration)', () => {
           },
         });
         await new Promise((r) => setTimeout(r, 100));
-        await fraud.record(tx, o.id, prepared, { tryId: null, fingerprint: null });
+        await fraud.record(tx, o.id, prepared, {
+          tryId: null,
+          fingerprint: null,
+          holdEndsAt: null,
+        });
         return o.id;
       });
     const ids = await Promise.all([make(), make()]);
@@ -471,6 +523,257 @@ describe.skipIf(!url)('Fraud checks at checkout (integration)', () => {
       addressHash: null,
       networkHash: null,
       codes: ['first_order'],
+    });
+  });
+
+  describe('the hold (FR1)', () => {
+    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const refused = { code: 'ORDER_ON_HOLD' };
+
+    beforeAll(async () => {
+      await prisma.fraudSetting.deleteMany();
+      await prisma.fraudSetting.create({ data: { key: 'holds', enabled: true } });
+      await prisma.shop.update({ where: { sellerId }, data: { autoAcceptOrders: true } });
+    });
+    afterAll(async () => {
+      await prisma.fraudSetting.deleteMany();
+      await prisma.shop.update({ where: { sellerId }, data: { autoAcceptOrders: false } });
+    });
+
+    async function held(opts: { cod?: boolean } = {}) {
+      const b = await buyer();
+      const { order } = await place(b, { item: dear, ...opts });
+      const part = await prisma.subOrder.findFirstOrThrow({ where: { orderId: order.id } });
+      return { b, order, partId: part.id };
+    }
+    const part = (id: string) =>
+      prisma.subOrder.findUniqueOrThrow({
+        where: { id },
+        include: { parcels: { orderBy: { boxNo: 'asc' } }, order: true },
+      });
+    const events = async (aggregateId: string, eventType: string) =>
+      prisma.orderOutbox.findMany({ where: { aggregateId, eventType } });
+    const onHand = async () =>
+      (await prisma.stock.findFirstOrThrow({ where: { offerId: dear.offerId } })).onHand;
+    const decide = (orderId: string) => ({ orderId, accountId: staffId, note: 'called the buyer' });
+
+    it('waits: not accepted, sellers not told, and nobody outside learns why', async () => {
+      const { b, order, partId } = await held();
+      const check = await checkOf(order.id);
+      expect(check.state).toBe('held');
+      const hours = (check.deadlineAt!.getTime() - Date.now()) / 3_600_000;
+      expect(hours).toBeGreaterThan(47.9);
+      expect(hours).toBeLessThanOrEqual(48);
+      const row = await part(partId);
+      expect(row).toMatchObject({ status: 'pending', confirmedAt: null });
+      expect(row.order.heldAt).not.toBeNull();
+      const [placed] = await events(order.id, 'order.placed');
+      expect(placed?.payload).toMatchObject({ onHold: true });
+      expect(await events(order.id, 'order.held')).toHaveLength(1);
+
+      expect(order.isBeingChecked).toBe(true);
+      expect(order.subOrders[0]).toMatchObject({ canCancel: true, late: false, deliverBy: null });
+      const seen = await sellerOrders.get(sellerActor, partId);
+      expect(seen).toMatchObject({ paymentCheck: true, shipBy: null, late: false });
+      const mine = await buyerOrders.getMyOrderByNumber(b.id, order.orderNumber);
+      for (const answer of [order, mine, seen]) {
+        expect(JSON.stringify(answer)).not.toMatch(/fraud|first_order|high_value|payment_check/i);
+      }
+      expect((await buyerOrders.listMyOrders(b.id)).data[0]?.isBeingChecked).toBe(true);
+    });
+
+    it('a weak sign or switched-off holds let the order go on', async () => {
+      const weak = await place(await buyer());
+      expect((await checkOf(weak.order.id)).state).toBe('noted');
+      expect(weak.order.subOrders[0]?.status).toBe('confirmed');
+      await prisma.fraudSetting.update({ where: { key: 'holds' }, data: { enabled: false } });
+      const strong = await place(await buyer(), { item: dear });
+      await prisma.fraudSetting.update({ where: { key: 'holds' }, data: { enabled: true } });
+      expect(await checkOf(strong.order.id)).toMatchObject({ state: 'noted', wouldHold: true });
+      expect(strong.order.isBeingChecked).toBe(false);
+    });
+
+    it('a check that failed waits too (FR-T6)', async () => {
+      const spy = vi.spyOn(SecretBoxService.prototype, 'keyedHash').mockImplementation(() => {
+        throw new Error('down');
+      });
+      const { order } = await place(await buyer());
+      spy.mockRestore();
+      expect((await checkOf(order.id)).state).toBe('held');
+    });
+
+    it('ends 12 hours before the card hold when that is sooner', async () => {
+      const now = new Date('2026-12-28T00:00:00Z');
+      const at = (h: number) => new Date(now.getTime() + h * 3_600_000);
+      expect(holdDeadline(now, null)).toEqual(at(48));
+      expect(holdDeadline(now, at(60))).toEqual(at(48));
+      expect(holdDeadline(now, at(59))).toEqual(at(47));
+    });
+
+    it('no route charges, ships or releases it (FR-T7)', async () => {
+      const { partId } = await held();
+      const ctx = { prisma, provider, logger };
+      const staff = { type: 'staff', accountId: staffId } as const;
+      const version = async () => (await part(partId)).updatedAt.toISOString();
+      const boxId = (await part(partId)).parcels[0]!.id;
+
+      await expect(
+        sellerOrders.confirm(sellerActor, partId, await version(), {}),
+      ).rejects.toMatchObject(refused);
+      // Even when a part got further by some other way.
+      await prisma.subOrder.update({ where: { id: partId }, data: { status: 'confirmed' } });
+      await expect(
+        sellerOrders.pack(sellerActor, partId, await version(), {}),
+      ).rejects.toMatchObject(refused);
+      await expect(
+        sellerOrders.split(
+          sellerActor,
+          partId,
+          { expectedUpdatedAt: await version(), boxId, items: [] },
+          {},
+        ),
+      ).rejects.toMatchObject(refused);
+      await prisma.parcel.update({
+        where: { id: boxId },
+        data: { status: 'packed', assignedTo: staffId, parcelCode: s('code').slice(-12) },
+      });
+      const parcelCode = s('code').slice(-12);
+      await expect(
+        requestPickup(ctx, boxId, { staffAccountId: staffId, parcelCode }),
+      ).rejects.toMatchObject(refused);
+      await prisma.subOrder.update({ where: { id: partId }, data: { kind: 'digital' } });
+      await expect(
+        prisma.$transaction((tx) => releaseDigitalPart(tx, partId)),
+      ).rejects.toMatchObject(refused);
+      expect(await chargeDigitalPart(ctx, partId, staff)).toEqual({ status: 'skipped' });
+      expect(await prisma.paymentCapture.count({ where: { subOrderId: partId } })).toBe(0);
+      expect(await prisma.digitalAccess.count({ where: { buyerAccountId: staffId } })).toBe(0);
+    });
+
+    it('cash: neither the pickup nor the money at the door', async () => {
+      const { partId } = await held({ cod: true });
+      const box = (await part(partId)).parcels[0]!;
+      const parcelCode = s('cash').slice(-12);
+      await prisma.parcel.update({
+        where: { id: box.id },
+        data: { status: 'packed', assignedTo: staffId, parcelCode },
+      });
+      await expect(
+        requestPickup({ prisma, provider, logger }, box.id, {
+          staffAccountId: staffId,
+          parcelCode,
+        }),
+      ).rejects.toMatchObject(refused);
+      await prisma.subOrder.update({ where: { id: partId }, data: { status: 'picked_up' } });
+      await expect(
+        prisma.$transaction((tx) => collectCash(tx, partId, staffId)),
+      ).rejects.toMatchObject(refused);
+    });
+
+    it('approve: accepted, the days count from now, the seller can pack', async () => {
+      const { b, order, partId } = await held();
+      // Two days later: the old dates are gone.
+      const old = new Date(Date.now() - 2 * 86_400_000);
+      await prisma.subOrder.update({ where: { id: partId }, data: { shipBy: old } });
+      await prisma.parcel.updateMany({ where: { subOrderId: partId }, data: { packBy: old } });
+      const mine = await buyerOrders.getMyOrderByNumber(b.id, order.orderNumber);
+      expect(mine.subOrders[0]?.late).toBe(false);
+
+      await holds.approve(decide(order.id), {});
+      const row = await part(partId);
+      expect(row.status).toBe('confirmed');
+      expect(row.confirmedAt).toEqual(row.order.holdReleasedAt);
+      expect(row.shipBy!.getTime() - row.order.holdReleasedAt!.getTime()).toBe(86_400_000);
+      expect(row.parcels[0]?.packBy).toEqual(row.shipBy);
+      expect(await checkOf(order.id)).toMatchObject({
+        state: 'approved',
+        decidedBy: staffId,
+        note: 'called the buyer',
+      });
+      expect(await events(order.id, 'order.hold_released')).toHaveLength(1);
+      expect(
+        await prisma.auditEvent.count({
+          where: { targetId: order.id, action: 'fraud.order_approved', actorAccountId: staffId },
+        }),
+      ).toBe(1);
+      const seen = await sellerOrders.pack(sellerActor, partId, row.updatedAt.toISOString(), {});
+      expect(seen).toMatchObject({ status: 'packed', paymentCheck: false });
+
+      await expect(holds.approve(decide(order.id), {})).rejects.toMatchObject({
+        code: 'ORDER_CHECK_DECIDED',
+        extra: { state: 'approved', decidedBy: s('staff@test.local') },
+      });
+    });
+
+    it('approve charges a digital part', async () => {
+      const { order, partId } = await held();
+      await prisma.subOrder.update({ where: { id: partId }, data: { kind: 'digital' } });
+      await holds.approve(decide(order.id), {});
+      expect((await part(partId)).status).toBe('delivered');
+      const capture = await prisma.paymentCapture.findUniqueOrThrow({
+        where: { subOrderId: partId },
+      });
+      expect(capture.status).toBe('succeeded');
+    });
+
+    it('cancel gives everything back and blames nobody', async () => {
+      const before = await onHand();
+      const { b, order, partId } = await held();
+      expect(await onHand()).toBe(before - 1);
+      await holds.cancel(decide(order.id), {});
+      expect(await part(partId)).toMatchObject({
+        status: 'cancelled',
+        cancelledBy: 'staff',
+        cancelReason: 'fraud_check',
+        cancelNote: null,
+      });
+      expect(await onHand()).toBe(before);
+      await vi.waitFor(async () => {
+        const auth = await prisma.paymentAuthorization.findUniqueOrThrow({
+          where: { subOrderId: partId },
+        });
+        expect(auth.status).toBe('voided');
+      });
+      expect((await checkOf(order.id)).state).toBe('cancelled');
+      const mine = await buyerOrders.getMyOrderByNumber(b.id, order.orderNumber);
+      expect(mine).toMatchObject({ status: 'cancelled', isBeingChecked: false });
+      expect(JSON.stringify(mine)).not.toContain('called the buyer');
+    });
+
+    it('two staff at once: one decision', async () => {
+      const { order, partId } = await held();
+      const results = await Promise.allSettled([
+        holds.approve(decide(order.id), {}),
+        holds.cancel(decide(order.id), {}),
+      ]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(results.find((r) => r.status === 'rejected')).toMatchObject({
+        reason: { code: 'ORDER_CHECK_DECIDED' },
+      });
+      const { state } = await checkOf(order.id);
+      expect((await part(partId)).status).toBe(state === 'approved' ? 'confirmed' : 'cancelled');
+    });
+
+    it('the buyer cancels: nothing is left to decide (FR-P6)', async () => {
+      const { b, order, partId } = await held();
+      const actor: Actor = { accountId: b.id, plane: 'marketplace', grants: [] };
+      const view = await buyerOrders.cancelMySubOrder(
+        actor,
+        order.orderNumber,
+        partId,
+        {
+          expectedUpdatedAt: (await part(partId)).updatedAt.toISOString(),
+          reason: 'changed_mind',
+        },
+        {},
+      );
+      expect(view).toMatchObject({ status: 'cancelled', isBeingChecked: false });
+      expect(await checkOf(order.id)).toMatchObject({ state: 'cancelled', decidedBy: b.id });
+      // The buyer's address is not shown to staff as the one who decided.
+      await expect(holds.approve(decide(order.id), {})).rejects.toMatchObject({
+        code: 'ORDER_CHECK_DECIDED',
+        extra: { state: 'cancelled', decidedBy: null },
+      });
     });
   });
 });

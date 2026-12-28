@@ -12,7 +12,7 @@ import {
   type SubOrderStatus,
   type ProductDepartment,
 } from '@shopnetic/contracts';
-import { cashDueMinor } from '@shopnetic/payments';
+import { cashDueMinor, isOrderHeld } from '@shopnetic/payments';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AppError } from '../common/app-error.js';
 import type { RequestMeta } from '../identity/identity.service.js';
@@ -103,6 +103,7 @@ export class OrdersService {
         id: o.id,
         orderNumber: o.orderNumber,
         status: o.status,
+        isBeingChecked: isOrderHeld(o) && o.status !== 'cancelled',
         currency: 'USD',
         itemsSubtotalMinor: Number(o.itemsSubtotalMinor),
         shippingTotalMinor: Number(o.shippingTotalMinor),
@@ -284,7 +285,7 @@ export class OrdersService {
         { id, order: { orderNumber, accountId: actor.accountId } },
         body.expectedUpdatedAt,
       );
-      const late = isLateForBuyer(sub.status, sub.shipBy, new Date());
+      const late = !isOrderHeld(sub.order) && isLateForBuyer(sub.status, sub.shipBy, new Date());
       const status = cancelStatus(sub);
       const paymentFailed = status === 'packed' && (await this.paymentFailed(tx, [id])).has(id);
       const allowed = canTransition(status, 'cancelled', 'buyer', { late, paymentFailed });

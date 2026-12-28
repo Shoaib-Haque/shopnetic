@@ -71,7 +71,13 @@ export async function countSellerHealth(
       SELECT so.* FROM orders.sub_order so
       JOIN s ON s.id = so.seller_id
       WHERE so.replacement_of_return_id IS NULL
-        AND (so.cancel_reason IS NULL OR so.cancel_reason NOT IN ('hold_expired', 'capture_failed'))
+        AND (so.cancel_reason IS NULL
+          OR so.cancel_reason NOT IN ('hold_expired', 'capture_failed', 'fraud_check'))
+        -- plan/55 FR-T8: an order that waits for the payment check is not the seller's yet.
+        AND NOT EXISTS (
+          SELECT 1 FROM orders."order" o
+          WHERE o.id = so.order_id AND o.held_at IS NOT NULL AND o.hold_released_at IS NULL
+        )
     ),
     odr AS (
       SELECT so.seller_id,

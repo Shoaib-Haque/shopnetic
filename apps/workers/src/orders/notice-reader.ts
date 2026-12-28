@@ -1,5 +1,6 @@
 import { Permission } from '@shopnetic/auth';
 import type { Prisma, PrismaClient } from '@shopnetic/db';
+import { isOrderHeld } from '@shopnetic/payments';
 import type { NoticeParcel, NoticeReader } from './order-notices.js';
 
 const include = {
@@ -10,6 +11,8 @@ const include = {
       paymentMethodType: true,
       currency: true,
       placedAt: true,
+      heldAt: true,
+      holdReleasedAt: true,
     },
   },
   lines: { select: { titleSnapshot: true, qty: true }, orderBy: { id: 'asc' } },
@@ -136,7 +139,10 @@ export function createNoticeReader(
       currency: r.order.currency,
       sellerName: r.sellerNameSnapshot,
       shipBy: r.shipBy,
-      autoAccepted: r.confirmedAt !== null && r.confirmedAt <= r.order.placedAt,
+      // plan/55 FR-T9: an order that waited is accepted at the moment it is approved.
+      autoAccepted:
+        r.confirmedAt !== null && r.confirmedAt <= (r.order.holdReleasedAt ?? r.order.placedAt),
+      isHeld: isOrderHeld(r.order),
       cancelledBy: r.cancelledBy,
       cancelReason: r.cancelReason,
       items: r.lines.map((l) => ({ title: title(l.titleSnapshot), qty: l.qty })),

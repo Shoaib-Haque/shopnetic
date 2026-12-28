@@ -208,6 +208,7 @@ SMTP send succeeded end to end, not just "the job was created."
 
 ## Changelog
 
+- 2026-12-28 — `55` FR1, no new queue: `order-deadline-sweeper` first runs `sweepOrderHolds` (reminder after 24 h, cancel after 48 h). Late marking, ship-by and card hold reminders, `digital-charge` and the seller health job skip orders that wait for the payment check.
 - 2026-12-18 — `50` SH5a: new queue/worker `carrier-tracking`, daily tracking check (500 limit, 48h/20h) and 3-day no-scan reminder inside `carrier-label-daily`.
 - 2026-12-17 — `50` SH4a steps 4 to 6: new jobs `carrier-label-sweep` (1 min) and `carrier-label-daily` (03:40 UTC). `order-deadline-sweeper`: cancels go through `beginPartCancel` (a part charged for a label is refunded whole); new step 5b refunds a charged part whose last waiting box is 7 days late, or cancels that box; boxes with an open label and parts with a bought label are skipped (SH-T46, SH-T48); new count `refundedParts`. The daily overdue mail lists own-staff boxes only. Not yet checked on review.
 

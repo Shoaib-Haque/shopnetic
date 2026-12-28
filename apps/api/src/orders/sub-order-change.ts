@@ -10,6 +10,8 @@ import {
 import { DomainEvent } from '@shopnetic/events';
 import {
   NO_RESTOCK,
+  closeHoldIfAllCancelled,
+  isOrderHeld,
   returnSpentPoints,
   reverseCouponRedemptionsIfFullCancel,
   reverseCampaignUsesForSubOrder,
@@ -29,7 +31,7 @@ export interface LockedSubOrder {
   sellerId: string;
   status: SubOrderStatus;
   shipBy: Date | null;
-  order: { checkoutSessionId: string };
+  order: { checkoutSessionId: string; heldAt: Date | null; holdReleasedAt: Date | null };
   /** plan/47 RT5: set on a replacement parcel; its units are reserved under this return. */
   replacementOfReturnId: string | null;
   lines: { offerId: string }[];
@@ -58,6 +60,31 @@ export async function lockPartOfBox(tx: Prisma.TransactionClient, boxId: string)
   );
 }
 
+const lockedInclude = {
+  order: { select: { checkoutSessionId: true, heldAt: true, holdReleasedAt: true } },
+  lines: { select: { offerId: true } },
+  parcels: {
+    select: { id: true, boxNo: true, status: true, packBy: true },
+    orderBy: { boxNo: 'asc' },
+  },
+} satisfies Prisma.SubOrderInclude;
+
+/** Locks every part of an order, always in the same sequence. */
+export async function lockOrderParts(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+): Promise<Prisma.SubOrderGetPayload<{ include: typeof lockedInclude }>[]> {
+  await tx.$queryRaw(
+    Prisma.sql`SELECT "id" FROM "orders"."sub_order" WHERE "order_id" = ${orderId}::uuid
+      ORDER BY "id" FOR UPDATE`,
+  );
+  return tx.subOrder.findMany({
+    where: { orderId },
+    include: lockedInclude,
+    orderBy: { id: 'asc' },
+  });
+}
+
 /** Locks a sub-order (everything else waits) and checks owner and version. */
 export async function lockSubOrder(
   tx: Prisma.TransactionClient,
@@ -69,14 +96,7 @@ export async function lockSubOrder(
   );
   const sub = await tx.subOrder.findFirst({
     where,
-    include: {
-      order: { select: { checkoutSessionId: true } },
-      lines: { select: { offerId: true } },
-      parcels: {
-        select: { id: true, boxNo: true, status: true, packBy: true },
-        orderBy: { boxNo: 'asc' },
-      },
-    },
+    include: lockedInclude,
   });
   if (!sub) throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'order not found' });
   if (sub.updatedAt.toISOString() !== expectedUpdatedAt) {
@@ -91,6 +111,13 @@ export function assertTransition(from: SubOrderStatus, to: SubOrderStatus, by: A
     throw new AppError('INVALID_TRANSITION', 409, {
       detail: `${from} -> ${to} is not allowed (${allowed.code})`,
     });
+  }
+}
+
+/** plan/55 FR-T7: call on a locked part before the seller works on it. */
+export function assertNotOnHold(sub: Pick<LockedSubOrder, 'order'>): void {
+  if (isOrderHeld(sub.order)) {
+    throw AppError.conflict('ORDER_ON_HOLD', 'the payment check is not finished');
   }
 }
 
@@ -184,6 +211,7 @@ export async function cancelLocked(
   await reverseCampaignUsesForSubOrder(tx, sub.id);
   // CP-D49: the parcel's points go back to the buyer.
   await returnSpentPoints(tx, sub.id);
+  await closeHoldIfAllCancelled(tx, sub.orderId, actor.accountId, now);
   await recordSubOrderChange(
     tx,
     sub,

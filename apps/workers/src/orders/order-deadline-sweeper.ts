@@ -27,6 +27,8 @@ import {
   syncOrderStatus,
   STAFF_BOX,
   SYSTEM_ACTOR,
+  NOT_HELD,
+  closeHoldIfAllCancelled,
   type PaymentLogger,
   type PaymentProvider,
   type PaymentProviderRegistry,
@@ -117,6 +119,8 @@ export async function sweepOrderDeadlines({
     refundedParts: 0,
   };
   const orderFilter: Prisma.OrderWhereInput = startAt ? { placedAt: { gte: startAt } } : {};
+  // plan/55 FR-T8: the seller has nothing to do while the payment check runs.
+  const startedFilter: Prisma.OrderWhereInput = { AND: [orderFilter, NOT_HELD] };
 
   // 1) Mark lateAt once shipBy has passed on pending/confirmed sub-orders.
   const lateUpdated = await prisma.subOrder.updateMany({
@@ -124,7 +128,7 @@ export async function sweepOrderDeadlines({
       commissionMinor: { not: null },
       ...toPack({ lt: now }),
       lateAt: null,
-      order: orderFilter,
+      order: startedFilter,
     },
     data: { lateAt: now },
   });
@@ -152,7 +156,7 @@ export async function sweepOrderDeadlines({
       AND: [toPack(day), { OR: [{ [field]: null }, { [field]: { lt: todayStart } }] }],
     };
     const candidates = await prisma.subOrder.findMany({
-      where: { commissionMinor: { not: null }, ...open, order: orderFilter },
+      where: { commissionMinor: { not: null }, ...open, order: startedFilter },
       select: {
         id: true,
         orderId: true,
@@ -214,7 +218,7 @@ export async function sweepOrderDeadlines({
         id: { in: expiringAuths.map((a) => a.subOrderId) },
         commissionMinor: { not: null },
         status: { in: [...OPEN_PRE_PICKUP] },
-        order: { paymentMethodType: 'card', ...orderFilter },
+        order: { paymentMethodType: 'card', ...startedFilter },
       },
       select: {
         id: true,
@@ -538,6 +542,7 @@ export async function autoCancelSubOrder(
       // CP-D49: the parcel's points go back to the buyer.
       await returnSpentPoints(tx, sub.id);
       await syncOrderStatus(tx, sub.orderId);
+      await closeHoldIfAllCancelled(tx, sub.orderId, null, now);
       await tx.orderEvent.create({
         data: {
           orderId: sub.orderId,

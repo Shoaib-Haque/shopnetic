@@ -61,7 +61,9 @@ export async function sweepDigitalCharges(deps: {
     SELECT s.id FROM orders.sub_order s
     JOIN orders."order" o ON o.id = s.order_id
     WHERE s.kind = 'digital' AND s.status IN ('pending', 'confirmed')
-      AND o.placed_at <= ${cutoff}
+      -- plan/55: not while the payment check runs; the grace counts from its end.
+      AND (o.held_at IS NULL OR o.hold_released_at IS NOT NULL)
+      AND COALESCE(o.hold_released_at, o.placed_at) <= ${cutoff}
       AND NOT EXISTS (SELECT 1 FROM payment.capture c WHERE c.sub_order_id = s.id)
     ORDER BY o.placed_at, s.id LIMIT ${BATCH}`;
   for (const { id } of open) {

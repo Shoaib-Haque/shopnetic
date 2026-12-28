@@ -18,6 +18,7 @@ import {
   type PaymentMethodType,
   type ProductDepartment,
 } from '@shopnetic/contracts';
+import { isOrderHeld } from '@shopnetic/payments';
 import { isRecord } from '../common/is-record.js';
 import { orderBox, type BoxLabelRow, type BoxRow } from './box-view.js';
 import { campaignLineView, type CampaignLineSource } from './campaign-line.js';
@@ -41,6 +42,9 @@ export interface OrderDetailSource {
   grandTotalMinor: bigint;
   shippingAddress: unknown;
   placedAt: Date;
+  /** plan/55: optional for callers that build an order by hand. */
+  heldAt?: Date | null;
+  holdReleasedAt?: Date | null;
   subOrders: {
     id: string;
     sellerId: string;
@@ -163,10 +167,15 @@ export function toOrderDetailView(
   extras: BuyerExtras = NO_EXTRAS,
   now: Date = new Date(),
 ): OrderDetailView {
+  const isHeld = isOrderHeld({
+    heldAt: order.heldAt ?? null,
+    holdReleasedAt: order.holdReleasedAt ?? null,
+  });
   return {
     id: order.id,
     orderNumber: order.orderNumber,
     status: order.status,
+    isBeingChecked: isHeld && order.status !== 'cancelled',
     paymentMethodType: order.paymentMethodType,
     currency: 'USD',
     itemsSubtotalMinor: Number(order.itemsSubtotalMinor),
@@ -182,7 +191,7 @@ export function toOrderDetailView(
     shippingAddress: order.shippingAddress as AddressView,
     placedAt: order.placedAt.toISOString(),
     subOrders: order.subOrders.map((s) => {
-      const late = isLateForBuyer(s.status, s.shipBy, now);
+      const late = !isHeld && isLateForBuyer(s.status, s.shipBy, now);
       const paymentFailed = extras.paymentFailed.has(s.id);
       const boxes = (s.parcels ?? []).map((b) => ({
         ...orderBox(b, {
@@ -226,8 +235,9 @@ export function toOrderDetailView(
         handlingDays: s.handlingDays,
         shipBy: s.shipBy ? s.shipBy.toISOString() : null,
         deliverBy:
-          typeof s.daysMax === 'number'
-            ? deliverByDate(order.placedAt, s.handlingDays, s.daysMax)
+          // plan/55: no date can be promised before the check is done; then the days count anew.
+          typeof s.daysMax === 'number' && !isHeld
+            ? deliverByDate(order.holdReleasedAt ?? order.placedAt, s.handlingDays, s.daysMax)
             : null,
         confirmedAt: s.confirmedAt ? s.confirmedAt.toISOString() : null,
         packedAt: s.packedAt ? s.packedAt.toISOString() : null,

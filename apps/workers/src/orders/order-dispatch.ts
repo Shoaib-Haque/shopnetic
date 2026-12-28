@@ -26,7 +26,11 @@ const subOrderPayload = z.object({
   /** plan/50 SH2: the box, on events of one box. */
   parcelId: z.string().uuid().optional(),
 });
-const orderPayload = z.object({ orderId: z.string().uuid() });
+const orderPayload = z.object({
+  orderId: z.string().uuid(),
+  /** plan/55 FR-T13: sellers hear of it on `order.hold_released`. */
+  onHold: z.boolean().optional(),
+});
 const attemptPayload = subOrderPayload.extend({
   attemptNo: z.number().int(),
   reason: deliveryAttemptReasonSchema,
@@ -109,6 +113,7 @@ function body(...parts: (string | null)[]): string {
 
 const DISPATCH_ORDER_EVENTS = new Set<string>([
   DomainEvent.ORDER_PLACED,
+  DomainEvent.ORDER_HOLD_RELEASED,
   DomainEvent.SUBORDER_CONFIRMED,
   DomainEvent.SUBORDER_PICKED_UP,
   DomainEvent.SUBORDER_ATTEMPT_FAILED,
@@ -252,6 +257,70 @@ function digitalReleasedJobs(
   return out;
 }
 
+/** plan/55 FR-P8: one short email per order when the payment check is done. */
+function checkDoneJob(
+  eventId: string,
+  orderId: string,
+  p: NoticeParcel,
+  buyerAccountId: string,
+  links: NoticeLinks,
+  correlationId: string | undefined,
+): NotificationDispatchJob {
+  const buyerLink = `See your order: ${links.buyerOrder(p.orderNumber)}`;
+  const inApp: NotificationPayload = { orderId, orderNumber: p.orderNumber };
+  return makeJob(
+    eventId,
+    'buyer.order_confirmed.check_done',
+    buyerAccountId,
+    {
+      ...inApp,
+      buyerLink,
+      // The bell text says that the seller confirmed it; that comes later.
+      _skipInApp: true,
+      _inAppPayload: inApp,
+      _fallbackSubject: `Order ${p.orderNumber} is confirmed`,
+      _fallbackText: body(
+        'Thank you for waiting. We have finished checking your order and it goes on as normal.',
+        buyerLink,
+      ),
+    },
+    correlationId,
+  );
+}
+
+/** plan/55 FR-P8: says that it could not be confirmed, never why. */
+function checkCancelledJob(
+  eventId: string,
+  p: NoticeParcel,
+  buyerAccountId: string,
+  inApp: NotificationPayload,
+  itemsText: string,
+  buyerLink: string,
+  correlationId: string | undefined,
+): NotificationDispatchJob {
+  const money = cancelMoney(p);
+  return makeJob(
+    eventId,
+    'buyer.order_cancelled.payment_check',
+    buyerAccountId,
+    {
+      ...inApp,
+      itemsText,
+      moneyText: money.text,
+      buyerLink,
+      _inAppPayload: inApp,
+      _fallbackSubject: `Order ${p.orderNumber} could not be confirmed`,
+      _fallbackText: body(
+        `We could not confirm your order, so your items from ${p.sellerName} were cancelled.`,
+        itemsText,
+        money.text,
+        buyerLink,
+      ),
+    },
+    correlationId,
+  );
+}
+
 function makeJob(
   eventId: string,
   eventKey: string,
@@ -284,9 +353,20 @@ export async function buildOrderDispatchJobs(
       : undefined;
   const out: NotificationDispatchJob[] = [];
 
-  if (job.eventType === DomainEvent.ORDER_PLACED) {
-    const { orderId } = orderPayload.parse(job.payload);
-    for (const p of await reader.parcelsOfOrder(orderId)) {
+  if (
+    job.eventType === DomainEvent.ORDER_PLACED ||
+    job.eventType === DomainEvent.ORDER_HOLD_RELEASED
+  ) {
+    const { orderId, onHold } = orderPayload.parse(job.payload);
+    if (onHold) return out;
+    const parcels = await reader.parcelsOfOrder(orderId);
+    const [first] = parcels;
+    if (job.eventType === DomainEvent.ORDER_HOLD_RELEASED && first?.buyerAccountId) {
+      out.push(checkDoneJob(job.id, orderId, first, first.buyerAccountId, links, correlationId));
+    }
+    for (const p of parcels) {
+      // One that was cancelled while the order waited is nobody's work.
+      if (job.eventType === DomainEvent.ORDER_HOLD_RELEASED && p.cancelledBy !== null) continue;
       // plan/51 DG-T21: a digital part is told when it sells (`seller.digital_sold`).
       if (!p.sellerAccountId || p.digital) continue;
       const shipByDate = p.shipBy ? dateText(p.shipBy) : undefined;
@@ -372,6 +452,15 @@ export async function buildOrderDispatchJobs(
     orderNumber: order,
     sellerName: p.sellerName,
   };
+
+  if (job.eventType === DomainEvent.SUBORDER_CANCELLED && p.cancelReason === 'fraud_check') {
+    // The seller was never told of this order (FR-T13).
+    if (!p.buyerAccountId) return out;
+    const inApp: NotificationPayload = { ...baseInApp, reason: p.cancelReason };
+    return [
+      checkCancelledJob(job.id, p, p.buyerAccountId, inApp, itemsText, buyerLink, correlationId),
+    ];
+  }
 
   // plan/51 DG-T21: a digital part is paid right after placement. A declined charge is told once,
   // by its cancel; the seller hears of the part only when it sells.
@@ -739,7 +828,7 @@ export async function buildOrderDispatchJobs(
           ),
         );
       }
-      if (p.sellerAccountId && p.cancelledBy !== 'seller') {
+      if (p.sellerAccountId && p.cancelledBy !== 'seller' && !p.isHeld) {
         const cancelIntro =
           p.cancelledBy === 'buyer'
             ? 'The buyer cancelled this order. Please do not send it.'

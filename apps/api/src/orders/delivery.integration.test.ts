@@ -325,6 +325,22 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
     }
   });
 
+  it('an order that waits for the payment check is not in the pool (plan/55 FR-T7)', async () => {
+    const p = await parcel();
+    const box = await prisma.parcel.findUniqueOrThrow({
+      where: { id: p.id },
+      select: { subOrder: { select: { orderId: true } } },
+    });
+    const where = { id: box.subOrder.orderId };
+    await prisma.order.update({ where, data: { heldAt: new Date() } });
+    expect(await poolIds()).not.toContain(p.id);
+    await expect(service.take(anna, p.id, meta)).rejects.toMatchObject({
+      code: 'PARCEL_NOT_FOUND',
+    });
+    await prisma.order.update({ where, data: { holdReleasedAt: new Date() } });
+    expect(await poolIds()).toContain(p.id);
+  });
+
   it('no name, address, phone or parcel code before it is mine', async () => {
     const { id, code } = await parcel();
     const before = await service.get(anna, id);

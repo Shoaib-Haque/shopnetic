@@ -177,6 +177,17 @@ describe.skipIf(!hasDb)('Carrier labels, plan/50 SH4a (integration)', () => {
       expect(await journals(out.labelId)).toEqual([]);
     });
 
+    it('refuses while the payment check runs: no label and no charge (plan/55 FR-T7)', async () => {
+      const o = await carrierOrder();
+      const where = { id: o.order.id };
+      await kit.prisma.order.update({ where, data: { heldAt: new Date() } });
+      expect(await codeOf(() => buy(o.boxId))).toBe('ORDER_ON_HOLD');
+      expect(await labelsOf(o.boxId)).toEqual([]);
+      expect(await kit.prisma.paymentCapture.count({ where: { subOrderId: o.partId } })).toBe(0);
+      await kit.prisma.order.update({ where, data: { holdReleasedAt: new Date() } });
+      expect((await buy(o.boxId)).status).toBe('bought');
+    });
+
     it('refuses a bad address and writes nothing (LABEL_ADDRESS_INVALID)', async () => {
       const o = await carrierOrder('address_invalid');
       expect(await codeOf(() => buy(o.boxId))).toBe('LABEL_ADDRESS_INVALID');

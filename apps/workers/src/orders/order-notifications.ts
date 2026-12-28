@@ -29,7 +29,11 @@ const subOrderPayload = z.object({
   orderId: z.string().uuid(),
   subOrderId: z.string().uuid(),
 });
-const orderPlacedPayload = z.object({ orderId: z.string().uuid() });
+const orderPlacedPayload = z.object({
+  orderId: z.string().uuid(),
+  /** plan/55 FR-T13: sellers hear of it on `order.hold_released`. */
+  onHold: z.boolean().optional(),
+});
 const attemptPayload = subOrderPayload.extend({
   attemptNo: z.number().int().positive(),
   reason: z.string(),
@@ -53,6 +57,7 @@ const returnRequestedPayload = subOrderPayload.extend({
 
 const IN_APP_ORDER_EVENTS = new Set<string>([
   DomainEvent.ORDER_PLACED,
+  DomainEvent.ORDER_HOLD_RELEASED,
   DomainEvent.SUBORDER_CONFIRMED,
   DomainEvent.SUBORDER_PICKED_UP,
   DomainEvent.SUBORDER_ATTEMPT_FAILED,
@@ -80,8 +85,12 @@ export async function buildOrderNotifications(
   job: DomainEventJob,
   reader: NoticeReader,
 ): Promise<PendingNotification[]> {
-  if (job.eventType === DomainEvent.ORDER_PLACED) {
-    const { orderId } = orderPlacedPayload.parse(job.payload);
+  if (
+    job.eventType === DomainEvent.ORDER_PLACED ||
+    job.eventType === DomainEvent.ORDER_HOLD_RELEASED
+  ) {
+    const { orderId, onHold } = orderPlacedPayload.parse(job.payload);
+    if (onHold) return [];
     const parcels = await reader.parcelsOfOrder(orderId);
     const out: PendingNotification[] = [];
     for (const p of parcels) {
@@ -229,7 +238,7 @@ export async function buildOrderNotifications(
           payload,
         });
       }
-      if (p.sellerAccountId && p.cancelledBy !== 'seller') {
+      if (p.sellerAccountId && p.cancelledBy !== 'seller' && !p.isHeld) {
         out.push({
           accountId: p.sellerAccountId,
           audience: 'seller',

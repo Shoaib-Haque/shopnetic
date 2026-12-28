@@ -21,6 +21,8 @@ export const orderPlacedPayloadSchema = z.object({
   orderNumber: z.string(),
   accountId: z.string(),
   email: z.string().email(),
+  /** plan/55 FR-P8: the order waits for the payment check. */
+  onHold: z.boolean().optional(),
   itemsSubtotalMinor: z.number(),
   discountTotalMinor: z.number().optional(),
   shippingDiscountTotalMinor: z.number().optional(),
@@ -420,7 +422,11 @@ async function handleOrderPlaced(
       : '';
 
   const text = `Thank you for your order!
-
+${
+  payload.onHold
+    ? '\nWe are checking your order, usually within a day. We will email you when it is done.\n'
+    : ''
+}
 Order Number: ${payload.orderNumber}
 
 Items:

@@ -56,6 +56,8 @@ export interface NoticeParcel {
   sellerName: string;
   shipBy: Date | null;
   autoAccepted: boolean;
+  /** plan/55: the payment check never let this order go on, so its seller was never told of it. */
+  isHeld?: boolean;
   cancelledBy: ActorType | null;
   cancelReason: string | null;
   items: { title: string; qty: number }[];
@@ -116,7 +118,11 @@ const shipByReminderPayload = subOrderPayload.extend({
 const holdExpiringPayload = subOrderPayload.extend({
   target: z.enum(['seller', 'admin']),
 });
-const orderPayload = z.object({ orderId: z.string().uuid() });
+const orderPayload = z.object({
+  orderId: z.string().uuid(),
+  /** plan/55 FR-T13: sellers hear of it on `order.hold_released`. */
+  onHold: z.boolean().optional(),
+});
 
 const ATTEMPT_REASON: Record<DeliveryAttemptReason, string> = {
   nobody_home: 'nobody was home',
@@ -172,8 +178,12 @@ export async function orderNotices(
     `See your order: ${links.buyerOrder(p.orderNumber)}`;
   const sellerLink = (p: NoticeParcel): string => `Open it: ${links.sellerOrder(p.subOrderId)}`;
 
-  if (job.eventType === DomainEvent.ORDER_PLACED) {
-    const { orderId } = orderPayload.parse(job.payload);
+  if (
+    job.eventType === DomainEvent.ORDER_PLACED ||
+    job.eventType === DomainEvent.ORDER_HOLD_RELEASED
+  ) {
+    const { orderId, onHold } = orderPayload.parse(job.payload);
+    if (onHold) return out;
     for (const p of await reader.parcelsOfOrder(orderId)) {
       if (p.digital) continue;
       const due = p.shipBy ? ` Please pack it by ${dateText(p.shipBy)}.` : '';
@@ -316,7 +326,7 @@ export async function orderNotices(
           buyerLink(p),
         ),
       );
-      if (p.cancelledBy !== 'seller') {
+      if (p.cancelledBy !== 'seller' && !p.isHeld) {
         const reason = p.cancelReason ? SELLER_CANCEL_REASON[p.cancelReason] : undefined;
         toSeller(
           p,
@@ -458,7 +468,11 @@ const MAILED: ReadonlySet<string> = new Set([
 
 /** Events this module answers. */
 export function isOrderNoticeEvent(eventType: string): boolean {
-  return eventType === DomainEvent.ORDER_PLACED || MAILED.has(eventType);
+  return (
+    eventType === DomainEvent.ORDER_PLACED ||
+    eventType === DomainEvent.ORDER_HOLD_RELEASED ||
+    MAILED.has(eventType)
+  );
 }
 
 /**

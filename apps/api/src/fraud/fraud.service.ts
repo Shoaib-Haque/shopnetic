@@ -1,6 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@shopnetic/db';
-import { FRAUD_CARD_CLOSED_MINUTES, type FraudSign } from '@shopnetic/contracts';
+import {
+  FRAUD_CARD_CLOSED_MINUTES,
+  FRAUD_HOLD_MAX_HOURS,
+  HOLD_EXPIRY_CANCEL_HOURS,
+  type FraudSign,
+} from '@shopnetic/contracts';
+import { DomainEvent } from '@shopnetic/events';
 import type { CardRisk } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { SecretBoxService } from '../crypto/secret-box.service.js';
@@ -188,25 +194,32 @@ export class FraudService {
     await lockAccount(tx, accountId);
   }
 
-  /** Writes the check of a new order, in the placement transaction, after the order row. */
+  /**
+   * Writes the check of a new order, in the placement transaction, after the order row. `true`: the
+   * order waits for staff (FR-T4).
+   */
   async record(
     tx: Prisma.TransactionClient,
     orderId: string,
     check: PreparedCheck,
-    card: { tryId: string | null; fingerprint: string | null },
-  ): Promise<void> {
+    card: { tryId: string | null; fingerprint: string | null; holdEndsAt: Date | null },
+  ): Promise<boolean> {
     const ordersInDay = await tx.order.count({
       where: { accountId: check.accountId, placedAt: { gt: hoursAgo(24) } },
     });
     const many = manyOrdersSign(ordersInDay, check.facts, check.limits);
     const signs = many ? [...check.signs, many] : check.signs;
+    const strong = hasStrongSign(signs);
+    // Read here, not in `prepare`: a check that failed must still wait (FR-T6).
+    const isHeld = strong && fraudLimits(await tx.fraudSetting.findMany()).holds.enabled;
+    const now = new Date();
     await tx.fraudOrderCheck.create({
       data: {
         orderId,
         accountId: check.accountId,
-        state: signs.length === 0 ? 'clear' : 'noted',
-        // FR0 watches only: holding comes with FR1.
-        wouldHold: hasStrongSign(signs),
+        state: isHeld ? 'held' : signs.length === 0 ? 'clear' : 'noted',
+        wouldHold: strong,
+        deadlineAt: isHeld ? holdDeadline(now, card.holdEndsAt) : null,
         signs: signs.map((s) => ({ ...s })),
         addressHash: check.addressHash,
         networkHash: check.networkHash,
@@ -222,6 +235,21 @@ export class FraudService {
         },
       });
     }
+    if (isHeld) {
+      await tx.order.update({ where: { id: orderId }, data: { heldAt: now } });
+      await tx.orderEvent.create({
+        data: { orderId, type: 'payment_check_started', payload: {}, actorType: 'system' },
+      });
+      await tx.orderOutbox.create({
+        data: {
+          aggregateType: 'order',
+          aggregateId: orderId,
+          eventType: DomainEvent.ORDER_HELD,
+          payload: { orderId },
+        },
+      });
+    }
+    return isHeld;
   }
 
   private async limits(): Promise<FraudLimits> {
@@ -342,6 +370,15 @@ export class FraudService {
   private failed(what: string, err: unknown): void {
     this.logger.error(`Fraud: ${what}: ${err instanceof Error ? err.message : String(err)}`);
   }
+}
+
+/** FR-T8: 48 hours, but before the job that cancels orders whose card hold runs out. */
+export function holdDeadline(now: Date, cardHoldEndsAt: Date | null): Date {
+  const latest = now.getTime() + FRAUD_HOLD_MAX_HOURS * 3_600_000;
+  if (cardHoldEndsAt === null) return new Date(latest);
+  return new Date(
+    Math.min(latest, cardHoldEndsAt.getTime() - HOLD_EXPIRY_CANCEL_HOURS * 3_600_000),
+  );
 }
 
 function hoursAgo(hours: number): Date {

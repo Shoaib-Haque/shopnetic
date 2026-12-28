@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Prisma, PrismaClient } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
-import type { PaymentLogger, PaymentProvider } from '@shopnetic/payments';
+import { NOT_HELD, type PaymentLogger, type PaymentProvider } from '@shopnetic/payments';
 
 const paymentMocks = vi.hoisted(() => ({
   beginVoid: vi.fn(),
@@ -83,6 +83,8 @@ function makePrisma() {
       updateMany: txSubOrderUpdateMany,
       findUnique: txSubOrderFindUnique,
       update: txSubOrderUpdate,
+      // Another part of the order is still open.
+      count: vi.fn().mockResolvedValue(1),
     } as Partial<Prisma.TransactionClient['subOrder']> as Prisma.TransactionClient['subOrder'],
     parcel: {
       updateMany: txParcelUpdateMany,
@@ -224,7 +226,8 @@ describe('sweepOrderDeadlines', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           commissionMinor: { not: null },
-          order: { placedAt: { gte: START_AT } },
+          // plan/55 FR-T8: not while the payment check runs.
+          order: { AND: [{ placedAt: { gte: START_AT } }, NOT_HELD] },
         }),
       }),
     );

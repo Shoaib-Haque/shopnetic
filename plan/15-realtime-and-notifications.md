@@ -168,6 +168,7 @@ bounce rate, complaint rate, time-to-deliver.
 |-----------|-----------|------------------|
 | `auth.otp` / `auth.password_reset` / `auth.new_device` | account | email/sms (otp), email |
 | `order.placed` / `order.payment_confirmed` | buyer | in-app, email |
+| `order.hold_released` (`55`) | buyer, seller | buyer: email; seller: the normal "new order" notice |
 | `suborder.confirmed/packed/shipped/out_for_delivery/delivered` | buyer | in-app, push, email(shipped+delivered) |
 | `suborder.cancelled` / `refund.issued` | buyer | in-app, email |
 | `return.requested/approved/denied/completed` | buyer + seller | in-app, email |

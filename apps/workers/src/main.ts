@@ -205,6 +205,7 @@ import {
   sendOverdueDailyMail,
   sweepOrderDeadlines,
 } from './orders/order-deadline-sweeper.js';
+import { sweepOrderHolds } from './orders/order-hold-sweeper.js';
 import { processNotificationDispatchJob } from './notifications/notification-dispatch-processor.js';
 import { SandboxSmsProvider } from './notifications/sms-provider.js';
 import {
@@ -944,6 +945,14 @@ function main(): void {
   const orderDeadlineWorker = new Worker(
     ORDER_DEADLINE_QUEUE_NAME,
     async () => {
+      // First: an order whose check ran out must not be cancelled as "card hold ran out".
+      await sweepOrderHolds({
+        prisma,
+        provider: paymentProvider,
+        providers: paymentRegistry,
+        logger: log,
+        now: new Date(),
+      });
       await sweepOrderDeadlines({
         prisma,
         provider: paymentProvider,

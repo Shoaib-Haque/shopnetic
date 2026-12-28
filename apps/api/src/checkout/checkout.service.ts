@@ -119,6 +119,10 @@ import {
   type Offer,
 } from '@shopnetic/db';
 
+function earliest(dates: readonly Date[]): Date | null {
+  return dates.length === 0 ? null : new Date(Math.min(...dates.map((d) => d.getTime())));
+}
+
 /** Order for stock rows touched in one transaction; plain code-point order of the uuid text. */
 const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -2987,9 +2991,10 @@ export class CheckoutService {
             },
           });
           // plan/55: the check is part of the order; no order exists without one.
-          await this.fraud.record(tx, newOrder.id, fraudCheck, {
+          const isHeld = await this.fraud.record(tx, newOrder.id, fraudCheck, {
             tryId: cardTryId,
             fingerprint: cardFingerprint,
+            holdEndsAt: earliest(authorizations.map((a) => a.authExpiresAt)),
           });
 
           const sellerIds = subOrderBreakdowns.map((b) => b.sellerId);
@@ -3025,7 +3030,9 @@ export class CheckoutService {
               sellerRecord.commissionOverrideBps ?? this.env.COMMISSION_DEFAULT_BPS;
             // plan/51 DG-T3: a digital part waits "pending" for its release (DG3); no ship-by day.
             const physical = b.kind === 'physical';
-            const autoAccept = physical && (sellerRecord.shop?.autoAcceptOrders ?? false);
+            // plan/55 FR-T9: a waiting order is accepted when staff approve it.
+            const autoAccept =
+              physical && !isHeld && (sellerRecord.shop?.autoAcceptOrders ?? false);
             const subOrderStatus = autoAccept ? 'confirmed' : 'pending';
             const confirmedAt = autoAccept ? newOrder.placedAt : null;
             const shipByDate = physical ? shipBy(newOrder.placedAt, b.handlingDays) : null;
@@ -3361,6 +3368,8 @@ export class CheckoutService {
                 orderNumber: newOrder.orderNumber,
                 accountId,
                 email: buyerAccount.email,
+                // plan/55 FR-T13: sellers are told when the check is done.
+                ...(isHeld ? { onHold: true } : {}),
                 paymentMethodType: newOrder.paymentMethodType,
                 itemsSubtotalMinor: Number(newOrder.itemsSubtotalMinor),
                 discountTotalMinor: Number(newOrder.discountTotalMinor),

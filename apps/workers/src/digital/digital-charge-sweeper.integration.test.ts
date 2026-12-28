@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
 import { FakePaymentProvider } from '@shopnetic/payments';
+import { sweepOrderHolds } from '../orders/order-hold-sweeper.js';
 import { sweepDigitalCharges } from './digital-charge-sweeper.js';
 
 const dbUrl = process.env['DATABASE_URL'];
@@ -162,7 +163,7 @@ describe.skipIf(!runDb)('Digital charge sweeper (integration)', () => {
         authExpiresAt: new Date(now.getTime() + 6 * 86_400_000),
       },
     });
-    return { subId: sub.id, keyId: key.id, lineId: sub.lines[0]!.id };
+    return { orderId: order.id, subId: sub.id, keyId: key.id, lineId: sub.lines[0]!.id };
   }
 
   it('charges a part the API left, releases it, and leaves a fresh one to the API', async () => {
@@ -223,5 +224,97 @@ describe.skipIf(!runDb)('Digital charge sweeper (integration)', () => {
       where: { aggregateId: declined.subId, eventType: DomainEvent.SUBORDER_CANCELLED },
     });
     expect(cancelled).toBe(1);
+  });
+
+  describe('orders that wait for the payment check (plan/55)', () => {
+    const minutes = (n: number) => new Date(now.getTime() - n * 60_000);
+    const hours = (n: number) => new Date(now.getTime() + n * 3_600_000);
+
+    async function held(createdAt: Date, deadlineAt: Date) {
+      const p = await seedPart({ placedAt: createdAt, authRef: `fake_auth_${randomUUID()}` });
+      const order = await prisma.order.update({
+        where: { id: p.orderId },
+        data: { heldAt: createdAt },
+      });
+      await prisma.fraudOrderCheck.create({
+        data: {
+          orderId: p.orderId,
+          accountId: order.accountId,
+          state: 'held',
+          wouldHold: true,
+          createdAt,
+          deadlineAt,
+        },
+      });
+      return p;
+    }
+    const partOf = (id: string) => prisma.subOrder.findUniqueOrThrow({ where: { id } });
+    const checkOf = (orderId: string) =>
+      prisma.fraudOrderCheck.findUniqueOrThrow({ where: { orderId } });
+
+    it('are not charged; after the approval the job finishes the charge', async () => {
+      const p = await held(minutes(30), hours(47));
+      await sweepDigitalCharges({ prisma, provider, logger, now });
+      expect((await partOf(p.subId)).status).toBe('pending');
+      expect(await prisma.paymentCapture.count({ where: { subOrderId: p.subId } })).toBe(0);
+
+      const release = (at: Date) =>
+        prisma.order.update({ where: { id: p.orderId }, data: { holdReleasedAt: at } });
+      await release(minutes(1));
+      await sweepDigitalCharges({ prisma, provider, logger, now });
+      // The API is still at it.
+      expect((await partOf(p.subId)).status).toBe('pending');
+      await release(minutes(3));
+      await sweepDigitalCharges({ prisma, provider, logger, now });
+      expect((await partOf(p.subId)).status).toBe('delivered');
+    });
+
+    it('staff are reminded once after a day', async () => {
+      const young = await held(hours(-23), hours(25));
+      const old = await held(hours(-25), hours(23));
+      await sweepOrderHolds({ prisma, provider, logger, now });
+      await sweepOrderHolds({ prisma, provider, logger, now });
+      const reminders = (id: string) =>
+        prisma.orderOutbox.count({
+          where: { aggregateId: id, eventType: DomainEvent.ORDER_HOLD_REMINDER },
+        });
+      expect(await reminders(old.orderId)).toBe(1);
+      expect(await reminders(young.orderId)).toBe(0);
+      expect((await checkOf(old.orderId)).state).toBe('held');
+    });
+
+    it('are cancelled at the deadline, everything goes back, once', async () => {
+      const p = await held(hours(-48), minutes(1));
+      await sweepOrderHolds({ prisma, provider, logger, now });
+      await sweepOrderHolds({ prisma, provider, logger, now });
+      expect(await partOf(p.subId)).toMatchObject({
+        status: 'cancelled',
+        cancelledBy: 'system',
+        cancelReason: 'fraud_check',
+      });
+      expect(await checkOf(p.orderId)).toMatchObject({ state: 'expired', decidedBy: null });
+      expect((await prisma.licenseKey.findUniqueOrThrow({ where: { id: p.keyId } })).status).toBe(
+        'free',
+      );
+      const auth = await prisma.paymentAuthorization.findUniqueOrThrow({
+        where: { subOrderId: p.subId },
+      });
+      expect(auth.status).toBe('voided');
+      expect(
+        await prisma.orderOutbox.count({
+          where: { aggregateId: p.subId, eventType: DomainEvent.SUBORDER_CANCELLED },
+        }),
+      ).toBe(1);
+    });
+
+    it('a part a stopped run left open is cancelled by the next one', async () => {
+      const p = await held(hours(-48), minutes(1));
+      await prisma.fraudOrderCheck.update({
+        where: { orderId: p.orderId },
+        data: { state: 'expired', decidedAt: now },
+      });
+      await sweepOrderHolds({ prisma, provider, logger, now });
+      expect((await partOf(p.subId)).status).toBe('cancelled');
+    });
   });
 });

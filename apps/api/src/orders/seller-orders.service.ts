@@ -35,6 +35,7 @@ import { DomainEvent } from '@shopnetic/events';
 import {
   boxOfPart,
   ensureBoxes,
+  isOrderHeld,
   moveBoxes,
   partPaymentOf,
   recordBoxChange,
@@ -68,6 +69,7 @@ import { ReturnsService } from './returns.service.js';
 import { parcelPayments } from './parcel-payment.js';
 import { generateParcelCode } from './parcel-code.js';
 import {
+  assertNotOnHold,
   assertTransition,
   cancelLocked,
   cancelOneBox,
@@ -84,6 +86,8 @@ const include = {
       placedAt: true,
       shippingAddress: true,
       paymentMethodType: true,
+      heldAt: true,
+      holdReleasedAt: true,
     },
   },
   lines: {
@@ -384,6 +388,7 @@ export class SellerOrdersService {
     const sellerId = await this.sellerIdOf(actor);
     await this.prisma.$transaction(async (tx) => {
       const sub = await this.lock(tx, sellerId, id, expectedUpdatedAt, 'confirmed');
+      assertNotOnHold(sub);
       const now = new Date();
       await tx.subOrder.update({
         where: { id },
@@ -408,6 +413,7 @@ export class SellerOrdersService {
     const sellerId = await this.sellerIdOf(actor);
     await this.prisma.$transaction(async (tx) => {
       const sub = await lockSubOrder(tx, { id, sellerId }, expectedUpdatedAt);
+      assertNotOnHold(sub);
       await ensureBoxes(tx, id);
       const boxes = await tx.parcel.findMany({
         where: { subOrderId: id },
@@ -453,6 +459,7 @@ export class SellerOrdersService {
     const sellerId = await this.sellerIdOf(actor, Permission.SELLER_SHIPMENTS_MANAGE);
     await this.prisma.$transaction(async (tx) => {
       const sub = await lockSubOrder(tx, { id, sellerId }, body.expectedUpdatedAt);
+      assertNotOnHold(sub);
       const part = await tx.subOrder.findUniqueOrThrow({
         where: { id },
         select: {
@@ -752,6 +759,8 @@ function toSummary(
     .pick({ fullName: true, city: true })
     .safeParse(sub.order.shippingAddress);
   const now = new Date();
+  // plan/55: the ship-by day starts when the check is done.
+  const paymentCheck = isOrderHeld(sub.order) && sub.status !== 'cancelled';
   // What has to be packed next: a box that is sent later has its own day (plan/50 SH-P6).
   const packBy = sub.parcels
     .filter((p) => p.status === 'waiting')
@@ -768,9 +777,10 @@ function toSummary(
     replacementOfReturnNumber: sub.replacementOf?.returnNumber ?? null,
     orderNumber: sub.order.orderNumber,
     status: sub.status,
+    paymentCheck,
     placedAt: sub.order.placedAt.toISOString(),
-    shipBy: (packBy ?? sub.shipBy)?.toISOString() ?? null,
-    late: packBy !== undefined && isBoxLate({ status: 'waiting', packBy }, now),
+    shipBy: paymentCheck ? null : ((packBy ?? sub.shipBy)?.toISOString() ?? null),
+    late: !paymentCheck && packBy !== undefined && isBoxLate({ status: 'waiting', packBy }, now),
     buyerName: address.success ? address.data.fullName : '',
     buyerCity: address.success ? address.data.city : '',
     itemCount: sub.lines.reduce((n, l) => n + l.qty, 0),
@@ -798,11 +808,13 @@ function toSummary(
       labelCharges: false,
       parcelCode: p.parcelCode,
       warehouseName: p.warehouseId === null ? null : (warehouses.get(p.warehouseId) ?? null),
-      canSplit: canSplitBox(part, {
-        status: p.status,
-        units: p.lines.reduce((n, l) => n + l.qty, 0),
-        isSplit: p.splitFromId !== null,
-      }),
+      canSplit:
+        !paymentCheck &&
+        canSplitBox(part, {
+          status: p.status,
+          units: p.lines.reduce((n, l) => n + l.qty, 0),
+          isSplit: p.splitFromId !== null,
+        }),
     })),
     paymentFailed: payments.get(sub.id) === 'blocked',
     cancelReason: sub.cancelReason,

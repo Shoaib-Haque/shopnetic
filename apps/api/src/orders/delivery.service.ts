@@ -89,6 +89,8 @@ const POOL = Prisma.sql`
     AND ${STAFF_BOX_SQL}
     AND p."assigned_to" IS NULL
     AND p."parcel_code" IS NOT NULL
+    -- plan/55 FR-T7: not while the payment check runs.
+    AND (o."held_at" IS NULL OR o."hold_released_at" IS NOT NULL)
     AND (
       o."payment_method_type" = 'cod'
       -- plan/47 RT4: paid wholly with the wallet, so there is no card hold.

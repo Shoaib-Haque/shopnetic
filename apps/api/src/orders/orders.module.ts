@@ -19,6 +19,7 @@ import { DeliveryController } from './delivery.controller.js';
 import { DeliveryService } from './delivery.service.js';
 import { DeliveryReturnsController } from './delivery-returns.controller.js';
 import { DeliveryReturnsService } from './delivery-returns.service.js';
+import { OrderHoldService } from './order-hold.service.js';
 import { OrdersService } from './orders.service.js';
 import { OrdersController } from './orders.controller.js';
 import { SellerOrdersController } from './seller-orders.controller.js';
@@ -54,6 +55,7 @@ import { AdminReturnsController } from './admin-returns.controller.js';
   ],
   providers: [
     OrdersService,
+    OrderHoldService,
     SellerOrdersService,
     DeliveryService,
     DeliveryCodeService,
@@ -65,6 +67,6 @@ import { AdminReturnsController } from './admin-returns.controller.js';
     ReturnsService,
     DeliveryReturnsService,
   ],
-  exports: [OrdersService, ReturnsService, DeliveryReturnsService],
+  exports: [OrdersService, OrderHoldService, ReturnsService, DeliveryReturnsService],
 })
 export class OrdersModule {}

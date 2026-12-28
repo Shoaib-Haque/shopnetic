@@ -807,3 +807,71 @@ describe('Digital part notices (plan/51 DG-T21)', () => {
     sameAsFallback(staff[0]!);
   });
 });
+
+describe('Payment check notices (plan/55 FR-P8, FR-T13)', () => {
+  const read = (over: Partial<NoticeParcel>) => makeReader(makeParcel(over));
+  const template = (key: string) =>
+    DEFAULT_NOTIFICATION_TEMPLATES.find((t) => t.eventKey === key && t.channel === 'email');
+  const same = (job: { eventKey: string; payload: Record<string, unknown> }) => {
+    const tpl = template(job.eventKey);
+    expect(tpl).toBeDefined();
+    expect(renderTemplateString(tpl!.subject!, job.payload)).toBe(job.payload['_fallbackSubject']);
+    expect(renderTemplateString(tpl!.bodyTemplate, job.payload)).toBe(job.payload['_fallbackText']);
+  };
+
+  it('a waiting order is not announced to the seller', async () => {
+    const job = makeJob(DomainEvent.ORDER_PLACED, { orderId: ORDER_ID, onHold: true });
+    expect(await buildOrderDispatchJobs(job, read({}), LINKS)).toEqual([]);
+  });
+
+  it('approved: one email to the buyer and the new order to the seller', async () => {
+    const job = makeJob(DomainEvent.ORDER_HOLD_RELEASED, { orderId: ORDER_ID });
+    expect(isOrderDispatchEvent(job.eventType)).toBe(true);
+    const jobs = await buildOrderDispatchJobs(job, read({ autoAccepted: true }), LINKS);
+    expect(jobs.map((j) => [j.eventKey, j.accountIds[0]])).toEqual([
+      ['buyer.order_confirmed.check_done', BUYER_ID],
+      ['seller.order_new.auto_accepted', SELLER_ID],
+    ]);
+    same(jobs[0]!);
+  });
+
+  it('approved: a part cancelled meanwhile is not announced', async () => {
+    const job = makeJob(DomainEvent.ORDER_HOLD_RELEASED, { orderId: ORDER_ID });
+    const jobs = await buildOrderDispatchJobs(job, read({ cancelledBy: 'buyer' }), LINKS);
+    expect(jobs.map((j) => j.eventKey)).toEqual(['buyer.order_confirmed.check_done']);
+  });
+
+  it.each([
+    ['card', {}, 'The amount reserved on your card is released'],
+    ['cash', { isCard: false }, 'You have nothing to pay'],
+    ['wallet', { walletPaidMinor: 2704 }, 'is back in your wallet'],
+    ['digital', { digital: true }, 'The amount reserved on your card is released'],
+  ])(
+    'not confirmed (%s): neutral, says where the money is, seller not told',
+    async (_n, o, text) => {
+      const job = makeJob(DomainEvent.SUBORDER_CANCELLED, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+      });
+      const reader = read({
+        ...o,
+        cancelledBy: 'staff',
+        cancelReason: 'fraud_check',
+        isHeld: true,
+      });
+      const jobs = await buildOrderDispatchJobs(job, reader, LINKS);
+      expect(jobs.map((j) => j.eventKey)).toEqual(['buyer.order_cancelled.payment_check']);
+      same(jobs[0]!);
+      const body = String(jobs[0]!.payload['_fallbackText']);
+      expect(body).toContain(text);
+      expect(body).not.toMatch(/fraud|risk|suspicious/i);
+    },
+  );
+
+  it('a buyer who cancels while it waits: the seller is not told', async () => {
+    const job = makeJob(DomainEvent.SUBORDER_CANCELLED, { orderId: ORDER_ID, subOrderId: SUB_ID });
+    const reader = read({ cancelledBy: 'buyer', cancelReason: 'changed_mind', isHeld: true });
+    const jobs = await buildOrderDispatchJobs(job, reader, LINKS);
+    expect(jobs.map((j) => j.accountIds[0])).toEqual([BUYER_ID]);
+  });
+});
