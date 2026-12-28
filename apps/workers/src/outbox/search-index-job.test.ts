@@ -74,6 +74,21 @@ describe('toSearchIndexJob', () => {
     ).toBe('p-3');
   });
 
+  it('rewrites a whole department when its name, address, colour or place changes', () => {
+    const job = (event: string, payload: Record<string, unknown>) =>
+      toSearchIndexJob(row('category', 'c-1', event), payload, ts);
+    expect(job('category.updated', { id: 'c-1', fields: ['position', 'colorToken'] })).toEqual({
+      action: 'reindex_category',
+      categoryId: 'c-1',
+      sourceEvent: 'category.updated',
+      timestamp: ts,
+    });
+    expect(job('category.moved', { id: 'c-1' })?.action).toBe('reindex_category');
+    expect(job('category.updated', { id: 'c-1', fields: ['position', 'taxCode'] })).toBeNull();
+    expect(job('category.reordered', {})).toBeNull();
+    expect(job('category.created', { id: 'c-1' })).toBeNull();
+  });
+
   it('ignores events that do not touch a search document', () => {
     expect(toSearchIndexJob(row('warehouse', 'w-1', 'warehouse.updated'), {}, ts)).toBeNull();
     expect(toSearchIndexJob(row('brand', 'b-1', 'brand.updated'), {}, ts)).toBeNull();

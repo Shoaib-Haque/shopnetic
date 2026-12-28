@@ -181,6 +181,24 @@ describe('search-index-processor', () => {
     expect(mockIndex.deleteDocument).toHaveBeenCalledWith('018f0000-0000-7000-8000-000000000001');
   });
 
+  it('rewrites every product below a changed category, and drops one no longer sold', async () => {
+    const queryRaw = vi.fn().mockResolvedValue([{ id: 'v-gone-1' }, { id: 'v-gone-2' }]);
+    mockPrisma = { ...mockPrisma, $queryRaw: queryRaw };
+    (mockPrisma.variant!.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+    const processor = createSearchIndexProcessor({
+      prisma: mockPrisma as PrismaClient,
+      meilisearch: mockMeilisearch as Meilisearch,
+      env,
+    });
+    const run = (data: SearchIndexJob) => processor({ id: 'c', data } as Job<SearchIndexJob>);
+
+    await run({ action: 'reindex_category', categoryId: 'cat-1' });
+    expect(mockIndex.deleteDocument.mock.calls.map((c) => c[0])).toEqual(['v-gone-1', 'v-gone-2']);
+
+    await run({ action: 'reindex_category' });
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+  });
+
   it('handles reindex_seller action by querying seller offers and rebuilding variant docs', async () => {
     const mockOfferFindMany = mockPrisma.offer!.findMany as ReturnType<typeof vi.fn>;
     mockOfferFindMany.mockImplementation(

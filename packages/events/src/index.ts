@@ -281,7 +281,12 @@ export interface BulkImportJob {
   fileKey: string;
 }
 
-export type SearchIndexAction = 'upsert' | 'delete' | 'reindex_all' | 'reindex_seller';
+export type SearchIndexAction =
+  | 'upsert'
+  | 'delete'
+  | 'reindex_all'
+  | 'reindex_seller'
+  | 'reindex_category';
 
 export interface SearchIndexJob {
   action: SearchIndexAction;
@@ -290,6 +295,8 @@ export interface SearchIndexJob {
   /** Set for stock events that only know the offer; the indexer resolves it to the offer's variant. */
   offerId?: string | undefined;
   sellerId?: string | undefined;
+  /** `reindex_category`: this category and everything below it. */
+  categoryId?: string | undefined;
   sourceEvent?: string | undefined;
   timestamp?: string | undefined;
 }

@@ -43,6 +43,10 @@ export function createSearchIndexProcessor(ctx: ProcessorContext) {
         await handleReindexSeller(data);
         break;
       }
+      case 'reindex_category': {
+        await handleReindexCategory(data);
+        break;
+      }
       default: {
         log.warn({ action: (data as { action: string }).action }, 'unknown search index action');
       }
@@ -75,6 +79,34 @@ export function createSearchIndexProcessor(ctx: ProcessorContext) {
       'found variants to reindex for seller',
     );
 
+    await rewriteVariants(variantIds);
+
+    log.info(
+      { sellerId: data.sellerId, count: variantIds.length },
+      'finished reindexing seller variants',
+    );
+  }
+
+  /** A department's name, colour and address are in each product's document (plan/54 SR-T3). */
+  async function handleReindexCategory(data: SearchIndexJob): Promise<void> {
+    if (!data.categoryId) {
+      log.warn('reindex_category called without categoryId');
+      return;
+    }
+    const rows = await prisma.$queryRaw<{ id: string }[]>`
+      SELECT v.id::text AS id
+      FROM catalog.category self
+      JOIN catalog.category c ON c.path <@ self.path
+      JOIN catalog.product p ON p.category_id = c.id AND p.status = 'active' AND p.deleted_at IS NULL
+      JOIN catalog.variant v ON v.product_id = p.id AND v.status = 'active' AND v.deleted_at IS NULL
+      WHERE self.id = ${data.categoryId}::uuid
+      ORDER BY v.id`;
+    await rewriteVariants(rows.map((r) => r.id));
+    log.info({ categoryId: data.categoryId, count: rows.length }, 'reindexed category variants');
+  }
+
+  /** Writes these variants' documents again; one that is no longer sold leaves the index. */
+  async function rewriteVariants(variantIds: string[]): Promise<void> {
     const batchSize = 50;
     for (let i = 0; i < variantIds.length; i += batchSize) {
       const batchIds = variantIds.slice(i, i + batchSize);
@@ -99,11 +131,6 @@ export function createSearchIndexProcessor(ctx: ProcessorContext) {
         await index.addDocuments(docs, { primaryKey: 'id' });
       }
     }
-
-    log.info(
-      { sellerId: data.sellerId, count: variantIds.length },
-      'finished reindexing seller variants',
-    );
   }
 
   async function handleUpsert(job: SearchIndexJob): Promise<void> {

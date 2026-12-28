@@ -87,7 +87,8 @@ export interface PollResult {
 /**
  * Catalog and inventory outbox events that change a search document, by the names the API really writes
  * (`writeCatalogOutbox` / `writeInventoryOutbox`, e.g. `offer.created`, `product.updated`, `stock.updated`).
- * Brand, category, option-type and value-set events carry no product or variant id and are not mapped here.
+ * A category's name, address, colour and place are part of every document below it, so those changes rewrite
+ * the whole branch. Brand, option-type and value-set events are not mapped here.
  */
 const SEARCH_EVENT_PREFIXES = [
   'product.',
@@ -98,9 +99,21 @@ const SEARCH_EVENT_PREFIXES = [
   'catalog.draft_',
 ] as const;
 
+/** `category.updated` fields that a search document shows. */
+const CATEGORY_SEARCH_FIELDS = ['slug', 'nameI18n', 'colorToken'];
+
+function changesCategoryInSearch(eventType: string, payload: Record<string, unknown>): boolean {
+  if (eventType === 'category.moved') return true;
+  return (
+    eventType === 'category.updated' &&
+    Array.isArray(payload.fields) &&
+    payload.fields.some((f) => CATEGORY_SEARCH_FIELDS.includes(f))
+  );
+}
+
 /**
  * Maps one catalog/inventory outbox row to a search-index job, or null when the event does not touch a
- * search document. Every job is an `upsert`: the indexer rebuilds the variant/product document and drops it
+ * search document. Product, offer and stock jobs are an `upsert`: the indexer rebuilds the variant/product document and drops it
  * when the product, variant or its last live offer is gone, so a deleted offer never removes a variant that
  * other sellers still sell.
  */
@@ -109,6 +122,15 @@ export function toSearchIndexJob(
   payload: Record<string, unknown>,
   timestamp: string,
 ): SearchIndexJob | null {
+  if (row.aggregate_type === 'category') {
+    if (!changesCategoryInSearch(row.event_type, payload)) return null;
+    return {
+      action: 'reindex_category',
+      categoryId: row.aggregate_id,
+      sourceEvent: row.event_type,
+      timestamp,
+    };
+  }
   if (!SEARCH_EVENT_PREFIXES.some((p) => row.event_type.startsWith(p))) return null;
 
   const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
