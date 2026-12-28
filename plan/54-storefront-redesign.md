@@ -89,12 +89,11 @@ SR-Q1 to SR-Q6 were answered on 2026-12-25 (SR-D3 to SR-D7). Still open:
 
 | # | Question | When it is needed |
 | --- | --- | --- |
-| SR-Q7 | Which tool removes backgrounds: a paid service (cost per picture) or a model on our own server? | Before SR9 |
 | SR-Q8 | Is the removal on by default, with the seller able to turn it off per picture, or does the seller ask for it? | Before SR9 |
 | SR-Q9 | Wishlist: does it work for guests too, and are they asked to sign in later? (Baymard 2026: 89 % of shops do not let guests save; it advises to allow it.) | Before SR4 design |
 | SR-Q10 | Wishlist: are price-drop and back-in-stock alerts part of it (`29` describes them), or later? | Before SR4 design |
 
-Answered on 2026-12-28: SR-Q11, subcategories on home are text links, up to four per department. SR-Q12, the picture
+Answered on 2026-12-28: SR-Q7, backgrounds are removed by a model on our own server, not a paid service. SR-Q11, subcategories on home are text links, up to four per department. SR-Q12, the picture
 flying to the cart and the photo growing from tile to product page are back; no rolling number, no rows fading in.
 
 ## 5. Proposals
@@ -423,7 +422,7 @@ rows fading in.
 | **SR6** Campaigns | Flash sale and event pages, countdown, reminders | Before, during, after and sold out checked |
 | **SR7** Account and the rest | Orders, returns, messages, wallet, points, downloads, sign-in, empty and error pages, emails, link previews, icon (SR-P14), seller tile preview (SR-P12) | No page left in the old look |
 | **SR8** Switch over | Speed, screen reader, Firefox and Safari pass, then remove the old look and the switch | Section 10 passes on review |
-| **SR9** Background removal | Automatic removal at upload (SR-D5), preview for the seller, keep the original, seller can refuse | SR-Q7 and SR-Q8 answered; bad cutouts fall back to the photo tile |
+| **SR9** Background removal | Automatic removal at upload (SR-D5), preview for the seller, keep the original, seller can refuse | SR-Q8 answered; bad cutouts fall back to the photo tile |
 
 SR1 to SR7 and SRS must be finished before the switch is turned on for buyers. SR9 does not hold up launch
 unless the owner says so: the photo tile covers every product without it.
@@ -577,7 +576,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in the new style) is built too. SR5b (department colours on cart, checkout and order lines) is built. SRU (seller photos) is built. SR-T11 (home panels filled by staff) is built.
 
 SR-T10 (campaign panel with its own colour and picture) is built. SRS (size tables and fit votes)
-is built. The staff field for a department's colour (SR-T3) is built. SR-P12 (seller tile preview) is built. HTML emails (SR-P14) are built from the approved mockup; review check and real mail programs open. Need the owner: SR-Q7 and SR-Q8, SR-T23, SR8, SR9.
+is built. The staff field for a department's colour (SR-T3) is built. SR-P12 (seller tile preview) is built. HTML emails (SR-P14) are built from the approved mockup; review check and real mail programs open. Need the owner: SR-Q8, SR-T23, SR8, SR9.
 
 Batch SRL (L1 to L23 in section 7) is built and checked on review in Chrome.
 
