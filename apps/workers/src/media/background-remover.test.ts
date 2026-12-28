@@ -72,4 +72,11 @@ describe('createBackgroundRemover (plan/54 SR9)', () => {
     );
     await expect(remover.remove(Buffer.from('a'))).rejects.toThrow('not a picture');
   });
+
+  it('names the model file when it is missing', () => {
+    const remover = createBackgroundRemover({ modelPath: '/no/such/model.onnx', threads: 1 });
+    expect(() => remover.remove(Buffer.from('x'))).toThrow(
+      'background model file not found: /no/such/model.onnx',
+    );
+  });
 });

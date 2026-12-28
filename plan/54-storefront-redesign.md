@@ -388,7 +388,7 @@ rows fading in.
   one Apple Pay or Google Pay approval cover several holds, partial capture, and a refund, with one
   shop and with three? Also needs HTTPS and a registered domain. Stripe test mode, no storefront code.
   Result and size of the work go to the owner.
-- **SR-T25 Background removal (SR9). Built 2026-12-28**, review check open. Model: BiRefNet, full version (MIT), fetched
+- **SR-T28 Background removal (SR9). Built 2026-12-28**, checked on review the same day. Model: BiRefNet, full version (MIT), fetched
   once per server by `media:background-model` with a fixed checksum, not in git. The queue `image-background` (`31`)
   does one photo at a time in a separate program without any of our keys; it stops after a quiet minute. It starts
   only with 10 GB of free memory, otherwise it tries again up to four times (1, 2, 4 and 8 minutes later).
@@ -748,5 +748,8 @@ Batch SRL (L1 to L23 in section 7) is built and checked on review in Chrome.
   edges on a cable, a phone, a laptop and a person. Both cut a piece out of the product when a hand holds it, and both
   cut the wrong thing in one busy scene. RMBG-2.0 is out: its free version is not for commercial use. The owner chose
   the full version.
-- 2026-12-28 — SR9 background removal built with the full version (SR-T25), off until the server has the model. Review
-  check open.
+- 2026-12-28 — SR9 background removal built with the full version (SR-T28), off until the server has the model.
+- 2026-12-28 — SR9 checked on review: B13 to B17 and E19 to E21 pass (E20 by automated test and the trial only).
+  Fixed after it: a wrong model path is named in the worker's log; the blurred stand-in of a photo no longer differs
+  between server and browser and is not shown behind a cutout. Open: search tiles load the full-size file, because the
+  search data has no small copies.

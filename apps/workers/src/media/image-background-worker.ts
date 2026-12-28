@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { Queue, Worker, type ConnectionOptions } from 'bullmq';
 import type { PrismaClient } from '@shopnetic/db';
 import {
@@ -23,6 +24,9 @@ export function startImageBackground(options: {
   threads: number;
 }) {
   const { connection, prisma, modelPath, threads } = options;
+  if (!existsSync(modelPath)) {
+    log.error({ modelPath }, 'BACKGROUND_MODEL_PATH: no such file, photo backgrounds stay');
+  }
   const queue = new Queue<ImageBackgroundJob>(QueueName.IMAGE_BACKGROUND, { connection });
   const remover = createBackgroundRemover({ modelPath, threads });
   const worker = new Worker<ImageBackgroundJob>(

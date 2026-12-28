@@ -1,4 +1,5 @@
 import { fork, type ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CutoutReply, CutoutRequest } from './background-model.js';
@@ -90,6 +91,7 @@ export function createBackgroundRemover(options: RemoverOptions): BackgroundRemo
 }
 
 function startProgram(modelPath: string, threads: number): ChildProcess {
+  if (!existsSync(modelPath)) throw new Error(`background model file not found: ${modelPath}`);
   // `.ts` under `tsx` in development, `.js` after a build.
   const self = fileURLToPath(import.meta.url);
   const program = fileURLToPath(new URL(`./background-model${extname(self)}`, import.meta.url));

@@ -266,3 +266,6 @@ SMTP send succeeded end to end, not just "the job was created."
   section 4 — a separate, already-scaffolded dedicated consumer.
 - 2026-12-11 — `plan/47` RT3: `return-sweeper` auto-accept now starts the return card refund in the same transaction and calls the provider after the commit (needs the payment context in `main.ts`); a lost answer is finished by the existing settle sweeper (`refund:return:<id>:<try>` keys); the escrow release sweeper pays only what return refunds left in escrow. Review pending.
 - 2026-12-14 — `plan/47` RT4: `return-sweeper` step 3 refunds COD returns left `accepted` with no refund (from RT3) to the buyer wallet (50 per run, oldest decided first); domain events `wallet.cashout_requested` / `_paid` / `_cancelled` (aggregate `wallet_cashout`) feed the admin bell and buyer notifications. Review pending.
+- 2026-12-28 — `plan/54` SR-T28: queue `image-background` removes the background of a product's main photo, one at a time, in
+  a separate program that ends after a quiet minute. Off without `BACKGROUND_MODEL_PATH`. Needs about 10 GB of free memory;
+  5 tries (1, 2, 4 and 8 minutes apart), then the photo is marked `failed` and the original stays.
