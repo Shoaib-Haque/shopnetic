@@ -16,6 +16,7 @@ const title = { en: 'Mugs' };
 /** One valid item per slot of the CM-T42 table. */
 const VALID = {
   home_hero: { targetKind: 'url', targetUrl: '/c/mugs', title, imageKey: image },
+  home_aisle: { targetKind: 'products', targetProductIds: ids(3), title, categoryId: id(90) },
   home_rail: { targetKind: 'products', targetProductIds: ids(4), title },
   category_banner: {
     targetKind: 'url',
@@ -68,6 +69,13 @@ describe('slot rules (plan/49 CM-T42)', () => {
       ['targetKind'],
     ],
     ['hero with a category to show on', 'home_hero', { categoryId: id(1) }, ['categoryId']],
+    ['home panel without a department', 'home_aisle', { categoryId: null }, ['categoryId']],
+    [
+      'home panel with 4 products',
+      'home_aisle',
+      { targetProductIds: ids(4) },
+      ['targetProductIds'],
+    ],
     ['rail to a category', 'home_rail', railTo(toCategory), []],
     ['rail to a campaign', 'home_rail', railTo(toCampaign), []],
     ['rail with 12 products', 'home_rail', { targetProductIds: ids(12) }, []],
