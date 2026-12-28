@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { Check, Loader2, Plus } from 'lucide-react';
 import { toast, cn } from '@shopnetic/ui';
+import { flyToCart } from '@/features/cart/fly-to-cart';
 import { AisleQuickPickSheet } from './aisle-quick-pick-sheet';
 
 export const AISLE_CART_UPDATED_EVENT = 'sn-aisle-cart-updated';
@@ -55,6 +56,11 @@ export function AisleQuickAdd({
     }
     if (busy) return;
     setBusy(true);
+    // Off at once; the count goes up when both the picture and the answer are there (plan/54 B1).
+    const flight = flyToCart(
+      e.currentTarget.closest('.aisle-tile')?.querySelector<HTMLImageElement>('img.main-img') ??
+        null,
+    );
     try {
       const res = await fetch('/api/cart/items', {
         method: 'POST',
@@ -70,6 +76,7 @@ export function AisleQuickAdd({
         return;
       }
       setDone(true);
+      await flight;
       window.dispatchEvent(new CustomEvent(AISLE_CART_UPDATED_EVENT));
       toast.success(t('addedNamed', { title }));
       setTimeout(() => setDone(false), 1600);

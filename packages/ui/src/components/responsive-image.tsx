@@ -65,6 +65,7 @@ export interface ResponsiveImageProps
   sizes?: string | undefined;
   alt: string;
   pictureClassName?: string | undefined;
+  ref?: React.Ref<HTMLImageElement> | undefined;
 }
 
 export function ResponsiveImage({

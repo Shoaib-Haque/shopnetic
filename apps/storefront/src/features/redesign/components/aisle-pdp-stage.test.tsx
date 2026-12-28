@@ -13,9 +13,16 @@ const image = (id: string) => ({
   blurhash: null,
   altI18n: null,
 });
+const file = (format: string) => ({
+  key: `two-640.${format}`,
+  url: `http://localhost:4000/uploads/two-640.${format}`,
+  width: 640,
+  format,
+});
+const variants = { '640': { avif: file('avif'), webp: file('webp') } };
 vi.mock('@/features/catalog/pdp/pdp-selection', () => ({
   usePdpSelection: () => ({
-    gallery: [image('one'), image('two')],
+    gallery: [image('one'), { ...image('two'), variants }],
     locale: 'en',
     product: { slug: 'shoe' },
   }),
@@ -32,7 +39,7 @@ import { AislePdpStage } from './aisle-pdp-stage';
 afterEach(cleanup);
 
 function mount() {
-  render(
+  return render(
     <NextIntlClientProvider locale="en" messages={{ ...catalogMessages, ...commonMessages }}>
       <AislePdpStage title="Shoe" token="style" crumbs={[{ label: 'Home', href: '/en' }]} />
     </NextIntlClientProvider>,
@@ -78,5 +85,13 @@ describe('AislePdpStage (plan/54 A18)', () => {
     expect(screen.getByText('1 / 2')).toBeTruthy();
     fireEvent.pointerEnter(second, { pointerType: 'mouse' });
     expect(screen.getByText('2 / 2')).toBeTruthy();
+  });
+
+  it('offers the small AVIF and WebP files of an uploaded photo (L22)', () => {
+    const { container } = mount();
+    const types = [...container.querySelectorAll('[role=group] source')].map((el) =>
+      el.getAttribute('type'),
+    );
+    expect(types).toEqual(['image/avif', 'image/webp']);
   });
 });

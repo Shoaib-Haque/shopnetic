@@ -236,6 +236,7 @@ export function ListingGridStream({
           locale={locale}
           priority={i < 4}
           aisle={aisles.token}
+          morph
           span={aisles.mixed ? MIXED_SPANS[i] : undefined}
           {...(shopSlug ? { shopSlug } : {})}
         />

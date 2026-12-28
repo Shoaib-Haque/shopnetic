@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { formatMoney, type SearchDocument } from '@shopnetic/contracts';
 import { DUMMY_MEDIA_PLACEHOLDER, cn } from '@shopnetic/ui';
+import { ProductMorph } from '@/features/catalog/view-transition/product-morph';
 import { localized } from '@/lib/localized';
 import { aisleClassName, resolveAisleColor, type AisleColorToken } from '../aisle-palette';
 import { AislePrice } from './aisle-price';
@@ -28,6 +29,8 @@ export interface AisleTileProps {
   variantCount?: number | undefined;
   /** On a shop page: that shop's own price and stock, not the best offer's. */
   shopSlug?: string | undefined;
+  /** Grows into the product page; only where a product can appear once (plan/40 section 6.1). */
+  morph?: boolean | undefined;
   className?: string | undefined;
 }
 
@@ -45,6 +48,7 @@ export function AisleProductTile({
   swatches,
   variantCount,
   shopSlug,
+  morph = false,
   className,
 }: AisleTileProps) {
   const t = useTranslations('catalog.card');
@@ -165,13 +169,15 @@ export function AisleProductTile({
       <div className={cn('aisle-tile-im', effectiveAltImage && 'has-alt')}>
         {product.primaryImageUrl ? (
           <>
-            <AisleSafeImage
-              src={product.primaryImageUrl}
-              alt={product.title}
-              loading={priority ? 'eager' : 'lazy'}
-              fetchPriority={priority ? 'high' : 'auto'}
-              className="main-img"
-            />
+            <ProductMorph slug={product.slug} enabled={morph}>
+              <AisleSafeImage
+                src={product.primaryImageUrl}
+                alt={product.title}
+                loading={priority ? 'eager' : 'lazy'}
+                fetchPriority={priority ? 'high' : 'auto'}
+                className="main-img"
+              />
+            </ProductMorph>
             {effectiveAltImage ? (
               <AisleSafeImage
                 src={effectiveAltImage}

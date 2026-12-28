@@ -5,9 +5,17 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ChevronLeft, ChevronRight, Expand, Play } from 'lucide-react';
 import type { StorefrontMediaAsset } from '@shopnetic/contracts';
-import { DUMMY_MEDIA_PLACEHOLDER, Modal, ModalTrigger, cn, useEmblaCarousel } from '@shopnetic/ui';
+import {
+  DUMMY_MEDIA_PLACEHOLDER,
+  Modal,
+  ModalTrigger,
+  ResponsiveImage,
+  cn,
+  useEmblaCarousel,
+} from '@shopnetic/ui';
 import { GalleryViewer, touchOnly } from '@/features/catalog/pdp/pdp-gallery';
 import { usePdpSelection } from '@/features/catalog/pdp/pdp-selection';
+import { ProductMorph } from '@/features/catalog/view-transition/product-morph';
 import { localized } from '@/lib/localized';
 import { aisleClassName, type AisleColorToken } from '../aisle-palette';
 import { failedToLoad } from './aisle-safe-image';
@@ -42,7 +50,7 @@ function Stage({
 }: AislePdpStageProps & { items: StorefrontMediaAsset[] }) {
   const t = useTranslations('catalog.pdp');
   const tc = useTranslations('common');
-  const { locale } = usePdpSelection();
+  const { locale, product } = usePdpSelection();
   const [index, setIndex] = useState(0);
   const [open, setOpen] = useState(false);
   const [zoom, setZoom] = useState<string | null>(null);
@@ -104,6 +112,8 @@ function Stage({
     <Modal open={open} onOpenChange={setOpen}>
       <section
         aria-label={t('gallery')}
+        // The fly-to-cart picture starts here (plan/40 section 6.4).
+        data-pdp-stage-slug={product.slug}
         className={cn('aisle-stage', aisleClassName(token))}
         onKeyDown={onKey}
       >
@@ -162,26 +172,33 @@ function Stage({
                       className="max-h-[70%] max-w-[85%] rounded-2xl bg-black shadow-xl"
                     />
                   ) : (
-                    <img
-                      src={itemBroken ? DUMMY_MEDIA_PLACEHOLDER : item.url}
-                      alt={altOf(item, i)}
-                      loading={i === 0 ? 'eager' : 'lazy'}
-                      fetchPriority={i === 0 ? 'high' : 'auto'}
-                      ref={(img) => {
-                        if (!itemBroken && failedToLoad(img)) markFailed(item.id);
-                      }}
-                      onError={() => markFailed(item.id)}
-                      className={cn(
-                        'aisle-hero-img max-h-[68%] max-w-[76%] object-contain transition-transform duration-200 ease-out',
-                        item.isCutout === false && !itemBroken && 'photo',
-                        itemBroken && 'opacity-40',
-                      )}
-                      style={
-                        active && zoom
-                          ? { transformOrigin: zoom, transform: 'scale(2)' }
-                          : undefined
-                      }
-                    />
+                    // Only the first picture pairs with the tile it came from (plan/40 section 6.1).
+                    <ProductMorph slug={product.slug} enabled={i === 0}>
+                      <ResponsiveImage
+                        src={itemBroken ? DUMMY_MEDIA_PLACEHOLDER : item.url}
+                        variants={itemBroken ? null : item.variants}
+                        blurhash={itemBroken ? null : item.blurhash}
+                        sizes="(max-width: 1000px) 76vw, 42vw"
+                        alt={altOf(item, i)}
+                        loading={i === 0 ? 'eager' : 'lazy'}
+                        fetchPriority={i === 0 ? 'high' : 'auto'}
+                        ref={(img) => {
+                          if (!itemBroken && failedToLoad(img)) markFailed(item.id);
+                        }}
+                        onError={() => markFailed(item.id)}
+                        pictureClassName="grid h-full w-full place-items-center"
+                        className={cn(
+                          'aisle-hero-img max-h-[68%] max-w-[76%] object-contain transition-transform duration-200 ease-out',
+                          item.isCutout === false && !itemBroken && 'photo',
+                          itemBroken && 'opacity-40',
+                        )}
+                        style={
+                          active && zoom
+                            ? { transformOrigin: zoom, transform: 'scale(2)' }
+                            : undefined
+                        }
+                      />
+                    </ProductMorph>
                   )}
                 </div>
               );
@@ -244,7 +261,14 @@ function Stage({
                       </span>
                     </>
                   ) : (
-                    <img src={item.url} alt="" className="h-full w-full object-contain" />
+                    <ResponsiveImage
+                      src={item.url}
+                      variants={item.variants}
+                      sizes="56px"
+                      alt=""
+                      pictureClassName="block h-full w-full"
+                      className="h-full w-full object-contain"
+                    />
                   )}
                 </button>
               ))}
