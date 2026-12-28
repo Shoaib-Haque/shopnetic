@@ -13,6 +13,7 @@ const { notifySaved, notifyError } = vi.hoisted(() => ({
   notifySaved: vi.fn(),
   notifyError: vi.fn(),
 }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@shopnetic/ui', async (importOriginal) => {
   const ui = await importOriginal<typeof import('@shopnetic/ui')>();
   return { ...ui, notify: { ...ui.notify, saved: notifySaved, error: notifyError } };
@@ -127,6 +128,15 @@ describe('OrdersBuyAgain (RC-T30)', () => {
     expect(await screen.findByRole('heading', { name: 'Buy again' })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /^Add to cart: / })).toHaveLength(4);
     expect(railsUrl().searchParams.get('surface')).toBe('orders');
+  });
+
+  it('in the redesign: colour tiles that add with their own button', async () => {
+    fetchMock.mockResolvedValueOnce(json({ data: { rails: [rail('buy_again', four)] } }));
+    const { container } = wrap(<OrdersBuyAgain locale="en" aisles />);
+    expect(await screen.findByRole('heading', { name: 'Buy again' })).toBeTruthy();
+    expect(container.querySelectorAll('.aisle-tile')).toHaveLength(4);
+    expect(container.querySelectorAll('.aisle-add')).toHaveLength(4);
+    expect(screen.queryByRole('button', { name: /^Add to cart: / })).toBeNull();
   });
 });
 

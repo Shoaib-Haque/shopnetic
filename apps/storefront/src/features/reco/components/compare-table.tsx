@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { formatMoney, type RecoCompareResponse } from '@shopnetic/contracts';
-import { DUMMY_MEDIA_PLACEHOLDER, RatingStars, ResponsiveImage, StatusBadge } from '@shopnetic/ui';
+import { DUMMY_MEDIA_PLACEHOLDER, RatingStars, StatusBadge } from '@shopnetic/ui';
+import { AisleSafeImage } from '@/features/redesign/components/aisle-safe-image';
 import { localized } from '@/lib/localized';
 import { fetchCompare } from '../reco-api';
 import { RailTracker } from './rail-tracker';
@@ -75,12 +76,12 @@ export function CompareTable({ productId, locale }: { productId: string; locale:
                     >
                       <span className="mx-auto flex aspect-square w-full max-w-36 items-center justify-center overflow-hidden rounded-card bg-surface-sunken">
                         {product.primaryImageUrl ? (
-                          <ResponsiveImage
+                          <AisleSafeImage
                             src={product.primaryImageUrl}
+                            srcSet={product.primaryImageSrcSet}
                             alt=""
-                            loading="lazy"
-                            sizes="(max-width: 768px) 40vw, 15vw"
-                            pictureClassName="block h-full w-full"
+                            // The box is `max-w-36`, so 144 px at most.
+                            sizes="144px"
                             className="h-full w-full object-contain p-2"
                           />
                         ) : (

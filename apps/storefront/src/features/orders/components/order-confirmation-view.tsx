@@ -393,7 +393,12 @@ export function OrderConfirmationView({
           </div>
         </FadeIn>
         {/* plan/52 RC-T34: "Buyers of these items also got" at the bottom; absent without pairs. */}
-        <ClientRecoRails query={{ surface: 'confirmation', orderNumber }} locale={locale} />
+        <ClientRecoRails
+          query={{ surface: 'confirmation', orderNumber }}
+          locale={locale}
+          aisles={aisles}
+          {...(aisles ? { className: 'aisle-inset' } : {})}
+        />
       </Container>
     </main>
   );

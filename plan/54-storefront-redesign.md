@@ -489,6 +489,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A37 | A colour without a picture, or a picture without a colour; a picture under 600 × 600 px | The form marks the missing or wrong field and saves nothing |
 | A38 | Two hero items, only the second with a colour and picture | The second is the panel, the first a wide picture under the panels |
 | A39 | End the item with "End now" | Within a minute the department is back in its place |
+| A40 | Cart with items, empty cart, order confirmation and Orders, each with a suggestion row | Colour tiles; the plus button adds, and on the cart page the new line shows at once; no sideways scroll at 390 |
 | A40 | Live campaign with a banner picture | The picture shows under the page header; without one the products follow directly |
 | A41 | Catalog > Size tables: new table for Fashion from "Clothing", save; open a shirt and a lamp | "Size guide" next to the shirt's size buttons with that table; nothing on the lamp |
 | A42 | Add a second table for the same category with a brand; open that brand's shirt and another brand's | Brand's table first, the general one below; the other shirt shows only the general one |
@@ -594,6 +595,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | E20 | Background removal: a scene where the product cannot be found | "We could not remove the background cleanly", the original stays |
 | E21 | "Use this photo" while offline, on a server error, or after staff decided | Each has its own message, nothing changes |
 | E22 | A small copy of a tile photo is missing | The full photo shows; if that is missing too, the placeholder |
+| E23 | Admin: change a department's colour or name; wait a minute; open search and a list with its products | Tiles show the new colour and name without a full reindex |
 
 ## 11. Next step
 
@@ -766,3 +768,8 @@ Batch SRL (L1 to L23 in section 7) is built and checked on review in Chrome.
 - 2026-12-28 — Found while checking SR-T29 on review and fixed: search was not told when staff edited, deleted, switched or
   tagged a photo, because those events did not name the product; and a photo's small copies reached search only when
   its cutout mark changed too.
+- 2026-12-28 — Suggestion rows in the cart, the empty cart, the order confirmation and Orders ("Buy again") use the
+  colour tiles; "Compare with similar items" loads small photos (SR-T29). A change of a category's name, address, colour
+  or place rewrites its products in search (`reindex_category`, SR-T3), which took a full reindex before. Checked in
+  Chrome on main with review's data, desktop and phone: Orders and cart (rows filled by hand), add from a tile. Tests
+  A40 and E23 added. Review check open.

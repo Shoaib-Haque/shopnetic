@@ -10,11 +10,13 @@ const { notifySaved, notifyError } = vi.hoisted(() => ({
   notifySaved: vi.fn(),
   notifyError: vi.fn(),
 }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@shopnetic/ui', async (importOriginal) => {
   const ui = await importOriginal<typeof import('@shopnetic/ui')>();
   return { ...ui, notify: { ...ui.notify, saved: notifySaved, error: notifyError } };
 });
 
+import { AISLE_CART_UPDATED_EVENT } from '@/features/redesign/components/aisle-quick-add';
 import { ClientRecoRails } from '../components/client-reco-rails';
 import { RailTracker, RAIL_SEEN_MS } from '../components/rail-tracker';
 import { AddBothButton } from '../components/add-both-button';
@@ -307,6 +309,24 @@ describe('CartSuggestions (RC-T34, B1)', () => {
     await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1));
     expect(fetchMock.mock.calls.filter((c) => String(c[0]) === '/api/cart/items')).toHaveLength(1);
     expect(notifySaved).toHaveBeenCalledWith('Added to your cart');
+  });
+
+  it('in the redesign: colour tiles without a second button; an add on a tile reloads the cart', async () => {
+    const onAdded = vi.fn();
+    fetchMock.mockImplementation(async () =>
+      json({ data: { rails: [rail('cart_also_like', four)] } }),
+    );
+    const { container, unmount } = wrap(
+      <CartSuggestions variantIds={[card(9).variantId]} locale="en" onAdded={onAdded} aisles />,
+    );
+    await screen.findByRole('heading', { name: 'You may also like' });
+    expect(container.querySelectorAll('.aisle-tile')).toHaveLength(4);
+    expect(screen.queryByRole('button', { name: /^Add to cart: / })).toBeNull();
+    window.dispatchEvent(new CustomEvent(AISLE_CART_UPDATED_EVENT));
+    expect(onAdded).toHaveBeenCalledTimes(1);
+    unmount();
+    window.dispatchEvent(new CustomEvent(AISLE_CART_UPDATED_EVENT));
+    expect(onAdded).toHaveBeenCalledTimes(1);
   });
 });
 

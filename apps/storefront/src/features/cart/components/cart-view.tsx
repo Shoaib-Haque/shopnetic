@@ -572,7 +572,13 @@ export function CartView({ locale, aisles = false, banner = null }: CartViewProp
         <div className="space-y-8">
           <CartEmptyState locale={locale} />
           {/* plan/52 RC-T34: an empty cart shows "Popular right now". */}
-          <ClientRecoRails query={{ surface: 'empty' }} locale={locale} skeleton />
+          <ClientRecoRails
+            query={{ surface: 'empty' }}
+            locale={locale}
+            skeleton
+            aisles={aisles}
+            wrap={(content) => <div className={cn(aisles && 'aisle-inset')}>{content}</div>}
+          />
           {/* Saved items remain visible even if cart is empty (P1) */}
           <SavedForLaterSection
             savedItems={savedItems}
@@ -645,6 +651,7 @@ export function CartView({ locale, aisles = false, banner = null }: CartViewProp
               variantIds={activeGroups.flatMap((g) => g.items.map((i) => i.variantId))}
               locale={locale}
               onAdded={loadCartData}
+              aisles={aisles}
               disabled={isOffline}
             />
           </div>
