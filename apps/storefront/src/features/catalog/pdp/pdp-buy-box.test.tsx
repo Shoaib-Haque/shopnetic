@@ -31,6 +31,8 @@ const baseProduct: StorefrontProductDetail = {
   currency: 'USD',
   ratingAvg: 0,
   ratingCount: 0,
+  sizeCharts: [],
+  fit: null,
   options: [],
   selectedVariantId: 'var-1',
   variants: [],

@@ -23,6 +23,7 @@ import {
   type HomeDepartmentTilesResponse,
   type DepartmentTileSubCategory,
 } from '@shopnetic/contracts';
+import { loadFitSummary, loadSizeCharts } from './size-chart-lookup.js';
 import { Prisma, loadListedCampaignPrices, offersAtLowestRecentPrice } from '@shopnetic/db';
 
 /** Sub-category cells per department tile (2×2, plan/40 section 5.2). */
@@ -370,6 +371,8 @@ export class StorefrontService {
     }
     const categoryReturnable = resolveCategoryChangedMindReturnable(categoryReturnableChain);
 
+    const sizeCharts = await loadSizeCharts(this.prisma, product);
+
     // Build storefront variants
     const now = new Date();
     const campaignPrices = await loadListedCampaignPrices(
@@ -511,6 +514,9 @@ export class StorefrontService {
       kind: product.kind,
       ratingAvg: Number(product.ratingAvg ?? 0),
       ratingCount: product.ratingCount ?? 0,
+      sizeCharts,
+      // Only next to a size table (SR-T22).
+      fit: sizeCharts.length > 0 ? await loadFitSummary(this.prisma, product.id) : null,
     };
   }
 

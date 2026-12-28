@@ -84,6 +84,8 @@ const product: StorefrontProductDetail = {
   currency: 'USD',
   ratingAvg: 4.5,
   ratingCount: 3,
+  sizeCharts: [],
+  fit: null,
   options: [],
   selectedVariantId: offer1.variantId,
   media: [],

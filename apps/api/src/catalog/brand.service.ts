@@ -301,6 +301,14 @@ export class BrandService {
         data: { brandId: target.id, updatedAt: new Date() },
       });
       productsRelinked = relinkResult.count;
+      // plan/54 SR-T22: size tables move along, except where the target has its own for that category.
+      await tx.$executeRaw`
+        UPDATE "catalog"."size_chart" sc SET "brand_id" = ${target.id}::uuid, "updated_at" = now()
+        WHERE sc."brand_id" = ${id}::uuid AND sc."deleted_at" IS NULL AND NOT EXISTS (
+          SELECT 1 FROM "catalog"."size_chart" own
+          WHERE own."category_id" = sc."category_id" AND own."brand_id" = ${target.id}::uuid
+            AND own."deleted_at" IS NULL
+        )`;
 
       const taken = new Set(
         (await tx.brandAlias.findMany({ where: { brandId: target.id } })).map((a) =>

@@ -90,7 +90,8 @@
       "slots": "Slots",
       "suggestions": "Suggestions",
       "sellerHealth": "Seller health",
-      "sellerAppeals": "Appeals"
+      "sellerAppeals": "Appeals",
+      "sizeCharts": "Size tables"
     },
     "footer": {
       "text": "© 2026 Shopnetic — Admin"

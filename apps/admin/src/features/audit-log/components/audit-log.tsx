@@ -88,6 +88,7 @@ const TARGET_TYPES = [
   'product_option',
   'variant',
   'value_set',
+  'size_chart',
   'media_asset',
   'seller',
   'platform_shipping',
@@ -128,6 +129,9 @@ function targetHref(event: AuditEvent, locale: string, basePath: string): string
   }
   if (event.targetType === 'value_set') {
     return `/${locale}/${basePath}/catalog/value-sets?status=all&highlight=${encodeURIComponent(event.targetId)}`;
+  }
+  if (event.targetType === 'size_chart') {
+    return `/${locale}/${basePath}/catalog/size-tables?status=all&highlight=${encodeURIComponent(event.targetId)}`;
   }
   if (event.targetType === 'account' && event.action.startsWith('identity.staff_')) {
     return `/${locale}/${basePath}/staff?highlight=${encodeURIComponent(event.targetId)}`;

@@ -453,6 +453,7 @@ export function PdpReviewsSection({ productId, locale }: PdpReviewsSectionProps)
         productId={productId}
         variantId={eligibility?.variantId}
         existingReview={eligibility?.existingReview}
+        asksFit={eligibility?.asksFit ?? false}
         onSaved={handleReviewSaved}
       />
 

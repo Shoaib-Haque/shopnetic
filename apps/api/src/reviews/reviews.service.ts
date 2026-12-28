@@ -6,6 +6,7 @@ import {
   MAX_REVIEW_MEDIA,
   createReviewInputSchema,
   moderateReviewInputSchema,
+  reviewFitVoteSchema,
   reviewSortSchema,
   reviewStatusSchema,
   reviewVoteInputSchema,
@@ -15,6 +16,7 @@ import {
   type ProductReviewsResponse,
   type RatingDistribution,
   type ReviewEligibility,
+  type ReviewFitVote,
   type ReviewItemDto,
   type ReviewMediaDto,
   type ReviewSort,
@@ -25,6 +27,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { ARRIVED_LINE } from '../orders/arrived.js';
+import { loadSizeCharts } from '../catalog/size-chart-lookup.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SearchIndexQueueService } from '../queue/search-index-queue.service.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -119,6 +122,7 @@ export class ReviewsService {
       sellerRespondedAt: Date | null;
       editedAt: Date | null;
       createdAt: Date;
+      fitVote: string | null;
       media: Array<{
         id: string;
         mediaType: 'image' | 'video';
@@ -148,6 +152,7 @@ export class ReviewsService {
       media: this.mapMedia(row.media),
       editedAt: row.editedAt?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),
+      fitVote: reviewFitVoteSchema.safeParse(row.fitVote).data ?? null,
     };
   }
 
@@ -310,7 +315,7 @@ export class ReviewsService {
   }
 
   async getEligibility(accountId: string, productId: string): Promise<ReviewEligibility> {
-    const [deliveredLine, existing, account] = await Promise.all([
+    const [deliveredLine, existing, account, asksFit] = await Promise.all([
       this.prisma.orderLine.findFirst({
         where: {
           productId,
@@ -328,6 +333,7 @@ export class ReviewsService {
         where: { id: accountId },
         select: { email: true },
       }),
+      this.hasSizeTable(productId),
     ]);
 
     return {
@@ -335,7 +341,27 @@ export class ReviewsService {
       orderLineId: deliveredLine?.id ?? null,
       variantId: deliveredLine?.variantId ?? null,
       existingReview: existing ? this.mapReviewRow(existing, account?.email, null) : null,
+      asksFit,
     };
+  }
+
+  /** plan/54 SR-D16: buyers are asked how it fits only where there is a size table. */
+  private async hasSizeTable(productId: string): Promise<boolean> {
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: { categoryId: true, brandId: true },
+    });
+    return product !== null && (await loadSizeCharts(this.prisma, product)).length > 0;
+  }
+
+  /** What to save: nothing when the question does not belong to this product, or was not answered. */
+  private async fitVoteData(
+    productId: string,
+    vote: ReviewFitVote | null | undefined,
+  ): Promise<{ fitVote?: ReviewFitVote | null }> {
+    if (vote === undefined) return {};
+    if (vote === null) return { fitVote: null };
+    return (await this.hasSizeTable(productId)) ? { fitVote: vote } : {};
   }
 
   async createUploadUrl(
@@ -412,6 +438,7 @@ export class ReviewsService {
       throw AppError.conflict('CONFLICT', 'You have already reviewed this product');
     }
 
+    const fit = await this.fitVoteData(input.productId, input.fitVote);
     const screening = screenUserText(`${input.title}\n${input.body}`, { context: 'review' });
     const status: ReviewStatus = screening.flagged ? 'under_review' : 'published';
 
@@ -426,6 +453,7 @@ export class ReviewsService {
           rating: input.rating,
           title: input.title,
           body: input.body,
+          ...fit,
           status,
           flagReason: screening.reason,
           media: {
@@ -480,6 +508,7 @@ export class ReviewsService {
     }
 
     await this.assertOwnMedia(accountId, input.mediaKeys);
+    const fit = await this.fitVoteData(existing.productId, input.fitVote);
     const screening = screenUserText(`${input.title}\n${input.body}`, { context: 'review' });
 
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -500,6 +529,7 @@ export class ReviewsService {
           rating: input.rating,
           title: input.title,
           body: input.body,
+          ...fit,
           status: nextStatus,
           flagReason: screening.reason,
           editedAt: new Date(),

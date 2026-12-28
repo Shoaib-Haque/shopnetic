@@ -630,6 +630,7 @@ model Brand {
   createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt         DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  sizeCharts        SizeChart[]
 
   @@index([status])
   @@index([deletedAt])
@@ -5256,17 +5257,21 @@ model WishlistItem {
 
 /// plan/54 SR-T22 / SRS: category/brand size charts edited by staff.
 model SizeChart {
-  id         String   @id @default(uuid(7)) @db.Uuid
-  categoryId String   @map("category_id") @db.Uuid
-  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  brandId    String?  @map("brand_id") @db.Uuid
-  titleI18n  Json     @map("title_i18n")
-  unit       String   @default("in") @db.VarChar(4)
-  rowsJson   Json     @map("rows_json")
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id         String    @id @default(uuid(7)) @db.Uuid
+  categoryId String    @map("category_id") @db.Uuid
+  category   Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  brandId    String?   @map("brand_id") @db.Uuid
+  brand      Brand?    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  titleI18n  Json      @map("title_i18n")
+  unit       String    @default("in") @db.VarChar(4)
+  /// `{ columns, rows }`, see sizeChartTableSchema. One live table per category and brand
+  /// (unique index in SQL: size_chart_live_place_key).
+  rowsJson   Json      @map("rows_json")
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  @@index([categoryId, brandId])
+  @@index([categoryId, brandId], map: "size_chart_category_brand_idx")
   @@map("size_chart")
   @@schema("catalog")
 }

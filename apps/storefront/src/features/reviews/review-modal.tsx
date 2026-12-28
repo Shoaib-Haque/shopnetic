@@ -3,7 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ImagePlus, Star, Trash2 } from 'lucide-react';
-import { MAX_REVIEW_MEDIA, type ReviewItemDto, type ReviewStatus } from '@shopnetic/contracts';
+import {
+  MAX_REVIEW_MEDIA,
+  reviewEligibilitySchema,
+  reviewFitVoteSchema,
+  type ReviewFitVote,
+  type ReviewItemDto,
+  type ReviewStatus,
+} from '@shopnetic/contracts';
 import {
   Button,
   Input,
@@ -12,6 +19,7 @@ import {
   ModalFooter,
   ModalHeader,
   ModalTitle,
+  cn,
   notify,
 } from '@shopnetic/ui';
 
@@ -26,6 +34,8 @@ interface ReviewFormModalProps {
   productId: string;
   variantId?: string | null | undefined;
   existingReview?: ReviewItemDto | null | undefined;
+  /** The product has a size table (plan/54 SR-D16). Left out: the form asks the server itself. */
+  asksFit?: boolean | undefined;
   onSaved: (review: ReviewItemDto) => void;
 }
 
@@ -35,6 +45,7 @@ export function ReviewFormModal({
   productId,
   variantId,
   existingReview,
+  asksFit: knownAsksFit,
   onSaved,
 }: ReviewFormModalProps) {
   const t = useTranslations('reviews');
@@ -42,6 +53,9 @@ export function ReviewFormModal({
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [photos, setPhotos] = useState<UploadedPhoto[]>([]);
+  const [fitVote, setFitVote] = useState<ReviewFitVote | null>(null);
+  const [foundAsksFit, setFoundAsksFit] = useState(false);
+  const asksFit = knownAsksFit ?? foundAsksFit;
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +69,7 @@ export function ReviewFormModal({
       setRating(existingReview.rating);
       setTitle(existingReview.title);
       setBody(existingReview.body);
+      setFitVote(existingReview.fitVote);
       setPhotos(
         existingReview.media.map((m) => ({
           storageKey: m.storageKey,
@@ -65,9 +80,28 @@ export function ReviewFormModal({
       setRating(5);
       setTitle('');
       setBody('');
+      setFitVote(null);
       setPhotos([]);
     }
   }, [open, existingReview]);
+
+  useEffect(() => {
+    if (!open || knownAsksFit !== undefined) return;
+    let current = true;
+    fetch(`/api/reviews/eligibility?productId=${encodeURIComponent(productId)}`, {
+      cache: 'no-store',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { data?: unknown } | null) => {
+        const found = reviewEligibilitySchema.safeParse(json?.data);
+        if (current && found.success) setFoundAsksFit(found.data.asksFit);
+      })
+      // Without an answer the optional question is left out.
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [open, productId, knownAsksFit]);
 
   async function handleFileSelect(files: FileList | null) {
     if (!files || files.length === 0) return;
@@ -140,6 +174,7 @@ export function ReviewFormModal({
             title: title.trim(),
             body: body.trim(),
             mediaKeys: photos.map((p) => p.storageKey),
+            ...(asksFit ? { fitVote } : {}),
           }
         : {
             productId,
@@ -148,6 +183,7 @@ export function ReviewFormModal({
             title: title.trim(),
             body: body.trim(),
             mediaKeys: photos.map((p) => p.storageKey),
+            ...(asksFit ? { fitVote } : {}),
           };
 
       const res = await fetch(endpoint, {
@@ -237,6 +273,33 @@ export function ReviewFormModal({
               })}
             </div>
           </div>
+
+          {asksFit ? (
+            <fieldset className="space-y-1.5">
+              <legend className="text-body-sm font-medium text-foreground">
+                {t('modal.fitLabel')}
+              </legend>
+              <div className="flex flex-wrap gap-2">
+                {reviewFitVoteSchema.options.map((vote) => (
+                  <button
+                    key={vote}
+                    type="button"
+                    aria-pressed={fitVote === vote}
+                    // Pressed again it is taken back: the question is optional.
+                    onClick={() => setFitVote(fitVote === vote ? null : vote)}
+                    className={cn(
+                      'min-h-11 rounded-full border px-4 text-body-sm transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                      fitVote === vote
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border hover:bg-muted',
+                    )}
+                  >
+                    {t(`modal.fit.${vote}`)}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
 
           <div className="space-y-1.5">
             <label htmlFor="review-title" className="text-body-sm font-medium text-foreground">

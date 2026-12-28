@@ -57,7 +57,13 @@
       "save": "Save changes",
       "cancel": "Cancel",
       "savedPublished": "Thank you! Your review has been published.",
-      "savedUnderReview": "Thank you! Your review was submitted for moderation."
+      "savedUnderReview": "Thank you! Your review was submitted for moderation.",
+      "fitLabel": "How does it fit? (optional)",
+      "fit": {
+        "runs_small": "Runs small",
+        "true_to_size": "True to size",
+        "runs_large": "Runs large"
+      }
     },
     "qa": {
       "sectionTitle": "Customer questions & answers",

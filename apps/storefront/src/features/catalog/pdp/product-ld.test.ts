@@ -26,6 +26,8 @@ describe('productLd', () => {
     currency: 'USD',
     ratingAvg: 4.5,
     ratingCount: 10,
+    sizeCharts: [],
+    fit: null,
     options: [],
     selectedVariantId: 'var-1',
     variants: [],

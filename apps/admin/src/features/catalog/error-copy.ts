@@ -25,6 +25,8 @@ const CODE_TO_KEY: Record<string, string> = {
   VALUE_SET_IN_USE: 'errors.valueSetInUse',
   VALUE_SET_TYPE_MISMATCH: 'errors.valueSetTypeMismatch',
   VALUE_SET_ARCHIVED: 'errors.valueSetArchived',
+  SIZE_CHART_EXISTS: 'errors.sizeChartExists',
+  SIZE_CHART_ARCHIVED: 'errors.sizeChartArchived',
   PRODUCT_SLUG_TAKEN: 'errors.productSlugTaken',
   PRODUCT_KIND_LOCKED: 'errors.productKindLocked',
   PRODUCT_CATEGORY_INVALID: 'errors.productCategoryInvalid',

@@ -277,6 +277,39 @@ describe.skipIf(!hasDb)('Reviews & Q&A DB integration (Batch 15b & 15c)', () => 
     expect(created.status).toBe('published');
     expect(created.isVerifiedPurchase).toBe(true);
 
+    // plan/54 SR-T22: how it fits is asked, and kept, only with a size table.
+    const edit = {
+      rating: 5,
+      title: 'Great fabric',
+      body: 'Super comfortable and delivered quickly.',
+    };
+    const vote = (fitVote?: string | null) =>
+      reviews.updateReview(ids.buyerId, created.id, {
+        ...edit,
+        ...(fitVote === undefined ? {} : { fitVote }),
+      });
+    expect((await reviews.getEligibility(ids.buyerId, ids.productId)).asksFit).toBe(false);
+    expect((await vote('runs_small')).fitVote).toBeNull();
+    await prisma.sizeChart.create({
+      data: {
+        categoryId: ids.categoryId,
+        titleI18n: { en: 'Tops' },
+        unit: 'in',
+        rowsJson: {
+          columns: [
+            { label: { en: 'Size' }, isMeasure: false },
+            { label: { en: 'Chest' }, isMeasure: true },
+          ],
+          rows: [['S', '35-38']],
+        },
+      },
+    });
+    expect((await reviews.getEligibility(ids.buyerId, ids.productId)).asksFit).toBe(true);
+    expect((await vote('runs_small')).fitVote).toBe('runs_small');
+    expect((await vote()).fitVote).toBe('runs_small');
+    expect((await vote(null)).fitVote).toBeNull();
+    await expect(vote('huge')).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+
     const prodAfterCreate = await prisma.product.findUnique({
       where: { id: ids.productId },
       select: { ratingAvg: true, ratingCount: true },

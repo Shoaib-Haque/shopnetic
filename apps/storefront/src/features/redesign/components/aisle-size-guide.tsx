@@ -1,129 +1,156 @@
 'use client';
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Ruler } from 'lucide-react';
-import { Modal, ModalContent, ModalTitle } from '@shopnetic/ui';
+import {
+  convertMeasure,
+  sizeUnitSchema,
+  type FitSummary,
+  type PublicSizeChart,
+  type ReviewFitVote,
+  type SizeUnit,
+} from '@shopnetic/contracts';
+import { Modal, ModalContent, ModalTitle, cn } from '@shopnetic/ui';
+import { localized } from '@/lib/localized';
 
-interface AisleSizeGuideProps {
-  categoryKind: 'shoes' | 'apparel' | null;
+/** The answer most buyers gave; on a tie the calmer one, "true to size", comes first. */
+export function mainFit(fit: FitSummary): { vote: ReviewFitVote; votes: number; total: number } {
+  const answers: { vote: ReviewFitVote; votes: number }[] = [
+    { vote: 'true_to_size', votes: fit.trueToSize },
+    { vote: 'runs_small', votes: fit.runsSmall },
+    { vote: 'runs_large', votes: fit.runsLarge },
+  ];
+  const total = answers.reduce((sum, a) => sum + a.votes, 0);
+  const top = answers.reduce((best, a) => (a.votes > best.votes ? a : best));
+  return { ...top, total };
 }
 
-const APPAREL_ROWS = [
-  { size: 'XS', chestIn: '33–35', waistIn: '26–28', chestCm: '84–89', waistCm: '66–71' },
-  { size: 'S', chestIn: '35–38', waistIn: '28–31', chestCm: '89–97', waistCm: '71–79' },
-  { size: 'M', chestIn: '38–41', waistIn: '31–34', chestCm: '97–104', waistCm: '79–86' },
-  { size: 'L', chestIn: '41–44', waistIn: '34–37', chestCm: '104–112', waistCm: '86–94' },
-  { size: 'XL', chestIn: '44–48', waistIn: '37–41', chestCm: '112–122', waistCm: '94–104' },
-];
-
-const SHOE_ROWS = [
-  { us: '7', uk: '6', eu: '40', cm: '25.0' },
-  { us: '8', uk: '7', eu: '41', cm: '26.0' },
-  { us: '9', uk: '8', eu: '42.5', cm: '27.0' },
-  { us: '10', uk: '9', eu: '44', cm: '28.0' },
-  { us: '11', uk: '10', eu: '45', cm: '29.0' },
-];
-
 /**
- * Category-aware size guide rendered via shared `@shopnetic/ui` Modal
- * (Escape-to-close, focus trap, portal layering — REPORT Must-fix 4).
+ * Size tables staff made for this category, a brand's own first, and how buyers say it fits
+ * (plan/54 SR-T22). Without a table there is nothing to show.
  */
-export function AisleSizeGuide({ categoryKind }: AisleSizeGuideProps) {
+export function AisleSizeGuide({
+  charts,
+  fit,
+}: {
+  charts: readonly PublicSizeChart[];
+  fit: FitSummary | null;
+}) {
   const t = useTranslations('catalog.redesign.sizes');
+  const locale = useLocale();
   const [open, setOpen] = useState(false);
-  const [unit, setUnit] = useState<'in' | 'cm'>('in');
+  const [unit, setUnit] = useState<SizeUnit>('in');
 
-  if (!categoryKind) return null;
+  if (charts.length === 0) return null;
+  const hasMeasures = charts.some((c) => c.table.columns.some((column) => column.isMeasure));
+  const top = fit && mainFit(fit);
 
   return (
-    <>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-[var(--link)] underline underline-offset-4 hover:decoration-2"
+        className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-semibold text-[var(--link)] underline underline-offset-4 hover:decoration-2"
       >
         <Ruler className="size-4" aria-hidden="true" />
         {t('title')}
       </button>
+      {top ? (
+        <p className="text-sm text-[var(--soft)]">
+          <strong className="text-[var(--ink)]">{t(`fit.${top.vote}`)}</strong>{' '}
+          {t('fitVotes', { votes: top.votes, total: top.total })}
+        </p>
+      ) : null}
 
       <Modal open={open} onOpenChange={setOpen}>
-        <ModalContent className="max-w-lg rounded-2xl p-6">
+        <ModalContent className="max-w-xl rounded-2xl p-6">
           <div className="mb-4 pr-8">
             <ModalTitle className="aisle-heading text-2xl">{t('title')}</ModalTitle>
           </div>
 
-          {categoryKind === 'apparel' ? (
-            <>
+          {hasMeasures ? (
+            <div
+              role="group"
+              aria-label={t('units')}
+              className="mb-4 inline-flex w-fit rounded-full bg-[var(--mist)] p-1 text-xs font-semibold"
+            >
+              {sizeUnitSchema.options.map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  aria-pressed={unit === u}
+                  onClick={() => setUnit(u)}
+                  className={cn(
+                    'min-h-9 rounded-full px-3 py-1.5 transition',
+                    unit === u ? 'bg-[var(--ink)] text-[var(--paper)]' : 'text-[var(--soft)]',
+                  )}
+                >
+                  {t(u === 'in' ? 'inches' : 'centimetres')}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="space-y-6">
+            {charts.map((chart) => (
               <div
+                key={chart.id}
+                className="overflow-x-auto"
+                tabIndex={0}
                 role="group"
-                aria-label={t('units')}
-                className="mb-4 inline-flex rounded-full bg-[var(--mist)] p-1 text-xs font-semibold"
+                aria-label={localized(chart.title, locale, t('title'))}
               >
-                <button
-                  type="button"
-                  aria-pressed={unit === 'in'}
-                  onClick={() => setUnit('in')}
-                  className={`rounded-full px-3 py-1.5 transition ${
-                    unit === 'in' ? 'bg-[var(--ink)] text-[var(--paper)]' : 'text-[var(--soft)]'
-                  }`}
-                >
-                  {t('inches')}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={unit === 'cm'}
-                  onClick={() => setUnit('cm')}
-                  className={`rounded-full px-3 py-1.5 transition ${
-                    unit === 'cm' ? 'bg-[var(--ink)] text-[var(--paper)]' : 'text-[var(--soft)]'
-                  }`}
-                >
-                  {t('centimetres')}
-                </button>
-              </div>
-              <table className="w-full border-collapse text-sm tabular-nums">
-                <thead>
-                  <tr className="border-b border-[var(--line)] text-left text-xs uppercase text-[var(--soft)]">
-                    <th className="py-2">{t('size')}</th>
-                    <th className="py-2">{t('chest', { unit: t(unit) })}</th>
-                    <th className="py-2">{t('waist', { unit: t(unit) })}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {APPAREL_ROWS.map((row) => (
-                    <tr key={row.size} className="border-b border-[var(--line)]/60">
-                      <td className="py-2.5 font-bold">{row.size}</td>
-                      <td className="py-2.5">{unit === 'in' ? row.chestIn : row.chestCm}</td>
-                      <td className="py-2.5">{unit === 'in' ? row.waistIn : row.waistCm}</td>
+                <table className="w-full border-collapse text-sm tabular-nums">
+                  <caption className="mb-1 text-left font-semibold text-[var(--ink)]">
+                    {localized(chart.title, locale, t('title'))}
+                    {chart.brandName ? (
+                      <span className="ml-2 font-normal text-[var(--soft)]">
+                        {t('brandTable', { brand: chart.brandName })}
+                      </span>
+                    ) : null}
+                  </caption>
+                  <thead>
+                    <tr className="border-b border-[var(--line)] text-left text-xs uppercase text-[var(--soft)]">
+                      {chart.table.columns.map((column, c) => {
+                        const label = localized(column.label, locale, '');
+                        return (
+                          <th key={c} scope="col" className="py-2 pr-3">
+                            {column.isMeasure
+                              ? t('measureColumn', { label, unit: t(unit) })
+                              : label}
+                          </th>
+                        );
+                      })}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
-          ) : (
-            <table className="w-full border-collapse text-sm tabular-nums">
-              <thead>
-                <tr className="border-b border-[var(--line)] text-left text-xs uppercase text-[var(--soft)]">
-                  <th className="py-2">{t('us')}</th>
-                  <th className="py-2">{t('uk')}</th>
-                  <th className="py-2">{t('eu')}</th>
-                  <th className="py-2">{t('foot')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {SHOE_ROWS.map((row) => (
-                  <tr key={row.us} className="border-b border-[var(--line)]/60">
-                    <td className="py-2.5 font-bold">{row.us}</td>
-                    <td className="py-2.5">{row.uk}</td>
-                    <td className="py-2.5">{row.eu}</td>
-                    <td className="py-2.5">{row.cm}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+                  </thead>
+                  <tbody>
+                    {chart.table.rows.map((row) => (
+                      <tr key={row[0]} className="border-b border-[var(--line)]/60">
+                        {row.map((cell, c) =>
+                          c === 0 ? (
+                            <th key={c} scope="row" className="py-2.5 pr-3 text-left font-bold">
+                              {cell}
+                            </th>
+                          ) : (
+                            <td key={c} className="py-2.5 pr-3">
+                              {cell === ''
+                                ? '–'
+                                : chart.table.columns[c]?.isMeasure
+                                  ? convertMeasure(cell, chart.unit, unit)
+                                  : cell}
+                            </td>
+                          ),
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ))}
+          </div>
         </ModalContent>
       </Modal>
-    </>
+    </div>
   );
 }

@@ -1,3 +1,4 @@
+import { fitSummarySchema, publicSizeChartSchema } from './size-charts.js';
 import { z } from 'zod';
 import { localizedTextSchema, mediaVariantsSchema } from './catalog.js';
 import { productDescriptionDocSchema } from './catalog-description.js';
@@ -149,6 +150,9 @@ export const storefrontProductDetailSchema = z.object({
   kind: productKindSchema.default('physical'),
   ratingAvg: z.number().default(0),
   ratingCount: z.number().default(0),
+  /** plan/54 SR-T22: size tables for this product, and how buyers say it fits. */
+  sizeCharts: z.array(publicSizeChartSchema).default([]),
+  fit: fitSummarySchema.nullable().default(null),
 });
 
 export type StorefrontProductDetail = z.infer<typeof storefrontProductDetailSchema>;

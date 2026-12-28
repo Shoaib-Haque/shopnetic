@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { reviewFitVoteSchema } from './wishlist.js';
 
 /** Phase 15 / plan/35 limits and defaults. */
 export const MAX_REVIEW_MEDIA = 4;
@@ -44,6 +45,8 @@ export const reviewItemSchema = z.object({
   media: z.array(reviewMediaSchema),
   editedAt: z.string().nullable(),
   createdAt: z.string(),
+  /** plan/54 SR-T22: how it fitted this buyer. */
+  fitVote: reviewFitVoteSchema.nullable().default(null),
 });
 export type ReviewItemDto = z.infer<typeof reviewItemSchema>;
 
@@ -72,6 +75,8 @@ export const reviewEligibilitySchema = z.object({
   orderLineId: z.string().uuid().nullable(),
   variantId: z.string().uuid().nullable(),
   existingReview: reviewItemSchema.nullable(),
+  /** The product has a size table, so the form asks how it fits. */
+  asksFit: z.boolean().default(false),
 });
 export type ReviewEligibility = z.infer<typeof reviewEligibilitySchema>;
 
@@ -82,6 +87,8 @@ export const createReviewInputSchema = z.object({
   title: z.string().trim().min(3).max(REVIEW_TITLE_MAX),
   body: z.string().trim().min(10).max(REVIEW_BODY_MAX),
   mediaKeys: z.array(z.string().min(1).max(512)).max(MAX_REVIEW_MEDIA).default([]),
+  /** Optional; left out keeps the earlier answer, `null` removes it. */
+  fitVote: reviewFitVoteSchema.nullable().optional(),
 });
 export type CreateReviewInput = z.infer<typeof createReviewInputSchema>;
 
@@ -90,6 +97,8 @@ export const updateReviewInputSchema = z.object({
   title: z.string().trim().min(3).max(REVIEW_TITLE_MAX),
   body: z.string().trim().min(10).max(REVIEW_BODY_MAX),
   mediaKeys: z.array(z.string().min(1).max(512)).max(MAX_REVIEW_MEDIA).default([]),
+  /** Optional; left out keeps the earlier answer, `null` removes it. */
+  fitVote: reviewFitVoteSchema.nullable().optional(),
 });
 export type UpdateReviewInput = z.infer<typeof updateReviewInputSchema>;
 

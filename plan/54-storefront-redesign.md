@@ -324,9 +324,15 @@ returns on the way up.
   Built 2026-12-25. **Rollout step:** "Top rated" answers 503 until the search index knows
   `weightedRating`. Restart the search indexer (it updates the index settings), then run
   `pnpm --filter @shopnetic/search-indexer reindex`, before or together with the new API.
-- **SR-T22 Size help (SR-D16).** Nothing is built. Size tables per category, with a brand's own table
-  on top, in inches and centimetres, edited by staff. The fit vote is an optional review field, asked
-  only for categories with a size table and shown from five votes. Needs a migration. Own batch SRS.
+- **SR-T22 Size help (SR-D16).** Built 2026-12-28 (batch SRS), review check open. Staff edit the tables under
+  Catalog > Size tables (`/catalog/size-tables`, permission `ATTRIBUTE_MANAGE`): one live table per category,
+  and one per category and brand. A product takes the nearest table going up from its category; the
+  brand's own table shows first, the general one below it. A table has one unit (inches or centimetres),
+  the other is worked out; only columns marked "Measurement" are converted. Archive with undo, restore,
+  audit log. Merging a brand moves its tables along, except where the target brand has its own for that
+  category. The fit vote is an optional review field, asked and kept only with a size table, and shown from
+  five published votes. No tables are created by the migration: until staff add one, no product shows a guide.
+  Migration `20270201110000_size_tables`.
 - **SR-T23 Wallet payments (SR-D17).** An order places one manual card hold per shop. The test: can
   one Apple Pay or Google Pay approval cover several holds, partial capture, and a refund, with one
   shop and with three? Also needs HTTPS and a registered domain. Stripe test mode, no storefront code.
@@ -416,6 +422,14 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A38 | Two hero items, only the second with a colour and picture | The second is the panel, the first a wide picture under the panels |
 | A39 | End the item with "End now" | Within a minute the department is back in its place |
 | A40 | Live campaign with a banner picture | The picture shows under the page header; without one the products follow directly |
+| A41 | Catalog > Size tables: new table for Fashion from "Clothing", save; open a shirt and a lamp | "Size guide" next to the shirt's size buttons with that table; nothing on the lamp |
+| A42 | Add a second table for the same category with a brand; open that brand's shirt and another brand's | Brand's table first, the general one below; the other shirt shows only the general one |
+| A43 | In the guide switch between inches and centimetres | Measurements change, sizes such as EU 42 do not; an empty cell shows a dash |
+| A44 | Save a second table for the same category and brand; a cell with "wide"; a column without a name | Refused with a clear message, the wrong cell is marked, nothing is lost |
+| A45 | Two staff edit the same table; archive one and press Undo; restore an archived one whose place is taken | The second save is refused and the list refreshes; it is back; restore is refused with the reason |
+| A46 | Review a bought shirt, from the product page and from the order; then a lamp | "How does it fit?" with three answers, optional, a second press takes it back; not asked for the lamp |
+| A47 | Four reviews with a fit answer, then a fifth | Nothing at four; at five the product page shows, for example, "Runs small (3 of 5 buyers)" |
+| A48 | Size tables slow, failing, offline | Skeleton, then a message with Try again; Save shows a spinner and sends once |
 
 ### Group B: Buying
 
@@ -480,8 +494,8 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 
 SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in the new style) is built too. SR5b (department colours on cart, checkout and order lines) is built. SRU (seller photos) is built. SR-T11 (home panels filled by staff) is built.
 
-SR-T10 (campaign panel with its own colour and picture) is built. Left to build: SRS (size tables and fit votes), SR-P12
-(seller tile preview). Need the owner: review check, HTML emails (mockup first), SR-Q7 and SR-Q8, SR-T23, SR8, SR9.
+SR-T10 (campaign panel with its own colour and picture) is built. SRS (size tables and fit votes)
+is built. Left to build: the staff field for a department's colour (SR-T3), SR-P12 (seller tile preview). Need the owner: review check, HTML emails (mockup first), SR-Q7 and SR-Q8, SR-T23, SR8, SR9.
 
 ## 12. Change log
 
@@ -592,3 +606,6 @@ SR-T10 (campaign panel with its own colour and picture) is built. Left to build:
 - 2026-12-28 — SR-T10 built: campaign panel on home with its own colour and picture, other hero items as wide
   pictures under the panels, banner picture on the live campaign page. Tests A35 to A40 added. Found on the way:
   staff have no field yet for the colour of a department (planned in SR-T3).
+- 2026-12-28 — SRS built: size tables edited by staff, brand's own table first, inches and centimetres; fit
+  question in the review form and the result on the product page. The tables fixed in the code are gone; their
+  numbers are the "Clothing" and "Shoes" starting points in the staff form. Tests A41 to A48 added.

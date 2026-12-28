@@ -10,6 +10,8 @@ import { BrandController } from './brand.controller.js';
 import { BrandService } from './brand.service.js';
 import { OptionTypeController } from './option-type.controller.js';
 import { OptionTypeService } from './option-type.service.js';
+import { SizeChartController } from './size-chart.controller.js';
+import { SizeChartService } from './size-chart.service.js';
 import { ValueSetController } from './value-set.controller.js';
 import { ValueSetService } from './value-set.service.js';
 import { CategoryOptionController } from './category-option.controller.js';
@@ -44,6 +46,7 @@ import { StorefrontSlotsService } from './storefront-slots.service.js';
     BrandController,
     OptionTypeController,
     ValueSetController,
+    SizeChartController,
     CategoryOptionController,
     ProductController,
     ProductOptionController,
@@ -57,6 +60,7 @@ import { StorefrontSlotsService } from './storefront-slots.service.js';
     BrandService,
     OptionTypeService,
     ValueSetService,
+    SizeChartService,
     CategoryOptionService,
     ProductService,
     ProductOptionService,

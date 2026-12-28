@@ -48,7 +48,6 @@ import { localized } from '@/lib/localized';
 import { linkPreview } from '@/lib/link-preview';
 import { isAislesEnabled } from '@/features/redesign/switch';
 import { resolveAisleColor } from '@/features/redesign/aisle-palette';
-import { sizeKindOf } from '@/features/redesign/size-kind';
 import { AislePdpStage } from '@/features/redesign/components/aisle-pdp-stage';
 import { AislePdpPriceBar } from '@/features/redesign/components/aisle-pdp-price-bar';
 import { AislePdpZipNote } from '@/features/redesign/components/aisle-pdp-zip-note';
@@ -174,7 +173,6 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
   const aisles = await isAislesEnabled();
   if (aisles) {
     const aisleToken = resolveAisleColor({ categoryPath: product.categoryPath });
-    const sizeKind = sizeKindOf(product.categoryPath);
     const primaryImg = firstImageUrl(product, variant) ?? null;
 
     return (
@@ -267,7 +265,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
               ) : null}
 
               <PdpVariantPicker />
-              <AisleSizeGuide categoryKind={sizeKind} />
+              <AisleSizeGuide charts={product.sizeCharts} fit={product.fit} />
 
               <PublicCouponBadges
                 coupons={publicCoupons}

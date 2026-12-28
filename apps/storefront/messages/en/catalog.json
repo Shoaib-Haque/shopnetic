@@ -460,15 +460,16 @@
         "units": "Units",
         "inches": "Inches",
         "centimetres": "Centimetres",
-        "size": "Size",
-        "chest": "Chest ({unit})",
-        "waist": "Waist ({unit})",
         "in": "in",
         "cm": "cm",
-        "us": "US",
-        "uk": "UK",
-        "eu": "EU",
-        "foot": "Foot (cm)"
+        "measureColumn": "{label} ({unit})",
+        "brandTable": "{brand} sizes",
+        "fit": {
+          "true_to_size": "Fits true to size",
+          "runs_small": "Runs small",
+          "runs_large": "Runs large"
+        },
+        "fitVotes": "({votes} of {total} buyers)"
       },
       "zip": {
         "deliverTo": "Deliver to {zip}",
