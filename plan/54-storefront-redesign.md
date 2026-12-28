@@ -709,3 +709,7 @@ Batch SRL (L1 to L23 in section 7) is built and checked on review in Chrome.
 - 2026-12-28 — SRL checked on review in Chrome, desktop and phone. Accessibility scan (axe, light and dark) found one
   fault: a one-line tile title was a 17 px target because the brand link sat too close. Fixed; the scan of the same
   pages is then empty. The campaign clock at zero and the slow and failing add to cart were tried on a local copy only.
+- 2026-12-28 — Speed measured on the production build (phone size, slow 4G, 4x slower processor, 5 loads, main content
+  shown): home old 1.2 s, new 1.4 s; product 1.0 s both; department old 3.0 s, new 3.2 s (target 2.5 s, C5 still open
+  there). Found and fixed: a department without best sellers kept room for that row and then closed it, so the products
+  jumped (layout shift 0.255). The page now waits up to 0.3 s for the answer before it draws the placeholder.

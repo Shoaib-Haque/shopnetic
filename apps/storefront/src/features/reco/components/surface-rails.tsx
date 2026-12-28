@@ -1,4 +1,4 @@
-import type { RecoRailsQuery } from '@shopnetic/contracts';
+import type { RecoRailItem, RecoRailsQuery } from '@shopnetic/contracts';
 import { fetchRecoRails } from '../server/fetch-rails';
 import { ServerRecoRails } from './server-reco-rails';
 
@@ -11,12 +11,15 @@ export async function SurfaceRails({
   query,
   locale,
   className,
+  loaded,
 }: {
   query: RecoRailsQuery;
   locale: string;
   className?: string;
+  /** Rails the page already asked for (`settleRails`). */
+  loaded?: RecoRailItem[] | Promise<RecoRailItem[]>;
 }) {
-  const rails = await fetchRecoRails(query);
+  const rails = await (loaded ?? fetchRecoRails(query));
   if (rails.length === 0) return null;
   return (
     <div className={className}>

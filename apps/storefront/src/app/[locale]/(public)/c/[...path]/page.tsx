@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { Suspense } from 'react';
+import { Suspense, type ReactNode } from 'react';
+import type { RecoRailsQuery } from '@shopnetic/contracts';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { setRequestLocale, getTranslations } from 'next-intl/server';
 import { Container } from '@/components/layout/container';
@@ -9,6 +10,7 @@ import { Breadcrumbs } from '@/features/catalog/components/breadcrumbs';
 import { ListingResults } from '@/features/catalog/listing/listing-results';
 import { RailSkeleton } from '@/features/reco/components/rail-skeleton';
 import { SurfaceRails } from '@/features/reco/components/surface-rails';
+import { fetchRecoRails, settleRails } from '@/features/reco/server/fetch-rails';
 import { ListingChips } from '@/features/catalog/listing/listing-chips';
 import { ListingSkeleton } from '@/features/catalog/listing/listing-skeleton';
 import {
@@ -134,12 +136,19 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     </>
   );
   // plan/52 RC-T34: best sellers above the grid, below the curated banner; page 1 only.
-  const bestSellers =
-    showBanner && leaf ? (
-      <Suspense fallback={<RailSkeleton label={tReco('loading')} aisles={aisles} />}>
-        <SurfaceRails query={{ surface: 'category', categoryId: leaf.id }} locale={locale} />
-      </Suspense>
-    ) : null;
+  let bestSellers: ReactNode = null;
+  if (showBanner && leaf) {
+    const query: RecoRailsQuery = { surface: 'category', categoryId: leaf.id };
+    const early = await settleRails(fetchRecoRails(query));
+    bestSellers =
+      'rails' in early ? (
+        <SurfaceRails query={query} locale={locale} loaded={early.rails} />
+      ) : (
+        <Suspense fallback={<RailSkeleton label={tReco('loading')} aisles={aisles} />}>
+          <SurfaceRails query={query} locale={locale} loaded={early.pending} />
+        </Suspense>
+      );
+  }
 
   if (aisles && leaf) {
     return (

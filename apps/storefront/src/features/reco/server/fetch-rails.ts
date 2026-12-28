@@ -55,6 +55,27 @@ export async function fetchRecoRails(
   }
 }
 
+/** How long a page waits before it draws a placeholder; the answer normally takes a few ms. */
+export const RAILS_GRACE_MS = 300;
+
+/**
+ * For rails above other content: the answer when it is quick, so that a surface without rails never
+ * draws a placeholder that collapses and moves the page (CLS). A slow answer comes back as the
+ * promise, to stream behind `<RailSkeleton>`.
+ */
+export async function settleRails(
+  rails: Promise<RecoRailItem[]>,
+  graceMs: number = RAILS_GRACE_MS,
+): Promise<{ rails: RecoRailItem[] } | { pending: Promise<RecoRailItem[]> }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), graceMs);
+  });
+  const first = await Promise.race([rails, late]);
+  clearTimeout(timer);
+  return first ? { rails: first } : { pending: rails };
+}
+
 /** plan/52 RC-T27: the compare table, or null when it failed (the table is then left out). */
 export async function fetchRecoCompare(
   productId: string,
