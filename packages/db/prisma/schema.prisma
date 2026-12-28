@@ -970,32 +970,37 @@ model VariantOptionValue {
 /// later). Tagging to option values (`media_option_tag`) drives the per-variant
 /// gallery swap.
 model MediaAsset {
-  id                 String           @id @default(uuid(7)) @db.Uuid
-  ownerType          MediaOwnerType   @map("owner_type")
-  ownerId            String           @map("owner_id") @db.Uuid
+  id                 String                @id @default(uuid(7)) @db.Uuid
+  ownerType          MediaOwnerType        @map("owner_type")
+  ownerId            String                @map("owner_id") @db.Uuid
   kind               MediaKind
   /// Partial unique index on file_key for internal keys — see migration 20261105120000
-  fileKey            String           @map("file_key")
-  posterKey          String?          @map("poster_key")
-  posterCandidates   String[]         @default([]) @map("poster_candidates")
-  variants           Json?            @map("variants")
-  posterVariants     Json?            @map("poster_variants")
-  streamingManifests Json?            @map("streaming_manifests")
-  imageType          MediaImageType?  @map("image_type")
+  fileKey            String                @map("file_key")
+  posterKey          String?               @map("poster_key")
+  posterCandidates   String[]              @default([]) @map("poster_candidates")
+  variants           Json?                 @map("variants")
+  posterVariants     Json?                 @map("poster_variants")
+  streamingManifests Json?                 @map("streaming_manifests")
+  imageType          MediaImageType?       @map("image_type")
   width              Int?
   height             Int?
-  durationS          Int?             @map("duration_s")
+  durationS          Int?                  @map("duration_s")
   blurhash           String?
-  altI18n            Json?            @map("alt_i18n")
-  position           Int              @default(0)
-  status             MediaAssetStatus @default(pending)
+  altI18n            Json?                 @map("alt_i18n")
+  position           Int                   @default(0)
+  status             MediaAssetStatus      @default(pending)
   /// plan/54 SR-P2 & SR9: true for a product on white or on nothing, false for a photo with its own
   /// background, null until the media worker looked at it.
-  isCutout           Boolean?         @map("is_cutout")
-  rejectionReason    String?          @map("rejection_reason")
+  isCutout           Boolean?              @map("is_cutout")
+  /// plan/54 SR9: `file_key` is always the picture buyers see. When its background was removed, the
+  /// upload stays here; both files live as long as the row. Null state = never tried.
+  originalFileKey    String?               @map("original_file_key")
+  cutoutFileKey      String?               @map("cutout_file_key")
+  backgroundState    MediaBackgroundState? @map("background_state")
+  rejectionReason    String?               @map("rejection_reason")
   tags               MediaOptionTag[]
-  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([ownerType, ownerId])
   @@index([ownerType, ownerId, imageType])
@@ -1014,6 +1019,17 @@ enum MediaOwnerType {
 enum MediaKind {
   image
   video
+
+  @@schema("catalog")
+}
+
+/// plan/54 SR9. `waiting` = in the queue, `removed` = the cutout is shown, `original` = a person
+/// chose the original, `failed` = no usable cutout, the original is shown.
+enum MediaBackgroundState {
+  waiting
+  removed
+  original
+  failed
 
   @@schema("catalog")
 }

@@ -178,6 +178,8 @@ export const QueueName = {
   MEDIA_CLEANUP: 'media-cleanup',
   MEDIA_VALIDATION: 'media-validation',
   IMAGE_VARIANTS: 'image-variants',
+  /** Background removal of product photos, one at a time (plan/54 SR9). */
+  IMAGE_BACKGROUND: 'image-background',
   VIDEO_MODERATION: 'video-moderation',
   VIDEO_TRANSCODE: 'video-transcode',
   BULK_IMPORT: 'bulk-import',
@@ -242,6 +244,20 @@ export interface ImageVariantJob {
   fileKey: string;
   isPoster?: boolean;
 }
+
+export interface ImageBackgroundJob {
+  mediaAssetId: string;
+  /** A person asked for it, so it is done for any picture, not only the product's main photo. */
+  requested?: boolean;
+}
+
+/** Memory can be short for a while, so the tries are minutes apart: 1, 2, 4 and 8. */
+export const IMAGE_BACKGROUND_JOB_OPTIONS = {
+  attempts: 5,
+  backoff: { type: 'exponential', delay: 60_000 },
+  removeOnComplete: { count: 500 },
+  removeOnFail: { count: 1000 },
+} as const;
 
 /** Rendered text, ready to send — the worker knows nothing about templates or
  * locales; it adds the HTML part from the same text and sends (`plan/31-background-jobs-and-queues.md`

@@ -1,3 +1,4 @@
+import { mediaBackgroundSchema } from './image-background.js';
 import { z } from 'zod';
 import { effectiveTaxCodeSchema, taxCodeSchema } from './tax.js';
 import { ALLOWED_MEDIA_MIME_TYPES } from './media-type.js';
@@ -558,6 +559,8 @@ export const proposalPhotoSchema = z.object({
   url: z.string(),
   width: z.number().nullable(),
   height: z.number().nullable(),
+  /** Null while its background was never looked at (plan/54 SR9). */
+  background: mediaBackgroundSchema.nullish(),
 });
 export type ProposalPhoto = z.infer<typeof proposalPhotoSchema>;
 
@@ -650,6 +653,8 @@ export const sellerNewPhotoSchema = z
     fileKey: z.string().trim().min(1).max(512),
     width: z.number().int().min(1).max(20_000).optional(),
     height: z.number().int().min(1).max(20_000).optional(),
+    /** The seller does not want the background removed (plan/54 SR9). */
+    keepOriginal: z.boolean().optional(),
   })
   .strict();
 export type SellerNewPhoto = z.infer<typeof sellerNewPhotoSchema>;
@@ -959,6 +964,9 @@ export const mediaAssetSchema = z.object({
   posterVariants: mediaVariantsSchema.nullish(),
   streamingManifests: streamingManifestsSchema.nullish(),
   imageType: mediaImageTypeSchema.nullable().optional(),
+  /** plan/54 SR9; null while its background was never looked at. */
+  background: mediaBackgroundSchema.nullish(),
+  isCutout: z.boolean().nullish(),
   width: z.number().int().nullable(),
   height: z.number().int().nullable(),
   durationS: z.number().int().nullable(),

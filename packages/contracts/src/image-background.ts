@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /** Long side, in pixels, of the small copy that is looked at. */
 export const BACKGROUND_SAMPLE_SIZE = 160;
 /** A channel value from here up counts as white. */
@@ -60,4 +62,35 @@ export function isCutoutPicture(data: ArrayLike<number>, width: number, height: 
     corner(right - CORNER + 1, bottom - CORNER + 1),
   ];
   return parts.some((part) => part < FILLED);
+}
+
+export const mediaBackgroundStateSchema = z.enum(['waiting', 'removed', 'original', 'failed']);
+export type MediaBackgroundState = z.infer<typeof mediaBackgroundStateSchema>;
+
+/** Background removal of one picture (plan/54 SR9). `cutoutUrl` is null while there is no cutout. */
+export const mediaBackgroundSchema = z.object({
+  state: mediaBackgroundStateSchema,
+  originalUrl: z.string(),
+  cutoutUrl: z.string().nullable(),
+});
+export type MediaBackground = z.infer<typeof mediaBackgroundSchema>;
+
+export const chooseBackgroundRequestSchema = z
+  .object({ show: z.enum(['original', 'cutout']) })
+  .strict();
+export type ChooseBackgroundRequest = z.infer<typeof chooseBackgroundRequestSchema>;
+
+interface LeadCandidate {
+  imageType?: string | null;
+  tags: readonly unknown[];
+}
+
+/** The picture on a product's tile, out of its active images in gallery order. */
+export function leadImageOf<T extends LeadCandidate>(images: readonly T[]): T | null {
+  return (
+    images.find((m) => m.imageType === 'main') ??
+    images.find((m) => m.tags.length === 0) ??
+    images[0] ??
+    null
+  );
 }
