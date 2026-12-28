@@ -82,6 +82,7 @@ const slide = (n: number, patch: Partial<PublicSlotHeroSlide> = {}): PublicSlotH
   imageUrl: `http://x/${n}.png`,
   imageMobileUrl: null,
   campaign: null,
+  panel: null,
   ...patch,
 });
 

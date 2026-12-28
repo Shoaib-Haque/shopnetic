@@ -59,6 +59,8 @@ describe.skipIf(!hasDb)('Storefront slots (plan/49 CM-T42 – CM-T50)', () => {
   const image = `slot/${owner}/1-ab-desktop-x.png`;
   const phone = `slot/${owner}/1-ab-mobile-x.png`;
   const small = `slot/${owner}/2-ab-desktop-x.png`;
+  const panelPhoto = `slot/${owner}/1-ab-panel-x.png`;
+  const panelCutout = `slot/${owner}/2-ab-panel-x.png`;
   /** grand → parent → child, and `other`. */
   const cat = { grand: '', parent: '', child: '', other: '' };
   const slugOf = (name: keyof typeof cat): string => `s${tag}-${name}`;
@@ -74,6 +76,20 @@ describe.skipIf(!hasDb)('Storefront slots (plan/49 CM-T42 – CM-T50)', () => {
     files.set(image, await png(1200, 375));
     files.set(phone, await png(750, 500));
     files.set(small, await png(400, 200));
+    files.set(panelPhoto, await png(600, 800));
+    files.set(
+      panelCutout,
+      await sharp({
+        create: {
+          width: 600,
+          height: 600,
+          channels: 4,
+          background: { r: 9, g: 9, b: 9, alpha: 0 },
+        },
+      })
+        .png()
+        .toBuffer(),
+    );
 
     const account = await prisma.account.create({
       data: { email: `slots-${tag}@test.local`, plane: 'staff', status: 'active' },
@@ -321,6 +337,75 @@ describe.skipIf(!hasDb)('Storefront slots (plan/49 CM-T42 – CM-T50)', () => {
         ['Cat other', `/c/${slugOf('other')}`, null],
       ]);
       expect(home.hero[0]?.imageMobileUrl).toContain('campaign/x/1-ab-mobile-x.png');
+    });
+  });
+
+  describe('campaign panel (plan/54 SR-T10)', () => {
+    const shown = async () => (await storefront.getHomeSlots(NOW)).hero.map((h) => h.panel);
+
+    it('gives a hero banner its colour and picture, and knows a photo from a cutout', async () => {
+      const cutout = await create({ colorToken: 'sport', panelImageKey: panelCutout });
+      expect(cutout).toMatchObject({ colorToken: 'sport', panelImageKey: panelCutout });
+      expect(cutout.panelImageUrl).toContain(panelCutout);
+      await create({ colorToken: 'tech', panelImageKey: panelPhoto });
+      await create();
+      expect(await shown()).toEqual([
+        { colorToken: 'sport', imageUrl: cutout.panelImageUrl, isPhoto: false },
+        { colorToken: 'tech', imageUrl: expect.stringContaining(panelPhoto), isPhoto: true },
+        null,
+      ]);
+    });
+
+    it('keeps what it knows on an edit, follows a new picture, and can be removed', async () => {
+      const item = await create({ colorToken: 'sport', panelImageKey: panelCutout });
+      const edit = (from: AdminSlotItem, patch: object) =>
+        slots.update(
+          actor,
+          item.id,
+          { ...bodyOf({ ...HERO, ...patch }), expectedUpdatedAt: from.updatedAt },
+          {},
+          NOW,
+        );
+      const recoloured = await edit(item, { colorToken: 'home', panelImageKey: panelCutout });
+      expect(await shown()).toMatchObject([{ colorToken: 'home', isPhoto: false }]);
+      const photo = await edit(recoloured, { colorToken: 'home', panelImageKey: panelPhoto });
+      expect(await shown()).toMatchObject([{ isPhoto: true }]);
+      await edit(photo, {});
+      expect(await shown()).toEqual([null]);
+    });
+
+    it('needs both, only on the home hero, and a large enough picture', async () => {
+      const paths = (patch: object): string[] => {
+        const parsed = slotItemCreateBodySchema.safeParse({ startsAt: at(-1), ...HERO, ...patch });
+        return parsed.success ? [] : parsed.error.issues.map((i) => i.path.join('.'));
+      };
+      expect(paths({ colorToken: 'sport' })).toEqual(['panelImageKey']);
+      expect(paths({ panelImageKey: panelPhoto })).toEqual(['colorToken']);
+      expect(
+        paths({
+          slot: 'category_banner',
+          categoryId: cat.child,
+          colorToken: 'sport',
+          panelImageKey: panelPhoto,
+        }),
+      ).toEqual(['colorToken', 'panelImageKey']);
+      for (const [panelImageKey, rule] of [
+        [small, 'banner_too_small'],
+        [`slot/${owner}/missing.png`, 'banner_not_found'],
+        ['product/x.png', 'invalid_banner_key'],
+      ]) {
+        expect(await problem(create({ colorToken: 'sport', panelImageKey }))).toEqual({
+          code: 'VALIDATION_ERROR',
+          fields: [`panelImageKey:${rule}`],
+        });
+      }
+    });
+
+    it('is checked by the database too', async () => {
+      const item = await create();
+      await expect(
+        prisma.slotItem.update({ where: { id: item.id }, data: { colorToken: 'sport' } }),
+      ).rejects.toThrow('slot_item_panel_chk');
     });
   });
 

@@ -28,8 +28,8 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
   isInternalStorageKey,
-  type CampaignBannerSlot,
   type CampaignBannerUploadUrlRequest,
+  type SlotImageKind,
   type SlotImageUploadUrlRequest,
   type UploadUrlResponse,
 } from '@shopnetic/contracts';
@@ -137,7 +137,7 @@ export class StorageService {
   async createBannerUploadUrl(opts: {
     prefix: 'campaign' | 'slot';
     ownerId?: string | undefined;
-    slot: CampaignBannerSlot;
+    slot: SlotImageKind;
     fileName: string;
     contentType: string;
   }): Promise<UploadUrlResponse> {

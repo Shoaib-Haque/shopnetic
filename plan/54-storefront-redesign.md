@@ -249,6 +249,12 @@ returns on the way up.
   headline, a palette colour and a cutout or a tall picture. Without them the banner goes to the strip
   under the aisles, so old banners keep working. Keep the rules of `49`: at most 60 seconds old, and a
   failed or slow slot request shows the normal aisles.
+  **Built 2026-12-28**, review check open. A home hero item in Slots takes an optional palette colour and a
+  "panel picture" (at least 600 × 600 px); both or neither. The first item with them is the first, open panel
+  while it is on. It stands in for the department of the same colour, so two panels never look like one, else
+  for the first panel. A see-through picture stands on the colour, any other photo fills its side. All other
+  hero items show their wide picture under the panels. The live campaign page shows the campaign's banner
+  picture under its header. Migration `20270201100000_slot_hero_panel` (expand only).
 - **SR-T11 Aisle content (SR-D9, SR-D10). Built 2026-12-25**, review check open. A new tab "Home panels" in
   Slots, not a separate screen: slot kind `home_aisle` with a top-level department, a headline (English for
   now, like the other slots) and one to three of its products, or its best sellers. At most five at a time and
@@ -404,6 +410,12 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A32 | "Instant download" product on a 390 px phone | The label does not run under the heart |
 | A33 | Product photo with its own background, also inside a white frame | Photo fills the top of the tile in its real colours; on the product page it is a card with round corners |
 | A34 | Home panels and tiles | The department's real name, and only products of that department on its panel |
+| A35 | Slots → Home hero: choose a panel colour and upload a see-through picture; open home at 1440 and 390 | First, open panel in that colour with the picture on it, title, "Featured event" and "Shop the event"; the department of that colour is gone |
+| A36 | The same with an ordinary photo | The photo fills the right side (phones: the lower half), text stays on the colour |
+| A37 | A colour without a picture, or a picture without a colour; a picture under 600 × 600 px | The form marks the missing or wrong field and saves nothing |
+| A38 | Two hero items, only the second with a colour and picture | The second is the panel, the first a wide picture under the panels |
+| A39 | End the item with "End now" | Within a minute the department is back in its place |
+| A40 | Live campaign with a banner picture | The picture shows under the page header; without one the products follow directly |
 
 ### Group B: Buying
 
@@ -468,7 +480,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 
 SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in the new style) is built too. SR5b (department colours on cart, checkout and order lines) is built. SRU (seller photos) is built. SR-T11 (home panels filled by staff) is built.
 
-Left to build: SR-T10 (campaign panel with its own colour and picture), SRS (size tables and fit votes), SR-P12
+SR-T10 (campaign panel with its own colour and picture) is built. Left to build: SRS (size tables and fit votes), SR-P12
 (seller tile preview). Need the owner: review check, HTML emails (mockup first), SR-Q7 and SR-Q8, SR-T23, SR8, SR9.
 
 ## 12. Change log
@@ -577,3 +589,6 @@ Left to build: SR-T10 (campaign panel with its own colour and picture), SRS (siz
   (SR-P4); a home panel only shows products of its own department. The media worker fills
   `media_asset.is_cutout`; older pictures need `pnpm --filter @shopnetic/workers media:backfill-cutout`,
   then a search reindex. Tests A31 to A34 added.
+- 2026-12-28 — SR-T10 built: campaign panel on home with its own colour and picture, other hero items as wide
+  pictures under the panels, banner picture on the live campaign page. Tests A35 to A40 added. Found on the way:
+  staff have no field yet for the colour of a department (planned in SR-T3).

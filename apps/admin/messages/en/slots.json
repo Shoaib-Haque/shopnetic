@@ -134,7 +134,26 @@
         "keywords": "Enter 1 to 20 keywords of 2 to 50 characters, or choose a category.",
         "startsAt": "Choose a start date and time.",
         "endsAt": "The end must be after the start.",
-        "endsAt_past": "The end must be in the future. Use \"End now\" to stop it."
+        "endsAt_past": "The end must be in the future. Use \"End now\" to stop it.",
+        "colorToken": "Choose a colour, or remove the panel picture.",
+        "panelImageKey": "Upload a panel picture, or choose no colour.",
+        "panelImageKey_banner_too_small": "The panel picture must be at least 600 × 600 px.",
+        "panelImageKey_banner_too_large": "The panel picture must be 5 MB or smaller.",
+        "panelImageKey_banner_invalid_type": "The panel picture must be a JPG, PNG or WebP.",
+        "panelImageKey_banner_not_found": "The panel picture was not found. Please upload it again."
+      },
+      "panel": {
+        "legend": "Big panel on the home page (optional)",
+        "hint": "With a colour and a picture, this item becomes the first big panel while it is on; the department comes back when it ends. Only the first such item in the order gets the panel. All others show as wide pictures under the panels.",
+        "color": "Panel colour",
+        "colors": {
+          "none": "None: show it as a wide picture",
+          "kitchen": "Yellow",
+          "home": "Green",
+          "tech": "Blue",
+          "sport": "Orange",
+          "style": "Pink"
+        }
       }
     },
     "saved": "Saved.",

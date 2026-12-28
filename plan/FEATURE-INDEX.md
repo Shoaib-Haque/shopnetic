@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-28 — `54` SR-T10 (campaign panel on home) built behind the redesign switch, review check open. No status changes; Done unchanged at 136/245.
 - 2026-12-25 — `53` Seller depth SD6 (team pages, member notices) built, review check open: both sub-account rows Building → Built, review pending (Building 5 → 3, Built, review pending 6 → 8). Done unchanged at 136/245 = 55.5 % (launch 59.1 %).
 - 2026-12-25 — `53` Seller depth SD3 (traffic report) built, review check open. No status changes; Done unchanged at 136/245 = 55.5 % (launch 59.1 %).
 - 2026-12-25 — `53` SD3, SD4 and SD5 checked on review (a few rows open, see `53`). No status changes; Done unchanged at 136/245.

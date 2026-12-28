@@ -6,8 +6,11 @@ import {
   SLOT_AISLE_PRODUCTS_MAX,
   SLOT_FEATURED_PRODUCTS_MAX,
   SLOT_RAIL_PRODUCTS_MAX,
+  aisleColorTokenSchema,
   slotItemCreateBodySchema,
   type AdminSlotItem,
+  type AisleColorTokenDto,
+  type SlotImageKind,
   type SlotItemCreateBody,
   type SlotKind,
   type SlotTargetKind,
@@ -55,6 +58,15 @@ const PRODUCTS_HINT = {
   search_featured: 'productsHintFeatured',
 } as const satisfies Record<SlotKind, string>;
 
+const IMAGE_FIELDS = {
+  desktop: { key: 'imageKey', url: 'imageUrl' },
+  mobile: { key: 'imageMobileKey', url: 'imageMobileUrl' },
+  panel: { key: 'panelImageKey', url: 'panelImageUrl' },
+} as const satisfies Record<SlotImageKind, { key: keyof Values; url: keyof Values }>;
+
+/** Radix has no empty value; this stands for "no colour: show it as a strip". */
+const NO_COLOUR = 'none';
+
 interface Values {
   targetKind: SlotTargetKind;
   campaign: AsyncMultiSelectOption[];
@@ -66,6 +78,9 @@ interface Values {
   imageUrl: string | null;
   imageMobileKey: string | null;
   imageMobileUrl: string | null;
+  colorToken: AisleColorTokenDto | null;
+  panelImageKey: string | null;
+  panelImageUrl: string | null;
   category: AsyncMultiSelectOption[];
   keywords: string;
   startsAt: string;
@@ -86,6 +101,9 @@ const emptyValues = (slot: SlotKind, category: AsyncMultiSelectOption | undefine
   imageUrl: null,
   imageMobileKey: null,
   imageMobileUrl: null,
+  colorToken: null,
+  panelImageKey: null,
+  panelImageUrl: null,
   category: category ? [category] : [],
   keywords: '',
   startsAt: toDatetimeLocal(new Date().toISOString()),
@@ -109,6 +127,9 @@ const valuesOf = (i: AdminSlotItem): Values => ({
   imageUrl: i.imageKey ? i.imageUrl : null,
   imageMobileKey: i.imageMobileKey,
   imageMobileUrl: i.imageMobileKey ? i.imageMobileUrl : null,
+  colorToken: i.colorToken,
+  panelImageKey: i.panelImageKey,
+  panelImageUrl: i.panelImageUrl,
   category: option(i.categoryId, i.categoryName?.en),
   keywords: i.keywords.join(', '),
   startsAt: toDatetimeLocal(i.startsAt),
@@ -133,6 +154,8 @@ function bodyOf(v: Values, slot: SlotKind, item: AdminSlotItem | null): Record<s
     title: v.title.trim() ? { ...item?.title, en: v.title.trim() } : null,
     imageKey: hasImage ? v.imageKey : null,
     imageMobileKey: hasImage ? v.imageMobileKey : null,
+    colorToken: slot === 'home_hero' ? v.colorToken : null,
+    panelImageKey: slot === 'home_hero' ? v.panelImageKey : null,
     categoryId: v.category[0]?.id ?? null,
     keywords: slot === 'search_featured' ? v.keywords.split(',') : [],
     startsAt: date(v.startsAt, item?.startsAt),
@@ -275,9 +298,8 @@ export function SlotFormModal({
     </Field>
   );
 
-  const image = (which: 'desktop' | 'mobile') => {
-    const key = which === 'desktop' ? 'imageKey' : 'imageMobileKey';
-    const url = which === 'desktop' ? 'imageUrl' : 'imageMobileUrl';
+  const image = (which: SlotImageKind) => {
+    const { key, url } = IMAGE_FIELDS[which];
     return (
       <BannerUploadField
         slot={which}
@@ -402,6 +424,40 @@ export function SlotFormModal({
               {image('mobile')}
             </div>
           </div>
+        )}
+
+        {slot === 'home_hero' && (
+          <fieldset className="space-y-3 rounded-md border p-4">
+            <legend className="px-1 text-sm font-medium">{t('panel.legend')}</legend>
+            <p className="text-xs text-muted-foreground">{t('panel.hint')}</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={t('panel.color')} htmlFor="slot-colorToken" error={errors.colorToken}>
+                <Select
+                  value={values.colorToken ?? NO_COLOUR}
+                  disabled={readOnly}
+                  onValueChange={(v) =>
+                    set({ colorToken: aisleColorTokenSchema.safeParse(v).data ?? null })
+                  }
+                >
+                  <SelectTrigger
+                    id="slot-colorToken"
+                    aria-invalid={errors.colorToken !== undefined}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_COLOUR}>{t('panel.colors.none')}</SelectItem>
+                    {aisleColorTokenSchema.options.map((token) => (
+                      <SelectItem key={token} value={token}>
+                        {t(`panel.colors.${token}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              {image('panel')}
+            </div>
+          </fieldset>
         )}
 
         <div className="grid gap-4 sm:grid-cols-2">

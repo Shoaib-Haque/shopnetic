@@ -4,7 +4,7 @@ import {
   searchDocumentSchema,
   type SearchDocument,
 } from '@shopnetic/contracts';
-import { buildHomePanels, type HomePanelTexts } from './home-panels';
+import { buildHomePanels, splitHeroBanners, type HomePanelTexts } from './home-panels';
 
 const texts: HomePanelTexts = {
   label: (token) => `Label ${token}`,
@@ -14,6 +14,7 @@ const texts: HomePanelTexts = {
   featured: 'Featured',
   featuredEvent: 'Featured event',
   shopEvent: 'Shop the event',
+  explore: 'Explore',
 };
 const uuid = (n: number): string => `01a22c12-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const doc = (n: number, department: string): SearchDocument =>
@@ -127,5 +128,78 @@ describe('home panels (plan/54 SR-T11)', () => {
       aisles: [1, 2, 3, 4, 5, 6].map((n) => aisle(n, `d${n}`, `D${n}`)),
     });
     expect(panels.map((p) => p.name)).toEqual(['D1', 'D2', 'D3', 'D4', 'D5']);
+  });
+});
+
+describe('campaign panel (plan/54 SR-T10)', () => {
+  const picture = { colorToken: 'sport', imageUrl: 'http://media.test/tent.png', isPhoto: false };
+  const banner = (n: number, patch: object = {}) => ({
+    id: uuid(300 + n),
+    title: { en: `Banner ${n}` },
+    targetKind: 'campaign',
+    href: `/campaigns/b${n}`,
+    imageUrl: `http://media.test/wide-${n}.jpg`,
+    imageMobileUrl: null,
+    campaign: {
+      slug: `b${n}`,
+      type: 'event',
+      startsAt: '2026-12-01T00:00:00.000Z',
+      endsAt: '2026-12-31T00:00:00.000Z',
+    },
+    ...patch,
+  });
+
+  it('takes over the first panel with its own colour and picture', () => {
+    const panels = build({
+      hero: [banner(1, { panel: picture })],
+      aisles: [aisle(1, 'fashion', 'Fashion')],
+    });
+    expect(panels).toHaveLength(5);
+    expect(panels[0]).toMatchObject({
+      token: 'sport',
+      name: 'Banner 1',
+      headline: 'Banner 1',
+      href: '/en/campaigns/b1',
+      ctaLabel: 'Shop the event',
+      badge: 'Featured event',
+      heroProduct: null,
+      secondaryImages: [],
+      campaignPicture: { url: 'http://media.test/tent.png', isPhoto: false },
+    });
+    // In place of the department of the same colour, so two panels never look like one.
+    expect(panels.map((p) => p.token)).toEqual(['sport', 'style', 'kitchen', 'tech', 'home']);
+    // It ended: the department is back.
+    expect(build({ aisles: [aisle(1, 'fashion', 'Fashion')] })[0]?.name).toBe('Fashion');
+  });
+
+  it('takes the place of the first panel when no department has its colour', () => {
+    const panels = build({
+      hero: [banner(1, { panel: picture })],
+      aisles: [1, 2, 3, 4, 5].map((n) => aisle(n, `d${n}`, `D${n}`, 'tech')),
+    });
+    expect(panels.map((p) => p.name)).toEqual(['Banner 1', 'D2', 'D3', 'D4', 'D5']);
+  });
+
+  it('does not call a link to a page an event', () => {
+    const [panel] = build({
+      hero: [
+        banner(1, { panel: picture, targetKind: 'url', href: '/c/electronics', campaign: null }),
+      ],
+    });
+    expect(panel).toMatchObject({ ctaLabel: 'Explore', href: '/en/c/electronics' });
+    expect(panel).not.toHaveProperty('badge');
+  });
+
+  it('gives the panel to the first banner that has one; the others are strips', () => {
+    const { hero } = slots({
+      hero: [banner(1), banner(2, { panel: picture }), banner(3, { panel: picture })],
+    });
+    const { panel, strips } = splitHeroBanners(hero);
+    expect(panel?.id).toBe(uuid(302));
+    expect(strips.map((b) => b.id)).toEqual([uuid(301), uuid(303)]);
+  });
+
+  it('leaves the departments alone when no banner has a panel', () => {
+    expect(build({ hero: [banner(1)] })).toEqual(build({}));
   });
 });

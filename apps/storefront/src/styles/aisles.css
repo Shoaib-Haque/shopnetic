@@ -853,6 +853,25 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
 .aisle-lead .stack img.photo {
   object-fit: cover;
 }
+/* A campaign's own photo fills its side of the panel (SR-T10). */
+.aisle-bay .pic.cover {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: normal;
+}
+.aisle-bay.open .pic.cover {
+  left: 50%;
+  width: 50%;
+}
+.aisle-bay.has-cover:not(.open) .nm {
+  background: var(--a);
+  right: auto;
+  max-width: calc(100% - 22px);
+  padding: 4px 10px;
+  border-radius: 10px;
+}
 /* Digital product ticket-shaped edge (SR-P19) */
 .aisle-tile.is-digital {
   clip-path: polygon(
@@ -1541,6 +1560,12 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
     left: 84%;
     top: 50%;
     transform: translate(-50%, -50%);
+  }
+  .aisle-bay.open .pic.cover {
+    left: 0;
+    top: 50%;
+    width: 100%;
+    height: 50%;
   }
   .aisle-bay.open .p1 {
     height: 46%;

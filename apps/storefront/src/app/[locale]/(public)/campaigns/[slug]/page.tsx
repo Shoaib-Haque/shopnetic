@@ -19,6 +19,7 @@ import { JsonLd, absoluteUrl } from '@/lib/json-ld';
 import { linkPreview } from '@/lib/link-preview';
 import { localized } from '@/lib/localized';
 import { isAislesEnabled } from '@/features/redesign/switch';
+import { SlotPicture } from '@/features/slots/slot-picture';
 import { AisleClock } from '@/features/redesign/components/aisle-clock';
 
 export const revalidate = 60;
@@ -133,6 +134,15 @@ export default async function CampaignLandingPage({ params, searchParams }: Prop
         </section>
 
         <div className="px-[var(--gut)] py-8">
+          {campaign.bannerUrl ? (
+            <SlotPicture
+              imageUrl={campaign.bannerUrl}
+              imageMobileUrl={campaign.bannerMobileUrl}
+              alt=""
+              priority
+              className="mb-8 rounded-2xl"
+            />
+          ) : null}
           <Suspense
             key={JSON.stringify(parsedQuery)}
             fallback={<CampaignProductsSkeleton aisles />}

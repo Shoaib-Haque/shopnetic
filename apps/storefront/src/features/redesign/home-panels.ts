@@ -1,6 +1,7 @@
 import type {
   PublicHomeSlotsResponse,
   PublicSlotAisle,
+  PublicSlotHeroSlide,
   SearchDocument,
 } from '@shopnetic/contracts';
 import { slotHref } from '@/features/slots/slot-picture';
@@ -29,6 +30,7 @@ export interface HomePanelTexts {
   featured: string;
   featuredEvent: string;
   shopEvent: string;
+  explore: string;
 }
 
 interface HomePanelInput {
@@ -119,9 +121,38 @@ function pickPerToken(
   return picked;
 }
 
+type PanelBanner = PublicSlotHeroSlide & { panel: NonNullable<PublicSlotHeroSlide['panel']> };
+
+/** The first banner with a colour and picture gets the panel; the rest show as strips (SR-P11). */
+export function splitHeroBanners(hero: readonly PublicSlotHeroSlide[]): {
+  panel: PanelBanner | null;
+  strips: PublicSlotHeroSlide[];
+} {
+  const panel = hero.find((b): b is PanelBanner => b.panel !== null) ?? null;
+  return { panel, strips: hero.filter((b) => b.id !== panel?.id) };
+}
+
+function bannerPanel(banner: PanelBanner, { locale, texts }: HomePanelInput): AisleHallPanel {
+  const isEvent = banner.campaign !== null;
+  const title = localized(banner.title, locale, texts.featured);
+  return {
+    key: banner.id,
+    token: banner.panel.colorToken,
+    name: title,
+    headline: title,
+    href: slotHref(locale, banner.href),
+    ctaLabel: isEvent ? texts.shopEvent : texts.explore,
+    ...(isEvent ? { badge: texts.featuredEvent } : {}),
+    heroProduct: null,
+    secondaryImages: [],
+    campaignPicture: { url: banner.panel.imageUrl, isPhoto: banner.panel.isPhoto },
+  };
+}
+
 /**
  * The home panels: what staff made in Slots first, then the standard departments that are not
- * among them. The first live hero banner takes over the first panel (SR-D8, SR-P11).
+ * among them. A hero banner with its own colour and picture is the first panel while it is on, in
+ * place of the department of that colour, else of the first one (SR-D8, SR-T10).
  */
 export function buildHomePanels(input: HomePanelInput): AisleHallPanel[] {
   const { locale, slots, products, departmentNames, texts } = input;
@@ -149,17 +180,10 @@ export function buildHomePanels(input: HomePanelInput): AisleHallPanel[] {
   });
 
   const panels = [...staff.map((a) => staffPanel(a, input)), ...standard];
-  const banner = slots?.hero[0];
-  const first = panels[0];
-  if (banner && first) {
-    panels[0] = {
-      ...first,
-      name: texts.featured,
-      headline: localized(banner.title, locale, first.headline),
-      href: slotHref(locale, banner.href),
-      ctaLabel: texts.shopEvent,
-      badge: texts.featuredEvent,
-    };
-  }
-  return panels;
+  const banner = splitHeroBanners(slots?.hero ?? []).panel;
+  if (!banner) return panels;
+  // Two panels of one colour side by side would look like one.
+  const sameColor = panels.findIndex((p) => p.token === banner.panel.colorToken);
+  const replaced = Math.max(sameColor, 0);
+  return [bannerPanel(banner, input), ...panels.filter((_, i) => i !== replaced)];
 }

@@ -1,11 +1,11 @@
 import { extname } from 'node:path';
 import sharp from 'sharp';
 import {
-  CAMPAIGN_BANNER_DIMENSIONS,
   CAMPAIGN_BANNER_MAX_BYTES,
+  SLOT_IMAGE_DIMENSIONS,
   detectMediaFileType,
   isInternalStorageKey,
-  type CampaignBannerSlot,
+  type SlotImageKind,
 } from '@shopnetic/contracts';
 import { AppError } from '../common/app-error.js';
 import type { StorageService } from './storage.service.js';
@@ -21,12 +21,12 @@ const EXPECTED_EXTS: Record<string, readonly string[]> = {
  * - <= 5 MB
  * - Magic bytes must be JPEG, PNG, or WebP and match the key's file extension
  * - Re-orients and strips EXIF via sharp
- * - Checks minimum pixel dimensions when `slot` is known (1200x375 desktop, 750x500 mobile)
+ * - Checks minimum pixel dimensions when `slot` is known (`SLOT_IMAGE_DIMENSIONS`)
  */
 export async function validateCampaignBannerBuffer(
   fileBuffer: Buffer,
   key: string,
-  slot: CampaignBannerSlot | null,
+  slot: SlotImageKind | null,
 ): Promise<{ buffer: Buffer; width: number; height: number }> {
   if (fileBuffer.length > CAMPAIGN_BANNER_MAX_BYTES) {
     throw new AppError('MEDIA_FILE_TOO_LARGE', 413, {
@@ -70,7 +70,7 @@ export async function validateCampaignBannerBuffer(
   }
 
   if (slot) {
-    const req = CAMPAIGN_BANNER_DIMENSIONS[slot];
+    const req = SLOT_IMAGE_DIMENSIONS[slot];
     if (width < req.minWidth || height < req.minHeight) {
       throw new AppError('MEDIA_DIMENSIONS_TOO_SMALL', 422, {
         detail: `Banner image (${width}x${height}) is smaller than the required ${req.minWidth}x${req.minHeight}px`,
@@ -84,20 +84,21 @@ export async function validateCampaignBannerBuffer(
 /**
  * Shared server-side banner verification for both campaigns (`campaign/`) and slots (`slot/`).
  * Verifies prefix, internal key safety, file presence in storage, magic bytes, and pixel dimensions.
+ * Returns the checked file, or `null` when there is no storage to read from.
  */
 export async function assertStoredBannerImage(
   storage: StorageService | undefined,
   opts: {
     prefix: 'campaign/' | 'slot/';
     key: string;
-    slot: CampaignBannerSlot;
+    slot: SlotImageKind;
     makeError: (rule: string, detail: string) => Error;
   },
-): Promise<void> {
+): Promise<Buffer | null> {
   if (!opts.key.startsWith(opts.prefix) || !isInternalStorageKey(opts.key)) {
     throw opts.makeError('invalid_banner_key', `Banner key must be under ${opts.prefix}`);
   }
-  if (!storage) return;
+  if (!storage) return null;
   let buf: Buffer;
   try {
     buf = await storage.readFileBuffer(opts.key);
@@ -105,7 +106,7 @@ export async function assertStoredBannerImage(
     throw opts.makeError('banner_not_found', 'Uploaded banner file was not found');
   }
   try {
-    await validateCampaignBannerBuffer(buf, opts.key, opts.slot);
+    return (await validateCampaignBannerBuffer(buf, opts.key, opts.slot)).buffer;
   } catch (err) {
     if (err instanceof AppError) {
       const rule =
@@ -118,4 +119,9 @@ export async function assertStoredBannerImage(
     }
     throw err;
   }
+}
+
+/** Has see-through parts: a product cut out of its background, not a full photo (plan/54 SR-T10). */
+export async function isSeeThrough(image: Buffer): Promise<boolean> {
+  return !(await sharp(image).stats()).isOpaque;
 }

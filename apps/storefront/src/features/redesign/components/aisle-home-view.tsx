@@ -8,11 +8,11 @@ import type {
   SearchDocument,
 } from '@shopnetic/contracts';
 import type { CategoryItem, MerchandisingRails } from '@/features/catalog/api';
-import { slotHref } from '@/features/slots/slot-picture';
+import { SlotPicture, slotHref } from '@/features/slots/slot-picture';
 import { localized } from '@/lib/localized';
 import { aisleClassName, resolveAisleColor } from '../aisle-palette';
 import type { DepartmentMenu } from '../department-menu';
-import { buildHomePanels } from '../home-panels';
+import { buildHomePanels, splitHeroBanners } from '../home-panels';
 import { AisleDepartments } from './aisle-departments';
 import { AisleRail } from './aisle-rail';
 import { AisleHall } from './aisle-hall';
@@ -94,11 +94,12 @@ export async function AisleHomeView({
       featured: t('home.panels.featured'),
       featuredEvent: t('home.panels.featuredEvent'),
       shopEvent: t('home.panels.shopEvent'),
+      explore: t('home.bannerCta'),
     },
   });
 
-  // Extra campaign banners render as a strip under the aisles (SR-P11)
-  const extraBanners = (homeSlots?.hero ?? []).slice(1);
+  // Banners without a panel show their wide picture under the aisles (SR-P11, SR-T10).
+  const { strips } = splitHeroBanners(homeSlots?.hero ?? []);
 
   // A product staff picked is not repeated in the automatic rows below (plan/52 D5).
   const staffRails = (homeSlots?.rails ?? []).filter((r) => r.products.length > 0);
@@ -154,25 +155,32 @@ export async function AisleHomeView({
       {/* Personal "Where you left off" / recommended rails (plan/54 section 2, plan/52 RC-T33) */}
       <HomePersonalRails locale={locale} exclude={[...staffIds]} tonal={false} aisles />
 
-      {/* Extra banners strip (SR-P11) */}
-      {extraBanners.length > 0 ? (
-        <section className="grid gap-3 px-[var(--gut)] py-6 md:grid-cols-2 lg:grid-cols-3">
-          {extraBanners.map((b) => (
+      {/* Banners staff made in Slots (SR-P11) */}
+      {strips.length > 0 ? (
+        <section
+          aria-label={t('home.panels.featured')}
+          className={cn('grid gap-3 px-[var(--gut)] py-6', strips.length > 1 && 'md:grid-cols-2')}
+        >
+          {strips.map((b) => (
             <Link
               key={b.id}
-              href={b.href ? slotHref(locale, b.href) : `/${locale}/search`}
-              className="group flex items-center justify-between gap-4 rounded-2xl bg-[var(--mist)] px-6 py-5 transition hover:brightness-95"
+              href={slotHref(locale, b.href)}
+              className="group block overflow-hidden rounded-2xl bg-[var(--mist)]"
             >
-              <div>
-                <p className="aisle-heading text-lg text-[var(--ink)]">
-                  {b.title
-                    ? localized(b.title, locale, t('home.bannerFallback'))
-                    : t('home.bannerFallback')}
-                </p>
-                <span className="aisle-tx mt-1 inline-block text-sm">{t('home.bannerCta')}</span>
-              </div>
-              <span aria-hidden="true" className="text-xl font-bold text-[var(--ink)]">
-                &rarr;
+              {/* The title is right below, so the picture adds nothing for screen readers. */}
+              <SlotPicture
+                imageUrl={b.imageUrl}
+                imageMobileUrl={b.imageMobileUrl}
+                alt=""
+                priority={false}
+              />
+              <span className="flex items-center justify-between gap-4 px-5 py-4">
+                <span className="aisle-heading text-lg text-[var(--ink)] group-hover:underline">
+                  {localized(b.title, locale, t('home.bannerFallback'))}
+                </span>
+                <span aria-hidden="true" className="text-xl font-bold text-[var(--ink)]">
+                  &rarr;
+                </span>
               </span>
             </Link>
           ))}

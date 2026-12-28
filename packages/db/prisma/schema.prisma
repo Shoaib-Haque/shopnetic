@@ -4012,26 +4012,32 @@ model CampaignUse {
 /// One banner, rail or featured row that admin placed on the storefront (plan/49 CM-T4).
 /// Target, place and link rules are CHECK constraints in migration SQL.
 model SlotItem {
-  id               String         @id @default(uuid(7)) @db.Uuid
-  slot             SlotKind
-  position         Int            @default(0)
-  targetKind       SlotTargetKind @map("target_kind")
-  targetCampaignId String?        @map("target_campaign_id") @db.Uuid
-  targetCategoryId String?        @map("target_category_id") @db.Uuid
-  targetProductIds String[]       @default([]) @map("target_product_ids") @db.Uuid
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  slot               SlotKind
+  position           Int            @default(0)
+  targetKind         SlotTargetKind @map("target_kind")
+  targetCampaignId   String?        @map("target_campaign_id") @db.Uuid
+  targetCategoryId   String?        @map("target_category_id") @db.Uuid
+  targetProductIds   String[]       @default([]) @map("target_product_ids") @db.Uuid
   /// A path inside the site, never another host.
-  targetUrl        String?        @map("target_url") @db.VarChar(512)
-  title            Json?          @db.JsonB
-  imageKey         String?        @map("image_key") @db.VarChar(512)
-  imageMobileKey   String?        @map("image_mobile_key") @db.VarChar(512)
+  targetUrl          String?        @map("target_url") @db.VarChar(512)
+  title              Json?          @db.JsonB
+  imageKey           String?        @map("image_key") @db.VarChar(512)
+  imageMobileKey     String?        @map("image_mobile_key") @db.VarChar(512)
+  /// Home hero only (plan/54 SR-T10): with a palette colour and this picture the banner takes over
+  /// the first big home panel. Both or neither.
+  colorToken         String?        @map("color_token") @db.VarChar(24)
+  panelImageKey      String?        @map("panel_image_key") @db.VarChar(512)
+  /// true: see-through, stands on the colour; false: a photo that fills its side of the panel.
+  panelImageIsCutout Boolean?       @map("panel_image_is_cutout")
   /// Where it shows: the category page, or searches inside this category.
-  categoryId       String?        @map("category_id") @db.Uuid
-  keywords         String[]       @default([])
-  startsAt         DateTime       @map("starts_at") @db.Timestamptz(6)
-  endsAt           DateTime?      @map("ends_at") @db.Timestamptz(6)
-  createdBy        String         @map("created_by") @db.Uuid
-  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  categoryId         String?        @map("category_id") @db.Uuid
+  keywords           String[]       @default([])
+  startsAt           DateTime       @map("starts_at") @db.Timestamptz(6)
+  endsAt             DateTime?      @map("ends_at") @db.Timestamptz(6)
+  createdBy          String         @map("created_by") @db.Uuid
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   targetCampaign PlatformCampaign? @relation(fields: [targetCampaignId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   targetCategory Category?         @relation("SlotItemTargetCategory", fields: [targetCategoryId], references: [id], onDelete: Restrict, onUpdate: Cascade)

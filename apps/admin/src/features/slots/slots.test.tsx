@@ -55,6 +55,9 @@ const item = (n: number, patch: object = {}): AdminSlotItem =>
     imageMobileKey: null,
     imageUrl: 'http://x/x.png',
     imageMobileUrl: null,
+    colorToken: null,
+    panelImageKey: null,
+    panelImageUrl: null,
     targetKind: 'url',
     targetCampaignId: null,
     targetCategoryId: null,
@@ -294,6 +297,30 @@ describe('slot form (plan/49 CM-T50)', () => {
     type(/^Link/, '/c/mugs');
     type(/^Title/, 'Mug week');
   };
+
+  it('asks for a panel picture once a colour is chosen, and sends both (plan/54 SR-T10)', async () => {
+    const edited = item(1, { panelImageKey: 'slot/a/p.png', colorToken: 'tech' });
+    form({ item: edited });
+    expect(screen.getByLabelText('Panel colour')).toHaveTextContent('Blue');
+    fireEvent.keyDown(screen.getByLabelText('Panel colour'), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Orange' }));
+    click('Save');
+    await waitFor(() =>
+      expect(updateSlotItem).toHaveBeenCalledWith(
+        id(1),
+        expect.objectContaining({ colorToken: 'sport', panelImageKey: 'slot/a/p.png' }),
+      ),
+    );
+    cleanup();
+
+    vi.mocked(updateSlotItem).mockClear();
+    form({ item: item(2) });
+    fireEvent.keyDown(screen.getByLabelText('Panel colour'), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Pink' }));
+    click('Save');
+    expect(await screen.findByText(/Upload a panel picture/)).toBeInTheDocument();
+    expect(updateSlotItem).not.toHaveBeenCalled();
+  });
 
   it('marks missing fields and sends nothing', async () => {
     form();

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  CAMPAIGN_BANNER_DIMENSIONS,
   CAMPAIGN_BANNER_MAX_BYTES,
   campaignBannerSlotSchema,
   campaignTypeSchema,
@@ -8,6 +9,7 @@ import {
 import { localizedTextSchema } from './catalog.js';
 import { productDepartmentSchema } from './product-department.js';
 import { searchDocumentSchema } from './search.js';
+import { aisleColorTokenSchema } from './wishlist.js';
 
 /**
  * Storefront merchandising slots contracts (plan/49 section 4.2d, CM-T42 – CM-T50).
@@ -98,8 +100,16 @@ export function normalizeSlotKeyword(raw: string): string {
     .replace(/\s+/g, ' ');
 }
 
+/** `panel`: the square or tall picture of a hero banner on the big home panel (plan/54 SR-T10). */
+export const slotImageKindSchema = z.enum([...campaignBannerSlotSchema.options, 'panel']);
+export type SlotImageKind = z.infer<typeof slotImageKindSchema>;
+export const SLOT_IMAGE_DIMENSIONS = {
+  ...CAMPAIGN_BANNER_DIMENSIONS,
+  panel: { minWidth: 600, minHeight: 600 },
+} as const satisfies Record<SlotImageKind, { minWidth: number; minHeight: number }>;
+
 export const slotImageUploadUrlRequestSchema = z.object({
-  slot: campaignBannerSlotSchema,
+  slot: slotImageKindSchema,
   fileName: z.string().trim().min(1).max(200),
   contentType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
   fileSizeBytes: z.number().int().min(1).max(CAMPAIGN_BANNER_MAX_BYTES),
@@ -136,6 +146,8 @@ const slotItemBaseSchema = z.object({
   title: localizedTextSchema.nullable().default(null),
   imageKey: z.string().trim().min(1).max(512).nullable().default(null),
   imageMobileKey: z.string().trim().min(1).max(512).nullable().default(null),
+  colorToken: aisleColorTokenSchema.nullable().default(null),
+  panelImageKey: z.string().trim().min(1).max(512).nullable().default(null),
   categoryId: z.string().uuid().nullable().default(null),
   keywords: slotKeywordsSchema,
   startsAt: z.string().datetime(),
@@ -249,6 +261,20 @@ function validateSlotItemRules(
       path: ['targetProductIds'],
       message: 'Duplicate products are not allowed',
     });
+  }
+
+  // plan/54 SR-T10: the big home panel needs a colour and a picture, or neither.
+  const panelIssue = (path: 'colorToken' | 'panelImageKey', message: string): void =>
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+  if (data.slot !== 'home_hero') {
+    if (data.colorToken !== null) panelIssue('colorToken', 'Only home hero banners take a colour');
+    if (data.panelImageKey !== null) {
+      panelIssue('panelImageKey', 'Only home hero banners take a panel picture');
+    }
+  } else if (data.colorToken !== null && data.panelImageKey === null) {
+    panelIssue('panelImageKey', 'Upload a panel picture');
+  } else if (data.colorToken === null && data.panelImageKey !== null) {
+    panelIssue('colorToken', 'Choose a colour');
   }
 
   // Per-slot CM-T42 rules
@@ -463,6 +489,9 @@ export const adminSlotItemSchema = z.object({
   imageUrl: z.string().nullable(),
   imageMobileKey: z.string().nullable(),
   imageMobileUrl: z.string().nullable(),
+  colorToken: aisleColorTokenSchema.nullable(),
+  panelImageKey: z.string().nullable(),
+  panelImageUrl: z.string().nullable(),
   categoryId: z.string().uuid().nullable(),
   categoryName: localizedTextSchema.nullable(),
   keywords: z.array(z.string()),
@@ -501,6 +530,11 @@ export const publicSlotHeroSlideSchema = z.object({
       endsAt: z.string().datetime(),
     })
     .nullable(),
+  /** plan/54 SR-T10: takes over the first big home panel; without it the banner is a strip. */
+  panel: z
+    .object({ colorToken: aisleColorTokenSchema, imageUrl: z.string(), isPhoto: z.boolean() })
+    .nullable()
+    .default(null),
 });
 export type PublicSlotHeroSlide = z.infer<typeof publicSlotHeroSlideSchema>;
 

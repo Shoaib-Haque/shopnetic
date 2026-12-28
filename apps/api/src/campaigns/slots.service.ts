@@ -4,6 +4,7 @@ import {
   SLOT_IN_THE_WAY_RULE,
   SLOT_LIMITS,
   SLOT_PAGE_SIZE,
+  aisleColorTokenSchema,
   isOrderedSlot,
   normalizeInternalSlotUrl,
   type AdminSlotItem,
@@ -23,7 +24,7 @@ import { publicMediaUrl } from '../common/media-url.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { assertStoredBannerImage } from '../storage/campaign-banner.js';
+import { assertStoredBannerImage, isSeeThrough } from '../storage/campaign-banner.js';
 import { StorageService } from '../storage/storage.service.js';
 import {
   asLocalizedText,
@@ -50,6 +51,7 @@ const auditView = (r: SlotItem): Record<string, unknown> => ({
   title: r.title,
   imageKey: r.imageKey,
   imageMobileKey: r.imageMobileKey,
+  ...(r.panelImageKey ? { colorToken: r.colorToken, panelImageKey: r.panelImageKey } : {}),
   categoryId: r.categoryId,
   keywords: r.keywords,
   startsAt: r.startsAt.toISOString(),
@@ -103,6 +105,29 @@ export class SlotsService {
         makeError: (rule, detail) => fieldError('imageMobileKey', rule, detail),
       });
     }
+  }
+
+  /** plan/54 SR-T10: checks a new panel picture and notes whether it is see-through. */
+  private async panelData(
+    body: SlotItemCreateBody,
+    before?: SlotItem,
+  ): Promise<Pick<SlotItem, 'colorToken' | 'panelImageKey' | 'panelImageIsCutout'>> {
+    const { colorToken, panelImageKey } = body;
+    if (panelImageKey === null || panelImageKey === before?.panelImageKey) {
+      const panelImageIsCutout = panelImageKey === null ? null : before?.panelImageIsCutout;
+      return { colorToken, panelImageKey, panelImageIsCutout: panelImageIsCutout ?? null };
+    }
+    const file = await assertStoredBannerImage(this.storage, {
+      prefix: 'slot/',
+      key: panelImageKey,
+      slot: 'panel',
+      makeError: (rule, detail) => fieldError('panelImageKey', rule, detail),
+    });
+    return {
+      colorToken,
+      panelImageKey,
+      panelImageIsCutout: file === null ? null : await isSeeThrough(file),
+    };
   }
 
   private async validateTargetsAndNormalize(
@@ -348,6 +373,9 @@ export class SlotsService {
       imageUrl: this.mediaUrl(images.desktop),
       imageMobileKey: row.imageMobileKey,
       imageMobileUrl: this.mediaUrl(images.mobile),
+      colorToken: aisleColorTokenSchema.safeParse(row.colorToken).data ?? null,
+      panelImageKey: row.panelImageKey,
+      panelImageUrl: this.mediaUrl(row.panelImageKey),
       categoryId: row.categoryId,
       categoryName: placement ? asLocalizedText(placement.nameI18n, placement.slug) : null,
       keywords: row.keywords,
@@ -405,6 +433,7 @@ export class SlotsService {
     now = new Date(),
   ): Promise<AdminSlotItem> {
     await this.assertValidSlotImages(body.imageKey, body.imageMobileKey);
+    const panel = await this.panelData(body);
 
     const created = await this.prisma.$transaction(async (tx) => {
       await this.lockSlot(tx, body.slot);
@@ -429,6 +458,7 @@ export class SlotsService {
           title: body.title ?? Prisma.DbNull,
           imageKey: body.imageKey,
           imageMobileKey: body.imageMobileKey,
+          ...panel,
           categoryId: body.categoryId,
           keywords: body.keywords,
           startsAt: new Date(body.startsAt),
@@ -465,6 +495,7 @@ export class SlotsService {
     const beforeCheck = await this.prisma.slotItem.findUnique({ where: { id } });
     if (!beforeCheck) throw slotNotFound();
     await this.assertValidSlotImages(body.imageKey, body.imageMobileKey, beforeCheck);
+    const panel = await this.panelData(body, beforeCheck);
 
     const updated = await this.prisma.$transaction(async (tx) => {
       await this.lockSlot(tx, body.slot);
@@ -494,6 +525,7 @@ export class SlotsService {
           title: body.title ?? Prisma.DbNull,
           imageKey: body.imageKey,
           imageMobileKey: body.imageMobileKey,
+          ...panel,
           categoryId: body.categoryId,
           keywords: body.keywords,
           startsAt: new Date(body.startsAt),

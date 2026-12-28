@@ -93,6 +93,7 @@ export class StorefrontSlotsService {
     if (!keys.desktop || !href || row.targetKind === 'products') return null;
     const url = (key: string): string => publicMediaUrl(this.env.STORAGE_PUBLIC_BASE_URL, key);
     const campaign = ctx.campaigns.get(row.targetCampaignId ?? '');
+    const color = aisleColorTokenSchema.safeParse(row.colorToken).data;
     return {
       id: row.id,
       title: StorefrontSlotsService.titleOf(row, ctx),
@@ -108,6 +109,14 @@ export class StorefrontSlotsService {
             endsAt: campaign.endsAt.toISOString(),
           }
         : null,
+      panel:
+        color && row.panelImageKey
+          ? {
+              colorToken: color,
+              imageUrl: url(row.panelImageKey),
+              isPhoto: row.panelImageIsCutout !== true,
+            }
+          : null,
     };
   }
 
@@ -258,7 +267,7 @@ export class StorefrontSlotsService {
       const row = rows.find((r) => r.categoryId === node.id);
       const banner = row && this.banner(row, ctx);
       if (!banner) continue;
-      const { campaign: _campaign, ...rest } = banner;
+      const { campaign: _campaign, panel: _panel, ...rest } = banner;
       return { ...rest, isSelfTarget: linkedCategorySlug(banner.href) === current.slug };
     }
     return null;

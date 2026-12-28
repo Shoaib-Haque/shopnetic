@@ -35,6 +35,7 @@ import {
   type PosterCandidatesResponse,
   type RequestUploadUrlRequest,
   type UploadUrlResponse,
+  slotImageKindSchema,
 } from '@shopnetic/contracts';
 import { StaffAuthGuard } from '../auth/staff-auth.guard.js';
 import { PermissionGuard } from '../auth/permission.guard.js';
@@ -208,13 +209,8 @@ export class StorageController {
     // Branch 4: Campaign & slot banners (plan/49 CM-T28, CM-T50: JPG, PNG, WebP; max 5MB; min dimensions)
     if (key.startsWith('campaign/') || key.startsWith('slot/')) {
       const base = basename(key);
-      const slotMatch = /^\d+-[0-9a-f]+-(desktop|mobile)-/.exec(base);
-      const slot =
-        slotMatch?.[1] === 'mobile' || base.startsWith('mobile-')
-          ? 'mobile'
-          : slotMatch?.[1] === 'desktop' || base.startsWith('desktop-')
-            ? 'desktop'
-            : null;
+      const kind = /^(?:\d+-[0-9a-f]+-)?(desktop|mobile|panel)-/.exec(base)?.[1];
+      const slot = slotImageKindSchema.safeParse(kind).data ?? null;
       const validated = await validateCampaignBannerBuffer(fileBuffer, key, slot);
       await this.storage.saveLocalFile(key, validated.buffer);
       return { status: 'ok' };

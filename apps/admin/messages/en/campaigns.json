@@ -102,7 +102,9 @@
         "replace": "Replace",
         "remove": "Remove",
         "uploading": "Uploading… {percent}%",
-        "previewAlt": "{label} preview"
+        "previewAlt": "{label} preview",
+        "panelLabel": "Panel picture",
+        "panelHint": "JPG, PNG or WebP, at most 5 MB, at least 600 × 600 px, square or tall. A see-through PNG or WebP stands on the colour; any other photo fills its side of the panel."
       },
       "picker": {
         "add": "Add category",

@@ -31,6 +31,8 @@ export interface AisleHallPanel {
     picture: AisleHallPicture | null;
   } | null;
   secondaryImages: AisleHallPicture[];
+  /** A banner's own picture instead of products (SR-T10). */
+  campaignPicture?: AisleHallPicture;
 }
 
 interface AisleHallProps {
@@ -80,7 +82,12 @@ export function AisleHall({ panels, locale }: AisleHallProps) {
         return (
           <div
             key={panel.key}
-            className={cn('aisle-bay aisle-on', aisleClassName(panel.token), isOpen && 'open')}
+            className={cn(
+              'aisle-bay aisle-on',
+              aisleClassName(panel.token),
+              isOpen && 'open',
+              panel.campaignPicture?.isPhoto && 'has-cover',
+            )}
             style={{ ['--i' as string]: idx }}
             onPointerEnter={(e) => scheduleOpen(idx, e.pointerType)}
             onPointerLeave={cancelHover}
@@ -95,6 +102,16 @@ export function AisleHall({ panels, locale }: AisleHallProps) {
               onClick={() => setOpenIndex(idx)}
             />
 
+            {panel.campaignPicture ? (
+              <AisleSafeImage
+                src={panel.campaignPicture.url}
+                alt=""
+                ariaHidden
+                loading={idx === 0 ? 'eager' : 'lazy'}
+                fetchPriority={idx === 0 ? 'high' : 'auto'}
+                className={cn('pic', panel.campaignPicture.isPhoto ? 'cover' : 'p1')}
+              />
+            ) : null}
             {[panel.heroProduct?.picture, ...panel.secondaryImages.slice(0, 2)].map((pic, n) =>
               pic ? (
                 <AisleSafeImage

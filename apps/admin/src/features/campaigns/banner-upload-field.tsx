@@ -3,26 +3,35 @@
 import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
-  CAMPAIGN_BANNER_DIMENSIONS,
   CAMPAIGN_BANNER_MAX_BYTES,
   CAMPAIGN_BANNER_MIME_TYPES,
-  type CampaignBannerSlot,
+  SLOT_IMAGE_DIMENSIONS,
   type CampaignBannerUploadUrlRequest,
+  type SlotImageKind,
   type UploadUrlResponse,
 } from '@shopnetic/contracts';
-import { Button, Field, readImageSize } from '@shopnetic/ui';
+import { Button, Field, cn, readImageSize } from '@shopnetic/ui';
 import { AdminApiError } from '@/features/admin-api/client';
 import { uploadFileToPresignedUrl } from '@/features/catalog/products/api';
 
 const ALLOWED_BANNER_MIMES: readonly string[] = CAMPAIGN_BANNER_MIME_TYPES;
 
-export type BannerUploadFile = Omit<CampaignBannerUploadUrlRequest, 'campaignId'>;
+export type BannerUploadFile<K extends SlotImageKind = SlotImageKind> = Omit<
+  CampaignBannerUploadUrlRequest,
+  'campaignId' | 'slot'
+> & { slot: K };
+
+const PREVIEW_CLASS: Record<SlotImageKind, string> = {
+  desktop: 'aspect-[16/5] w-full',
+  mobile: 'aspect-[3/2] w-48',
+  panel: 'aspect-square w-40',
+};
 
 /**
  * One banner image with preview, progress, replace and remove. Shared by campaigns (CM-T28) and
  * slots (CM-T50); `requestUpload` asks the API for the upload address.
  */
-export function BannerUploadField({
+export function BannerUploadField<K extends SlotImageKind>({
   slot,
   requestUpload,
   previewUrl,
@@ -30,8 +39,8 @@ export function BannerUploadField({
   onUploaded,
   onRemove,
 }: {
-  slot: CampaignBannerSlot;
-  requestUpload: (file: BannerUploadFile) => Promise<UploadUrlResponse>;
+  slot: K;
+  requestUpload: (file: BannerUploadFile<K>) => Promise<UploadUrlResponse>;
   previewUrl: string | null;
   serverError?: string | undefined;
   onUploaded: (fileKey: string, previewUrl: string) => void;
@@ -42,8 +51,9 @@ export function BannerUploadField({
   const [progress, setProgress] = useState<number | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  const label = t(slot === 'desktop' ? 'banners.desktopLabel' : 'banners.mobileLabel');
-  const hint = t(slot === 'desktop' ? 'banners.desktopHint' : 'banners.mobileHint');
+  const kind: SlotImageKind = slot;
+  const label = t(`banners.${kind}Label`);
+  const hint = t(`banners.${kind}Hint`);
   const error = uploadError ?? serverError;
 
   async function handleFile(file: File | undefined) {
@@ -65,7 +75,7 @@ export function BannerUploadField({
         setUploadError(t('errors.bannerUnreadable'));
         return;
       }
-      const min = CAMPAIGN_BANNER_DIMENSIONS[slot];
+      const min = SLOT_IMAGE_DIMENSIONS[slot];
       if (dims.width < min.minWidth || dims.height < min.minHeight) {
         setUploadError(
           t('errors.bannerTooSmall', {
@@ -104,7 +114,7 @@ export function BannerUploadField({
         if (err.code === 'MEDIA_FILE_TOO_LARGE') setUploadError(t('errors.bannerSize'));
         else if (err.code === 'MEDIA_TYPE_INVALID') setUploadError(t('errors.bannerType'));
         else if (err.code === 'MEDIA_DIMENSIONS_TOO_SMALL') {
-          const min = CAMPAIGN_BANNER_DIMENSIONS[slot];
+          const min = SLOT_IMAGE_DIMENSIONS[slot];
           setUploadError(
             t('errors.bannerTooSmall', {
               width: 0,
@@ -137,17 +147,11 @@ export function BannerUploadField({
           onChange={(e) => void handleFile(e.target.files?.[0])}
         />
         {previewUrl && (
-          <div
-            className={
-              slot === 'desktop'
-                ? 'aspect-[16/5] w-full overflow-hidden rounded-md border bg-muted'
-                : 'aspect-[3/2] w-48 overflow-hidden rounded-md border bg-muted'
-            }
-          >
+          <div className={cn('overflow-hidden rounded-md border bg-muted', PREVIEW_CLASS[slot])}>
             <img
               src={previewUrl}
               alt={t('banners.previewAlt', { label })}
-              className="h-full w-full object-cover"
+              className={cn('h-full w-full', slot === 'panel' ? 'object-contain' : 'object-cover')}
             />
           </div>
         )}

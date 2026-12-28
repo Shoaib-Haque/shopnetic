@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import {
   campaignCreateBodySchema,
   type AdminCampaign,
+  type CampaignBannerSlot,
   type CampaignCreateBody,
   type CampaignType,
   type UploadUrlResponse,
@@ -194,7 +195,7 @@ export function CampaignFormModal({
       ? updateCampaign(campaign.id, { ...body, expectedUpdatedAt: campaign.updatedAt })
       : createCampaign(body);
 
-  const requestUpload = (file: BannerUploadFile): Promise<UploadUrlResponse> =>
+  const requestUpload = (file: BannerUploadFile<CampaignBannerSlot>): Promise<UploadUrlResponse> =>
     requestBannerUploadUrl({ ...file, ...(campaign ? { campaignId: campaign.id } : {}) });
 
   const dateField = (
