@@ -3,6 +3,7 @@ import type { Actor } from '@shopnetic/auth';
 import {
   detectMediaFileType,
   resolveMediaUrl,
+  type ChooseBackgroundRequest,
   type ProposalPhoto,
   type SellerNewPhoto,
   type SellerPhotoRef,
@@ -13,6 +14,7 @@ import { AppError } from '../common/app-error.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
+import { backgroundColumns, toMediaBackground } from './media-background.js';
 import { MediaService } from './media.service.js';
 
 const EXTENSION: Record<SellerPhotoUploadUrlRequest['contentType'], string> = {
@@ -64,8 +66,15 @@ export class ProposalPhotosService {
     if (new Set(photos.map((p) => ('mediaId' in p ? p.mediaId : p.fileKey))).size < photos.length) {
       throw invalid('the same photo is in the list twice');
     }
+    const keys = fresh.map((p) => p.fileKey);
     const used = await this.prisma.mediaAsset.findFirst({
-      where: { fileKey: { in: fresh.map((p) => p.fileKey) } },
+      where: {
+        OR: [
+          { fileKey: { in: keys } },
+          { originalFileKey: { in: keys } },
+          { cutoutFileKey: { in: keys } },
+        ],
+      },
       select: { id: true },
     });
     if (used) throw invalid('a photo already belongs to a product');
@@ -110,22 +119,45 @@ export class ProposalPhotosService {
   async forProducts(productIds: readonly string[]): Promise<Map<string, ProposalPhoto[]>> {
     const rows = await this.prisma.mediaAsset.findMany({
       where: { ownerType: 'product', ownerId: { in: [...productIds] }, kind: 'image' },
-      select: { id: true, ownerId: true, fileKey: true, width: true, height: true },
+      select: { id: true, ownerId: true, width: true, height: true, ...backgroundColumns },
       orderBy: [{ position: 'asc' }, { id: 'asc' }],
     });
     const baseUrl = this.storage.getEnv().STORAGE_PUBLIC_BASE_URL;
     const result = new Map<string, ProposalPhoto[]>();
-    for (const { ownerId, fileKey, ...photo } of rows) {
-      const list = result.get(ownerId) ?? [];
-      list.push({ ...photo, url: resolveMediaUrl(fileKey, baseUrl) });
-      result.set(ownerId, list);
+    for (const row of rows) {
+      const list = result.get(row.ownerId) ?? [];
+      list.push({
+        id: row.id,
+        url: resolveMediaUrl(row.fileKey, baseUrl),
+        width: row.width,
+        height: row.height,
+        background: toMediaBackground(row, baseUrl),
+      });
+      result.set(row.ownerId, list);
     }
     return result;
   }
 
+  /** The seller's choice for a photo of their own proposal, until staff approved it. */
+  async chooseBackground(
+    productId: string,
+    photoId: string,
+    choice: ChooseBackgroundRequest,
+    actor: Actor,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const photo = await this.prisma.mediaAsset.findFirst({
+      where: { id: photoId, ownerType: 'product', ownerId: productId, kind: 'image' },
+      select: { id: true },
+    });
+    if (!photo)
+      throw new AppError('NOT_FOUND', 404, { detail: 'photo not found on this proposal' });
+    await this.media.chooseBackground(photoId, choice, actor, meta);
+  }
+
   private async add(
     productId: string,
-    { fileKey, width, height }: SellerNewPhoto,
+    { fileKey, width, height, keepOriginal }: SellerNewPhoto,
     actor: Actor,
     meta: RequestMeta,
   ): Promise<string> {
@@ -135,6 +167,7 @@ export class ProposalPhotosService {
       { kind: 'image', fileKey, width, height },
       actor,
       meta,
+      { keepOriginal },
     );
     return asset.id;
   }

@@ -57,6 +57,10 @@ const envSchema = z.object({
     .default('false')
     .transform((v) => v === 'true' || v === '1'),
 
+  // Background removal of main product photos (plan/54 SR9). Only with BACKGROUND_MODEL_PATH set in
+  // apps/workers; same value in apps/seller.
+  PHOTO_BACKGROUND_REMOVAL: z.enum(['true', 'false']).optional(),
+
   // Have I Been Pwned k-anonymity check on new passwords.
   PASSWORD_BREACH_CHECK: z
     .enum(['true', 'false', '1', '0'])

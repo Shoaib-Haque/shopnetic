@@ -17,6 +17,7 @@ import type { Request } from 'express';
 import { Permission, assertCan, type Actor } from '@shopnetic/auth';
 import {
   abortUploadRequestSchema,
+  chooseBackgroundRequestSchema,
   currencySchema,
   listOffersQuerySchema,
   sellerCreateOfferRequestSchema,
@@ -28,6 +29,7 @@ import {
   updateStockRequestSchema,
   updateWarehouseRequestSchema,
   type AbortUploadRequest,
+  type ChooseBackgroundRequest,
   type CatalogSearchResultItem,
   type CatalogSearchResultVariant,
   type Offer,
@@ -73,6 +75,7 @@ const updateWarehouseBody = new ZodBodyPipe(updateWarehouseRequestSchema);
 const updateStockBody = new ZodBodyPipe(updateStockRequestSchema);
 const proposeProductBody = new ZodBodyPipe(sellerProposeProductRequestSchema);
 const photoUploadBody = new ZodBodyPipe(sellerPhotoUploadUrlRequestSchema);
+const backgroundBody = new ZodBodyPipe(chooseBackgroundRequestSchema);
 const discardUploadBody = new ZodBodyPipe(abortUploadRequestSchema);
 const resubmitProductBody = new ZodBodyPipe(sellerResubmitProductRequestSchema);
 
@@ -687,10 +690,41 @@ export class SellerCatalogController {
     return ok(req, await this.withPhotos(product));
   }
 
+  /** plan/54 SR9: the seller looks at a photo without its background and may take the original. */
+  @Put('products/proposed/:id/photos/:photoId/background')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'seller-photo:background', limit: 60, windowSeconds: 60, keyBy: 'actor' })
+  async chooseProposalPhotoBackground(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', new ParseUUIDPipe({ exceptionFactory: photoNotFound })) id: string,
+    @Param('photoId', new ParseUUIDPipe({ exceptionFactory: photoNotFound })) photoId: string,
+    @Body(backgroundBody) body: ChooseBackgroundRequest,
+  ): Promise<Envelope<Product>> {
+    const seller = await this.getApprovedSeller(actor);
+    assertCan(actor, Permission.PRODUCT_PROPOSE, { sellerId: seller.id });
+    const row = await this.prisma.product.findFirst({
+      where: {
+        id,
+        proposedBySellerId: seller.id,
+        deletedAt: null,
+        status: { in: ['draft', 'pending'] },
+      },
+      select: { id: true },
+    });
+    if (!row) throw photoNotFound();
+    await this.photos.chooseBackground(id, photoId, body, actor, meta(req));
+    return ok(req, await this.withPhotos(await this.products.get(id)));
+  }
+
   private async withPhotos(product: Product): Promise<Product> {
     const photos = await this.photos.forProducts([product.id]);
     return { ...product, photos: photos.get(product.id) ?? [] };
   }
+}
+
+function photoNotFound(): AppError {
+  return new AppError('NOT_FOUND', 404, { detail: 'photo not found' });
 }
 
 function variantNotFound(): AppError {

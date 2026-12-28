@@ -16,11 +16,13 @@ import type { Request } from 'express';
 import { Permission, type Actor } from '@shopnetic/auth';
 import {
   abortUploadRequestSchema,
+  chooseBackgroundRequestSchema,
   createMediaRequestSchema,
   putMediaTagRequestSchema,
   reorderMediaRequestSchema,
   updateMediaRequestSchema,
   type AbortUploadRequest,
+  type ChooseBackgroundRequest,
   type CreateMediaRequest,
   type MediaAsset,
   type MediaStatus,
@@ -43,6 +45,7 @@ const createBody = new ZodBodyPipe(createMediaRequestSchema);
 const updateBody = new ZodBodyPipe(updateMediaRequestSchema);
 const tagBody = new ZodBodyPipe(putMediaTagRequestSchema);
 const reorderBody = new ZodBodyPipe(reorderMediaRequestSchema);
+const backgroundBody = new ZodBodyPipe(chooseBackgroundRequestSchema);
 const abortBody = new ZodBodyPipe(abortUploadRequestSchema);
 
 type Envelope<T> = { data: T; meta: { requestId: string; count?: number } };
@@ -120,6 +123,18 @@ export class MediaController {
     @Body(updateBody) body: UpdateMediaRequest,
   ): Promise<Envelope<MediaAsset>> {
     return ok(req, await this.media.update(id, body, actor, meta(req)));
+  }
+
+  /** plan/54 SR9: the uploaded photo, or the one without its background. */
+  @Put('media/:id/background')
+  @RateLimit({ name: 'media:background', limit: 60, windowSeconds: 60 })
+  async chooseBackground(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+    @Body(backgroundBody) body: ChooseBackgroundRequest,
+  ): Promise<Envelope<MediaAsset>> {
+    return ok(req, await this.media.chooseBackground(id, body, actor, meta(req)));
   }
 
   @Delete('media/:id')

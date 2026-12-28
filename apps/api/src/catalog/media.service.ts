@@ -7,9 +7,11 @@ import {
   resolveMediaVariantsUrls,
   extractVariantKeys,
   isInternalStorageKey,
+  leadImageOf,
   getMediaKindFromKey,
   detectMediaFileType,
   MEDIA_MAX_COUNT_PER_PRODUCT,
+  type ChooseBackgroundRequest,
   type CreateMediaRequest,
   type MediaAsset,
   type MediaImageType,
@@ -31,8 +33,10 @@ import { API_ENV, type ApiEnv } from '../config/env.js';
 import { StorageService } from '../storage/storage.service.js';
 import { MediaValidationQueueService } from '../queue/media-validation-queue.service.js';
 import { ImageVariantQueueService } from '../queue/image-variant-queue.service.js';
+import { ImageBackgroundQueueService } from '../queue/image-background-queue.service.js';
 import { VideoModerationQueueService } from '../queue/video-moderation-queue.service.js';
 import { VideoTranscodeQueueService } from '../queue/video-transcode-queue.service.js';
+import { toMediaBackground } from './media-background.js';
 import { writeCatalogOutbox } from './catalog-outbox.js';
 
 const withTags = {
@@ -60,6 +64,7 @@ export class MediaService {
     @Optional() private readonly variantQueue?: ImageVariantQueueService,
     @Optional() private readonly videoModerationQueue?: VideoModerationQueueService,
     @Optional() private readonly videoTranscodeQueue?: VideoTranscodeQueueService,
+    @Optional() private readonly backgroundQueue?: ImageBackgroundQueueService,
   ) {
     this.record = auditRecordFor(this.audit, 'media_asset');
   }
@@ -88,6 +93,7 @@ export class MediaService {
     input: CreateMediaRequest,
     actor: Actor,
     meta: RequestMeta,
+    options: { keepOriginal?: boolean | undefined } = {},
   ): Promise<MediaAsset> {
     const parseRes = createMediaRequestSchema.safeParse(input);
     if (!parseRes.success) {
@@ -198,6 +204,7 @@ export class MediaService {
             ...(valid.blurhash != null ? { blurhash: valid.blurhash } : {}),
             ...(valid.alt ? { altI18n: valid.alt } : {}),
             status: valid.kind === 'video' ? ('pending' as const) : ('active' as const),
+            ...(options.keepOriginal ? { backgroundState: 'original' as const } : {}),
           },
           include: withTags,
         });
@@ -286,6 +293,13 @@ export class MediaService {
     const valid = parseRes.data;
     const current = await this.rowOrThrow(id);
     await this.assertOwner(current.ownerType, current.ownerId);
+    // A form that was open while the background was removed still sends the photo's other file.
+    if (
+      valid.fileKey !== undefined &&
+      (valid.fileKey === current.originalFileKey || valid.fileKey === current.cutoutFileKey)
+    ) {
+      delete valid.fileKey;
+    }
 
     if (valid.fileKey !== undefined) {
       const inferredKind = getMediaKindFromKey(valid.fileKey);
@@ -376,6 +390,12 @@ export class MediaService {
     if (valid.fileKey !== undefined && valid.fileKey !== current.fileKey) {
       keysToDelete.push(current.fileKey);
       keysToDelete.push(...extractVariantKeys(current.variants));
+      keysToDelete.push(...otherFilesOf(current));
+      // A new photo starts from nothing: looked at again, and cut out again when it needs it.
+      data.originalFileKey = null;
+      data.cutoutFileKey = null;
+      data.backgroundState = null;
+      data.isCutout = null;
       if (valid.variants === undefined) {
         data.variants = Prisma.DbNull;
       }
@@ -492,10 +512,82 @@ export class MediaService {
       });
     }
 
+    if (valid.imageType !== undefined || valid.status !== undefined) {
+      await this.queueLeadBackground(current.ownerType, current.ownerId);
+    }
+
     const view = await this.get(id);
     await this.record(actor, 'catalog.media_updated', id, meta, {
       before: this.toView(current),
       after: view,
+    });
+    return view;
+  }
+
+  /**
+   * Shows the uploaded photo or the one without its background (plan/54 SR9). Also works while the
+   * product is in review: that is when a seller and staff look at the result.
+   */
+  async chooseBackground(
+    id: string,
+    { show }: ChooseBackgroundRequest,
+    actor: Actor,
+    meta: RequestMeta,
+  ): Promise<MediaAsset> {
+    const current = await this.rowOrThrow(id);
+    const product = await this.prisma.product.findFirst({
+      where: { id: current.ownerId, deletedAt: null, status: { not: 'archived' } },
+      select: { id: true },
+    });
+    if (!product || current.kind !== 'image' || !isInternalStorageKey(current.fileKey)) {
+      throw new AppError('MEDIA_BACKGROUND_UNAVAILABLE', 409, {
+        detail: 'the background of this media cannot be changed',
+      });
+    }
+    const state = current.backgroundState;
+    if (show === 'original' ? state === 'original' : state === 'removed' || state === 'waiting') {
+      return this.toView(current);
+    }
+
+    const makeCutout = show === 'cutout' && !current.cutoutFileKey;
+    if (makeCutout && !this.backgroundQueue?.enabled) {
+      throw new AppError('MEDIA_BACKGROUND_UNAVAILABLE', 409, {
+        detail: 'background removal is switched off',
+      });
+    }
+    const fileKey = makeCutout
+      ? current.fileKey
+      : show === 'cutout'
+        ? current.cutoutFileKey!
+        : (current.originalFileKey ?? current.fileKey);
+    const isSwap = fileKey !== current.fileKey;
+
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.mediaAsset.updateMany({
+        // The worker may put the cutout in at this very moment.
+        where: { id, fileKey: current.fileKey, backgroundState: state },
+        data: {
+          fileKey,
+          backgroundState: makeCutout ? 'waiting' : show === 'cutout' ? 'removed' : 'original',
+          // The small copies belong to the other file; new ones are made below.
+          ...(isSwap ? { variants: Prisma.DbNull, isCutout: show === 'cutout' ? true : null } : {}),
+        },
+      });
+      if (count === 0) {
+        throw new AppError('CONFLICT', 409, { detail: 'the photo changed in the meantime' });
+      }
+      await writeCatalogOutbox(tx, 'media_asset', 'media.updated', id, {
+        id,
+        fields: ['background'],
+      });
+    });
+    if (makeCutout) await this.backgroundQueue?.enqueue({ mediaAssetId: id, requested: true });
+    if (isSwap) await this.variantQueue?.enqueueImageVariants({ mediaAssetId: id, fileKey });
+
+    const view = await this.get(id);
+    await this.record(actor, 'catalog.media_updated', id, meta, {
+      before: { background: state },
+      after: { background: view.background?.state ?? null },
     });
     return view;
   }
@@ -512,6 +604,7 @@ export class MediaService {
         this.storage.deleteFile(current.fileKey),
         current.posterKey ? this.storage.deleteFile(current.posterKey) : Promise.resolve(),
         ...(current.posterCandidates ?? []).map((cand) => this.storage!.deleteFile(cand)),
+        ...otherFilesOf(current).map((k) => this.storage!.deleteFile(k)),
         ...extractVariantKeys(current.variants).map((k) => this.storage!.deleteFile(k)),
         ...extractVariantKeys(current.posterVariants).map((k) => this.storage!.deleteFile(k)),
       ]);
@@ -520,6 +613,7 @@ export class MediaService {
       before: this.toView(current),
       reason: 'deleted',
     });
+    await this.queueLeadBackground(current.ownerType, current.ownerId);
   }
 
   /**
@@ -532,7 +626,12 @@ export class MediaService {
     }
     const referenced = await this.prisma.mediaAsset.findFirst({
       where: {
-        OR: [{ fileKey }, { posterKey: fileKey }],
+        OR: [
+          { fileKey },
+          { posterKey: fileKey },
+          { originalFileKey: fileKey },
+          { cutoutFileKey: fileKey },
+        ],
       },
       select: { id: true },
     });
@@ -591,6 +690,7 @@ export class MediaService {
       },
     });
 
+    await this.queueLeadBackground(ownerType, ownerId);
     return this.listForOwner(ownerType, ownerId);
   }
 
@@ -697,6 +797,23 @@ export class MediaService {
 
   // ── helpers ────────────────────────────────────────────────────────────────
 
+  /**
+   * After the order changed, another photo may be the main one: its background goes too. The worker
+   * decides whether there is anything to do. A photo just uploaded is handled there on its own.
+   */
+  private async queueLeadBackground(ownerType: MediaOwnerType, ownerId: string): Promise<void> {
+    if (ownerType !== 'product' || !this.backgroundQueue?.enabled) return;
+    const images = await this.prisma.mediaAsset.findMany({
+      where: { ownerType, ownerId, kind: 'image', status: 'active' },
+      include: { tags: true },
+      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+    });
+    const lead = leadImageOf(images);
+    if (lead?.isCutout === false && lead.backgroundState === null) {
+      await this.backgroundQueue.enqueue({ mediaAssetId: lead.id });
+    }
+  }
+
   private async rowOrThrow(id: string): Promise<MediaRow> {
     const row = await this.prisma.mediaAsset.findUnique({ where: { id }, include: withTags });
     if (!row) throw new AppError('NOT_FOUND', 404, { detail: 'media asset not found' });
@@ -750,6 +867,8 @@ export class MediaService {
         ? resolveMediaVariantsUrls(row.posterVariants as MediaVariants, baseUrl)
         : null,
       imageType: (row.imageType as MediaImageType | null) ?? null,
+      background: toMediaBackground(row, baseUrl),
+      isCutout: row.isCutout,
       width: row.width,
       height: row.height,
       durationS: row.durationS,
@@ -773,4 +892,11 @@ export class MediaService {
       updatedAt: row.updatedAt.toISOString(),
     };
   }
+}
+
+/** The original or the cutout, whichever is not shown now. */
+function otherFilesOf(row: MediaRow): string[] {
+  return [row.originalFileKey, row.cutoutFileKey].filter(
+    (key): key is string => key !== null && key !== undefined && key !== row.fileKey,
+  );
 }

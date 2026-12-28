@@ -3,6 +3,7 @@ import { MailQueueService } from './mail-queue.service.js';
 import { MediaCleanupQueueService } from './media-cleanup-queue.service.js';
 import { MediaValidationQueueService } from './media-validation-queue.service.js';
 import { ImageVariantQueueService } from './image-variant-queue.service.js';
+import { ImageBackgroundQueueService } from './image-background-queue.service.js';
 import { VideoModerationQueueService } from './video-moderation-queue.service.js';
 import { VideoTranscodeQueueService } from './video-transcode-queue.service.js';
 import { BulkImportQueueService } from './bulk-import-queue.service.js';
@@ -20,6 +21,7 @@ import { CarrierTrackingQueueService } from './carrier-tracking-queue.service.js
     MediaCleanupQueueService,
     MediaValidationQueueService,
     ImageVariantQueueService,
+    ImageBackgroundQueueService,
     VideoModerationQueueService,
     VideoTranscodeQueueService,
     BulkImportQueueService,
@@ -33,6 +35,7 @@ import { CarrierTrackingQueueService } from './carrier-tracking-queue.service.js
     MediaCleanupQueueService,
     MediaValidationQueueService,
     ImageVariantQueueService,
+    ImageBackgroundQueueService,
     VideoModerationQueueService,
     VideoTranscodeQueueService,
     BulkImportQueueService,
