@@ -172,6 +172,8 @@ export interface CatalogCategoryOption {
   slug: string;
   parentId?: string | null;
   brandRequirement?: 'required' | 'optional' | 'none';
+  /** Colour staff gave a department (plan/54 SR-T3); null = from its name. */
+  colorToken?: string | null;
 }
 
 export async function fetchCatalogCategories(): Promise<CatalogCategoryOption[]> {

@@ -144,6 +144,7 @@ export class SellerCatalogController {
         slug: string;
         parentId: string | null;
         brandRequirement: string;
+        colorToken: string | null;
       }>
     >
   > {
@@ -151,7 +152,14 @@ export class SellerCatalogController {
     const categories = await this.prisma.category.findMany({
       where: { deletedAt: null },
       orderBy: { slug: 'asc' },
-      select: { id: true, nameI18n: true, slug: true, parentId: true, brandRequirement: true },
+      select: {
+        id: true,
+        nameI18n: true,
+        slug: true,
+        parentId: true,
+        brandRequirement: true,
+        colorToken: true,
+      },
     });
     return ok(
       req,
@@ -161,6 +169,7 @@ export class SellerCatalogController {
         slug: c.slug,
         parentId: c.parentId,
         brandRequirement: c.brandRequirement,
+        colorToken: c.colorToken,
       })),
     );
   }

@@ -1,3 +1,4 @@
+import { isStorefrontRedesignOn } from '@/config/redesign';
 import { redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { cookies } from 'next/headers';
@@ -38,6 +39,7 @@ export default async function ProposalsPage({ params }: ProposalsPageProps) {
       <ProposalsView
         initialProposals={initialProposals}
         digitalAllowed={Boolean(seller.digitalAllowedAt)}
+        tilePreview={await isStorefrontRedesignOn()}
       />
     </div>
   );

@@ -693,9 +693,24 @@
         "digital_key": "Licence key"
       },
       "digitalAsk": "To sell downloads or licence keys, ask Shopnetic support to turn on digital selling for your shop.",
+      "tile": {
+        "title": "How buyers see your main photo",
+        "cutout": "White or see-through background: the product stands on the department colour.",
+        "photo": "Photo with its own background: it fills the top of the tile.",
+        "yours": "Your photo",
+        "checking": "Looking at the photo…",
+        "unknown": "We could not tell which one this photo gets. It is decided after you send it.",
+        "noTitle": "Product title",
+        "department": "Department"
+      },
       "photos": {
         "label": "Photos (optional)",
         "hint": "Up to {max} photos: JPEG, PNG, WebP or AVIF, up to {mb} MB each. Best is {px} px or more on the shorter side.",
+        "tips": {
+          "background": "Use a plain white or see-through background for the main photo.",
+          "frame": "Show the whole product, large in the picture, without text or logos on it.",
+          "light": "Take it in even light, sharp, with true colours."
+        },
         "add": "Add photos",
         "full": "{max} of {max} photos added",
         "main": "Main photo",

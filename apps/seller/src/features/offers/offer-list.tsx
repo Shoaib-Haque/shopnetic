@@ -61,6 +61,8 @@ export interface OfferListProps {
   onProposeNewProduct?: (() => void) | undefined;
   /** plan/51 DG-D4: staff allowed this shop to sell digital goods. */
   digitalAllowed?: boolean;
+  /** plan/54 SR-P12: show the tile buyers will see; only while the new storefront design is on. */
+  tilePreview?: boolean;
   /** `?digital=<offerId>` (from the refused-file notice) opens that offer's files or keys. */
   openDigitalOfferId?: string | undefined;
   /** plan/53 SD-T21: handling time of the shop policy, the default for new offers. */
@@ -93,6 +95,7 @@ export function OfferList({
   warehouses,
   onProposeNewProduct,
   digitalAllowed = false,
+  tilePreview = false,
   openDigitalOfferId,
   defaultHandlingDays,
 }: OfferListProps) {
@@ -775,6 +778,7 @@ export function OfferList({
         open={proposeProductOpen}
         onOpenChange={setProposeProductOpen}
         digitalAllowed={digitalAllowed}
+        tilePreview={tilePreview}
       />
 
       {/* plan/51: files or keys of a digital offer */}

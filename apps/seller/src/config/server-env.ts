@@ -6,6 +6,8 @@ const schema = z.object({
   REALTIME_URL: z.string().url().default('http://localhost:4001'),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   NEXT_PUBLIC_SITE_URL: z.string().url().default('http://localhost:3001'),
+  /** Same value as in the storefront: sellers see their tile in the new design (plan/54 SR-P12). */
+  STOREFRONT_REDESIGN: z.enum(['true', 'false']).default('false'),
   /** The buyer site, where an invited person creates their account (plan/53 SD6). */
   STOREFRONT_URL: z.string().url().default('http://localhost:3000'),
 });

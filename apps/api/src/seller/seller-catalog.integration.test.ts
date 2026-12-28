@@ -617,6 +617,7 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
     const cats = await controller.listCategories(mockReq, approvedSellerActor);
     expect(cats.data.length).toBeGreaterThan(0);
     expect(cats.data[0]).toHaveProperty('brandRequirement');
+    expect(cats.data[0]).toHaveProperty('colorToken');
 
     // List brands returns active brands
     const brands = await controller.listBrands(mockReq, approvedSellerActor);

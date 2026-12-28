@@ -53,6 +53,7 @@ import {
   SellerApiError,
 } from './api';
 import { ProposalPhotosField } from './proposal-photos-field';
+import { TilePreview } from './tile-preview';
 import { isUploading, newPhotoOf, useProposalPhotos } from './use-proposal-photos';
 
 export interface ProposeProductModalProps {
@@ -63,6 +64,8 @@ export interface ProposeProductModalProps {
   product?: Product | null;
   /** plan/51 DG-D4: staff allowed this shop to sell digital goods. */
   digitalAllowed?: boolean;
+  /** plan/54 SR-P12: show the tile buyers will see; only while the new storefront design is on. */
+  tilePreview?: boolean;
 }
 
 const proposeFormSchema = z
@@ -124,6 +127,7 @@ export function ProposeProductModal({
   onProposed,
   product,
   digitalAllowed = false,
+  tilePreview = false,
 }: ProposeProductModalProps) {
   const isResubmit = Boolean(product);
   const t = useTranslations('offers');
@@ -510,6 +514,16 @@ export function ProposeProductModal({
             </Field>
 
             <ProposalPhotosField photos={photos} disabled={isSubmitting} />
+            {tilePreview && photos.items[0] && !photos.items[0].error ? (
+              <TilePreview
+                photoUrl={photos.items[0].url}
+                title={watch('title')}
+                price={watch('price') ?? ''}
+                currency={selectedCurrency}
+                categoryId={selectedCategoryId}
+                categories={categoryMap}
+              />
+            ) : null}
           </ModalBody>
 
           <ModalFooter className="border-t p-4 sm:p-6 shrink-0 flex items-center justify-end gap-2">

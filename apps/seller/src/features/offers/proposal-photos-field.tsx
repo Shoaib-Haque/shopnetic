@@ -37,6 +37,11 @@ export function ProposalPhotosField({
       <p id="prop-photos-hint" className="text-xs text-muted-foreground">
         {t('hint', { max: SELLER_PROPOSAL_MAX_PHOTOS, mb: MAX_MB, px: PRODUCT_PHOTO_GOOD_PX })}
       </p>
+      <ul className="list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">
+        <li>{t('tips.background')}</li>
+        <li>{t('tips.frame')}</li>
+        <li>{t('tips.light')}</li>
+      </ul>
 
       {items.length > 0 ? (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">

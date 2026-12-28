@@ -13,6 +13,8 @@ export interface ProposalsViewProps {
   initialProposals: Product[];
   /** plan/51 DG-D4: staff allowed this shop to sell digital goods. */
   digitalAllowed?: boolean;
+  /** plan/54 SR-P12: show the tile buyers will see; only while the new storefront design is on. */
+  tilePreview?: boolean;
 }
 
 type ProposalState = 'pending' | 'approved' | 'rejected' | 'draft' | 'archived';
@@ -33,7 +35,11 @@ const TONE: Record<ProposalState, StatusTone> = {
   archived: 'neutral',
 };
 
-export function ProposalsView({ initialProposals, digitalAllowed = false }: ProposalsViewProps) {
+export function ProposalsView({
+  initialProposals,
+  digitalAllowed = false,
+  tilePreview = false,
+}: ProposalsViewProps) {
   const t = useTranslations('proposals');
   const locale = useLocale();
   const [proposals, setProposals] = useState<Product[]>(initialProposals);
@@ -167,6 +173,7 @@ export function ProposalsView({ initialProposals, digitalAllowed = false }: Prop
         onOpenChange={setProposeOpen}
         onProposed={upsert}
         digitalAllowed={digitalAllowed}
+        tilePreview={tilePreview}
       />
       <ProposeProductModal
         open={editing !== null}
@@ -174,6 +181,7 @@ export function ProposalsView({ initialProposals, digitalAllowed = false }: Prop
           if (!open) setEditing(null);
         }}
         product={editing}
+        tilePreview={tilePreview}
         onProposed={upsert}
       />
     </div>

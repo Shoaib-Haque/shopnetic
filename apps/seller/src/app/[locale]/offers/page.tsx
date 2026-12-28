@@ -1,3 +1,4 @@
+import { isStorefrontRedesignOn } from '@/config/redesign';
 import { redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { cookies } from 'next/headers';
@@ -98,6 +99,7 @@ export default async function OffersPage({ params, searchParams }: OffersPagePro
         warehouses={warehouses}
         locale={locale}
         digitalAllowed={Boolean(seller.digitalAllowedAt)}
+        tilePreview={await isStorefrontRedesignOn()}
         openDigitalOfferId={openDigitalOfferId}
         defaultHandlingDays={defaultHandlingDays}
       />

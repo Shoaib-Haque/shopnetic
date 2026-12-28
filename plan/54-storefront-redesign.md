@@ -307,7 +307,11 @@ returns on the way up.
      of existing cutouts.
   3. **Small-photo warning** in the seller and admin forms: a warning, not a block. Proposal: the
      shorter side under 1000 px.
-  The seller tile preview (SR-P12) joins this form in SR7.
+  The seller tile preview (SR-P12) is in this form since 2026-12-28 (`tile-preview.tsx`): the main photo on both
+  tile looks with title, price and department colour, the look it will get marked "Your photo". The browser
+  uses the same rule as the media worker (`isCutoutPicture` in contracts). It shows only while
+  `STOREFRONT_REDESIGN=true` in the seller portal too (outside production also with the `sn_redesign`
+  cookie); the three photo tips always show.
 - **SR-T19 ZIP code (SR-D13).** Today `pdp-delivery-date.tsx` asks visitors to sign in, and
   `/api/shipping/estimate` uses the saved address and returns days only. Needed: an estimate by ZIP
   code with days and cost from the zones of `50`, with a rate limit; the ZIP code in a cookie; a
@@ -434,6 +438,8 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A47 | Four reviews with a fit answer, then a fifth | Nothing at four; at five the product page shows, for example, "Runs small (3 of 5 buyers)" |
 | A48 | Size tables slow, failing, offline | Skeleton, then a message with Try again; Save shows a spinner and sends once |
 | A49 | Categories: edit a top-level category, choose another department colour; open a sub-category | Menu, home panel, department and product pages take the colour (within an hour, tiles after a reindex); a sub-category has no such field |
+| A50 | Seller, Proposals > Propose new product: add a main photo on white, then one with its own background; choose a category, type title and price | Both tile looks with that title, price and department colour; the right one says "Your photo"; a new main photo is checked again |
+| A51 | The same with the redesign switched off | No tile preview; the three photo tips are there |
 
 ### Group B: Buying
 
@@ -499,7 +505,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in the new style) is built too. SR5b (department colours on cart, checkout and order lines) is built. SRU (seller photos) is built. SR-T11 (home panels filled by staff) is built.
 
 SR-T10 (campaign panel with its own colour and picture) is built. SRS (size tables and fit votes)
-is built. The staff field for a department's colour (SR-T3) is built. Left to build: SR-P12 (seller tile preview). Need the owner: review check, HTML emails (mockup first), SR-Q7 and SR-Q8, SR-T23, SR8, SR9.
+is built. The staff field for a department's colour (SR-T3) is built. SR-P12 (seller tile preview) is built. Need the owner: review check, HTML emails (mockup first), SR-Q7 and SR-Q8, SR-T23, SR8, SR9.
 
 ## 12. Change log
 
@@ -615,3 +621,6 @@ is built. The staff field for a department's colour (SR-T3) is built. Left to bu
   numbers are the "Clothing" and "Shoes" starting points in the staff form. Tests A41 to A48 added.
 - 2026-12-28 — SR-T3 finished: staff field for a department's colour, and every page follows the stored colour
   (before, only tiles and staff-made panels did). Test A49 added.
+- 2026-12-28 — SR-P12 built: sellers see their main photo on both tile looks before sending a proposal, with three
+  photo tips. When the switch is turned on, set `STOREFRONT_REDESIGN=true` in the seller portal as well.
+  Tests A50 and A51 added.
