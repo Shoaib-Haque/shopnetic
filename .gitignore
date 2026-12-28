@@ -46,6 +46,9 @@ tmp/
 !/AGENTS.md
 apps/*/CLAUDE.md
 
+# background removal model (973 MB, apps/workers/scripts/download-background-model.ts)
+apps/workers/models/
+
 # product images
 apps/api/public/*
 !apps/api/public/seed-media/

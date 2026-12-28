@@ -165,6 +165,8 @@ export interface MediaAssetDbClient {
         OR: Array<
           | { fileKey: { in: string[] } }
           | { posterKey: { in: string[] } }
+          | { originalFileKey: { in: string[] } }
+          | { cutoutFileKey: { in: string[] } }
           | { ownerId?: { in: string[] } }
         >;
       };
@@ -174,6 +176,8 @@ export interface MediaAssetDbClient {
         ownerId?: true;
         fileKey: true;
         posterKey: true;
+        originalFileKey: true;
+        cutoutFileKey: true;
         posterCandidates?: true;
         variants?: true;
         posterVariants?: true;
@@ -186,6 +190,8 @@ export interface MediaAssetDbClient {
         ownerId?: string;
         fileKey: string;
         posterKey: string | null;
+        originalFileKey?: string | null;
+        cutoutFileKey?: string | null;
         posterCandidates?: string[];
         variants?: unknown;
         posterVariants?: unknown;
@@ -228,6 +234,8 @@ export function processMediaCleanupJob(driver: StorageCleanerDriver, prisma: Med
           OR: [
             { fileKey: { in: batch } },
             { posterKey: { in: batch } },
+            { originalFileKey: { in: batch } },
+            { cutoutFileKey: { in: batch } },
             ...(ownerIds.length > 0 ? [{ ownerId: { in: ownerIds } }] : []),
           ],
         },
@@ -237,6 +245,8 @@ export function processMediaCleanupJob(driver: StorageCleanerDriver, prisma: Med
           ownerId: true,
           fileKey: true,
           posterKey: true,
+          originalFileKey: true,
+          cutoutFileKey: true,
           posterCandidates: true,
           variants: true,
           posterVariants: true,
@@ -245,6 +255,9 @@ export function processMediaCleanupJob(driver: StorageCleanerDriver, prisma: Med
       });
       for (const m of matches) {
         referencedKeys.add(m.fileKey);
+        // Both pictures stay as long as the row: a person may switch at any time (plan/54 SR9).
+        if (m.originalFileKey) referencedKeys.add(m.originalFileKey);
+        if (m.cutoutFileKey) referencedKeys.add(m.cutoutFileKey);
         if (m.posterKey) {
           referencedKeys.add(m.posterKey);
         }

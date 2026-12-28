@@ -68,6 +68,13 @@ const envSchema = z.object({
     .preprocess((v) => (v ? Number(v) : 300_000), z.number().int().positive())
     .default(300_000),
 
+  // Background removal of product photos (plan/54 SR9): where the BiRefNet model file is. Unset =
+  // off, photos stay as uploaded. Needs about 10 GB of free memory while it works.
+  BACKGROUND_MODEL_PATH: z.string().min(1).optional(),
+  BACKGROUND_MODEL_THREADS: z
+    .preprocess((v) => (v ? Number(v) : 4), z.number().int().positive())
+    .default(4),
+
   // Payment provider of the settle sweeper; same value as apps/api (plan/42 section 5).
   PAYMENT_PROVIDER: z.enum(['fake', 'stripe']).default('fake'),
   STRIPE_SECRET_KEY: z.string().optional(),

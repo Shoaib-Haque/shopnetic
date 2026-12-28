@@ -38,6 +38,7 @@ import {
   createImageVariantStorage,
   processImageVariantJob,
 } from './media/image-variant-processor.js';
+import { startImageBackground } from './media/image-background-worker.js';
 import { processVideoModerationJob } from './media/video-moderation-processor.js';
 import {
   createVideoTranscodeStorage,
@@ -353,14 +354,31 @@ function main(): void {
   });
 
   const imageVariantStorage = createImageVariantStorage(env);
+  const refreshProductSearch = (productId: string) =>
+    searchIndexQueue.add(
+      'upsert',
+      { action: 'upsert', productId, sourceEvent: 'media.checked' },
+      { attempts: 3, backoff: { type: 'exponential', delay: 2000 }, removeOnComplete: true },
+    );
+  const imageBackground = env.BACKGROUND_MODEL_PATH
+    ? startImageBackground({
+        connection,
+        prisma,
+        storage: imageVariantStorage,
+        publicBaseUrl: env.STORAGE_PUBLIC_BASE_URL,
+        refreshSearch: refreshProductSearch,
+        modelPath: env.BACKGROUND_MODEL_PATH,
+        threads: env.BACKGROUND_MODEL_THREADS,
+      })
+    : null;
   const imageVariantWorker = new Worker(
     QueueName.IMAGE_VARIANTS,
-    processImageVariantJob(imageVariantStorage, prisma, env.STORAGE_PUBLIC_BASE_URL, (productId) =>
-      searchIndexQueue.add(
-        'upsert',
-        { action: 'upsert', productId, sourceEvent: 'media.checked' },
-        { attempts: 3, backoff: { type: 'exponential', delay: 2000 }, removeOnComplete: true },
-      ),
+    processImageVariantJob(
+      imageVariantStorage,
+      prisma,
+      env.STORAGE_PUBLIC_BASE_URL,
+      refreshProductSearch,
+      imageBackground?.queue,
     ),
     {
       connection,
@@ -1755,6 +1773,7 @@ function main(): void {
       mediaCleanupWorker.close(),
       mediaValidationWorker.close(),
       imageVariantWorker.close(),
+      imageBackground?.close(),
       videoModerationWorker.close(),
       videoTranscodeWorker.close(),
       domainEventWorker.close(),

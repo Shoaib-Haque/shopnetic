@@ -66,7 +66,14 @@ describe('processImageVariantJob', () => {
 
     expect(prisma.mediaAsset.findUnique).toHaveBeenCalledWith({
       where: { id: 'asset_test_1' },
-      select: { updatedAt: true, ownerType: true, ownerId: true, isCutout: true },
+      select: {
+        updatedAt: true,
+        ownerType: true,
+        ownerId: true,
+        isCutout: true,
+        fileKey: true,
+        cutoutFileKey: true,
+      },
     });
     expect(prisma.mediaAsset.update).toHaveBeenCalledWith({
       where: { id: 'asset_test_1' },

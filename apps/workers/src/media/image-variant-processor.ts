@@ -128,8 +128,17 @@ export interface ImageVariantPrisma {
   mediaAsset: {
     findUnique?: (args: {
       where: { id: string };
-      select: { updatedAt: true; ownerType: true; ownerId: true; isCutout: true };
+      select: {
+        updatedAt: true;
+        ownerType: true;
+        ownerId: true;
+        isCutout: true;
+        fileKey: true;
+        cutoutFileKey: true;
+      };
     }) => Promise<{
+      fileKey?: string;
+      cutoutFileKey?: string | null;
       updatedAt?: Date;
       ownerType?: string;
       ownerId?: string;
@@ -154,6 +163,8 @@ export function processImageVariantJob(
   publicBaseUrl?: string,
   /** Puts a product back in the search queue, whose tiles need `isCutout` (plan/54 SR-P2). */
   refreshSearch?: (productId: string) => Promise<unknown>,
+  /** Called for a photo with a background; decides itself whether to remove it (plan/54 SR9). */
+  queueBackgroundRemoval?: (mediaAssetId: string) => Promise<unknown>,
 ) {
   return async (
     job: Job<ImageVariantJob>,
@@ -173,16 +184,30 @@ export function processImageVariantJob(
     }
 
     const blurhash = await generateBlurhash(sourceBuffer);
-    // A video poster is never a product tile's picture.
-    const isCutout = isPoster ? null : await detectCutout(sourceBuffer);
     const variantsRecord = buildMediaVariantsRecord(variants, publicBaseUrl);
     const existing =
       typeof prisma.mediaAsset.findUnique === 'function'
         ? await prisma.mediaAsset.findUnique({
             where: { id: mediaAssetId },
-            select: { updatedAt: true, ownerType: true, ownerId: true, isCutout: true },
+            select: {
+              updatedAt: true,
+              ownerType: true,
+              ownerId: true,
+              isCutout: true,
+              fileKey: true,
+              cutoutFileKey: true,
+            },
           })
         : null;
+    if (!isPoster && existing?.fileKey && existing.fileKey !== fileKey) {
+      log.info({ jobId: job.id, mediaAssetId }, 'another picture is shown by now, copies not used');
+      return { status: 'skipped' };
+    }
+    // A video poster is never a product tile's picture. What we cut out ourselves is a cutout, also
+    // when the product fills the whole picture.
+    const isCutout = isPoster
+      ? null
+      : existing?.cutoutFileKey === fileKey || (await detectCutout(sourceBuffer));
 
     await prisma.mediaAsset.update({
       where: { id: mediaAssetId },
@@ -204,6 +229,12 @@ export function processImageVariantJob(
       // The picture itself is done; a missed refresh is no reason to make it again.
       await refreshSearch(existing.ownerId).catch((err: unknown) =>
         log.warn({ mediaAssetId, err }, 'search refresh after picture check failed'),
+      );
+    }
+
+    if (isCutout === false) {
+      await queueBackgroundRemoval?.(mediaAssetId).catch((err: unknown) =>
+        log.warn({ mediaAssetId, err }, 'background removal could not be queued'),
       );
     }
 

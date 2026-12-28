@@ -15,6 +15,8 @@ allowBuilds:
   # JS fallback if skipped; deny like the other native-build deps above.
   msgpackr-extract: false
   sharp: true
+  # Its install step only fetches graphics-card files; the processor version is in the package.
+  onnxruntime-node: false
 
 overrides:
   "@radix-ui/react-dismissable-layer": "1.2.1"
