@@ -216,7 +216,7 @@ returns on the way up.
 
 The original storefront (`19228bfa`) and the new look (`d50d17f5`) were compared twice in the code, separately,
 and the two lists were merged. Points marked B were also seen in the browser on review; the others come from the code.
-L = a point of this list. **All 23 are built (2026-12-28); the check on review is open.**
+L = a point of this list. **All 23 are built and checked on review in Chrome, desktop and phone (2026-12-28). Open: L22 with a real upload, speed (C5), Firefox, Safari and a real phone.**
 
 | # | What is missing or wrong in the new look | What we build | Batch |
 | ---: | --- | --- | --- |
@@ -573,7 +573,7 @@ SRR-1 to SRR-3 wait for their review check. SR5a (cart, checkout and account in 
 SR-T10 (campaign panel with its own colour and picture) is built. SRS (size tables and fit votes)
 is built. The staff field for a department's colour (SR-T3) is built. SR-P12 (seller tile preview) is built. Need the owner: review check, HTML emails (mockup first), SR-Q7 and SR-Q8, SR-T23, SR8, SR9.
 
-Batch SRL (L1 to L23 in section 7) is built and waits for its review check.
+Batch SRL (L1 to L23 in section 7) is built and checked on review in Chrome.
 
 ## 12. Change log
 
@@ -706,3 +706,6 @@ Batch SRL (L1 to L23 in section 7) is built and waits for its review check.
 - 2026-12-28 — SRL-1 to SRL-6 built. Found on the way and fixed: the confirmation page said "thank you" for an order
   that does not exist or fails to load; the letter mark cut an emoji in half, which made home load twice. Tried in
   Chrome on desktop and phone with a local copy, with slow, failing and offline requests. Review check open.
+- 2026-12-28 — SRL checked on review in Chrome, desktop and phone. Accessibility scan (axe, light and dark) found one
+  fault: a one-line tile title was a 17 px target because the brand link sat too close. Fixed; the scan of the same
+  pages is then empty. The campaign clock at zero and the slow and failing add to cart were tried on a local copy only.

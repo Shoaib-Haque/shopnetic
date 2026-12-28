@@ -23,10 +23,10 @@ export function AisleTileKicker({
       {department ? <span className="min-w-0 truncate">{department}</span> : null}
       {department && brandName ? <span aria-hidden="true">&middot;</span> : null}
       {brandName && brandSlug ? (
-        // Negative margins: a 24 px target (WCAG 2.5.8) without moving the text.
+        // Room above only: a 24 px target (WCAG 2.5.8) that stays clear of the title below.
         <Link
           href={`/${locale}/brands/${brandSlug}`}
-          className={`${brandClass} pointer-events-auto -mx-1 -my-1.5 px-1 py-1.5 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-current`}
+          className={`${brandClass} pointer-events-auto -mx-1 -mt-2 px-1 pt-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-current`}
         >
           {brandName}
         </Link>

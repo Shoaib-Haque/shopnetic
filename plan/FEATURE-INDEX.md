@@ -528,7 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
-- 2026-12-28 — `54` SRL (23 points of the old storefront brought back) built behind the redesign switch, review check open. No status changes; Done unchanged at 136/245.
+- 2026-12-28 — `54` SRL (23 points of the old storefront brought back) built behind the redesign switch, checked on review in Chrome. No status changes; Done unchanged at 136/245.
 - 2026-12-28 — `54` SR-P12 seller tile preview built, review check open. No status changes; Done unchanged at 136/245.
 - 2026-12-28 — `54` SR-T3 staff field for the department colour built, review check open. No status changes; Done unchanged at 136/245.
 - 2026-12-28 — `54` SRS (size tables per category and brand, fit votes in reviews) built behind the redesign switch, review check open. No status changes; Done unchanged at 136/245.
