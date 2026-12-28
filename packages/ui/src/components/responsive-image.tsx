@@ -81,14 +81,23 @@ export function ResponsiveImage({
   style,
   onLoad,
   onError,
+  ref,
   ...props
 }: ResponsiveImageProps) {
   const [hasError, setHasError] = React.useState(false);
-  const [isLoaded, setIsLoaded] = React.useState(false);
+  // The blurred stand-in is drawn in the browser, so it waits for the first effect: the server's
+  // page has none, and a picture that arrived before that needs none.
+  const [isLoaded, setIsLoaded] = React.useState(true);
+  const imgRef = React.useRef<HTMLImageElement | null>(null);
+  React.useImperativeHandle<HTMLImageElement | null, HTMLImageElement | null>(
+    ref,
+    () => imgRef.current,
+  );
 
   React.useEffect(() => {
+    const img = imgRef.current;
     setHasError(false);
-    setIsLoaded(false);
+    setIsLoaded(Boolean(img?.complete && img.naturalWidth > 0));
   }, [src, fileKey]);
 
   const blurDataUrl = React.useMemo(() => {
@@ -143,6 +152,7 @@ export function ResponsiveImage({
         <source type="image/webp" srcSet={sources.webpSrcSet} sizes={sizes} />
       )}
       <img
+        ref={imgRef}
         src={finalSrc}
         {...(showResponsiveSources && sources.jpegSrcSet
           ? { srcSet: sources.jpegSrcSet, sizes }

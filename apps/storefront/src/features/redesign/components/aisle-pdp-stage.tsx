@@ -177,7 +177,8 @@ function Stage({
                       <ResponsiveImage
                         src={itemBroken ? DUMMY_MEDIA_PLACEHOLDER : item.url}
                         variants={itemBroken ? null : item.variants}
-                        blurhash={itemBroken ? null : item.blurhash}
+                        // Behind a cutout the blur would show as a box on the colour.
+                        blurhash={itemBroken || item.isCutout ? null : item.blurhash}
                         sizes="(max-width: 1000px) 76vw, 42vw"
                         alt={altOf(item, i)}
                         loading={i === 0 ? 'eager' : 'lazy'}
