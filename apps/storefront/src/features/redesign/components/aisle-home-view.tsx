@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { EmptyState } from '@shopnetic/ui';
+import { EmptyState, cn } from '@shopnetic/ui';
 import type {
   PublicCampaignDetail,
   PublicCampaignProductsResponse,
@@ -83,7 +83,9 @@ export async function AisleHomeView({
     locale,
     slots: homeSlots,
     products: allProducts,
-    departmentSlugs: new Set(categories.map((c) => c.slug)),
+    departmentNames: new Map(
+      categories.map((c) => [c.slug, localized(c.nameI18n, locale, c.slug)]),
+    ),
     texts: {
       label: (token) => tDepartment(token),
       headline: (token) => t(`home.panels.${token}.headline`),
@@ -306,7 +308,12 @@ export async function AisleHomeView({
                         className={aisleClassName(token)}
                       >
                         {prod.primaryImageUrl ? (
-                          <img src={prod.primaryImageUrl} alt="" loading="lazy" />
+                          <img
+                            src={prod.primaryImageUrl}
+                            alt=""
+                            loading="lazy"
+                            className={cn(prod.primaryImageIsCutout === false && 'photo')}
+                          />
                         ) : null}
                       </Link>
                     );

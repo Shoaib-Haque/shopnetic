@@ -988,7 +988,8 @@ model MediaAsset {
   altI18n            Json?            @map("alt_i18n")
   position           Int              @default(0)
   status             MediaAssetStatus @default(pending)
-  /// plan/54 section 6 & SR9: true when image has transparent cutout background around the product.
+  /// plan/54 SR-P2 & SR9: true for a product on white or on nothing, false for a photo with its own
+  /// background, null until the media worker looked at it.
   isCutout           Boolean?         @map("is_cutout")
   rejectionReason    String?          @map("rejection_reason")
   tags               MediaOptionTag[]

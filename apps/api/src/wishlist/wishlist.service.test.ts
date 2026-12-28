@@ -102,6 +102,7 @@ describe('WishlistService (plan/54 SR-T12, REPORT N3 & N4)', () => {
       inStock: true,
       removed: false,
       categoryPath: ['dept', 'fashion'],
+      departmentName: { en: 'Dept' },
       imageUrl: 'https://cdn.shopnetic.test/uploads/product/p-live/main.webp',
     });
     expect(res.items[1]).toMatchObject({

@@ -209,7 +209,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
               <div className="flex items-start justify-between gap-4">
                 <div className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-[0.05em] text-[var(--soft)]">
-                    <span>{tDepartment(aisleToken)}</span>
+                    <span>{department?.label ?? tDepartment(aisleToken)}</span>
                     {product.brandName && product.brandSlug ? (
                       <>
                         <span aria-hidden="true">&middot;</span>
@@ -243,6 +243,10 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
                     priceMinor: buyBox ? effectivePriceMinor(buyBox) : null,
                     currency: buyBox?.currency ?? 'USD',
                     aisle: aisleToken,
+                    departmentName:
+                      categories.find((c) => c.slug === product.categoryPath[0])?.nameI18n ?? null,
+                    imageIsCutout:
+                      product.media.find((m) => m.url === primaryImg)?.isCutout ?? null,
                     inStock: buyBox?.inStock ?? false,
                   }}
                   className="shrink-0 shadow-[inset_0_0_0_1.5px_var(--line)]"

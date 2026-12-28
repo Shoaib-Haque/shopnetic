@@ -30,6 +30,7 @@ import { Container } from '@/components/layout/container';
 import { loadDepartmentMenu } from '@/features/redesign/load-department-menu';
 import { isAislesEnabled } from '@/features/redesign/switch';
 import { AisleHomeView } from '@/features/redesign/components/aisle-home-view';
+import { STANDARD_PANELS } from '@/features/redesign/home-panels';
 
 /**
  * Rendered per request, so an ended sale in the hero is gone within a minute even for the first
@@ -80,9 +81,15 @@ export default async function HomePage({ params }: Props) {
   ]);
 
   if (aisles) {
-    const [menu, kitchenPool, generalPool, campaigns] = await Promise.all([
+    const known = new Set(categories.map((c) => c.slug));
+    const [menu, departmentPools, generalPool, campaigns] = await Promise.all([
       loadDepartmentMenu(categories, locale),
-      searchProducts({ categoryPath: 'home-kitchen', inStockOnly: true, page: 1, limit: 8 }),
+      // Every standard panel shows products of its own department.
+      Promise.all(
+        STANDARD_PANELS.filter((p) => known.has(p.slug)).map((p) =>
+          searchProducts({ categoryPath: p.slug, inStockOnly: true, page: 1, limit: 8 }),
+        ),
+      ),
       searchProducts({ inStockOnly: true, page: 1, limit: 24 }),
       fetchPublicCampaigns().catch(() => []),
     ]);
@@ -108,7 +115,10 @@ export default async function HomePage({ params }: Props) {
         menu={menu}
         sellerAppUrl={serverEnv.SELLER_APP_URL}
         homeSlots={homeSlots}
-        catalogPool={[...(kitchenPool?.hits ?? []), ...(generalPool?.hits ?? [])]}
+        catalogPool={[
+          ...departmentPools.flatMap((pool) => pool?.hits ?? []),
+          ...(generalPool?.hits ?? []),
+        ]}
         liveFlash={liveFlash}
       />
     );

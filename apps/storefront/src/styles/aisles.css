@@ -664,11 +664,14 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
 }
 .aisle-bay .nm {
   position: absolute;
-  left: 20px;
+  left: 14px;
+  right: 8px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
   bottom: 24px;
   font-stretch: 108%;
   font-weight: 720;
-  font-size: clamp(1.1rem, 1.7vw, 1.55rem);
+  font-size: clamp(0.9rem, 1.15vw, 1.1rem);
   letter-spacing: -0.02em;
   transition: opacity 0.25s;
 }
@@ -800,7 +803,7 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
 .aisle-tile.photo-style .aisle-tile-im {
   flex: none;
   height: 240px;
-  background: #f1f4f6;
+  background: #edf1f3;
 }
 .aisle-tile .aisle-tile-im img {
   position: absolute;
@@ -819,7 +822,8 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   height: 100%;
   object-fit: cover;
   filter: none;
-  mix-blend-mode: normal;
+  /* On the light grey above, a white frame around a photo still ends at the tile. */
+  mix-blend-mode: multiply;
 }
 .aisle-tile .aisle-tile-im img.alt-img {
   opacity: 0;
@@ -836,6 +840,18 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
 }
 .aisle-tile.photo-style:hover .aisle-tile-im img.main-img {
   transform: scale(1.05);
+}
+/* Decorative pictures: a photo with its own background is a small card, not a tinted box (SR-P2). */
+.aisle-bay .pic.photo,
+.aisle-shop .trio img.photo,
+.aisle-lead .stack img.photo,
+.aisle-stage .aisle-hero-img.photo {
+  mix-blend-mode: normal;
+  border-radius: 14px;
+}
+.aisle-bay .pic.photo,
+.aisle-lead .stack img.photo {
+  object-fit: cover;
 }
 /* Digital product ticket-shaped edge (SR-P19) */
 .aisle-tile.is-digital {
@@ -885,6 +901,8 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   margin-top: auto;
   padding-top: 14px;
   min-height: 52px;
+  /* A long price moves the plus button below it instead of running under it. */
+  flex-wrap: wrap;
 }
 .aisle-tile .aisle-price {
   font-size: 2.4rem;
@@ -900,6 +918,9 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   font-size: 0.85rem;
   padding: 4px 11px;
   border-radius: 14px;
+  /* Room for the heart on the right. */
+  max-width: calc(100% - 78px);
+  line-height: 1.25;
 }
 .aisle-tile .aisle-heart {
   position: absolute;
@@ -934,6 +955,7 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   display: grid;
   place-items: center;
   flex: none;
+  margin-left: auto;
   transition:
     transform var(--aisle-fast) var(--aisle-ease),
     background var(--aisle-fast),
@@ -960,9 +982,11 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   .aisle-quilt-gap > li.tall {
     grid-row: span 2;
   }
-  .aisle-tile.wide .aisle-price,
-  .aisle-tile.tall .aisle-price {
+  .aisle-tile.wide .aisle-price {
     font-size: 3.9rem;
+  }
+  .aisle-tile.tall .aisle-price {
+    font-size: 2.9rem;
   }
   .aisle-tile.wide .aisle-tile-tt,
   .aisle-tile.tall .aisle-tile-tt {
@@ -970,6 +994,8 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
     font-stretch: 108%;
     letter-spacing: -0.015em;
     line-height: 1.12;
+    /* Two lines; taller would show the top of a third. */
+    min-height: 2.24em;
   }
 }
 
@@ -1437,8 +1463,23 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   .aisle-rail-gap .aisle-price {
     font-size: 1.9rem;
   }
-  .aisle-quilt-gap .aisle-tile-row {
-    flex-wrap: wrap;
+  .aisle-tile.photo-style.photo-style {
+    padding: 0;
+  }
+  .aisle-tile.photo-style .aisle-tile-body {
+    padding: 14px;
+  }
+  .aisle-tile.photo-style.photo-style .aisle-tile-im {
+    height: 180px;
+  }
+  .aisle-quilt-gap .aisle-off {
+    left: 10px;
+    padding: 3px 9px;
+    font-size: 0.75rem;
+    max-width: calc(100% - 66px);
+  }
+  .aisle-quilt-gap .aisle-heart {
+    right: 10px;
   }
   .aisle-rail-gap {
     grid-auto-columns: 62vw;
@@ -1487,6 +1528,8 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
     height: 460px;
   }
   .aisle-bay .nm {
+    left: 20px;
+    right: 120px;
     bottom: auto;
     top: 50%;
     translate: 0 -50%;

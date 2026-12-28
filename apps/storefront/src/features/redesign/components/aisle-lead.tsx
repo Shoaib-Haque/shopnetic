@@ -63,14 +63,25 @@ export async function AisleLeadPictures({ categorySlug }: { categorySlug: string
     limit: 8,
   });
   const pictures = (result?.hits ?? [])
-    .map((p) => p.primaryImageUrl)
-    .filter((url): url is string => Boolean(url))
+    .flatMap((p) =>
+      p.primaryImageUrl
+        ? [{ url: p.primaryImageUrl, isPhoto: p.primaryImageIsCutout === false }]
+        : [],
+    )
+    // Products on white first: they stand on the band's colour (SR-P2).
+    .sort((a, b) => Number(a.isPhoto) - Number(b.isPhoto))
     .slice(0, 3);
   if (pictures.length === 0) return null;
   return (
     <div className="stack" aria-hidden="true">
-      {pictures.map((src) => (
-        <AisleSafeImage key={src} src={src} alt="" loading="eager" />
+      {pictures.map(({ url, isPhoto }) => (
+        <AisleSafeImage
+          key={url}
+          src={url}
+          alt=""
+          loading="eager"
+          {...(isPhoto ? { className: 'photo' } : {})}
+        />
       ))}
     </div>
   );

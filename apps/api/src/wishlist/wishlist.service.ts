@@ -67,7 +67,7 @@ export class WishlistService {
           status: 'active',
         },
         orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
-        select: { ownerId: true, fileKey: true },
+        select: { ownerId: true, fileKey: true, isCutout: true },
       }),
       this.prisma.variant.findMany({
         where: { productId: { in: productIds }, deletedAt: null, status: 'active' },
@@ -85,10 +85,13 @@ export class WishlistService {
     };
 
     const productMap = new Map(products.map((p) => [p.id, p]));
-    const imageMap = new Map<string, string>();
+    const imageMap = new Map<string, { url: string; isCutout: boolean | null }>();
     for (const m of media) {
       if (!imageMap.has(m.ownerId)) {
-        imageMap.set(m.ownerId, resolveMediaUrl(m.fileKey, this.storageBase));
+        imageMap.set(m.ownerId, {
+          url: resolveMediaUrl(m.fileKey, this.storageBase),
+          isCutout: m.isCutout,
+        });
       }
     }
 
@@ -101,13 +104,15 @@ export class WishlistService {
           productId: row.productId,
           slug: p && !p.deletedAt ? p.slug : null,
           title: titleObj['en'] ?? Object.values(titleObj)[0] ?? 'Unavailable product',
-          imageUrl: p ? (imageMap.get(p.id) ?? null) : null,
+          imageUrl: p ? (imageMap.get(p.id)?.url ?? null) : null,
           priceMinor: null,
           priceFrom: false,
           currency: p?.currency ?? 'USD',
           inStock: false,
           removed: true,
           categoryPath: p ? pathOf(p) : [],
+          departmentName: departments.get(row.productId)?.name ?? null,
+          imageIsCutout: imageMap.get(row.productId)?.isCutout ?? null,
           createdAt: row.createdAt.toISOString(),
         };
       }
@@ -119,13 +124,15 @@ export class WishlistService {
         productId: p.id,
         slug: p.slug,
         title: titleObj['en'] ?? Object.values(titleObj)[0] ?? p.slug,
-        imageUrl: imageMap.get(p.id) ?? null,
+        imageUrl: imageMap.get(p.id)?.url ?? null,
         priceMinor: price?.priceMinor ?? null,
         priceFrom: price?.priceFrom ?? false,
         currency: price?.currency ?? p.currency ?? 'USD',
         inStock: price?.inStock ?? false,
         removed: false,
         categoryPath: pathOf(p),
+        departmentName: departments.get(p.id)?.name ?? null,
+        imageIsCutout: imageMap.get(p.id)?.isCutout ?? null,
         createdAt: row.createdAt.toISOString(),
       };
     });

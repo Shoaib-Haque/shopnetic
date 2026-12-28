@@ -91,6 +91,30 @@ describe('AisleProductTile (plan/54 SR-T3, SR-T4, SR-T20, SR-P19)', () => {
     expect(container.querySelector('article')?.className).toContain('a-style');
   });
 
+  it('writes the real department name and shows a photo with a background edge to edge', () => {
+    const { container, rerender } = render(
+      <AisleProductTile
+        locale="en"
+        product={{
+          ...baseProduct,
+          primaryImageIsCutout: false,
+          department: { slug: 'fashion', name: { en: 'Fashion' }, colorToken: 'style' },
+        }}
+      />,
+    );
+    expect(screen.queryByText('Fashion')).not.toBeNull();
+    expect(container.querySelector('.aisle-tile.photo-style')).not.toBeNull();
+
+    // Not looked at yet: the product stays on the colour, with the colour's own label.
+    rerender(
+      <NextIntlClientProvider locale="en" messages={catalogMessages}>
+        <AisleProductTile locale="en" product={baseProduct} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByText('Style')).not.toBeNull();
+    expect(container.querySelector('.photo-style')).toBeNull();
+  });
+
   it('applies ticket-edge styling and badge for digital products', () => {
     const { container } = render(
       <AisleProductTile

@@ -90,6 +90,8 @@ export const storefrontMediaAssetSchema = z.object({
   /** Responsive renditions; URLs inside are already absolute. */
   variants: mediaVariantsSchema.nullable().default(null),
   blurhash: z.string().nullable().default(null),
+  /** plan/54 SR-P2: false for a photo with its own background. */
+  isCutout: z.boolean().nullable().optional(),
   altI18n: localizedTextSchema.nullable().default(null),
   width: z.number().int().nullable().default(null),
   height: z.number().int().nullable().default(null),

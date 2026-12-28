@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { localizedTextSchema } from './catalog.js';
 
 /** plan/54 SR-T12 / SR4: server-backed buyer wishlist contracts. */
 export const wishlistAddSchema = z.object({
@@ -34,6 +35,10 @@ export const wishlistItemDtoSchema = z.object({
   inStock: z.boolean(),
   removed: z.boolean().default(false),
   categoryPath: z.array(z.string()),
+  /** Name of the top-level department, written on the tile (plan/54 SR-P4). */
+  departmentName: localizedTextSchema.nullable().optional(),
+  /** plan/54 SR-P2: false for a photo with its own background. */
+  imageIsCutout: z.boolean().nullable().optional(),
   createdAt: z.string(),
 });
 export type WishlistItemDto = z.infer<typeof wishlistItemDtoSchema>;

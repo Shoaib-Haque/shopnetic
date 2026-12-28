@@ -12,6 +12,7 @@ import {
   buildMediaVariantsRecord,
   generateBlurhash,
 } from './image-variant-generator.js';
+import { detectCutout } from './image-background.js';
 
 const log = createLogger({ service: 'image-variants' });
 
@@ -127,14 +128,20 @@ export interface ImageVariantPrisma {
   mediaAsset: {
     findUnique?: (args: {
       where: { id: string };
-      select: { id?: boolean; fileKey?: boolean; status?: boolean; updatedAt?: boolean };
-    }) => Promise<{ id?: string; fileKey?: string; status?: string; updatedAt?: Date } | null>;
+      select: { updatedAt: true; ownerType: true; ownerId: true; isCutout: true };
+    }) => Promise<{
+      updatedAt?: Date;
+      ownerType?: string;
+      ownerId?: string;
+      isCutout?: boolean | null;
+    } | null>;
     update: (args: {
       where: { id: string };
       data: {
         variants?: MediaVariants;
         posterVariants?: MediaVariants;
         blurhash?: string | null;
+        isCutout?: boolean;
         updatedAt?: Date;
       };
     }) => Promise<unknown>;
@@ -145,6 +152,8 @@ export function processImageVariantJob(
   storage: ImageVariantStorageDriver,
   prisma: ImageVariantPrisma,
   publicBaseUrl?: string,
+  /** Puts a product back in the search queue, whose tiles need `isCutout` (plan/54 SR-P2). */
+  refreshSearch?: (productId: string) => Promise<unknown>,
 ) {
   return async (
     job: Job<ImageVariantJob>,
@@ -164,12 +173,14 @@ export function processImageVariantJob(
     }
 
     const blurhash = await generateBlurhash(sourceBuffer);
+    // A video poster is never a product tile's picture.
+    const isCutout = isPoster ? null : await detectCutout(sourceBuffer);
     const variantsRecord = buildMediaVariantsRecord(variants, publicBaseUrl);
     const existing =
       typeof prisma.mediaAsset.findUnique === 'function'
         ? await prisma.mediaAsset.findUnique({
             where: { id: mediaAssetId },
-            select: { updatedAt: true },
+            select: { updatedAt: true, ownerType: true, ownerId: true, isCutout: true },
           })
         : null;
 
@@ -178,9 +189,23 @@ export function processImageVariantJob(
       data: {
         ...(isPoster ? { posterVariants: variantsRecord } : { variants: variantsRecord }),
         ...(blurhash ? { blurhash } : {}),
+        ...(isCutout !== null ? { isCutout } : {}),
         ...(existing?.updatedAt ? { updatedAt: existing.updatedAt } : {}),
       },
     });
+
+    if (
+      refreshSearch &&
+      isCutout !== null &&
+      existing?.ownerType === 'product' &&
+      existing.ownerId &&
+      existing.isCutout !== isCutout
+    ) {
+      // The picture itself is done; a missed refresh is no reason to make it again.
+      await refreshSearch(existing.ownerId).catch((err: unknown) =>
+        log.warn({ mediaAssetId, err }, 'search refresh after picture check failed'),
+      );
+    }
 
     log.info(
       { jobId: job.id, mediaAssetId, isPoster: Boolean(isPoster), variantCount: variants.length },

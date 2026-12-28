@@ -66,7 +66,7 @@ describe('processImageVariantJob', () => {
 
     expect(prisma.mediaAsset.findUnique).toHaveBeenCalledWith({
       where: { id: 'asset_test_1' },
-      select: { updatedAt: true },
+      select: { updatedAt: true, ownerType: true, ownerId: true, isCutout: true },
     });
     expect(prisma.mediaAsset.update).toHaveBeenCalledWith({
       where: { id: 'asset_test_1' },
@@ -197,4 +197,31 @@ describe('processImageVariantJob', () => {
     expect(updatedPayload).toHaveProperty('blurhash');
     expect(updatedPayload).not.toHaveProperty('variants');
   });
+
+  it('refreshes the product in search once its picture was judged, and survives a failure', async () => {
+    const photo = await sharp({
+      create: { width: 400, height: 400, channels: 3, background: { r: 120, g: 130, b: 140 } },
+    })
+      .jpeg()
+      .toBuffer();
+    const storage: ImageVariantStorageDriver = {
+      readBuffer: vi.fn().mockResolvedValue(photo),
+      saveFile: vi.fn().mockResolvedValue(true),
+    };
+    const row = { ownerType: 'product', ownerId: 'prod_1', isCutout: null as boolean | null };
+    const update = vi.fn().mockResolvedValue({});
+    const prisma = { mediaAsset: { findUnique: vi.fn(async () => row), update } };
+    const refresh = vi.fn().mockRejectedValue(new Error('queue down'));
+    const run = processImageVariantJob(storage, prisma, undefined, refresh);
+    const job = fakeJob({ mediaAssetId: 'a1', fileKey: 'product/p/x.jpg' });
+
+    expect(await run(job)).toEqual({ status: 'generated' });
+    expect(update.mock.calls[0]?.[0].data.isCutout).toBe(false);
+    expect(refresh).toHaveBeenCalledWith('prod_1');
+
+    // Judged the same before: nothing changes for search.
+    row.isCutout = false;
+    await run(job);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  }, 15000);
 });

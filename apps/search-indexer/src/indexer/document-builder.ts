@@ -9,6 +9,9 @@ import {
   type SearchDocument,
   type SearchSellerOffer,
   hasSellerRating,
+  aisleColorTokenSchema,
+  localizedTextSchema,
+  type ProductDepartment,
 } from '@shopnetic/contracts';
 
 interface BuildDocumentOptions {
@@ -240,9 +243,12 @@ export async function buildSearchDocumentForVariant(
   // Category Path & root department colour token resolution (plan/54 SR-T3)
   let categoryPathSegments: string[] = [product.category.slug];
   let categoryColorToken: string | null = product.category.colorToken ?? null;
+  let department: ProductDepartment | null = null;
   try {
-    const catRows = await prisma.$queryRawUnsafe<{ slug: string; color_token: string | null }[]>(
-      `SELECT c.slug, c.color_token
+    const catRows = await prisma.$queryRawUnsafe<
+      { slug: string; color_token: string | null; name_i18n: unknown }[]
+    >(
+      `SELECT c.slug, c.color_token, c.name_i18n
        FROM catalog.category c, catalog.category target
        WHERE target.id = $1::uuid
          AND target.path IS NOT NULL
@@ -254,6 +260,7 @@ export async function buildSearchDocumentForVariant(
     if (catRows.length > 0) {
       categoryPathSegments = catRows.map((r) => r.slug);
       categoryColorToken = catRows.find((r) => r.color_token)?.color_token ?? categoryColorToken;
+      department = departmentOf(catRows[0]);
     }
   } catch {
     // Fallback if ltree is not initialized or query fails
@@ -304,10 +311,12 @@ export async function buildSearchDocumentForVariant(
       max: maxPrice,
     },
     primaryImageUrl,
+    primaryImageIsCutout: media?.isCutout ?? null,
     secondaryImageUrl,
     swatchHexes,
     variantCount,
     categoryColorToken,
+    department,
     sellerCount: buybox?.sellerCount ?? offers.length,
     buyBoxWinnerOfferId: buybox?.winningOfferId ?? null,
     buyBoxPriceMinor: buybox?.winningPriceMinor != null ? Number(buybox.winningPriceMinor) : null,
@@ -336,6 +345,19 @@ export async function buildSearchDocumentForVariant(
     isActive: true,
     createdAt: variant.createdAt.getTime(),
     updatedAt: variant.updatedAt.getTime(),
+  };
+}
+
+/** The top-level category as a department; without a usable name there is none. */
+function departmentOf(
+  root: { slug: string; color_token: string | null; name_i18n: unknown } | undefined,
+): ProductDepartment | null {
+  const name = localizedTextSchema.safeParse(root?.name_i18n);
+  if (!root || !name.success) return null;
+  return {
+    slug: root.slug,
+    name: name.data,
+    colorToken: aisleColorTokenSchema.safeParse(root.color_token).data ?? null,
   };
 }
 

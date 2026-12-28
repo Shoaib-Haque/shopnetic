@@ -6,7 +6,7 @@ import type {
 import { slotHref } from '@/features/slots/slot-picture';
 import { localized } from '@/lib/localized';
 import { resolveAisleColor, type AisleColorToken } from './aisle-palette';
-import type { AisleHallPanel } from './components/aisle-hall';
+import type { AisleHallPanel, AisleHallPicture } from './components/aisle-hall';
 
 /** Five big panels on home (plan/54 SR-D10). */
 export const HOME_PANEL_COUNT = 5;
@@ -36,12 +36,17 @@ interface HomePanelInput {
   slots: Pick<PublicHomeSlotsResponse, 'hero' | 'aisles'> | null;
   /** Products for the standard panels. */
   products: readonly SearchDocument[];
-  /** Slugs of the departments that exist. */
-  departmentSlugs: ReadonlySet<string>;
+  /** Names of the departments that exist, by slug. */
+  departmentNames: ReadonlyMap<string, string>;
   texts: HomePanelTexts;
 }
 
 type PanelPictures = Pick<AisleHallPanel, 'heroProduct' | 'secondaryImages'>;
+
+const isPhoto = (p: SearchDocument): boolean => p.primaryImageIsCutout === false;
+
+const pictureOf = (p: SearchDocument): AisleHallPicture | null =>
+  p.primaryImageUrl ? { url: p.primaryImageUrl, isPhoto: isPhoto(p) } : null;
 
 function picturesOf(products: readonly SearchDocument[]): PanelPictures {
   const [main, ...small] = products;
@@ -52,10 +57,10 @@ function picturesOf(products: readonly SearchDocument[]): PanelPictures {
           title: main.title,
           priceMinor: main.buyBoxPriceMinor ?? main.priceRangeMinor.min,
           currency: main.buyBoxCurrency || 'USD',
-          imageUrl: main.primaryImageUrl,
+          picture: pictureOf(main),
         }
       : null,
-    secondaryImages: small.flatMap((p) => p.primaryImageUrl ?? []),
+    secondaryImages: small.flatMap((p) => pictureOf(p) ?? []),
   };
 }
 
@@ -76,29 +81,36 @@ function staffPanel(aisle: PublicSlotAisle, { locale, texts }: HomePanelInput): 
 }
 
 /**
- * Up to three products per colour, none shown twice. Every panel gets its own department first; only
- * then do panels without products take what is left.
+ * Up to three products per panel, none shown twice. A panel only shows its own department; one whose
+ * department does not exist leads to all products, so it takes its colour's or what is left.
  */
 function pickPerToken(
   products: readonly SearchDocument[],
-  tokens: readonly AisleColorToken[],
+  panels: readonly { token: AisleColorToken; slug: string }[],
+  departmentNames: ReadonlyMap<string, string>,
   usedIds: Set<string>,
 ): Map<AisleColorToken, SearchDocument[]> {
   const take = (fits: (p: SearchDocument) => boolean): SearchDocument[] => {
     const picks = products
       .filter((p) => p.primaryImageUrl && !usedIds.has(p.productId) && fits(p))
+      // Products on white first: they stand on the panel's colour (SR-P2).
+      .sort((a, b) => Number(isPhoto(a)) - Number(isPhoto(b)))
       .slice(0, 3);
     for (const p of picks) usedIds.add(p.productId);
     return picks;
   };
   const picked = new Map(
-    tokens.map((token) => [
+    panels.map(({ token, slug }) => [
       token,
-      take((p) => resolveAisleColor({ categoryPath: p.categoryPath }) === token),
+      take((p) =>
+        departmentNames.has(slug)
+          ? p.categoryPath[0] === slug
+          : resolveAisleColor({ categoryPath: p.categoryPath }) === token,
+      ),
     ]),
   );
-  for (const token of tokens) {
-    if (picked.get(token)?.length === 0)
+  for (const { token, slug } of panels) {
+    if (!departmentNames.has(slug) && picked.get(token)?.length === 0)
       picked.set(
         token,
         take(() => true),
@@ -112,7 +124,7 @@ function pickPerToken(
  * among them. The first live hero banner takes over the first panel (SR-D8, SR-P11).
  */
 export function buildHomePanels(input: HomePanelInput): AisleHallPanel[] {
-  const { locale, slots, products, departmentSlugs, texts } = input;
+  const { locale, slots, products, departmentNames, texts } = input;
   const staff = (slots?.aisles ?? []).slice(0, HOME_PANEL_COUNT);
   const taken = new Set(staff.map((a) => a.department.slug));
   const usedIds = new Set(staff.flatMap((a) => a.products.map((p) => p.productId)));
@@ -121,20 +133,16 @@ export function buildHomePanels(input: HomePanelInput): AisleHallPanel[] {
     0,
     HOME_PANEL_COUNT - staff.length,
   );
-  const picks = pickPerToken(
-    products,
-    free.map((p) => p.token),
-    usedIds,
-  );
+  const picks = pickPerToken(products, free, departmentNames, usedIds);
   const standard = free.map(({ token, slug }): AisleHallPanel => {
-    const label = texts.label(token);
+    const label = departmentNames.get(slug) ?? texts.label(token);
     return {
       key: slug,
       token,
       name: label,
       headline: texts.headline(token),
       tagline: texts.tagline(token),
-      href: departmentSlugs.has(slug) ? `/${locale}/c/${slug}` : `/${locale}/search`,
+      href: departmentNames.has(slug) ? `/${locale}/c/${slug}` : `/${locale}/search`,
       ctaLabel: texts.shopDepartment(label.toLowerCase()),
       ...picturesOf(picks.get(token) ?? []),
     };

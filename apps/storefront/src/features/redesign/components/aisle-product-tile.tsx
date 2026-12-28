@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { SearchDocument } from '@shopnetic/contracts';
 import { DUMMY_MEDIA_PLACEHOLDER, cn } from '@shopnetic/ui';
+import { localized } from '@/lib/localized';
 import { aisleClassName, resolveAisleColor, type AisleColorToken } from '../aisle-palette';
 import { AislePrice } from './aisle-price';
 import { AisleQuickAdd } from './aisle-quick-add';
@@ -16,8 +17,6 @@ export interface AisleTileProps {
   aisle?: AisleColorToken | undefined;
   /** Tile layout size in the edge-to-edge quilt grid. */
   span?: 'normal' | 'wide' | 'tall' | undefined;
-  /** Render the photo tile style (edge-to-edge photo top, text on colour below) per SR-P2. */
-  photoStyle?: boolean | undefined;
   /** LCP priority hint for above-the-fold images. */
   priority?: boolean | undefined;
   /** Optional secondary image URL for hover/swipe preview (SR-D14, SR-T20). */
@@ -40,7 +39,6 @@ export function AisleProductTile({
   locale,
   aisle,
   span = 'normal',
-  photoStyle = false,
   priority = false,
   altImageUrl = null,
   swatches,
@@ -59,7 +57,9 @@ export function AisleProductTile({
       colorToken: product.categoryColorToken ?? undefined,
       categoryPath: product.categoryPath,
     });
-  const deptLabel = tDepartment(token);
+  const deptLabel = localized(product.department?.name, locale, tDepartment(token));
+  // A photo with its own background fills the top of the tile (SR-P2); tinted, it looked like a box.
+  const photoStyle = Boolean(product.primaryImageUrl) && product.primaryImageIsCutout === false;
   const effectiveAltImage = altImageUrl ?? product.secondaryImageUrl ?? null;
   const effectiveSwatches =
     Array.isArray(swatches) && swatches.length > 0 ? swatches : product.swatchHexes;
@@ -135,6 +135,8 @@ export function AisleProductTile({
           priceMinor,
           currency,
           aisle: token,
+          departmentName: product.department?.name ?? null,
+          imageIsCutout: product.primaryImageIsCutout ?? null,
           inStock,
         }}
       />

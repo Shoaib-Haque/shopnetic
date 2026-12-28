@@ -742,15 +742,25 @@ describe('redesign document fields (REPORT N1)', () => {
       buybox: { findUnique: vi.fn().mockResolvedValue(null) },
       mediaAsset: {
         findMany: vi.fn().mockResolvedValue([
-          { id: 'm1', fileKey: 'products/tee-1.webp', tags: [] },
+          { id: 'm1', fileKey: 'products/tee-1.webp', isCutout: false, tags: [] },
           { id: 'm2', fileKey: 'products/tee-2.webp', tags: [] },
         ]),
       },
-      $queryRawUnsafe: vi.fn().mockResolvedValue([{ slug: 'fashion', color_token: 'style' }]),
+      $queryRawUnsafe: vi
+        .fn()
+        .mockResolvedValue([
+          { slug: 'fashion', color_token: 'style', name_i18n: { en: 'Fashion' } },
+        ]),
     } as object as PrismaClient;
 
     const doc = await buildSearchDocumentForVariant(mockPrisma, 'v1', {
       storagePublicBaseUrl: 'https://cdn.shopnetic.test/uploads',
+    });
+    expect(doc?.primaryImageIsCutout).toBe(false);
+    expect(doc?.department).toEqual({
+      slug: 'fashion',
+      name: { en: 'Fashion' },
+      colorToken: 'style',
     });
     expect(doc?.primaryImageUrl).toBe('https://cdn.shopnetic.test/uploads/products/tee-1.webp');
     expect(doc?.secondaryImageUrl).toBe('https://cdn.shopnetic.test/uploads/products/tee-2.webp');

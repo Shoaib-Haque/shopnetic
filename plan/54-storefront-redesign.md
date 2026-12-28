@@ -400,6 +400,10 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A28 | Product page as a visitor with a ZIP code, without one, and signed in with an address | Rows for delivery, seller, condition, returns and payment next to the buy button; the day follows the ZIP or the address; without either, a link to sign in |
 | A29 | Browser tab, phone home screen, and a shared link of home, a department, a product, a shop without a logo | The bag icon; the preview shows the page's picture, or the shop's own when it has none |
 | A30 | Admin Slots > Home panels: add a department with a chosen product and one with best sellers, change the order; then home at 390 and 1366 | Staff panels first in that order with headline, colour, link and three pictures; standard departments fill up to five; a second panel for the same department is refused and names the first |
+| A31 | Tall tile with a price of $1,199.00 or more, 1440 px wide | Price and plus button never overlap; title ends after two lines |
+| A32 | "Instant download" product on a 390 px phone | The label does not run under the heart |
+| A33 | Product photo with its own background, also inside a white frame | Photo fills the top of the tile in its real colours; on the product page it is a card with round corners |
+| A34 | Home panels and tiles | The department's real name, and only products of that department on its panel |
 
 ### Group B: Buying
 
@@ -567,3 +571,9 @@ Left to build: SR-T10 (campaign panel with its own colour and picture), SRS (siz
 - 2026-12-25 — SR-T11 built: staff fill the five home panels in Slots > Home panels; `aisles` in
   `GET /slots/home`. A panel without products no longer takes those of another department first, and a broken
   picture on a panel shows the placeholder. Tests A30 and E13 added. Review check open.
+- 2026-12-28 — Review check of the redesign pages, five points fixed: long price under the plus button and
+  a cut third title line on the tall tile; the label under the heart on phones; photos with their own
+  background now use the photo tile (SR-P2); real department names on tiles, panels and the product page
+  (SR-P4); a home panel only shows products of its own department. The media worker fills
+  `media_asset.is_cutout`; older pictures need `pnpm --filter @shopnetic/workers media:backfill-cutout`,
+  then a search reindex. Tests A31 to A34 added.

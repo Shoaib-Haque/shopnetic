@@ -345,10 +345,20 @@ function main(): void {
     log.warn({ jobId: job?.id, err: err.message }, 'media validation job failed'),
   );
 
+  const searchIndexQueue = new Queue<SearchIndexJob>(QueueName.SEARCH_INDEX, {
+    connection,
+  });
+
   const imageVariantStorage = createImageVariantStorage(env);
   const imageVariantWorker = new Worker(
     QueueName.IMAGE_VARIANTS,
-    processImageVariantJob(imageVariantStorage, prisma, env.STORAGE_PUBLIC_BASE_URL),
+    processImageVariantJob(imageVariantStorage, prisma, env.STORAGE_PUBLIC_BASE_URL, (productId) =>
+      searchIndexQueue.add(
+        'upsert',
+        { action: 'upsert', productId, sourceEvent: 'media.checked' },
+        { attempts: 3, backoff: { type: 'exponential', delay: 2000 }, removeOnComplete: true },
+      ),
+    ),
     {
       connection,
       concurrency: 5,
@@ -416,10 +426,6 @@ function main(): void {
   );
 
   const domainEventsQueue = new Queue<DomainEventJob>(QueueName.DOMAIN_EVENTS, {
-    connection,
-  });
-
-  const searchIndexQueue = new Queue<SearchIndexJob>(QueueName.SEARCH_INDEX, {
     connection,
   });
 

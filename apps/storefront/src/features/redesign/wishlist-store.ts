@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import {
   WISHLIST_MAX_ITEMS,
+  localizedTextSchema,
   wishlistEnvelopeSchema,
   wishlistMergeEnvelopeSchema,
 } from '@shopnetic/contracts';
@@ -28,6 +29,8 @@ const entrySchema = z.object({
   priceFrom: z.boolean().default(false),
   currency: z.string(),
   aisle: z.string(),
+  departmentName: localizedTextSchema.nullable().optional(),
+  imageIsCutout: z.boolean().nullable().optional(),
   inStock: z.boolean(),
   removed: z.boolean().default(false),
   addedAt: z.string(),
@@ -145,6 +148,8 @@ async function runSync(id: string): Promise<void> {
         priceFrom: it.priceFrom,
         currency: it.currency,
         aisle: resolveAisleColor({ categoryPath: it.categoryPath }),
+        departmentName: it.departmentName ?? null,
+        imageIsCutout: it.imageIsCutout ?? null,
         inStock: it.inStock,
         removed: it.removed,
         addedAt: it.createdAt,

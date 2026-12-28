@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { AlertCircle, Heart, Trash2, WifiOff } from 'lucide-react';
-import { DUMMY_MEDIA_PLACEHOLDER, notify } from '@shopnetic/ui';
+import { DUMMY_MEDIA_PLACEHOLDER, cn, notify } from '@shopnetic/ui';
+import { localized } from '@/lib/localized';
 import { aisleClassName, resolveAisleColor } from '../aisle-palette';
 import {
   clearWishlist,
@@ -113,7 +114,12 @@ export function AisleWishlistView({ locale }: AisleWishlistViewProps) {
           return (
             <article
               key={item.productId}
-              className={`aisle-tile ${aisleClassName(token)} ${isRemoved ? 'opacity-75' : ''}`}
+              className={cn(
+                'aisle-tile',
+                aisleClassName(token),
+                item.imageUrl && item.imageIsCutout === false && 'photo-style',
+                isRemoved && 'opacity-75',
+              )}
             >
               {isRemoved ? (
                 <span className="aisle-off">{t('removed')}</span>
@@ -138,7 +144,7 @@ export function AisleWishlistView({ locale }: AisleWishlistViewProps) {
               </div>
               <div className="aisle-tile-body flex flex-1 flex-col">
                 <span className="mb-1 text-[0.75rem] font-semibold uppercase tracking-[0.04em] opacity-85">
-                  {tDepartment(token)}
+                  {localized(item.departmentName, locale, tDepartment(token))}
                 </span>
                 <h2 className="aisle-tile-tt">
                   {item.slug && !isRemoved ? (

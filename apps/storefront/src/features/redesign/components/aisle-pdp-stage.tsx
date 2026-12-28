@@ -129,6 +129,7 @@ function Stage({
               onError={() => current && markFailed(current.id)}
               className={cn(
                 'aisle-hero-img max-h-[68%] max-w-[76%] object-contain transition-transform duration-200 ease-out',
+                current?.isCutout === false && !broken && 'photo',
                 broken && 'opacity-40',
               )}
               style={zoom ? { transformOrigin: zoom, transform: 'scale(1.6)' } : undefined}

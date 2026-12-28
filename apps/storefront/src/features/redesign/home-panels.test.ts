@@ -47,7 +47,11 @@ const build = (value: object | null, products: SearchDocument[] = []) =>
     locale: 'en',
     slots: value && slots(value),
     products,
-    departmentSlugs: new Set(['home-kitchen', 'electronics', 'fashion']),
+    departmentNames: new Map([
+      ['home-kitchen', 'Home & Kitchen'],
+      ['electronics', 'Electronics'],
+      ['fashion', 'Fashion'],
+    ]),
     texts,
   });
 
@@ -74,8 +78,8 @@ describe('home panels (plan/54 SR-T11)', () => {
     expect(panels.map((p) => p.name)).toEqual([
       'Fashion',
       'Toys',
-      'Label kitchen',
-      'Label tech',
+      'Home & Kitchen',
+      'Electronics',
       'Label home',
     ]);
     expect(panels[0]).toMatchObject({
@@ -85,7 +89,7 @@ describe('home panels (plan/54 SR-T11)', () => {
       href: '/en/c/fashion',
       ctaLabel: 'Shop fashion',
       heroProduct: { slug: 'p10', priceMinor: 1010 },
-      secondaryImages: ['http://media.test/11.jpg'],
+      secondaryImages: [{ url: 'http://media.test/11.jpg', isPhoto: false }],
     });
     // A department of the shop's own: its colour, and no made-up tagline.
     expect(panels[1]).toMatchObject({ token: 'sport', headline: 'Staff headline 2' });
@@ -99,6 +103,23 @@ describe('home panels (plan/54 SR-T11)', () => {
       doc(50, 'electronics'),
     ]);
     expect(panels.find((p) => p.token === 'tech')?.heroProduct?.slug).toBe('p50');
+  });
+
+  it('never shows another department on a panel of a real one', () => {
+    const panels = build(null, [doc(70, 'fashion'), doc(71, 'fashion'), doc(72, 'home-goods')]);
+    const slugOf = (token: string) => panels.find((p) => p.token === token)?.heroProduct?.slug;
+    expect(slugOf('tech')).toBeUndefined();
+    expect(slugOf('style')).toBe('p70');
+    // No such department here: its panel leads to all products and may show any.
+    expect(slugOf('home')).toBe('p72');
+  });
+
+  it('takes products on white before photos with a background', () => {
+    const photo = { ...doc(60, 'electronics'), primaryImageIsCutout: false };
+    const panels = build(null, [photo, doc(61, 'electronics')]);
+    const tech = panels.find((p) => p.token === 'tech');
+    expect(tech?.heroProduct?.slug).toBe('p61');
+    expect(tech?.secondaryImages).toEqual([{ url: 'http://media.test/60.jpg', isPhoto: true }]);
   });
 
   it('never shows more than five', () => {

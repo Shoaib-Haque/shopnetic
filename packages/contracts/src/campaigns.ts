@@ -400,6 +400,8 @@ export const publicCampaignProductSchema = z.object({
   brandName: z.string().nullable().default(null),
   brandSlug: z.string().nullable().default(null),
   primaryImageUrl: z.string().nullable().default(null),
+  /** plan/54 SR-P2: false for a photo with its own background. */
+  primaryImageIsCutout: z.boolean().nullable().optional(),
   /** Top-level department, for its colour. */
   department: productDepartmentSchema.nullable().optional(),
   priceMinor: z.number().int().nonnegative(),

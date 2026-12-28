@@ -8,6 +8,12 @@ import { aisleClassName, type AisleColorToken } from '../aisle-palette';
 import { AislePrice } from './aisle-price';
 import { AisleSafeImage } from './aisle-safe-image';
 
+export interface AisleHallPicture {
+  url: string;
+  /** A photo with its own background (plan/54 SR-P2). */
+  isPhoto: boolean;
+}
+
 export interface AisleHallPanel {
   key: string;
   token: AisleColorToken;
@@ -22,9 +28,9 @@ export interface AisleHallPanel {
     title: string;
     priceMinor: number;
     currency: string;
-    imageUrl: string | null;
+    picture: AisleHallPicture | null;
   } | null;
-  secondaryImages: string[];
+  secondaryImages: AisleHallPicture[];
 }
 
 interface AisleHallProps {
@@ -89,16 +95,16 @@ export function AisleHall({ panels, locale }: AisleHallProps) {
               onClick={() => setOpenIndex(idx)}
             />
 
-            {[panel.heroProduct?.imageUrl, ...panel.secondaryImages.slice(0, 2)].map((src, n) =>
-              src ? (
+            {[panel.heroProduct?.picture, ...panel.secondaryImages.slice(0, 2)].map((pic, n) =>
+              pic ? (
                 <AisleSafeImage
-                  key={src}
-                  src={src}
+                  key={pic.url}
+                  src={pic.url}
                   alt=""
                   ariaHidden
                   loading={idx === 0 && n === 0 ? 'eager' : 'lazy'}
                   fetchPriority={n > 0 ? 'auto' : idx === 0 ? 'high' : 'low'}
-                  className={`pic p${n + 1}`}
+                  className={cn('pic', `p${n + 1}`, pic.isPhoto && 'photo')}
                 />
               ) : null,
             )}

@@ -346,7 +346,7 @@ export class SearchService {
       filter: `categoryPath = ${quoteFilterValue(slug)}`,
       // A few hits so a product without a photo doesn't force a monogram.
       hitsPerPage: 6,
-      attributesToRetrieve: ['primaryImageUrl'],
+      attributesToRetrieve: ['primaryImageUrl', 'primaryImageIsCutout'],
     }));
 
     try {
@@ -354,10 +354,15 @@ export class SearchService {
       results.forEach((res, idx) => {
         const slug = subSlugs[idx];
         if (slug === undefined) return;
-        const url = res.hits
-          .map((h) => h['primaryImageUrl'])
-          .find((u): u is string => typeof u === 'string' && u.length > 0);
-        result.set(slug, url ?? null);
+        const withPicture = res.hits.flatMap((h) => {
+          const url = h['primaryImageUrl'];
+          return typeof url === 'string' && url.length > 0
+            ? [{ url, isPhoto: h['primaryImageIsCutout'] === false }]
+            : [];
+        });
+        // A product on white looks better on the department colour than a whole photo.
+        const best = withPicture.find((p) => !p.isPhoto) ?? withPicture[0];
+        result.set(slug, best?.url ?? null);
       });
     } catch (err) {
       log.warn({ err }, 'getDepartmentTileImages: search unavailable, tiles will use Monograms');

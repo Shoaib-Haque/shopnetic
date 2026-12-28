@@ -332,6 +332,7 @@ export class StorefrontService {
         posterUrl: m.posterKey ? this.resolveMediaUrl(m.posterKey) : null,
         variants: variants.success ? resolveMediaVariantsUrls(variants.data, base) : null,
         blurhash: m.blurhash,
+        isCutout: m.isCutout,
         altI18n: (m.altI18n as LocalizedText | null) ?? null,
         width: m.width,
         height: m.height,

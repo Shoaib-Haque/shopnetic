@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { localizedTextSchema } from './catalog.js';
 import { productKindSchema } from './digital.js';
+import { productDepartmentSchema } from './product-department.js';
 
 export const searchSortBySchema = z.enum([
   'relevance',
@@ -57,6 +58,11 @@ export const searchDocumentSchema = z.object({
     max: z.number().int().nonnegative(),
   }),
   primaryImageUrl: z.string().nullable().default(null),
+  /**
+   * plan/54 SR-P2: false for a photo with its own background, which tiles show edge to edge.
+   * Null or missing until the picture was looked at.
+   */
+  primaryImageIsCutout: z.boolean().nullable().optional(),
   /** plan/54 SR-T20: secondary photo URL loaded only on tile hover/swipe. */
   secondaryImageUrl: z.string().nullable().default(null),
   /** plan/54 SR-T20: deduplicated colour swatch hex values across variants (max 8). */
@@ -65,6 +71,8 @@ export const searchDocumentSchema = z.object({
   variantCount: z.number().int().nonnegative().default(1),
   /** plan/54 SR-T3: explicit root department colour token ('kitchen' | 'home' | 'tech' | 'sport' | 'style'). */
   categoryColorToken: z.string().nullable().default(null),
+  /** plan/54 SR-P4: the top-level department, for its written name on tiles. */
+  department: productDepartmentSchema.nullable().optional(),
   sellerCount: z.number().int().nonnegative().default(0),
   buyBoxWinnerOfferId: z.string().uuid().nullable().default(null),
   buyBoxPriceMinor: z.number().int().nonnegative().nullable().default(null),

@@ -387,17 +387,17 @@ export class StorefrontCampaignsService {
       include: { tags: { select: { optionValueId: true } } },
       orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
     });
-    const imageByProduct = new Map<string, string>();
+    const imageByProduct = new Map<string, { url: string; isCutout: boolean | null }>();
     const hasUntagged = new Set<string>();
     for (const m of mediaRows) {
       if (hasUntagged.has(m.ownerId)) continue;
       const url = this.bannerUrl(m.fileKey);
       if (!url) continue;
       if (m.tags.length === 0) {
-        imageByProduct.set(m.ownerId, url);
+        imageByProduct.set(m.ownerId, { url, isCutout: m.isCutout });
         hasUntagged.add(m.ownerId);
       } else if (!imageByProduct.has(m.ownerId)) {
-        imageByProduct.set(m.ownerId, url);
+        imageByProduct.set(m.ownerId, { url, isCutout: m.isCutout });
       }
     }
 
@@ -413,7 +413,8 @@ export class StorefrontCampaignsService {
       titleI18n: p.titleI18n,
       brandName: p.brandName,
       brandSlug: p.brandSlug,
-      primaryImageUrl: imageByProduct.get(p.productId) ?? null,
+      primaryImageUrl: imageByProduct.get(p.productId)?.url ?? null,
+      primaryImageIsCutout: imageByProduct.get(p.productId)?.isCutout ?? null,
       department: departments.get(p.productId) ?? null,
       priceMinor: Number(p.priceMinor),
       listPriceMinor: p.listPriceMinor !== null ? Number(p.listPriceMinor) : null,

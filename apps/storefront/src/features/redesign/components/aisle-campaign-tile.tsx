@@ -36,7 +36,13 @@ export function AisleCampaignTile({
       : null;
 
   return (
-    <article className={cn('aisle-tile h-full', aisleClassName(token))}>
+    <article
+      className={cn(
+        'aisle-tile h-full',
+        aisleClassName(token),
+        product.primaryImageUrl && product.primaryImageIsCutout === false && 'photo-style',
+      )}
+    >
       {!product.inStock ? (
         <span className="aisle-off">{t('outOfStock')}</span>
       ) : discountPct && !product.campaignSoldOut ? (
@@ -51,6 +57,8 @@ export function AisleCampaignTile({
           priceMinor: product.priceMinor,
           currency: product.currency,
           aisle: token,
+          departmentName: product.department?.name ?? null,
+          imageIsCutout: product.primaryImageIsCutout ?? null,
           inStock: product.inStock,
         }}
       />
