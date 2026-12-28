@@ -5,6 +5,9 @@ import { DUMMY_MEDIA_PLACEHOLDER } from '@shopnetic/ui';
 
 interface AisleSafeImageProps {
   src: string;
+  /** Small copies of `src`; `sizes` says how wide the picture is shown (SR-T29). */
+  srcSet?: string | null | undefined;
+  sizes?: string;
   alt: string;
   className?: string;
   loading?: 'eager' | 'lazy';
@@ -23,26 +26,33 @@ export function failedToLoad(img: HTMLImageElement | null): boolean {
  */
 export function AisleSafeImage({
   src,
+  srcSet,
+  sizes,
   alt,
   className,
   loading = 'lazy',
   fetchPriority = 'auto',
   ariaHidden,
 }: AisleSafeImageProps) {
+  const [failedCopies, setFailedCopies] = useState(false);
   const [failed, setFailed] = useState(false);
+  const copies = failed || failedCopies ? null : srcSet;
+  // A missing small copy is no reason to show no picture: the full file comes first.
+  const onFailed = (): void => (copies ? setFailedCopies(true) : setFailed(true));
 
   return (
     <img
       ref={(img) => {
-        if (!failed && failedToLoad(img)) setFailed(true);
+        if (!failed && failedToLoad(img)) onFailed();
       }}
+      {...(copies ? { srcSet: copies, sizes } : {})}
       src={failed ? DUMMY_MEDIA_PLACEHOLDER : src}
       alt={alt}
       aria-hidden={ariaHidden}
       loading={loading}
       fetchPriority={fetchPriority}
       decoding="async"
-      onError={() => setFailed(true)}
+      onError={onFailed}
       className={failed ? `${className ?? ''} opacity-40` : className}
     />
   );

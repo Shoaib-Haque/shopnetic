@@ -51,7 +51,9 @@ type PanelPictures = Pick<AisleHallPanel, 'heroProduct' | 'secondaryImages'>;
 const isPhoto = (p: SearchDocument): boolean => p.primaryImageIsCutout === false;
 
 const pictureOf = (p: SearchDocument): AisleHallPicture | null =>
-  p.primaryImageUrl ? { url: p.primaryImageUrl, isPhoto: isPhoto(p) } : null;
+  p.primaryImageUrl
+    ? { url: p.primaryImageUrl, isPhoto: isPhoto(p), srcSet: p.primaryImageSrcSet }
+    : null;
 
 function picturesOf(products: readonly SearchDocument[]): PanelPictures {
   const [main, ...small] = products;

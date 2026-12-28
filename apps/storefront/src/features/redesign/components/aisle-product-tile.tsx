@@ -5,6 +5,7 @@ import { DUMMY_MEDIA_PLACEHOLDER, cn } from '@shopnetic/ui';
 import { ProductMorph } from '@/features/catalog/view-transition/product-morph';
 import { localized } from '@/lib/localized';
 import { aisleClassName, resolveAisleColor, type AisleColorToken } from '../aisle-palette';
+import { tileImageSizes } from '../tile-image-sizes';
 import { AislePrice } from './aisle-price';
 import { AisleQuickAdd } from './aisle-quick-add';
 import { AisleSafeImage } from './aisle-safe-image';
@@ -66,6 +67,7 @@ export function AisleProductTile({
   // A photo with its own background fills the top of the tile (SR-P2); tinted, it looked like a box.
   const photoStyle = Boolean(product.primaryImageUrl) && product.primaryImageIsCutout === false;
   const effectiveAltImage = altImageUrl ?? product.secondaryImageUrl ?? null;
+  const sizes = tileImageSizes(span);
   const effectiveSwatches =
     Array.isArray(swatches) && swatches.length > 0 ? swatches : product.swatchHexes;
   const effectiveVariantCount = variantCount ?? product.variantCount;
@@ -172,6 +174,8 @@ export function AisleProductTile({
             <ProductMorph slug={product.slug} enabled={morph}>
               <AisleSafeImage
                 src={product.primaryImageUrl}
+                srcSet={product.primaryImageSrcSet}
+                sizes={sizes}
                 alt={product.title}
                 loading={priority ? 'eager' : 'lazy'}
                 fetchPriority={priority ? 'high' : 'auto'}
@@ -181,6 +185,8 @@ export function AisleProductTile({
             {effectiveAltImage ? (
               <AisleSafeImage
                 src={effectiveAltImage}
+                srcSet={altImageUrl ? null : product.secondaryImageSrcSet}
+                sizes={sizes}
                 alt=""
                 ariaHidden
                 loading="lazy"

@@ -4,6 +4,7 @@ import type { PublicCampaignProduct } from '@shopnetic/contracts';
 import { DUMMY_MEDIA_PLACEHOLDER, cn } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
 import { aisleClassName, resolveAisleColor } from '../aisle-palette';
+import { tileImageSizes } from '../tile-image-sizes';
 import { AislePrice } from './aisle-price';
 import { AisleSafeImage } from './aisle-safe-image';
 import { AisleTileKicker, AisleTileRating } from './aisle-tile-parts';
@@ -67,6 +68,8 @@ export function AisleCampaignTile({
         {product.primaryImageUrl ? (
           <AisleSafeImage
             src={product.primaryImageUrl}
+            srcSet={product.primaryImageSrcSet}
+            sizes={tileImageSizes()}
             alt={title}
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}

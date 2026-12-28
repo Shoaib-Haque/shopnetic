@@ -14,6 +14,7 @@ export interface AisleHallPicture {
   url: string;
   /** A photo with its own background (plan/54 SR-P2). */
   isPhoto: boolean;
+  srcSet?: string | null | undefined;
 }
 
 export interface AisleHallPanel {
@@ -121,6 +122,8 @@ export function AisleHall({ panels, locale }: AisleHallProps) {
                 <AisleSafeImage
                   key={pic.url}
                   src={pic.url}
+                  srcSet={pic.srcSet}
+                  sizes={n === 0 ? '(max-width: 767px) 60vw, 480px' : '220px'}
                   alt=""
                   ariaHidden
                   loading={idx === 0 && n === 0 ? 'eager' : 'lazy'}

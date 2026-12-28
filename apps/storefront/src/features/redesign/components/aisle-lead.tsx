@@ -65,7 +65,13 @@ export async function AisleLeadPictures({ categorySlug }: { categorySlug: string
   const pictures = (result?.hits ?? [])
     .flatMap((p) =>
       p.primaryImageUrl
-        ? [{ url: p.primaryImageUrl, isPhoto: p.primaryImageIsCutout === false }]
+        ? [
+            {
+              url: p.primaryImageUrl,
+              srcSet: p.primaryImageSrcSet,
+              isPhoto: p.primaryImageIsCutout === false,
+            },
+          ]
         : [],
     )
     // Products on white first: they stand on the band's colour (SR-P2).
@@ -74,12 +80,15 @@ export async function AisleLeadPictures({ categorySlug }: { categorySlug: string
   if (pictures.length === 0) return null;
   return (
     <div className="stack" aria-hidden="true">
-      {pictures.map(({ url, isPhoto }) => (
+      {pictures.map(({ url, srcSet, isPhoto }) => (
         <AisleSafeImage
           key={url}
           src={url}
+          srcSet={srcSet}
+          sizes="190px"
           alt=""
-          loading="eager"
+          // Lazy, because phones hide them: eager pictures load even when hidden, before the products.
+          loading="lazy"
           {...(isPhoto ? { className: 'photo' } : {})}
         />
       ))}

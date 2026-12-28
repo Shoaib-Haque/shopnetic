@@ -388,6 +388,11 @@ rows fading in.
   one Apple Pay or Google Pay approval cover several holds, partial capture, and a refund, with one
   shop and with three? Also needs HTTPS and a registered domain. Stripe test mode, no storefront code.
   Result and size of the work go to the owner.
+- **SR-T29 Small photos on tiles. Built 2026-12-28.** The search data and the campaign products carry
+  `primaryImageSrcSet` (search also `secondaryImageSrcSet`): the 320, 480 and 800 px WebP copies made at upload. Tiles,
+  home panels and the department header let the browser choose; a missing copy falls back to the full file, then to the
+  placeholder. Phones no longer download the department header's photos (hidden there) or the second photo (hover only).
+  Photos without copies, such as the demo photos, still load in full.
 - **SR-T28 Background removal (SR9). Built 2026-12-28**, checked on review the same day. Model: BiRefNet, full version (MIT), fetched
   once per server by `media:background-model` with a fixed checksum, not in git. The queue `image-background` (`31`)
   does one photo at a time in a separate program without any of our keys; it stops after a quiet minute. It starts
@@ -588,6 +593,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | E19 | Background removal: workers stopped, or too little memory | The original stays on sale, the state says it is waiting; done later by itself |
 | E20 | Background removal: a scene where the product cannot be found | "We could not remove the background cleanly", the original stays |
 | E21 | "Use this photo" while offline, on a server error, or after staff decided | Each has its own message, nothing changes |
+| E22 | A small copy of a tile photo is missing | The full photo shows; if that is missing too, the placeholder |
 
 ## 11. Next step
 
@@ -751,5 +757,9 @@ Batch SRL (L1 to L23 in section 7) is built and checked on review in Chrome.
 - 2026-12-28 — SR9 background removal built with the full version (SR-T28), off until the server has the model.
 - 2026-12-28 — SR9 checked on review: B13 to B17 and E19 to E21 pass (E20 by automated test and the trial only).
   Fixed after it: a wrong model path is named in the worker's log; the blurred stand-in of a photo no longer differs
-  between server and browser and is not shown behind a cutout. Open: search tiles load the full-size file, because the
-  search data has no small copies.
+  between server and browser and is not shown behind a cutout.
+- 2026-12-28 — SR-T29 small photos on tiles. Production build, phone size, slow 4G, 4x slower processor, 3 loads, main
+  content shown: Electronics 4.6 s before, 1.0 s with small copies; Fashion 2.9 s before, 1.0 s. Measured with small
+  copies made by a local stand-in, because the demo photos have none: with those the pages stay as slow as before.
+  C5 is met for departments with uploaded photos. A search document gets the field when it is next written, or with a
+  full reindex.

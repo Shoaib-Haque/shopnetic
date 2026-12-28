@@ -832,6 +832,12 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
 .aisle-tile .aisle-tile-im img.alt-img {
   opacity: 0;
 }
+/* Shown on hover only; not displayed, a lazy picture is not downloaded either. */
+@media (hover: none) {
+  .aisle-tile .aisle-tile-im img.alt-img {
+    display: none;
+  }
+}
 .aisle-tile:hover .aisle-tile-im img.main-img {
   transform: scale(1.08) rotate(-2deg);
 }
