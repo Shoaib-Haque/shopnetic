@@ -38,7 +38,7 @@ Saved in the repo, because `tmp/` is not in git and can be lost:
 
 - Open `plan/54-storefront-redesign/mockup/index.html` in Chrome.
 - Screenshots: `plan/54-storefront-redesign/mockup/screens/` (desktop 1440, mobile 390).
-- Working copy: `tmp/storefront-modern/`. If the two differ, the copy in `plan/` counts.
+- Working copy: `tmp/storefront/modern/`. If the two differ, the copy in `plan/` counts.
 
 | Page | What it shows |
 | --- | --- |
