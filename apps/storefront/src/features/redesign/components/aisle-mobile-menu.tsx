@@ -11,6 +11,7 @@ import {
   DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
+  Skeleton,
   Spinner,
 } from '@shopnetic/ui';
 import { displayNameOf, useSession } from '@/features/auth/session-store';
@@ -76,6 +77,12 @@ export function AisleMobileMenu({ locale, menu, flashHref, sellerAppUrl }: Aisle
               >
                 {tAccount('createAccount')}
               </Link>
+            </div>
+          ) : session.status === 'loading' ? (
+            // Keeps the place of the two buttons, so the list below does not jump (L19).
+            <div className="flex gap-2.5 px-5 pb-2" aria-hidden="true">
+              <Skeleton variant="shimmer" className="h-[52px] flex-1 rounded-full" />
+              <Skeleton variant="shimmer" className="h-[52px] flex-1 rounded-full" />
             </div>
           ) : null}
 

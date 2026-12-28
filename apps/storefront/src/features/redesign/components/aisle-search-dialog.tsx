@@ -1,15 +1,25 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  Suspense,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Clock, Search, X } from 'lucide-react';
-import { stepActiveIndex } from '@/features/catalog/search/combobox-model';
+import { DUMMY_MEDIA_PLACEHOLDER } from '@shopnetic/ui';
+import { splitHighlight, stepActiveIndex } from '@/features/catalog/search/combobox-model';
 import {
   addRecentSearch,
   clearRecentSearches,
   getRecentSearches,
+  removeRecentSearch,
 } from '@/features/catalog/search/recent-searches';
 import { useSuggest } from '@/features/catalog/search/use-suggest';
 import { aisleClassName, resolveAisleColor, type AisleColorToken } from '../aisle-palette';
@@ -30,6 +40,17 @@ function isTypingTarget(el: EventTarget | null): boolean {
   return (
     el instanceof HTMLElement &&
     (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+  );
+}
+
+/** The words of the search on screen, so the header still shows them (L13). */
+function CurrentQuery({ locale, fallback }: { locale: string; fallback: string }) {
+  const pathname = usePathname();
+  const q = useSearchParams().get('q')?.trim();
+  return q && pathname === `/${locale}/search` ? (
+    <span className="truncate font-semibold text-[var(--ink)]">{q}</span>
+  ) : (
+    <span className="truncate">{fallback}</span>
   );
 }
 
@@ -126,6 +147,14 @@ export function AisleSearchDialog({ locale, scopes }: AisleSearchDialogProps) {
     (items[next] ?? inputRef.current)?.focus();
   };
 
+  const removeRecent = (text: string) => {
+    setRecent(removeRecentSearch(text));
+    inputRef.current?.focus();
+  };
+
+  const optionCount =
+    data === null ? 0 : data.suggestions.length + data.categories.length + data.products.length;
+
   const chip =
     'inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold';
   const outline =
@@ -133,9 +162,34 @@ export function AisleSearchDialog({ locale, scopes }: AisleSearchDialogProps) {
 
   return (
     <>
-      <button type="button" onClick={openDialog} className="aisle-find" aria-label={t('open')}>
+      {/* Without JavaScript the button cannot open anything: a plain search form instead (L17). */}
+      <noscript>
+        <style>{'.aisle-find[type=button]{display:none}'}</style>
+        <form action={`/${locale}/search`} method="get" role="search" className="aisle-find">
+          <input
+            name="q"
+            maxLength={200}
+            aria-label={t('open')}
+            placeholder={t('placeholder')}
+            className="min-w-0 flex-1 bg-transparent text-[var(--ink)]"
+          />
+          <button type="submit" className="font-semibold text-[var(--ink)]">
+            {t('crumb')}
+          </button>
+        </form>
+      </noscript>
+      <button
+        type="button"
+        onClick={openDialog}
+        className="aisle-find"
+        aria-label={t('open')}
+        aria-haspopup="dialog"
+        aria-keyshortcuts="/ Control+K Meta+K"
+      >
         <Search className="size-5 shrink-0" aria-hidden="true" />
-        <span className="truncate">{t('placeholder')}</span>
+        <Suspense fallback={<span className="truncate">{t('placeholder')}</span>}>
+          <CurrentQuery locale={locale} fallback={t('placeholder')} />
+        </Suspense>
         <kbd aria-hidden="true">/</kbd>
       </button>
 
@@ -173,6 +227,21 @@ export function AisleSearchDialog({ locale, scopes }: AisleSearchDialogProps) {
               className="min-w-0 flex-1 border-0 bg-transparent py-4 text-[clamp(1.4rem,3vw,2.5rem)] font-bold tracking-tight text-[var(--ink)] outline-none placeholder:text-[var(--soft)] placeholder:opacity-75"
               style={{ fontStretch: '110%' }}
             />
+            {query ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  inputRef.current?.focus();
+                }}
+                className="aisle-tx shrink-0 px-1 py-2 text-sm"
+              >
+                {t('clearShort')}
+              </button>
+            ) : null}
+            <button type="submit" className="aisle-btn shrink-0 max-sm:hidden">
+              {t('crumb')}
+            </button>
             <button
               type="button"
               onClick={closeDialog}
@@ -218,6 +287,8 @@ export function AisleSearchDialog({ locale, scopes }: AisleSearchDialogProps) {
             <p className="pb-6 text-[var(--soft)]">{t('searching')}</p>
           ) : suggest.status === 'ready' && empty ? (
             <p className="pb-6">{t('noSuggestions', { q: trimmed })}</p>
+          ) : suggest.status === 'ready' && trimmed ? (
+            <p className="sr-only">{t('resultsCount', { count: optionCount })}</p>
           ) : null}
         </div>
 
@@ -225,16 +296,30 @@ export function AisleSearchDialog({ locale, scopes }: AisleSearchDialogProps) {
           <div className="flex flex-wrap items-center gap-2 px-[var(--gut)] pb-5">
             <span className="mr-1 text-sm font-semibold">{t('recentTitle')}</span>
             {recent.map((text) => (
-              <button
-                key={text}
-                type="button"
-                data-option
-                onClick={() => runSearch(text)}
-                className={`${chip} ${outline}`}
-              >
-                <Clock className="size-4" aria-hidden="true" />
-                <span className="max-w-56 truncate">{text}</span>
-              </button>
+              <span key={text} className={`${chip} ${outline} !gap-0 !px-0`}>
+                <button
+                  type="button"
+                  data-option
+                  onClick={() => runSearch(text)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Delete') return;
+                    e.preventDefault();
+                    removeRecent(text);
+                  }}
+                  className="inline-flex h-full items-center gap-2 rounded-l-full pl-4 pr-1"
+                >
+                  <Clock className="size-4" aria-hidden="true" />
+                  <span className="max-w-56 truncate">{text}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('recentRemove', { q: text })}
+                  onClick={() => removeRecent(text)}
+                  className="grid h-full w-9 place-items-center rounded-r-full text-[var(--soft)] hover:text-[var(--ink)]"
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              </span>
             ))}
             <button
               type="button"
@@ -262,7 +347,17 @@ export function AisleSearchDialog({ locale, scopes }: AisleSearchDialogProps) {
                   className={`${chip} ${outline}`}
                 >
                   <Search className="size-4" aria-hidden="true" />
-                  <span className="max-w-64 truncate">{s.text}</span>
+                  <span className="max-w-64 truncate font-normal">
+                    {splitHighlight(s.text, s.highlight).map((part, i) =>
+                      part.hit ? (
+                        <mark key={i} className="bg-transparent font-bold text-current">
+                          {part.text}
+                        </mark>
+                      ) : (
+                        <span key={i}>{part.text}</span>
+                      ),
+                    )}
+                  </span>
                 </button>
               ))}
               {data.categories.map((c) => (
@@ -302,13 +397,11 @@ export function AisleSearchDialog({ locale, scopes }: AisleSearchDialogProps) {
                     className="flex h-full flex-col gap-2 p-4 outline-offset-[-4px] hover:brightness-95"
                   >
                     <span className="block h-32">
-                      {p.imageUrl ? (
-                        <img
-                          src={p.imageUrl}
-                          alt=""
-                          className="h-full w-full object-contain mix-blend-multiply"
-                        />
-                      ) : null}
+                      <img
+                        src={p.imageUrl ?? DUMMY_MEDIA_PLACEHOLDER}
+                        alt=""
+                        className={`h-full w-full object-contain mix-blend-multiply ${p.imageUrl ? '' : 'opacity-40'}`}
+                      />
                     </span>
                     <span className="line-clamp-2 text-[0.9rem] font-semibold leading-snug">
                       {p.title}

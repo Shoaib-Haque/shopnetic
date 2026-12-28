@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ShoppingCart, Trash2, AlertCircle, WifiOff } from 'lucide-react';
@@ -29,6 +29,7 @@ interface AisleCartDrawerProps {
  */
 export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
   const t = useTranslations('cart.quickCart');
+  const tHeader = useTranslations('common.header');
   const count = useCartCount();
   const [open, setOpen] = useState(false);
   const [bump, setBump] = useState(false);
@@ -132,15 +133,27 @@ export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => handleOpenChange(true)}
+      {/* A real link, so it works without JavaScript and in a new tab (L17). */}
+      <Link
+        href={`/${locale}/cart`}
+        onClick={(e: MouseEvent) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          handleOpenChange(true);
+        }}
         className={`aisle-cartb${bump ? ' bump' : ''}`}
         aria-label={t('open', { count })}
+        aria-haspopup="dialog"
+        // Fly-to-cart destination (plan/40 section 6.4).
+        data-cart-target=""
       >
         <ShoppingCart className="size-5" aria-hidden="true" />
-        <span>{count}</span>
-      </button>
+        <span>{count > 99 ? '99+' : count}</span>
+      </Link>
+      {/* Outside the link: tells screen readers when the count changes. */}
+      <span aria-live="polite" className="sr-only">
+        {count > 99 ? tHeader('cartCountOver99') : tHeader('cartCount', { count })}
+      </span>
 
       <Modal open={open} onOpenChange={handleOpenChange}>
         <ModalContent className="!fixed !inset-y-0 !right-0 !left-auto !top-0 !m-0 !flex !h-dvh !max-h-none !w-[min(460px,100vw)] !max-w-none !translate-x-0 !translate-y-0 !flex-col !rounded-none !border-0 !p-0">

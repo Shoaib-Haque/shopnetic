@@ -15,6 +15,7 @@
       "zeroResults": "No matching products found",
       "zeroResultsHint": "Try checking your spelling or using more general terms.",
       "clear": "Clear search",
+      "clearShort": "Clear",
       "suggestLabel": "Search suggestions",
       "recentTitle": "Recent searches",
       "recentClear": "Clear",
