@@ -120,7 +120,14 @@ describe('StripePaymentProvider', () => {
               created: 1700000000,
               latest_charge: {
                 id: 'ch_1',
-                payment_method_details: { card: { capture_before: captureBefore } },
+                outcome: { risk_level: 'elevated' },
+                payment_method_details: {
+                  card: {
+                    capture_before: captureBefore,
+                    fingerprint: 'fp_1',
+                    checks: { address_postal_code_check: 'fail' },
+                  },
+                },
               },
             }) as Stripe.PaymentIntent,
         ),
@@ -141,6 +148,8 @@ describe('StripePaymentProvider', () => {
       status: 'authorized',
       providerRef: 'pi_auth_1',
       authExpiresAt: new Date(captureBefore * 1000),
+      // plan/55 FR-T12
+      risk: { level: 'elevated', postcodeFailed: true, fingerprint: 'fp_1' },
     });
     expect(client.paymentIntents.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -217,7 +226,11 @@ describe('StripePaymentProvider', () => {
       paymentMethodRef: 'pm_1',
       idempotencyKey: 'k1',
     });
-    expect(declined).toEqual({ status: 'declined', declineCode: 'insufficient_funds' });
+    expect(declined).toEqual({
+      status: 'declined',
+      declineCode: 'insufficient_funds',
+      risk: { level: null, postcodeFailed: false, fingerprint: null },
+    });
 
     await expect(
       provider.authorize({

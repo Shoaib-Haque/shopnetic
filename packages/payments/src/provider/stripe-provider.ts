@@ -3,6 +3,7 @@ import Stripe from 'stripe';
 import type {
   AuthorizeParams,
   AuthorizeResult,
+  CardRisk,
   OperationParams,
   OperationResult,
   PaymentProvider,
@@ -20,12 +21,38 @@ function captureBeforeDate(pi: Stripe.PaymentIntent): Date {
   return new Date((pi.created + 7 * 24 * 60 * 60) * 1000);
 }
 
+/** plan/55 FR-T12. An unknown level stays null: it is no sign. */
+function riskLevel(level: string | null | undefined): CardRisk['level'] {
+  return level === 'normal' || level === 'elevated' || level === 'highest' ? level : null;
+}
+
+function chargeRisk(pi: Stripe.PaymentIntent): CardRisk {
+  const charge =
+    typeof pi.latest_charge === 'object' && pi.latest_charge !== null ? pi.latest_charge : null;
+  const card = charge?.payment_method_details?.card;
+  return {
+    level: riskLevel(charge?.outcome?.risk_level),
+    postcodeFailed: card?.checks?.address_postal_code_check === 'fail',
+    fingerprint:
+      card?.fingerprint ?? pi.last_payment_error?.payment_method?.card?.fingerprint ?? null,
+  };
+}
+
+function declinedRisk(err: unknown): CardRisk {
+  const fingerprint =
+    err instanceof Stripe.errors.StripeCardError
+      ? (err.payment_method?.card?.fingerprint ?? null)
+      : null;
+  return { level: null, postcodeFailed: false, fingerprint };
+}
+
 function mapPaymentIntentAuth(pi: Stripe.PaymentIntent): AuthorizeResult {
   if (pi.status === 'requires_capture') {
     return {
       status: 'authorized',
       providerRef: pi.id,
       authExpiresAt: captureBeforeDate(pi),
+      risk: chargeRisk(pi),
     };
   }
   if (pi.status === 'requires_action' && pi.client_secret) {
@@ -39,6 +66,7 @@ function mapPaymentIntentAuth(pi: Stripe.PaymentIntent): AuthorizeResult {
     status: 'declined',
     declineCode:
       pi.last_payment_error?.decline_code ?? pi.last_payment_error?.code ?? 'card_declined',
+    risk: chargeRisk(pi),
   };
 }
 
@@ -312,7 +340,7 @@ export class StripePaymentProvider implements PaymentProvider {
       }
       const code = mapStripeDeclineError(err);
       if (code !== null) {
-        return { status: 'declined', declineCode: code };
+        return { status: 'declined', declineCode: code, risk: declinedRisk(err) };
       }
       throw err;
     }
@@ -331,7 +359,7 @@ export class StripePaymentProvider implements PaymentProvider {
       }
       const code = mapStripeDeclineError(err);
       if (code !== null) {
-        return { status: 'declined', declineCode: code };
+        return { status: 'declined', declineCode: code, risk: declinedRisk(err) };
       }
       throw err;
     }

@@ -398,6 +398,8 @@ export const ErrorCode = {
   SELLER_APPEAL_FILE_INVALID: 'SELLER_APPEAL_FILE_INVALID',
   /** plan/53 SD1: the health case is closed or the action does not fit its step. */
   SELLER_HEALTH_CASE_STATE: 'SELLER_HEALTH_CASE_STATE',
+  /** plan/55 FR-P3: too many declined cards in an hour; other ways to pay still work. */
+  CARD_TRIES_LIMIT: 'CARD_TRIES_LIMIT',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

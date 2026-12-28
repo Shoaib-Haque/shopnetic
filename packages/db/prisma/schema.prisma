@@ -25,7 +25,7 @@ datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
   extensions = [btree_gist, citext, ltree]
-  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger", "review", "promotion", "report", "messaging", "shipping", "digital", "reco"]
+  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger", "review", "promotion", "report", "messaging", "shipping", "digital", "reco", "fraud"]
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -5290,4 +5290,87 @@ model SizeChart {
   @@index([categoryId, brandId], map: "size_chart_category_brand_idx")
   @@map("size_chart")
   @@schema("catalog")
+}
+
+/// plan/55 FR-T2: ids only, no relations to other schemas.
+enum FraudCheckState {
+  clear
+  noted
+  held
+  approved
+  cancelled
+  expired
+
+  @@map("CheckState")
+  @@schema("fraud")
+}
+
+enum FraudCardTryResult {
+  started
+  needs_action
+  approved
+  declined
+  error
+
+  @@map("CardTryResult")
+  @@schema("fraud")
+}
+
+/// One row per order placed since plan/55. `signs` is `FraudSign[]` with the limits of that moment.
+model FraudOrderCheck {
+  orderId     String          @id @map("order_id") @db.Uuid
+  accountId   String          @map("account_id") @db.Uuid
+  state       FraudCheckState
+  /// A strong sign was found while holds were switched off (FR-P7).
+  wouldHold   Boolean         @default(false) @map("would_hold")
+  signs       Json            @default("[]") @db.JsonB
+  /// Keyed hashes, cleared when the buyer is anonymized (FR-T15).
+  addressHash String?         @map("address_hash") @db.Char(64)
+  networkHash String?         @map("network_hash") @db.Char(64)
+  deadlineAt  DateTime?       @map("deadline_at") @db.Timestamptz(6)
+  remindedAt  DateTime?       @map("reminded_at") @db.Timestamptz(6)
+  decidedAt   DateTime?       @map("decided_at") @db.Timestamptz(6)
+  decidedBy   String?         @map("decided_by") @db.Uuid
+  note        String?         @db.VarChar(500)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([state, createdAt], map: "order_check_state_created_idx")
+  @@index([accountId, createdAt], map: "order_check_account_idx")
+  @@index([addressHash, createdAt], map: "order_check_address_idx")
+  @@index([networkHash, createdAt], map: "order_check_network_idx")
+  @@map("order_check")
+  @@schema("fraud")
+}
+
+/// One row per "Place order" that reached the card provider; kept 90 days.
+model FraudCardAttempt {
+  id          String             @id @default(uuid(7)) @db.Uuid
+  accountId   String             @map("account_id") @db.Uuid
+  sessionId   String             @map("session_id") @db.Uuid
+  orderId     String?            @map("order_id") @db.Uuid
+  networkHash String?            @map("network_hash") @db.Char(64)
+  fingerprint String?            @db.VarChar(128)
+  result      FraudCardTryResult @default(started)
+  declineCode String?            @map("decline_code") @db.VarChar(64)
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([accountId, createdAt], map: "card_attempt_account_idx")
+  @@index([networkHash, createdAt], map: "card_attempt_network_idx")
+  @@index([fingerprint, createdAt], map: "card_attempt_fingerprint_idx")
+  @@index([createdAt], map: "card_attempt_created_idx")
+  @@map("card_attempt")
+  @@schema("fraud")
+}
+
+/// Only changed limits; start values are `FRAUD_SETTINGS` in contracts.
+model FraudSetting {
+  key       String   @id @db.VarChar(40)
+  enabled   Boolean
+  value     Int?
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@map("setting")
+  @@schema("fraud")
 }

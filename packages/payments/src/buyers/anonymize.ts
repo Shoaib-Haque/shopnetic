@@ -195,6 +195,12 @@ export async function clearBuyerData(tx: LedgerTx, accountId: string): Promise<C
     data: { removedAt: now, removedBy: accountId },
   });
   await tx.sellerMemberInvite.deleteMany({ where: { email: account.email } });
+  // plan/55 FR-T15: card tries and the hashes of where the buyer was. The signs stay with the order.
+  await tx.fraudCardAttempt.deleteMany({ where: { accountId } });
+  await tx.fraudOrderCheck.updateMany({
+    where: { accountId },
+    data: { addressHash: null, networkHash: null },
+  });
   return {
     addresses: addresses.count,
     orders,

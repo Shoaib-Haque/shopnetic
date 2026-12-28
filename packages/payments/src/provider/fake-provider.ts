@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type {
   AuthorizeParams,
   AuthorizeResult,
+  CardRisk,
   OperationParams,
   OperationResult,
   PaymentProvider,
@@ -17,6 +18,25 @@ const LATER_OUTCOME: Record<string, string> = {
   pm_card_captureDeclined: 'capturedeclined_',
   pm_card_refundFail: 'refundfail_',
 };
+
+/** plan/55: test cards with a risk result. The reference carries it, as above. */
+const RISK_CARDS: Record<string, string> = {
+  pm_card_riskLevelElevated: 'riskelevated_',
+  pm_card_avsZipFail: 'zipfail_',
+};
+
+function riskOf(providerRef: string): CardRisk {
+  return {
+    level: providerRef.startsWith('fake_auth_riskelevated_') ? 'elevated' : 'normal',
+    postcodeFailed: providerRef.startsWith('fake_auth_zipfail_'),
+    fingerprint: null,
+  };
+}
+
+/** One fingerprint per test card name, like one card number at the real provider. */
+function fakeFingerprint(paymentMethodRef: string): string {
+  return refFromKey('fake_fp_', paymentMethodRef);
+}
 
 function refFromKey(prefix: string, key: string): string {
   return `${prefix}${createHash('sha256').update(key).digest('hex').slice(0, 32)}`;
@@ -39,11 +59,28 @@ export class FakePaymentProvider implements PaymentProvider {
   }
 
   async authorize(params: AuthorizeParams): Promise<AuthorizeResult> {
+    const fingerprint = fakeFingerprint(params.paymentMethodRef);
     if (params.paymentMethodRef === 'pm_card_chargeDeclined') {
-      return { status: 'declined', declineCode: 'card_declined' };
+      return {
+        status: 'declined',
+        declineCode: 'card_declined',
+        risk: { level: null, postcodeFailed: false, fingerprint },
+      };
     }
     if (params.paymentMethodRef === 'pm_card_insufficientFunds') {
-      return { status: 'declined', declineCode: 'insufficient_funds' };
+      return {
+        status: 'declined',
+        declineCode: 'insufficient_funds',
+        risk: { level: null, postcodeFailed: false, fingerprint },
+      };
+    }
+    // The provider refuses its highest risk by itself (seen on a test key, plan/55 FR-T12).
+    if (params.paymentMethodRef === 'pm_card_riskLevelHighest') {
+      return {
+        status: 'declined',
+        declineCode: 'fraudulent',
+        risk: { level: 'highest', postcodeFailed: false, fingerprint },
+      };
     }
     if (params.paymentMethodRef === 'pm_card_authenticationRequired') {
       const ref = `fake_auth_3ds_${randomUUID().replace(/-/g, '')}`;
@@ -53,10 +90,14 @@ export class FakePaymentProvider implements PaymentProvider {
         clientSecret: `fake_secret_${ref}`,
       };
     }
-    const later = LATER_OUTCOME[params.paymentMethodRef] ?? '';
+    const later =
+      LATER_OUTCOME[params.paymentMethodRef] ?? RISK_CARDS[params.paymentMethodRef] ?? '';
+    const providerRef = `fake_auth_${later}${randomUUID().replace(/-/g, '')}`;
     return {
       status: 'authorized',
-      providerRef: `fake_auth_${later}${randomUUID().replace(/-/g, '')}`,
+      providerRef,
+      // Every dev order uses the same test card: a fingerprint here would mark them all as shared.
+      risk: riskOf(providerRef),
       authExpiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
     };
   }
@@ -66,6 +107,7 @@ export class FakePaymentProvider implements PaymentProvider {
       return {
         status: 'authorized',
         providerRef,
+        risk: riskOf(providerRef),
         authExpiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       };
     }

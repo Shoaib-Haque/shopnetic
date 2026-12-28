@@ -15,11 +15,21 @@ export interface AuthorizeParams {
   bankCheck?: boolean;
 }
 
+/** plan/55 FR-T12: what the card provider says about the risk of a payment. Never sent to a buyer. */
+export interface CardRisk {
+  level: 'normal' | 'elevated' | 'highest' | null;
+  /** The bank says the billing postcode is wrong. */
+  postcodeFailed: boolean;
+  /** The provider's fixed code for one card number; not the number. */
+  fingerprint: string | null;
+}
+
 export type AuthorizeResult =
   | {
       status: 'authorized';
       providerRef: string;
       authExpiresAt: Date;
+      risk?: CardRisk;
     }
   | {
       status: 'requires_action';
@@ -29,6 +39,7 @@ export type AuthorizeResult =
   | {
       status: 'declined';
       declineCode: string;
+      risk?: CardRisk;
     };
 
 /** `providerRef`: the authorization for capture and void, the charge/capture for a refund. */
