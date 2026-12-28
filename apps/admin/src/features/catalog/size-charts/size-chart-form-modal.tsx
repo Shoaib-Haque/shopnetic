@@ -273,7 +273,7 @@ export function SizeChartFormModal({
         <div className="space-y-2">
           <p className="text-xs text-muted-foreground">{t('gridHint')}</p>
           <div className="overflow-x-auto rounded-md border">
-            <table className="w-full min-w-max border-collapse text-sm">
+            <table className="w-full border-collapse text-sm">
               <thead>
                 <tr className="border-b bg-muted/40 align-top">
                   {columns.map((column, c) => (

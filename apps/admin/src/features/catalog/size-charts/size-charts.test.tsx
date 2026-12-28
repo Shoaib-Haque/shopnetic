@@ -124,6 +124,8 @@ describe('size table form (plan/54 SR-T22)', () => {
     click('Save');
     expect(await screen.findByText(/Measurements must be a number or a range/)).toBeInTheDocument();
     expect(screen.getByLabelText('Chest, row 2')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Chest, row 2')).toHaveClass('border-destructive');
+    expect(screen.getByLabelText('Chest, row 1')).not.toHaveClass('border-destructive');
     expect(screen.getByLabelText('Chest, row 1')).toHaveAttribute('aria-invalid', 'false');
     expect(updateSizeChart).not.toHaveBeenCalled();
   });
