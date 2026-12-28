@@ -162,6 +162,7 @@
       "zoneNotServed": "We do not deliver to this address. Choose another address.",
       "holdExpired": "Your stock hold has expired. Please hold items again before placing your order.",
       "paymentDeclined": "Your card was declined. Please choose another payment method.",
+      "cardTriesLimit": "Too many card attempts. Please try again in about an hour or choose another way to pay.",
       "insufficientFunds": "Your card has insufficient funds. Please choose another payment method.",
       "threeDsFailed": "Your bank did not confirm the payment. Try again or use another card.",
       "totalChanged": "Prices or taxes changed — review your new total before placing.",

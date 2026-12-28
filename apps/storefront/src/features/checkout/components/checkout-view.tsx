@@ -856,6 +856,15 @@ export function CheckoutView({ locale }: { locale: string }) {
             return false;
           }
 
+          if (code === 'CARD_TRIES_LIMIT') {
+            // The items stay held; another way to pay still works (plan/55 FR-P3).
+            resetIdempotencyKey();
+            setActiveStep('payment');
+            setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
+            setPaymentError(tErrors('cardTriesLimit'));
+            return false;
+          }
+
           if (code === 'COD_NOT_AVAILABLE') {
             // The items stay held; only another way to pay is needed.
             const cod = codStatusSchema.safeParse(err.cod);

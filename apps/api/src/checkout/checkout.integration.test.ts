@@ -1352,6 +1352,8 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     const voidSpy = vi.spyOn(paymentProvider, 'void');
     const txSpy = vi
       .spyOn(prisma, '$transaction')
+      // The first one is the card try (plan/55 FR-P3), the second one places the order.
+      .mockResolvedValueOnce(null)
       .mockRejectedValueOnce(new Error('Synthetic tx failure'));
 
     try {

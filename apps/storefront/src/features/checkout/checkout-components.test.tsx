@@ -1662,6 +1662,53 @@ describe('Checkout Component Tests & Step State Machine', () => {
       globalThis.fetch = originalFetch;
     });
 
+    it('too many card tries: back to payment with the reason, cash can still be chosen', async () => {
+      const originalFetch = globalThis.fetch;
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        });
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/addresses') return json({ data: [mockAddress] });
+        if (url.includes('/hold')) {
+          return json({ data: { holdExpiresAt: new Date(Date.now() + 900000).toISOString() } });
+        }
+        if (url.includes('/place')) {
+          return json(
+            {
+              error: {
+                type: 'urn:problem-type:card-tries',
+                title: 'Too Many Requests',
+                code: 'CARD_TRIES_LIMIT',
+                status: 429,
+                requestId: 'req-tries',
+                retryAfterSeconds: 3000,
+              },
+            },
+            429,
+          );
+        }
+        return json({ data: { ...mockSession, addressId: 'addr-1' } });
+      });
+
+      renderWithIntl(<CheckoutView locale="en" />);
+      fireEvent.click((await screen.findAllByText('Continue to payment'))[0]!);
+      fireEvent.click(await screen.findByRole('radio', { name: /Visa/ }));
+      fireEvent.click(screen.getAllByText('Continue to review')[0]!);
+      const place = () => screen.getAllByRole('button', { name: /Place your order/i })[0]!;
+      await waitFor(() => expect(place()).toHaveProperty('disabled', false));
+      fireEvent.click(place());
+
+      expect((await screen.findByRole('alert')).textContent).toContain('Too many card attempts');
+      expect(screen.getByRole('radio', { name: /Cash on delivery/ })).toHaveProperty(
+        'disabled',
+        false,
+      );
+      globalThis.fetch = originalFetch;
+    });
+
     it('is off in a carrier zone, with the reason (plan/50 SH-T54)', () => {
       renderWithIntl(step('carrier_zone'));
       expect(screen.getByRole('radio', { name: /Cash on delivery/ })).toHaveProperty(

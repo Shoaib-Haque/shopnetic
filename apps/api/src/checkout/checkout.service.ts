@@ -59,12 +59,16 @@ import {
   StripePaymentProvider,
   type AttachedCardDetails,
   type BoxPlan,
+  type CardRisk,
   type PaymentProviderName,
 } from '@shopnetic/payments';
 import { DomainEvent } from '@shopnetic/events';
 import { isBuyerBlocked } from '../identity/buyer-gate.js';
 import { isSavedCardExpired } from '../payment/saved-cards.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SecretBoxService } from '../crypto/secret-box.service.js';
+import { FraudService } from '../fraud/fraud.service.js';
+import { worstRisk } from '../fraud/fraud-rules.js';
 import { noticeSoldOut } from '../campaigns/campaign-store.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
@@ -647,11 +651,14 @@ export class CheckoutService {
     @Inject(PAYMENT_PROVIDER_REGISTRY)
     private readonly paymentRegistry?: PaymentProviderRegistry,
     @Optional() taxInputs?: TaxInputsService,
+    @Optional() fraud?: FraudService,
   ) {
     this.taxInputs = taxInputs ?? new TaxInputsService(prisma);
+    this.fraud = fraud ?? new FraudService(prisma, new SecretBoxService(env));
   }
 
   private readonly taxInputs: TaxInputsService;
+  private readonly fraud: FraudService;
 
   /**
    * plan/51 DG-T10: charges each digital part of a placed order and releases it (DG-T11). Never
@@ -2553,6 +2560,18 @@ export class CheckoutService {
       let usingSavedCard = false;
       let attachedCardDetails: AttachedCardDetails | null = null;
       let cardSavedInTx = false;
+      // plan/55 FR-P3: one try per "Place order" that reaches the card provider.
+      let cardTryId: string | null = null;
+      let cardFingerprint: string | null = null;
+      const cardRisks: CardRisk[] = [];
+      const beginCardTry = async (): Promise<void> => {
+        cardTryId = await this.fraud.beginCardTry({
+          accountId,
+          sessionId,
+          ip: meta?.ip,
+          fingerprint: cardFingerprint,
+        });
+      };
 
       // A card order paid wholly with the wallet needs no card (plan/47 RT4).
       const needsCard = !isCod && subOrderBreakdowns.some((b) => b.cardMinor > 0n);
@@ -2577,11 +2596,14 @@ export class CheckoutService {
           }
           usingSavedCard = true;
           pmRef = savedCard.providerPmRef;
+          cardFingerprint = savedCard.fingerprint;
+          await beginCardTry();
           if (this.paymentProvider instanceof StripePaymentProvider) {
             customerRef = await this.ensureStripeCustomer(accountId);
           }
         } else {
           pmRef = input.paymentMethodRef ?? '';
+          await beginCardTry();
           if (this.paymentProvider instanceof StripePaymentProvider) {
             customerRef = await this.ensureStripeCustomer(accountId);
             try {
@@ -2589,6 +2611,7 @@ export class CheckoutService {
                 pmRef,
                 customerRef,
               );
+              cardFingerprint = attachedCardDetails?.fingerprint ?? null;
             } catch (err: unknown) {
               const declineCode = mapStripeDeclineError(err);
               if (declineCode === null) {
@@ -2598,6 +2621,7 @@ export class CheckoutService {
               this.logger.warn(
                 `Stripe attachPaymentMethod declined (${declineCode}): ${err instanceof Error ? err.message : String(err)}`,
               );
+              await this.fraud.endCardTry(cardTryId, { result: 'declined', declineCode }, null);
               await this.releaseHoldsInternal(sessionId);
               throw new AppError('PAYMENT_DECLINED', 402, {
                 detail: 'Payment authorization declined',
@@ -2685,6 +2709,7 @@ export class CheckoutService {
             throw err;
           }
 
+          if (authRes.status !== 'requires_action' && authRes.risk) cardRisks.push(authRes.risk);
           if (!canReuse && authRes.status !== 'declined') {
             createdRefsThisAttempt.add(authRes.providerRef);
           }
@@ -2773,7 +2798,17 @@ export class CheckoutService {
           });
         }
 
+        cardFingerprint = worstRisk(cardRisks, cardFingerprint)?.fingerprint ?? cardFingerprint;
         if (firstDeclineCode !== null) {
+          // A saved card the provider no longer knows is not a refused card.
+          const gone =
+            firstDeclineCode === 'resource_missing' ||
+            firstDeclineCode === 'payment_method_unavailable';
+          await this.fraud.endCardTry(
+            cardTryId,
+            { result: gone ? 'error' : 'declined', declineCode: firstDeclineCode },
+            cardFingerprint,
+          );
           // M4: releaseHoldsInternal voids ALL open checkout_authorization rows (including prior 3DS passes).
           await this.releaseHoldsInternal(sessionId);
           for (const auth of authorizations) {
@@ -2805,6 +2840,7 @@ export class CheckoutService {
         }
 
         if (requiresActionItems.length > 0) {
+          await this.fraud.endCardTry(cardTryId, { result: 'needs_action' }, cardFingerprint);
           throw new AppError('PAYMENT_ACTION_REQUIRED', 402, {
             detail: 'Additional card authentication is required',
             extra: {
@@ -2820,9 +2856,26 @@ export class CheckoutService {
 
       // 7) Execute atomic placement transaction
       const orderNumber = generateOrderNumber();
+      const qtyByProduct = new Map<string, number>();
+      for (const l of session.lines) {
+        qtyByProduct.set(l.productId, (qtyByProduct.get(l.productId) ?? 0) + l.qty);
+      }
+      const digitalTotal = subOrderBreakdowns
+        .filter((b) => b.kind === 'digital')
+        .reduce((sum, b) => sum + b.totalMinor, 0n);
+      const fraudCheck = await this.fraud.prepare({
+        accountId,
+        ip: meta?.ip,
+        address: physicalLines.length > 0 ? addressView : null,
+        grandTotalMinor: Number(freshGrandTotal),
+        digitalTotalMinor: Number(digitalTotal),
+        largestQty: Math.max(0, ...qtyByProduct.values()),
+        card: worstRisk(cardRisks, cardFingerprint),
+      });
 
       try {
         const order = await this.prisma.$transaction(async (tx) => {
+          await this.fraud.lockAccount(tx, accountId);
           // Commit stock reservations atomically: held -> committed where expires_at > now() (C2)
           const committed = await tx.$queryRaw<
             { id: string; stock_id: string; qty: number; offer_id: string }[]
@@ -2928,6 +2981,11 @@ export class CheckoutService {
               shippingAddress: addressView as Prisma.InputJsonObject,
               placedAt: new Date(),
             },
+          });
+          // plan/55: the check is part of the order; no order exists without one.
+          await this.fraud.record(tx, newOrder.id, fraudCheck, {
+            tryId: cardTryId,
+            fingerprint: cardFingerprint,
           });
 
           const sellerIds = subOrderBreakdowns.map((b) => b.sellerId);

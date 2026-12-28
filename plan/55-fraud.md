@@ -1,11 +1,11 @@
 # 55 — Fraud rules, order hold and staff review
 
-Status: **Draft 2026-12-28.** Owner decisions FR-D1 to FR-D4 taken 2026-12-28. Proposals FR-P1 to FR-P8
-wait for the owner's yes. Nothing is built.
+Status: **Accepted 2026-12-28.** Owner decisions FR-D1 to FR-D4, proposals FR-P1 to FR-P8 and FR-Q1
+accepted by the owner the same day. FR0 built 2026-12-28, review check open.
 Roadmap: `21` Phase 2b #8. Builds on `12` checkout, `42` order lifecycle, `43` buyer status, `44`
 Stripe, `50` boxes and labels, `51` digital goods; answers the threats in `16` and `13` section 10.
 
-Shorthand in this file: **FR-D** = owner decision, **FR-P** = proposal waiting for the owner's OK,
+Shorthand in this file: **FR-D** = owner decision, **FR-P** = proposal accepted by the owner,
 **FR-T** = technical decision, **FR-Q** = open question, **FR0…FR3** = build batches, **FR-U** = UI
 test row, **FR-R** = loading, error and network test row. **Part** = what one seller sells in one
 order (a sub-order). **Card hold** = money reserved on the card, not yet taken. **Order hold** = our
@@ -45,7 +45,7 @@ is not the number.
 | FR-D3 | **Neutral message.** Buyer: "We are checking your order, usually within a day." Seller: the order shows "Payment check" and cannot be confirmed. Neither sees the reason. |
 | FR-D4 | **Split permissions.** Service Admins and Admins approve or cancel. Only Admins and Super Admins change the limits. Every decision goes to the audit log. |
 
-## 3. Proposals (waiting for the owner)
+## 3. Proposals (accepted 2026-12-28)
 
 All numbers are starting values that staff can change on the Limits page. They are judgement, not
 measured on our own orders: we have no real buyers yet. FR-P7 is there to correct them.
@@ -108,7 +108,7 @@ Mina signs up at 10:00 and at 10:20 orders a $900 laptop from shop A and a $30 l
 | # | Decision |
 | --- | --- |
 | FR-T1 | **No new part status.** `orders.order` gets `held_at` and `hold_released_at`. Held = `held_at` set, `hold_released_at` empty, order not cancelled. A new status value would touch every status list, report and filter in the product. |
-| FR-T2 | **New schema `fraud`**, ids only, no foreign keys to other schemas. `order_check`: one row per order (state `clear / noted / held / approved / cancelled / expired`, `would_hold`, signs with the value and the limit at that time, deadline, reminder time, who decided, note). `card_attempt`: one row per place call that reached the card provider (account, session, internet address as a keyed hash, card fingerprint, result, decline code). `setting`: one row per limit with who changed it. |
+| FR-T2 | **New schema `fraud`**, ids only, no foreign keys to other schemas. `order_check`: one row per order (state `clear / noted / held / approved / cancelled / expired`, `would_hold`, keyed hashes of address and network, signs with the value and the limit at that time, deadline, reminder time, who decided, note). `card_attempt`: one row per place call that reached the card provider (account, session, internet address as a keyed hash, card fingerprint, result, decline code). `setting`: one row per changed limit with who changed it; start values and allowed ranges are `FRAUD_SETTINGS` in contracts. |
 | FR-T3 | **Rules are pure functions** in the new `apps/api/src/fraud/`: facts in, signs out. Facts are read by one service with indexed counts. Every sign has tests just under, at and over its limit. |
 | FR-T4 | **Checked twice.** The card limit (FR-P3) is checked before any card hold is asked for. The signs are computed after the holds succeed. The hold is written in the placement transaction. |
 | FR-T5 | **Two orders at once.** `many_orders` counts inside the placement transaction behind a lock per account, so two tabs cannot both slip under the limit. |
@@ -118,12 +118,16 @@ Mina signs up at 10:00 and at 10:20 orders a $900 laptop from shop A and a $30 l
 | FR-T9 | **Approve** in one transaction: lock the order, set `hold_released_at`, confirm auto-accept parts, count `ship_by` again from now, write the event, audit. Then charge digital parts with the existing function; if that call dies, the digital sweeper finishes it. |
 | FR-T10 | **Cancel and expiry** use the existing cancel path per part with the new reason `fraud_check`: card holds voided, stock, keys, coupons, campaign use, points and wallet returned. Buyer and seller see "Could not be confirmed". It does not count against the seller (`53` CR). |
 | FR-T11 | **Two staff at once, or staff against the sweeper:** row lock, and the state must still be `held`; the second one gets 409 with "Already decided by …". |
-| FR-T12 | **Stripe:** `authorize` and `getAuthorization` also return risk level, postcode check and card fingerprint from the charge they already expand. The fake provider gets test cards for each. FR0 first proves on a test key which of these fields our account really receives. |
+| FR-T12 | **Stripe:** `authorize` and `getAuthorization` also return risk level, postcode check and card fingerprint from the charge they already expand. The fake provider gets test cards for each. Proved on a test key 2026-12-28: elevated risk, failed postcode and card code arrive; the "highest" test card is refused by Stripe itself (`fraudulent`), so it shows up as a declined try. |
 | FR-T13 | **Seller notices wait.** `order.placed` still sends the buyer's confirmation. For a held order the seller's "new order" notice goes out on `order.hold_released`. |
 | FR-T14 | **Permissions:** `fraud:review` (Service Admin and up), `fraud:manage` (Admin and up). The seed adds them; existing databases get them by migration. |
 | FR-T15 | **Privacy.** The internet address is stored only as a keyed hash, never shown, and `card_attempt` rows are deleted after 90 days. Signs are never sent to the storefront or seller API, not even in a hidden field; a test checks both answers. Anonymizing a buyer (`43`) also clears their attempts. |
 | FR-T16 | **The internet address can be forged** by a caller when no trusted proxy is in front. It is therefore used only for FR-P3 and a weak sign, never for a hold. Launch work must make the proxy overwrite `x-forwarded-for`. |
 | FR-T17 | **Early fraud warnings:** webhook `radar.early_fraud_warning.created` is recorded once per warning. Not charged yet: the order is held. Already charged: staff get a bell with a link to the order; refunding stays their decision. |
+| FR-T18 | **Delivered orders:** a digital part is "delivered" seconds after it is bought, so it counts only once it is 14 days old. Otherwise one cheap file would make any buyer look known. |
+| FR-T19 | **A try without an answer yet counts as declined for 2 minutes,** and tries of one account are counted one after the other. Twenty tries at the same moment give 5 answers, not 20. |
+| FR-T20 | **Own addresses do not count:** loopback, private and link-local internet addresses are ignored, else one wrong proxy setting would close card payment for everybody. For IPv6 only the first half (/64) counts, because one customer owns all of it. |
+| FR-T21 | **Test cards are shared.** All testers use the same Stripe test card, so on review `shared_card` marks nearly every order. Switch that sign off on review before holds go on. The fake provider gives no card code for a good card. |
 
 **Known limit.** Time spent on hold comes out of the card hold. With a Visa hold of 4 days and 18
 hours, a full 48 hour wait leaves the seller about 2 days before the sweeper cancels. The staff page
@@ -197,3 +201,4 @@ and paid Stripe Radar rules. They can come later on the same tables.
 ## 8. Change log
 
 - 2026-12-28: first draft from the owner's four decisions and a read of the code.
+- 2026-12-28: accepted. FR0 built: tables, rules, card try limit, check written with every order. Holds do not exist yet. Added FR-T18 to FR-T21. Tests: 29 rule tests, 14 on the database, provider and checkout page tests. Not checked in a browser yet (FR-U7).
