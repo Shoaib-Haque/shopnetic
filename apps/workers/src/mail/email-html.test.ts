@@ -145,6 +145,38 @@ describe('createEmailRenderer', () => {
     expect(logger.warn).toHaveBeenCalledOnce();
   });
 
+  it('uses the small JPEG copy of an uploaded photo', async () => {
+    const line = {
+      titleSnapshot: { en: 'Pan' },
+      qty: 1,
+      mediaKey: 'products/a.webp',
+      unitPriceMinor: 900n,
+      subOrder: { order: { currency: 'USD' } },
+    };
+    const file = (key: string, width: number, format: string) => ({ key, width, format });
+    const asset = {
+      fileKey: 'products/a.webp',
+      variants: {
+        '640': { jpeg: file('products/a-640.jpg', 640, 'jpeg') },
+        '320': {
+          webp: file('products/a-320.webp', 320, 'webp'),
+          jpeg: file('products/a-320.jpg', 320, 'jpeg'),
+        },
+      },
+    };
+    const prisma = {
+      orderLine: { findMany: vi.fn().mockResolvedValue([line]) },
+      mediaAsset: { findMany: vi.fn().mockResolvedValue([asset]) },
+    } as never;
+    const html = await createEmailRenderer({ prisma, env, logger: { warn: vi.fn() } })({
+      subject: 's',
+      text: '- 1x Pan',
+      subOrderId: 'p1',
+    });
+    expect(html).toContain('src="https://cdn.test/products/a-320.jpg"');
+    expect(html).toContain('$9.00');
+  });
+
   it('never asks for items without an order', async () => {
     const findMany = vi.fn();
     const prisma = { orderLine: { findMany } } as never;

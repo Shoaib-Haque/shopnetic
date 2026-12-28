@@ -90,7 +90,7 @@ function button(url: string, label: string): string {
 function itemRow(b: Extract<EmailBlock, { type: 'item' }>, first: boolean, found?: EmailItem) {
   const cell = `class="line" valign="middle" style="${first ? '' : `border-top:1px solid ${LINE};`}padding:14px 0`;
   const picture = found?.imageUrl
-    ? `<td ${cell} 14px 0;" width="82"><img src="${escapeHtml(found.imageUrl)}" width="80" height="80" alt="" class="line" style="display:block;border:1px solid ${LINE};border-radius:14px;background:#ffffff;object-fit:contain;"></td>`
+    ? `<td ${cell} 14px 0;" width="82"><img src="${escapeHtml(found.imageUrl)}" width="80" alt="" class="line" style="display:block;width:80px;height:auto;border:1px solid ${LINE};border-radius:14px;background:#ffffff;"></td>`
     : '';
   const meta = [`Qty ${b.qty}`, ...(b.meta ? [b.meta] : [])].join(' · ');
   const price = b.price ?? found?.price;

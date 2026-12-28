@@ -1,4 +1,4 @@
-import { formatMoney, resolveMediaUrl } from '@shopnetic/contracts';
+import { formatMoney, mediaVariantsSchema, resolveMediaUrl } from '@shopnetic/contracts';
 import type { PrismaClient } from '@shopnetic/db';
 import type { Logger } from '@shopnetic/observability';
 import type { WorkersEnv } from '../config/env.js';
@@ -14,6 +14,9 @@ export interface EmailRequest extends Omit<EmailInput, 'items'> {
 /** The HTML part, or `null` when it could not be made: the text part is then sent alone. */
 export type EmailRenderer = (request: EmailRequest) => Promise<string | null>;
 
+/** Shown 80 wide, twice that for sharp screens. */
+const PICTURE_MIN_WIDTH = 160;
+
 type SiteEnv = Pick<
   WorkersEnv,
   | 'APP_WEB_URL'
@@ -25,7 +28,7 @@ type SiteEnv = Pick<
 >;
 
 export function createEmailRenderer(deps: {
-  prisma: Pick<PrismaClient, 'orderLine'>;
+  prisma: Pick<PrismaClient, 'orderLine' | 'mediaAsset'>;
   env: SiteEnv;
   logger: Pick<Logger, 'warn'>;
 }): EmailRenderer {
@@ -37,6 +40,26 @@ export function createEmailRenderer(deps: {
     legalName: env.PLATFORM_LEGAL_NAME,
     legalAddress: env.PLATFORM_LEGAL_ADDRESS,
   };
+
+  /** Small JPEG copies of uploaded photos: several mail programs cannot show WebP or AVIF. */
+  async function jpegsOf(keys: string[]): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    if (keys.length === 0) return out;
+    const assets = await prisma.mediaAsset.findMany({
+      where: { fileKey: { in: [...new Set(keys)] } },
+      select: { fileKey: true, variants: true },
+    });
+    for (const asset of assets) {
+      const variants = mediaVariantsSchema.safeParse(asset.variants);
+      if (!variants.success) continue;
+      const jpeg = Object.values(variants.data)
+        .flatMap((formats) => (formats['jpeg'] ? [formats['jpeg']] : []))
+        .sort((a, b) => a.width - b.width)
+        .find((file) => file.width >= PICTURE_MIN_WIDTH);
+      if (jpeg) out.set(asset.fileKey, jpeg.key);
+    }
+    return out;
+  }
 
   async function itemsOf(request: EmailRequest): Promise<EmailItem[]> {
     const { orderId, subOrderId, text } = request;
@@ -53,10 +76,13 @@ export function createEmailRenderer(deps: {
           subOrder: { select: { order: { select: { currency: true } } } },
         },
       });
+      const jpegs = await jpegsOf(lines.flatMap((l) => (l.mediaKey ? [l.mediaKey] : [])));
       return lines.map((l) => ({
         title: title(l.titleSnapshot),
         qty: l.qty,
-        imageUrl: l.mediaKey ? resolveMediaUrl(l.mediaKey, env.STORAGE_PUBLIC_BASE_URL) : null,
+        imageUrl: l.mediaKey
+          ? resolveMediaUrl(jpegs.get(l.mediaKey) ?? l.mediaKey, env.STORAGE_PUBLIC_BASE_URL)
+          : null,
         price: formatMoney(Number(l.unitPriceMinor), l.subOrder.order.currency, 'en'),
       }));
     } catch (err: unknown) {

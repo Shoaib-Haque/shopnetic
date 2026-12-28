@@ -724,5 +724,5 @@ Batch SRL (L1 to L23 in section 7) is built and checked on review in Chrome.
   stay plain text, also the ones staff edit. `email-look.ts` picks the colour by event key: green good news, blue on
   the move, yellow a small task, orange act now, grey cancelled. Order emails look up pictures and prices when they are
   sent; if that fails the email goes without them. The logo is `apps/storefront/public/email/logo.png`. Not behind the
-  redesign switch. Open: Gmail and Outlook with a real address; Outlook on Windows shows square corners and cannot show
-  WebP pictures.
+  redesign switch. Open: Gmail and Outlook with a real address; Outlook on Windows shows square corners. Uploaded photos
+  go out as their small JPEG copy, because several mail programs cannot show WebP.
