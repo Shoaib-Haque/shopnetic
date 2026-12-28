@@ -58,6 +58,7 @@ Start at `00-vision-and-scope.md`, then `01-tech-stack.md` and
 | `51-digital-goods.md` | Digital goods phase (`21` Phase 2b #5): files and licence keys, own seller part charged at once, downloads, refund until first use |
 | `52-recommendations-v1.md` | Recommendations v1 (`21` Phase 2b #6): view and search capture, best sellers and pairs, product, cart, home and search rails, admin Suggestions page |
 | `53-seller-depth.md` | Seller depth (`21` Phase 2b #7): account health metrics, enforcement ladder and appeals, policies, traffic reports, digests, sub-accounts |
+| `55-fraud.md` | Fraud (`21` Phase 2b #8): risk signs, order hold, staff review, card attempt limit, early fraud warnings |
 | `39-shipping-and-delivery-rate-engine.md` | Base freight/delivery fee calculation (seller zones, flat/weight-tier/price-threshold rates, per-sub-order quoting) — required-for-checkout infrastructure, distinct from `38`'s deferred DDP/customs layer |
 | `40-storefront-visual-refresh.md` | Phase 14.5 storefront visual refresh: exact tokens (type, surfaces, radius, elevation, motion), shared components, per-page specs, motion specs, dark mode, 7 batches, verification protocol and Group 16 UI tests |
 | `41-storefront-manual-tests.md` | Storefront manual UI tests: step-by-step walk-through with checkboxes, setup, fault injection help and coverage against `04`, `12` and `40` |

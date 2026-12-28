@@ -128,7 +128,7 @@ Design notes that come with this order (each plan doc must follow them):
 | 5 | Digital goods | New product type: no shipping, secure download or licence key on payment, own escrow release, digital tax codes, refund rules, invoice lines | 5–6 | catalog, checkout, `42` ledger, `33` Stripe Tax, `46` invoices | Decided 2026-12-21: both; refund until first use (`51`) |
 | 6 | Recommendations v1 (`52`, 6 batches RC0–RC5, Shipped 2026-12-23) | View / click capture, nightly "also bought / also viewed", "more from this seller", recently viewed, back-in-stock already built (`29`) | 3–4 | `27`, search, PDP rails | — |
 | 7 | Seller depth | Health metrics (ODR, LSR, CR), warning → suppression → suspension ladder, staff sub-accounts with scoped roles, shop policies, traffic and conversion reports, scheduled digests, XLSX export | 5–7 | `30` reports, `43` seller management, `03` RBAC | Metric thresholds, sub-account roles |
-| 8 | Fraud | Rules engine, velocity checks, manual review hold at checkout, admin review queue, counterfeit / misinformation report queue | 3–4 | `35` fraud reports, `43` suspend / ban, `44` 3-D Secure | Which signals hold an order vs. only flag it |
+| 8 | Fraud | Rules engine, velocity checks, manual review hold at checkout, admin review queue, counterfeit / misinformation report queue | 3–4 | `35` fraud reports, `43` suspend / ban, `44` 3-D Secure | Decided 2026-12-28, plan in `55` |
 
 After #8 and before launch: the storefront redesign (`54`, batches SRU, SRS and SR0–SR9, owner 2026-12-25), including
 a wishlist (SR-D11, moved from Phase 3). Not
