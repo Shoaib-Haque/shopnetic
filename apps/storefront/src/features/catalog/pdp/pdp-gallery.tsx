@@ -30,7 +30,7 @@ import { usePdpSelection } from './pdp-selection';
 const STAGE_SIZES = '(max-width: 1024px) 100vw, 720px';
 
 /** Mouse drags never move the stage (the hover magnifier owns the mouse); touch swipes do. */
-const touchOnly = (_: unknown, evt: MouseEvent | TouchEvent) => 'touches' in evt;
+export const touchOnly = (_: unknown, evt: MouseEvent | TouchEvent) => 'touches' in evt;
 
 function Stage({
   item,

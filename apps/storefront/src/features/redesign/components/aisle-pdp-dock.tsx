@@ -18,7 +18,8 @@ interface AislePdpDockProps {
 
 /**
  * Sticky bottom buy bar (`dock`, plan/54 section 2 / SR3).
- * Slides in smoothly once the main buy box scrolls out of view.
+ * Slides in smoothly once the main buy box scrolls out of view. Not on phones: there the buy box's
+ * own bar has "Add to cart", and two bars covered each other (L1).
  */
 export function AislePdpDock({ title, targetId = 'aisle-buy-anchor' }: AislePdpDockProps) {
   const t = useTranslations('catalog.redesign.add');
@@ -53,11 +54,11 @@ export function AislePdpDock({ title, targetId = 'aisle-buy-anchor' }: AislePdpD
   return (
     <div
       aria-hidden={!visible}
-      className={`fixed inset-x-0 bottom-0 z-30 flex items-center gap-4 border-t border-[var(--line)] bg-[var(--paper)] px-[var(--gut)] py-3 shadow-lg transition-transform duration-300 ${
-        visible ? 'translate-y-0 visible' : 'translate-y-full invisible pointer-events-none'
+      className={`fixed inset-x-0 bottom-0 z-30 hidden items-center md:flex gap-4 border-t border-[var(--line)] bg-[var(--paper)] px-[var(--gut)] py-3 shadow-lg transition-transform duration-300 ${
+        visible ? 'visible translate-y-0' : 'invisible translate-y-full pointer-events-none'
       }`}
     >
-      <img src={thumb} alt="" className="hidden size-12 rounded-lg object-contain sm:block" />
+      <img src={thumb} alt="" className="size-12 rounded-lg object-contain" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-[var(--ink)]">{title}</p>
         <p className="text-xs text-[var(--soft)]">{t(offer.inStock ? 'inStock' : 'outOfStock')}</p>

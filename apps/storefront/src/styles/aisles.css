@@ -1428,8 +1428,9 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   .aisle-stage {
     position: relative;
     top: 0;
-    height: auto;
-    min-height: 360px;
+    /* Fixed, so pictures that load later while swiping never move the page. */
+    height: clamp(380px, 110vw, 680px);
+    min-height: 0;
   }
   .aisle-two {
     grid-template-columns: 1fr;

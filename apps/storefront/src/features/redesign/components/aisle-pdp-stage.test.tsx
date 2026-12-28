@@ -21,6 +21,12 @@ vi.mock('@/features/catalog/pdp/pdp-selection', () => ({
   }),
 }));
 
+// jsdom has no layout, so the real carousel cannot start.
+vi.mock('@shopnetic/ui', async (load) => ({
+  ...(await load<typeof import('@shopnetic/ui')>()),
+  useEmblaCarousel: () => [() => undefined, undefined],
+}));
+
 import { AislePdpStage } from './aisle-pdp-stage';
 
 afterEach(cleanup);
@@ -54,5 +60,23 @@ describe('AislePdpStage (plan/54 A18)', () => {
     // The second picture still works.
     fireEvent.click(screen.getByRole('button', { name: 'Show image 2 of 2' }));
     expect(screen.getByRole('button', { name: 'View full size' })).toBeTruthy();
+  });
+
+  it('moves with the arrow buttons and shows which picture it is (L2)', () => {
+    mount();
+    expect(screen.getByText('1 / 2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }));
+    expect(screen.getByText('2 / 2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }));
+    expect(screen.getByText('1 / 2')).toBeTruthy();
+  });
+
+  it('previews a small picture on hover with a mouse, not on touch (L2)', () => {
+    mount();
+    const second = screen.getByRole('button', { name: 'Show image 2 of 2' });
+    fireEvent.pointerEnter(second, { pointerType: 'touch' });
+    expect(screen.getByText('1 / 2')).toBeTruthy();
+    fireEvent.pointerEnter(second, { pointerType: 'mouse' });
+    expect(screen.getByText('2 / 2')).toBeTruthy();
   });
 });

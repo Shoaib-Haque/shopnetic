@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { Expand, Play } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Expand, Play } from 'lucide-react';
 import type { StorefrontMediaAsset } from '@shopnetic/contracts';
-import { DUMMY_MEDIA_PLACEHOLDER, Modal, ModalTrigger, cn } from '@shopnetic/ui';
-import { GalleryViewer } from '@/features/catalog/pdp/pdp-gallery';
+import { DUMMY_MEDIA_PLACEHOLDER, Modal, ModalTrigger, cn, useEmblaCarousel } from '@shopnetic/ui';
+import { GalleryViewer, touchOnly } from '@/features/catalog/pdp/pdp-gallery';
 import { usePdpSelection } from '@/features/catalog/pdp/pdp-selection';
 import { localized } from '@/lib/localized';
 import { aisleClassName, type AisleColorToken } from '../aisle-palette';
@@ -25,7 +25,8 @@ interface AislePdpStageProps {
 
 /**
  * Sticky department-coloured stage of the product page (plan/54 SR3): pictures with a magnifier,
- * videos, small pictures to choose from, and the full-size viewer (SR-D19 point 14).
+ * videos, swipe and arrows, small pictures to choose from, and the full-size viewer (SR-D19 point
+ * 14, L2).
  */
 export function AislePdpStage(props: AislePdpStageProps) {
   const { gallery } = usePdpSelection();
@@ -53,12 +54,36 @@ function Stage({
   const broken = !current || failed.has(current.id);
   const canOpen = !isVideo && !broken;
 
+  const [viewportRef, api] = useEmblaCarousel({ loop: false, watchDrag: touchOnly });
+  useEffect(() => {
+    if (!api) return;
+    const onSelect = () => {
+      setIndex(api.selectedScrollSnap());
+      setZoom(null);
+      // A video that is swiped away stops.
+      for (const slide of api.slideNodes()) slide.querySelector('video')?.pause();
+    };
+    api.on('select', onSelect);
+    return () => {
+      api.off('select', onSelect);
+    };
+  }, [api]);
+
+  /** `jump` = no slide animation: a small picture should answer at once. */
+  const show = useCallback(
+    (i: number, jump = false) => {
+      setIndex(i);
+      api?.scrollTo(i, jump);
+    },
+    [api],
+  );
+
   const markFailed = (id: string) => setFailed((prev) => new Set(prev).add(id));
 
   const altOf = (item: StorefrontMediaAsset, i: number) =>
     (item.altI18n ? localized(item.altI18n, locale, '') : '') ||
     t('imageAlt', { title, n: i + 1, total: count });
-  const go = (delta: number) => setIndex((i) => (i + delta + count) % count);
+  const go = (delta: number) => show((index + delta + count) % count);
   const onKey = (e: KeyboardEvent) => {
     if (count < 2 || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
     // A video uses the arrow keys itself, and events from the viewer also bubble to the stage.
@@ -96,46 +121,94 @@ function Stage({
           ))}
         </nav>
 
-        {/* A click anywhere on the picture opens the viewer; keyboards use the button below. */}
-        <div
-          className={cn(
-            'grid h-full w-full place-items-center overflow-hidden p-10',
-            canOpen && 'cursor-zoom-in',
-          )}
-          onClick={() => canOpen && setOpen(true)}
-          onMouseMove={onMove}
-          onMouseLeave={() => setZoom(null)}
-        >
-          {isVideo && current ? (
-            <video
-              key={current.id}
-              src={current.url}
-              poster={current.posterUrl ?? undefined}
-              controls
-              playsInline
-              preload="metadata"
-              aria-label={altOf(current, index)}
-              className="max-h-[70%] max-w-[85%] rounded-2xl bg-black shadow-xl"
-            />
-          ) : (
-            <img
-              key={current?.id ?? 'none'}
-              src={broken ? DUMMY_MEDIA_PLACEHOLDER : current.url}
-              alt={current ? altOf(current, index) : t('noImage')}
-              fetchPriority={index === 0 ? 'high' : 'auto'}
-              ref={(img) => {
-                if (current && !broken && failedToLoad(img)) markFailed(current.id);
-              }}
-              onError={() => current && markFailed(current.id)}
-              className={cn(
-                'aisle-hero-img max-h-[68%] max-w-[76%] object-contain transition-transform duration-200 ease-out',
-                current?.isCutout === false && !broken && 'photo',
-                broken && 'opacity-40',
-              )}
-              style={zoom ? { transformOrigin: zoom, transform: 'scale(1.6)' } : undefined}
-            />
-          )}
+        <div ref={viewportRef} className="h-full w-full overflow-hidden">
+          <div className="flex h-full touch-pan-y">
+            {count === 0 ? (
+              <div className="grid h-full min-w-0 basis-full place-items-center p-10">
+                <img
+                  src={DUMMY_MEDIA_PLACEHOLDER}
+                  alt={t('noImage')}
+                  className="aisle-hero-img max-h-[68%] max-w-[76%] object-contain opacity-40"
+                />
+              </div>
+            ) : null}
+            {items.map((item, i) => {
+              const active = i === index;
+              const itemBroken = failed.has(item.id);
+              return (
+                <div
+                  key={item.id}
+                  role="group"
+                  aria-roledescription="slide"
+                  aria-hidden={!active}
+                  inert={!active}
+                  // A click on the picture opens the viewer; keyboards use the button below.
+                  className={cn(
+                    'grid h-full min-w-0 shrink-0 grow-0 basis-full place-items-center overflow-hidden p-10',
+                    active && canOpen && 'cursor-zoom-in',
+                  )}
+                  onClick={() => active && canOpen && setOpen(true)}
+                  onMouseMove={onMove}
+                  onMouseLeave={() => setZoom(null)}
+                >
+                  {item.kind === 'video' ? (
+                    <video
+                      src={item.url}
+                      poster={item.posterUrl ?? undefined}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      aria-label={altOf(item, i)}
+                      className="max-h-[70%] max-w-[85%] rounded-2xl bg-black shadow-xl"
+                    />
+                  ) : (
+                    <img
+                      src={itemBroken ? DUMMY_MEDIA_PLACEHOLDER : item.url}
+                      alt={altOf(item, i)}
+                      loading={i === 0 ? 'eager' : 'lazy'}
+                      fetchPriority={i === 0 ? 'high' : 'auto'}
+                      ref={(img) => {
+                        if (!itemBroken && failedToLoad(img)) markFailed(item.id);
+                      }}
+                      onError={() => markFailed(item.id)}
+                      className={cn(
+                        'aisle-hero-img max-h-[68%] max-w-[76%] object-contain transition-transform duration-200 ease-out',
+                        item.isCutout === false && !itemBroken && 'photo',
+                        itemBroken && 'opacity-40',
+                      )}
+                      style={
+                        active && zoom
+                          ? { transformOrigin: zoom, transform: 'scale(2)' }
+                          : undefined
+                      }
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
+
+        {count > 1
+          ? [
+              { d: -1, label: t('previousImage'), Icon: ChevronLeft, side: 'left-4' },
+              { d: 1, label: t('nextImage'), Icon: ChevronRight, side: 'right-4' },
+            ].map(({ d, label, Icon, side }) => (
+              <button
+                key={d}
+                type="button"
+                aria-label={label}
+                onClick={() => go(d)}
+                // Mouse only: fingers swipe.
+                className={cn(
+                  'absolute top-1/2 z-10 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 text-[#0d1f2b] hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--on)] pointer-fine:flex',
+                  side,
+                )}
+              >
+                <Icon className="size-5" aria-hidden="true" />
+              </button>
+            ))
+          : null}
 
         <div className="pointer-events-none absolute bottom-4 left-[var(--gut)] right-[var(--gut)] flex items-end justify-between gap-3">
           {count > 1 ? (
@@ -144,7 +217,11 @@ function Stage({
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setIndex(i)}
+                  onClick={() => show(i, true)}
+                  // Preview on hover with a mouse; a tap only goes through onClick.
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === 'mouse') show(i, true);
+                  }}
                   aria-label={t(item.kind === 'video' ? 'showVideo' : 'showImage', {
                     n: i + 1,
                     total: count,
@@ -177,11 +254,19 @@ function Stage({
               {isVideo ? t('productVideo') : canOpen ? t('zoomHint') : null}
             </span>
           )}
+          {count > 1 ? (
+            <span
+              aria-hidden="true"
+              className="ml-auto flex h-11 shrink-0 items-center text-sm font-semibold tabular-nums text-[var(--on)]"
+            >
+              {index + 1} / {count}
+            </span>
+          ) : null}
           {canOpen ? (
             <ModalTrigger asChild>
               <button
                 type="button"
-                className="pointer-events-auto ml-auto inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-[var(--on)] px-4 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--on)] focus-visible:ring-offset-2"
+                className="pointer-events-auto inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-[var(--on)] px-4 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--on)] focus-visible:ring-offset-2"
               >
                 <Expand className="size-4" aria-hidden="true" />
                 <span className="max-sm:sr-only">{t('viewFullSize')}</span>
