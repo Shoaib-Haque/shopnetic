@@ -103,3 +103,7 @@ export const FRAUD_SETTING_KEYS = Object.keys(FRAUD_SETTINGS).filter(
 /** FR-P5: delivered orders without a fraud chargeback that make a buyer trusted. */
 export const FRAUD_TRUSTED_ORDERS = 3;
 export const FRAUD_CARD_CLOSED_MINUTES = 60;
+
+/** FR-D2: staff are reminded of a waiting order, then it is cancelled. */
+export const FRAUD_HOLD_REMIND_HOURS = 24;
+export const FRAUD_HOLD_MAX_HOURS = 48;

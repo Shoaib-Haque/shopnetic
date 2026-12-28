@@ -424,6 +424,21 @@ describe.skipIf(!hasDb)('Payment operations (integration)', () => {
   });
 
   describe('capture', () => {
+    it('takes nothing while the payment check runs (plan/55 FR-T7)', async () => {
+      const { sub } = await one();
+      const { orderId } = await prisma.subOrder.findUniqueOrThrow({ where: { id: sub } });
+      const hold = (data: { heldAt?: Date; holdReleasedAt?: Date }) =>
+        prisma.order.update({ where: { id: orderId }, data });
+      await hold({ heldAt: new Date() });
+      await expect(requestCapture(ctx, sub, staff)).rejects.toMatchObject({
+        code: 'ORDER_ON_HOLD',
+      });
+      expect(await state(sub)).toMatchObject({ auth: 'authorized', capture: null, journals: [] });
+      expect(provider.calls).toEqual([]);
+      await hold({ holdReleasedAt: new Date() });
+      expect(await requestCapture(ctx, sub, staff)).toEqual({ status: 'succeeded' });
+    });
+
     it('takes the money once and writes everything together', async () => {
       const { sub, seller } = await one();
       expect(await requestCapture(ctx, sub, staff)).toEqual({ status: 'succeeded' });

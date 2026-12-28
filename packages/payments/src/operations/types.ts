@@ -24,6 +24,8 @@ export type PaymentErrorCode =
   | 'CONFLICT'
   | 'PAYMENT_PENDING'
   | 'INVALID_STATE'
+  /** plan/55 FR-T7: the order waits for the payment check. */
+  | 'ORDER_ON_HOLD'
   | 'CAPTURE_LIMIT'
   | 'AMOUNT_MISMATCH'
   | 'NOT_ASSIGNED'

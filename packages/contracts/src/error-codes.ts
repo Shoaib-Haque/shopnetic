@@ -400,6 +400,10 @@ export const ErrorCode = {
   SELLER_HEALTH_CASE_STATE: 'SELLER_HEALTH_CASE_STATE',
   /** plan/55 FR-P3: too many declined cards in an hour; other ways to pay still work. */
   CARD_TRIES_LIMIT: 'CARD_TRIES_LIMIT',
+  /** plan/55 FR-T7: the order waits for the payment check. */
+  ORDER_ON_HOLD: 'ORDER_ON_HOLD',
+  /** plan/55 FR-T11: somebody decided first; `state` and `decidedBy` say what and who. */
+  ORDER_CHECK_DECIDED: 'ORDER_CHECK_DECIDED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

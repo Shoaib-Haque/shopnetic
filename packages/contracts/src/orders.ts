@@ -67,7 +67,13 @@ export const staffCancelReasonSchema = z.enum([
 ]);
 export type StaffCancelReason = z.infer<typeof staffCancelReasonSchema>;
 
-export const systemCancelReasonSchema = z.enum(['hold_expired', 'capture_failed', 'late', 'other']);
+export const systemCancelReasonSchema = z.enum([
+  'hold_expired',
+  'capture_failed',
+  'late',
+  'fraud_check',
+  'other',
+]);
 export type SystemCancelReason = z.infer<typeof systemCancelReasonSchema>;
 
 export { deliveryAttemptReasonSchema, type DeliveryAttemptReason } from './delivery-reasons.js';
@@ -206,6 +212,8 @@ export const orderDetailViewSchema = z.object({
   id: z.string().uuid(),
   orderNumber: z.string(),
   status: orderStatusSchema,
+  /** plan/55 FR-D3: waits for the payment check. Never why (FR-T15). */
+  isBeingChecked: z.boolean().default(false),
   paymentMethodType: paymentMethodTypeSchema,
   currency: z.literal('USD'),
   itemsSubtotalMinor: z.number().int().min(0),
@@ -231,6 +239,8 @@ export const orderSummaryViewSchema = z.object({
   id: z.string().uuid(),
   orderNumber: z.string(),
   status: orderStatusSchema,
+  /** plan/55 FR-D3: waits for the payment check. */
+  isBeingChecked: z.boolean().default(false),
   currency: z.literal('USD'),
   itemsSubtotalMinor: z.number().int().min(0),
   shippingTotalMinor: z.number().int().min(0),

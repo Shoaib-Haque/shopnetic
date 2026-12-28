@@ -1,5 +1,6 @@
 import { prepareCapture, runCapture } from './capture.js';
 import { inTransaction, lockParcel } from './common.js';
+import { assertPartNotHeld } from './order-hold.js';
 import { markPickedUp } from './parcel.js';
 import { partPaymentOf, payWalletOnly } from './part-payment.js';
 import {
@@ -57,6 +58,8 @@ export async function requestPickup(
     if (parcel.parcelCode === null || parcel.parcelCode !== request.parcelCode) {
       throw new PaymentError('CODE_INVALID', 'Wrong parcel code');
     }
+    // Also for cash on delivery and a box that only moves: no money function guards those.
+    assertPartNotHeld(locked);
     const capture = await tx.paymentCapture.findUnique({
       where: { subOrderId },
       select: { status: true },

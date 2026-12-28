@@ -16,6 +16,7 @@ import {
   saveResult,
 } from './common.js';
 import { releaseDigitalPart } from '../digital/release.js';
+import { assertPartNotHeld } from './order-hold.js';
 import { markPickedUp, unassignParcel } from './parcel.js';
 import {
   CAPTURE_MAX_TRIES,
@@ -62,6 +63,7 @@ export async function prepareCapture(
   if (locked.status === 'cancelled') {
     throw new PaymentError('INVALID_STATE', 'The parcel is cancelled');
   }
+  assertPartNotHeld(locked);
   if (await expireIfDue(tx, authorization)) {
     await unassignParcel(tx, subOrderId);
     return { outcome: { status: 'failed', code: 'authorization_expired', final: true } };

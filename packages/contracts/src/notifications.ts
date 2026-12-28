@@ -2846,6 +2846,25 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     subject: null,
     bodyTemplate: 'Only {{keysLeft}} keys left for {{title}}.',
   },
+  // plan/55 FR-P8: the payment check. Neutral texts: they never say why.
+  {
+    eventKey: 'buyer.order_confirmed.check_done',
+    caseLabel: 'Payment check done',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} is confirmed',
+    bodyTemplate:
+      'Thank you for waiting. We have finished checking your order and it goes on as normal.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.order_cancelled.payment_check',
+    caseLabel: 'Payment check: could not be confirmed',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} could not be confirmed',
+    bodyTemplate:
+      'We could not confirm your order, so your items from {{sellerName}} were cancelled.\n\n{{itemsText}}\n\n{{moneyText}}\n\n{{buyerLink}}\n',
+  },
   {
     eventKey: 'buyer.order_cancelled.digital_payment',
     caseLabel: 'Digital items, payment not completed',

@@ -20,6 +20,7 @@ import { ledgerAccounts } from '../ledger/accounts.js';
 import { accountBalance, postJournal, type LedgerTx } from '../ledger/ledger.js';
 import { prepareCapture, runCapture } from '../operations/capture.js';
 import { dbTimeIn, inTransaction, lockParcel, type LockedParcel } from '../operations/common.js';
+import { assertPartNotHeld } from '../operations/order-hold.js';
 import { syncOrderStatus } from '../operations/parcel.js';
 import { partPaymentOf, payWalletOnly } from '../operations/part-payment.js';
 import {
@@ -414,6 +415,7 @@ export async function requestLabel(
       if (locked.status !== 'confirmed' && locked.status !== 'picked_up') {
         throw new PaymentError('INVALID_STATE', `The order is ${locked.status}`);
       }
+      assertPartNotHeld(locked);
       if (await openLabelOf(tx, parcelId)) {
         throw new PaymentError('LABEL_PENDING', 'A label of this box is being bought');
       }

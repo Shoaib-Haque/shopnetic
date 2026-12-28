@@ -65,6 +65,10 @@ export const DomainEvent = {
   CART_CLEARED: 'cart.cleared',
   // orders
   ORDER_PLACED: 'order.placed',
+  /** plan/55: the order waits for the payment check, is still waiting after a day, may go on. */
+  ORDER_HELD: 'order.held',
+  ORDER_HOLD_REMINDER: 'order.hold_reminder',
+  ORDER_HOLD_RELEASED: 'order.hold_released',
   SUBORDER_CONFIRMED: 'suborder.confirmed',
   SUBORDER_PACKED: 'suborder.packed',
   SUBORDER_PICKED_UP: 'suborder.picked_up',

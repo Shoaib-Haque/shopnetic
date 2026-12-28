@@ -66,6 +66,12 @@ export {
 } from './operations/cash.js';
 export { syncOrderStatus } from './operations/parcel.js';
 export {
+  assertNotHeld,
+  closeHoldIfAllCancelled,
+  isOrderHeld,
+  NOT_HELD,
+} from './operations/order-hold.js';
+export {
   boxOfPart,
   ensureBoxes,
   moveBoxes,

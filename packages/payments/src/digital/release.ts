@@ -2,6 +2,7 @@ import { accessEndsAt } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
 import { Prisma } from '@shopnetic/db';
 import type { LedgerTx } from '../ledger/ledger.js';
+import { assertNotHeld } from '../operations/order-hold.js';
 import { syncOrderStatus } from '../operations/parcel.js';
 
 /**
@@ -37,6 +38,7 @@ export async function releaseDigitalPart(
   if (part.status !== 'pending' && part.status !== 'confirmed') return false;
   const lineIds = part.lines.map((l) => l.id);
   if ((await tx.digitalAccess.count({ where: { orderLineId: { in: lineIds } } })) > 0) return false;
+  await assertNotHeld(tx, part.orderId);
 
   const products = await tx.product.findMany({
     where: { id: { in: part.lines.map((l) => l.productId) } },

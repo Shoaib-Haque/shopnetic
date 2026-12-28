@@ -6,7 +6,8 @@ import type { PaymentActor, PaymentContext, PaymentOutcome } from '../operations
 /**
  * plan/51 DG-T10: charges a digital part right after placement and releases it in the same
  * transaction (DG-T11): a part paid wholly with the wallet gets its paid moment at once, a card part
- * is captured. `skipped`: not a digital part, already charged, or no longer open. A capture without
+ * is captured. `skipped`: not a digital part, already charged, no longer
+ * open, or waiting for the payment check. A capture without
  * an answer stays `pending` for the settle job, which releases it when it succeeds.
  */
 export async function chargeDigitalPart(
@@ -23,6 +24,8 @@ export async function chargeDigitalPart(
     if (part.kind !== 'digital' || (locked.status !== 'pending' && locked.status !== 'confirmed')) {
       return { outcome: { status: 'skipped' as const } };
     }
+    // plan/55 FR-T7: charged after the approval, by the API or by the digital charge job.
+    if (locked.isHeld) return { outcome: { status: 'skipped' as const } };
     const capture = await tx.paymentCapture.findUnique({
       where: { subOrderId },
       select: { status: true },

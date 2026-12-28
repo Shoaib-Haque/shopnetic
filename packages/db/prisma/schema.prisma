@@ -2003,6 +2003,8 @@ enum CancelReason {
   hold_expired
   capture_failed
   carrier_lost
+  /// plan/55 FR-T10: the payment check could not confirm the order.
+  fraud_check
   other
 
   @@schema("orders")
@@ -2124,6 +2126,9 @@ model Order {
   shippingAddress            Json              @map("shipping_address") @db.JsonB
   paymentMethodType          PaymentMethodType @default(card) @map("payment_method_type")
   placedAt                   DateTime          @default(now()) @map("placed_at") @db.Timestamptz(6)
+  /// plan/55 FR-T1: waits for the payment check while this is set and `holdReleasedAt` is not.
+  heldAt                     DateTime?         @map("held_at") @db.Timestamptz(6)
+  holdReleasedAt             DateTime?         @map("hold_released_at") @db.Timestamptz(6)
   createdAt                  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 

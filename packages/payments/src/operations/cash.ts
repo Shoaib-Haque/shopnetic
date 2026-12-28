@@ -3,6 +3,7 @@ import { DomainEvent } from '@shopnetic/events';
 import { cashHandinJournal, codSaleJournal, commissionJournal } from '../ledger/journals.js';
 import { postJournal, type LedgerTx } from '../ledger/ledger.js';
 import { lockParcel, postAll, recordResult } from './common.js';
+import { assertPartNotHeld } from './order-hold.js';
 import { PaymentError } from './types.js';
 
 /**
@@ -28,6 +29,7 @@ export async function collectCash(
   if (locked.isCard || locked.isReplacement || locked.status !== 'picked_up') {
     throw new PaymentError('INVALID_STATE', 'This parcel is not paid in cash now');
   }
+  assertPartNotHeld(locked);
   // plan/47 RT4: the wallet part was paid at placement; the door takes the rest.
   const totalMinor = cashDueMinor({
     totalMinor: locked.amounts.totalMinor,

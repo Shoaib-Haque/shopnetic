@@ -8,6 +8,7 @@ import type {
 import { providerShippingTax, type ParcelAmounts } from '../ledger/amounts.js';
 import type { JournalDraft, ParcelRef } from '../ledger/journals.js';
 import { postJournal, type LedgerTx } from '../ledger/ledger.js';
+import { isOrderHeld } from './order-hold.js';
 import {
   PaymentError,
   PROVIDER_TIMEOUT_MS,
@@ -43,6 +44,8 @@ export interface LockedParcel {
   isReplacement: boolean;
   /** plan/51: a digital part; its refunds are per unit (DG-T46) and end the access. */
   isDigital: boolean;
+  /** plan/55 FR-T1: waits for the payment check; nothing may be charged, sent or released. */
+  isHeld: boolean;
   authorization: {
     id: string;
     provider: PaymentProviderName;
@@ -67,7 +70,17 @@ export async function lockParcel(tx: LedgerTx, subOrderId: string): Promise<Lock
   );
   const sub = await tx.subOrder.findUnique({
     where: { id: subOrderId },
-    include: { order: { select: { paymentMethodType: true, currency: true, accountId: true } } },
+    include: {
+      order: {
+        select: {
+          paymentMethodType: true,
+          currency: true,
+          accountId: true,
+          heldAt: true,
+          holdReleasedAt: true,
+        },
+      },
+    },
   });
   if (!sub) throw new PaymentError('NOT_FOUND', `Sub-order ${subOrderId} not found`);
   const authorization = await tx.paymentAuthorization.findUnique({ where: { subOrderId } });
@@ -94,6 +107,7 @@ export async function lockParcel(tx: LedgerTx, subOrderId: string): Promise<Lock
     walletPaidMinor: sub.walletPaidMinor,
     isReplacement: sub.replacementOfReturnId !== null,
     isDigital: sub.kind === 'digital',
+    isHeld: isOrderHeld(sub.order),
     authorization,
   };
 }

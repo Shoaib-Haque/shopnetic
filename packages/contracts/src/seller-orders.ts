@@ -66,6 +66,8 @@ export const sellerOrderSummarySchema = z.object({
   replacementOfReturnNumber: z.string().nullable().optional(),
   orderNumber: z.string(),
   status: subOrderStatusSchema,
+  /** plan/55 FR-D3: waits for the payment check; only cancelling is possible. Never why (FR-T15). */
+  paymentCheck: z.boolean().default(false),
   placedAt: z.string().datetime(),
   shipBy: z.string().datetime().nullable(),
   /** Not packed by the ship-by time. */

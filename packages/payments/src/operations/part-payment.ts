@@ -3,6 +3,7 @@ import { commissionJournal, saleJournal } from '../ledger/journals.js';
 import type { LedgerTx } from '../ledger/ledger.js';
 import { releaseDigitalPart } from '../digital/release.js';
 import { postAll, recordResult, type LockedParcel } from './common.js';
+import { assertPartNotHeld } from './order-hold.js';
 import type { PaymentActor } from './types.js';
 
 /**
@@ -49,6 +50,7 @@ export async function payWalletOnly(
   parcelId: string | null,
   actor: PaymentActor,
 ): Promise<void> {
+  assertPartNotHeld(locked);
   const { subOrderId } = locked.parcel;
   await tx.paymentCapture.create({
     data: {

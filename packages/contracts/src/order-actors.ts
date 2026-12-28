@@ -15,6 +15,8 @@ export const cancelReasonSchema = z.enum([
   'hold_expired',
   'capture_failed',
   'carrier_lost',
+  /** plan/55: the payment check could not confirm the order. */
+  'fraud_check',
   'other',
 ]);
 export type CancelReason = z.infer<typeof cancelReasonSchema>;
