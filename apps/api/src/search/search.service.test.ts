@@ -131,8 +131,8 @@ describe('SearchService', () => {
 
     const res = await service.suggest({ q: 'tee', categoryPath: 'fashion', locale: 'en' });
 
-    const args = mockSearch.mock.calls[0];
-    expect(args?.[0]).toBe('tee');
+    // The brand counts are asked at the same time, with an empty text.
+    const args = mockSearch.mock.calls.find(([text]) => text === 'tee');
     expect(args?.[1]).toMatchObject({ distinct: 'productId', facets: ['categoryPath'] });
     expect(args?.[1].attributesToRetrieve).toContain('categoryColorToken');
     expect(args?.[1].filter).toBe('isActive = true AND categoryPath = "fashion"');
