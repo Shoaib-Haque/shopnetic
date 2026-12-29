@@ -193,7 +193,11 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     warehouseId = warehouse.id;
 
     // 2. Create product & variant
-    const category = await prisma.category.findFirstOrThrow();
+    // A real department: other tests leave categories without a path.
+    const [category] = await prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM catalog.category
+      WHERE parent_id IS NULL AND path IS NOT NULL AND deleted_at IS NULL LIMIT 1`;
+    if (!category) throw new Error('this test needs the seeded departments');
     const brand = await prisma.brand.findFirstOrThrow();
 
     const product = await prisma.product.create({
