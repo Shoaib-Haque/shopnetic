@@ -41,6 +41,7 @@ Fixes started 2026-12-29. "Tests" = proven by automated tests; "review" = also c
 | RV-2   | 2026-12-29 | A recovery code is claimed in one conditional write                                                                | Tests |
 | RV-6   | 2026-12-29 | The refunded line is found in Stripe by its checkout line; it is sent after discounts (before discounts Stripe would have refused it); a line Stripe does not know becomes an admin issue instead of a try every minute. Also catches up old refunds | Tests |
 | RV-7   | 2026-12-29 | One rule for "paid": card capture, cash row, or the sale booked at delivery. Invoice, credit note, order page and Stripe Tax use it; escrow is released after 7 days when the wallet paid it all. Old parcels are caught up by the sweepers | Tests |
+| RV-5   | 2026-12-29 | `demo` and `dev` seeds throw under `NODE_ENV=production`; without `NODE_ENV` a database on another computer gets `minimal` unless a profile is named. `db:seed:scale` is not guarded yet | Tests |
 | RV-9   | 2026-12-29 | A digital row needs the seller's staff switch, has no stock and starts under staff review, in the check before the import and in the import | Tests |
 | RV-10  | 2026-12-29 | Price 0, a price above the limit, maxQty under minQty and a price at or under the offer's sale price are refused per row, same limits as by hand | Tests |
 | RV-17  | 2026-12-29 | The step of the last accepted app code is stored; the same code is refused                                         | Tests |

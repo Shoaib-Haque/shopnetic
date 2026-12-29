@@ -924,7 +924,8 @@ picks the depth:
   optional bootstrap Super Admin). The production profile.
 - **`demo`** — `minimal` + `demo/*`: a believable catalog + a few accounts you
   can put in front of a client. **No edge cases** — the moment a 200-char name
-  or an archived-junk row lands here it leaks into a client demo.
+  or an archived-junk row lands here it leaks into a client demo. **Throws under
+  `NODE_ENV=production`**: its accounts share one known password.
 - **`dev`** — `demo` + `fixtures/*`: every UI/UX edge case (deep trees, long /
   unicode names, archived + inactive rows, every status, combinatorial
   variants). Dev / CI only; **throws under `NODE_ENV=production`**.

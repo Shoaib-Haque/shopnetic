@@ -84,11 +84,11 @@ roles, authoritative — a `role_permission` row not in `@shopnetic/auth`'s
 `SEED_PROFILE` selects how much data to load on top of the invariant core
 (permissions, roles, role→perm wiring, optional bootstrap Super Admin):
 
-| Profile   | Adds                                                                                                                          | Where it runs                                          |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `minimal` | nothing                                                                                                                       | production (default there)                             |
-| `demo`    | `seed/demo/*` — a believable, **edge-case-free** catalog + a few accounts                                                     | dev / staging demo (default off prod)                  |
-| `dev`     | `demo` + `seed/fixtures/*` — deep trees, long / unicode names, archived + inactive rows, every status, combinatorial variants | dev / CI only — **throws** under `NODE_ENV=production` |
+| Profile   | Adds                                                                                                                          | Where it runs                                                                                  |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `minimal` | nothing                                                                                                                       | production (default there)                                                                     |
+| `demo`    | `seed/demo/*` — a believable, **edge-case-free** catalog + a few accounts                                                     | dev / staging demo — **throws** under `NODE_ENV=production`; default only for a local database |
+| `dev`     | `demo` + `seed/fixtures/*` — deep trees, long / unicode names, archived + inactive rows, every status, combinatorial variants | dev / CI only — **throws** under `NODE_ENV=production`                                         |
 
 Structure: `seed/run.ts` runs domain seeders in FK-dependency order
 (identity → catalog → …). `seed/factories.ts` holds the shared idempotent
@@ -98,14 +98,14 @@ and slots them into `run.ts`. The old `SEED_DEMO` boolean still works
 
 ### Env
 
-| Var                             | Required | Purpose                                                                        |
-| ------------------------------- | -------- | ------------------------------------------------------------------------------ |
-| `DATABASE_URL`                  | yes      | Postgres connection string                                                     |
-| `DIRECT_URL`                    | no       | un-pooled URL for `migrate` (falls back to `DATABASE_URL`)                     |
-| `BOOTSTRAP_SUPERADMIN_EMAIL`    | no\*     | seed a first staff Super Admin (`account` + `credential` + global `grant`)     |
-| `BOOTSTRAP_SUPERADMIN_PASSWORD` | no\*     | min length 12                                                                  |
-| `SEED_PROFILE`                  | no       | `minimal` / `demo` / `dev` — see Seed profiles above. Default: `demo` off prod |
-| `SEED_DEMO`                     | no       | legacy boolean — `true` → `demo`, `false` → `minimal`                          |
-| `NODE_ENV`                      | no       | gates the default profile, blocks `dev` in production (seed only)              |
+| Var                             | Required | Purpose                                                                                                   |
+| ------------------------------- | -------- | --------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                  | yes      | Postgres connection string                                                                                |
+| `DIRECT_URL`                    | no       | un-pooled URL for `migrate` (falls back to `DATABASE_URL`)                                                |
+| `BOOTSTRAP_SUPERADMIN_EMAIL`    | no\*     | seed a first staff Super Admin (`account` + `credential` + global `grant`)                                |
+| `BOOTSTRAP_SUPERADMIN_PASSWORD` | no\*     | min length 12                                                                                             |
+| `SEED_PROFILE`                  | no       | `minimal` / `demo` / `dev` — see Seed profiles above. Default: `demo` on a local database, else `minimal` |
+| `SEED_DEMO`                     | no       | legacy boolean — `true` → `demo`, `false` → `minimal`                                                     |
+| `NODE_ENV`                      | no       | gates the default profile, blocks `demo` and `dev` in production (seed only)                              |
 
 \* set both or neither.
