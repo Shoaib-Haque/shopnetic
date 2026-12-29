@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import { Permission, type Actor } from '@shopnetic/auth';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -598,6 +598,47 @@ describe.skipIf(!hasDb)('CartService (integration)', () => {
       // Merging already-merged guest token is safe no-op (200)
       const repeatMerge = await cartService.mergeCart(buyerAccountId, guestOwner.anonTokenHash!);
       expect(repeatMerge.itemCount).toBe(0);
+    });
+
+    it('keeps the quantity of a buyer line that is out of stock at merge (RV-38)', async () => {
+      const buyerOwner: CartOwner = { accountId: buyerAccountId, anonTokenHash: null };
+      const guestOwner: CartOwner = { accountId: null, anonTokenHash: s('anon-merge-oos') };
+      await cartService.addItem(guestOwner, { offerId: offer1Id, qty: 2 });
+      const line = () =>
+        prisma.cartItem.findFirstOrThrow({
+          where: { offerId: offer1Id, cart: { accountId: buyerAccountId, status: 'active' } },
+        });
+      await cartService.addItem(buyerOwner, { offerId: offer1Id, qty: 1 });
+      const { qty } = await line();
+      const stocks = await prisma.stock.findMany({ where: { offerId: offer1Id } });
+      try {
+        await prisma.stock.updateMany({ where: { offerId: offer1Id }, data: { onHand: 0 } });
+        await cartService.mergeCart(buyerAccountId, guestOwner.anonTokenHash!);
+        expect((await line()).qty).toBe(qty);
+      } finally {
+        for (const { id, onHand } of stocks) {
+          await prisma.stock.update({ where: { id }, data: { onHand } });
+        }
+      }
+    });
+
+    it('a failed stock lookup leaves the guest cart for the next login (RV-38)', async () => {
+      const guestOwner: CartOwner = { accountId: null, anonTokenHash: s('anon-merge-fail') };
+      await cartService.addItem(guestOwner, { offerId: offer1Id, qty: 1 });
+      const lookup = vi.spyOn(OfferService.prototype, 'get');
+      lookup.mockRejectedValueOnce(new Error('database is away'));
+      try {
+        await expect(
+          cartService.mergeCart(buyerAccountId, guestOwner.anonTokenHash!),
+        ).rejects.toThrow('database is away');
+      } finally {
+        lookup.mockRestore();
+      }
+      const guestCart = await prisma.cart.findFirst({
+        where: { anonTokenHash: guestOwner.anonTokenHash!, status: 'active' },
+        include: { items: true },
+      });
+      expect(guestCart?.items).toHaveLength(1);
     });
 
     it('handles duplicate saved item collision during merge without 500 error (M2)', async () => {

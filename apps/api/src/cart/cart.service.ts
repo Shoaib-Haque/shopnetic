@@ -708,6 +708,18 @@ export class CartService {
     }
 
     const lineCap = this.getLineCap();
+    // A listing that is gone counts as no stock. Any other failure stops the merge: the guest cart
+    // stays as it is and the next login tries again.
+    const capOf = new Map<string, number>();
+    for (const { offerId } of guestCart.items) {
+      try {
+        const offer = await this.offerService.get(offerId);
+        const maxQty = Math.min(offer.maxQty ?? lineCap, fileCap(offer));
+        capOf.set(offerId, Math.min(maxQty, Math.max(0, offer.totalAvailable), lineCap));
+      } catch (err: unknown) {
+        if (!(err instanceof AppError) || err.code !== 'OFFER_NOT_FOUND') throw err;
+      }
+    }
 
     try {
       const mergedCount = await this.prisma.$transaction(async (tx) => {
@@ -734,20 +746,12 @@ export class CartService {
         });
 
         for (const guestItem of guestCart.items) {
-          let availableStock = 10;
-          let maxOfferQty = 10;
-          try {
-            const liveOffer = await this.offerService.get(guestItem.offerId);
-            availableStock = Math.max(0, liveOffer.totalAvailable);
-            maxOfferQty = Math.min(liveOffer.maxQty ?? lineCap, fileCap(liveOffer));
-          } catch {
-            // keep fallback limits
-          }
-
-          const cap = Math.min(maxOfferQty, availableStock, lineCap);
+          const cap = capOf.get(guestItem.offerId) ?? 0;
           const existingBuyerItem = buyerCart.items.find((i) => i.offerId === guestItem.offerId);
 
           if (existingBuyerItem) {
+            // Out of stock: the buyer's line keeps its quantity, the cart shows it as unavailable.
+            if (cap <= 0) continue;
             const sumQty = existingBuyerItem.qty + guestItem.qty;
             const clampedQty = Math.min(sumQty, cap);
 
