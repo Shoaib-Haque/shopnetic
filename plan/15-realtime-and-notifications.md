@@ -186,7 +186,7 @@ bounce rate, complaint rate, time-to-deliver.
 | `payout.sent` / `payout.failed` | seller | in-app, email |
 | `inventory.low_stock` | seller | in-app (digest), email (digest) |
 | `listing.moderation_result` | seller | in-app, email |
-| `seller.question_asked` (see `35`) | every approved shop with an offer on the product, and members with the messages area | in-app |
+| `seller.question_new` (see `35`) | every approved shop with an offer on the product, and members with the messages area | in-app |
 | `buyer.question_answered` (see `35`) | the buyer who asked | in-app |
 | `seller.health_threshold` / `seller.suspended` | seller | in-app, email |
 | `message.new` | counterparty | in-app, push, email (if unread after N min) |
