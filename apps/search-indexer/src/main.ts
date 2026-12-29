@@ -3,7 +3,7 @@ import { Worker } from 'bullmq';
 import { Meilisearch } from 'meilisearch';
 import { createLogger } from '@shopnetic/observability';
 import { QueueName, type SearchIndexJob } from '@shopnetic/events';
-import { getPrismaClient } from '@shopnetic/db';
+import { DB_POOL_SIZE, getPrismaClient } from '@shopnetic/db';
 import { loadSearchIndexerEnv } from './config/env.js';
 import { setupMeilisearchIndex } from './meilisearch/setup.js';
 import { createSearchIndexProcessor } from './indexer/search-index-processor.js';
@@ -12,7 +12,7 @@ const log = createLogger({ service: 'search-indexer' });
 
 async function main(): Promise<void> {
   const env = loadSearchIndexerEnv();
-  const prisma = getPrismaClient();
+  const prisma = getPrismaClient(DB_POOL_SIZE.searchIndexer);
 
   // Initialize Meilisearch client
   const meilisearch = new Meilisearch({

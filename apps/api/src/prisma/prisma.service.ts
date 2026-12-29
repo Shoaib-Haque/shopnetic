@@ -1,5 +1,5 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { PrismaClient } from '@shopnetic/db';
+import { DB_POOL_SIZE, poolOptions, PrismaClient } from '@shopnetic/db';
 
 /**
  * The one Prisma client for the process, wired into Nest's lifecycle. Feature
@@ -12,6 +12,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   constructor() {
     super({
       log: ['warn', 'error'],
+      ...poolOptions(DB_POOL_SIZE.api),
       // Prisma waits 2 s for a free connection and gives a transaction 5 s. In a rush a short queue
       // is better than failed orders (RV-14).
       transactionOptions: { maxWait: 10_000, timeout: 15_000 },

@@ -1,4 +1,5 @@
 export { getPrismaClient, PrismaClient } from './client.js';
+export { DB_POOL_SIZE, poolOptions } from './pool.js';
 export { Prisma } from '@prisma/client';
 export { loadDbEnv, type DbEnv } from './env.js';
 export {

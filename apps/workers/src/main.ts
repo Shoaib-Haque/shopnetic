@@ -13,7 +13,7 @@ import {
   type VideoModerationJob,
   type VideoTranscodeJob,
 } from '@shopnetic/events';
-import { getPrismaClient } from '@shopnetic/db';
+import { DB_POOL_SIZE, getPrismaClient } from '@shopnetic/db';
 import { RECO_CACHE_VERSION_KEY } from '@shopnetic/contracts';
 import { documentPdf } from '@shopnetic/documents';
 import { documentMessages } from '@shopnetic/i18n';
@@ -308,7 +308,7 @@ function main(): void {
   const schedules = new ScheduleKeeper(log);
   const transporter = createMailTransport(env);
 
-  const prisma = getPrismaClient();
+  const prisma = getPrismaClient(DB_POOL_SIZE.workers);
   const renderEmail = createEmailRenderer({ prisma, env, logger: log });
 
   const mailWorker = new Worker(QueueName.MAIL, processMailJob(transporter, env, renderEmail), {
