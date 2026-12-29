@@ -383,6 +383,41 @@ describe.skipIf(!mayUseDb)('Admin buyers (integration, plan/43 BM1)', () => {
     expect(next.data.map((b) => b.id)).toEqual([older.id]);
   });
 
+  it('a deleted address or a closed shop is not searched and not shown', async () => {
+    const owner = await newBuyer({ seller: true });
+    const seller = await prisma.seller.create({
+      data: { accountId: owner.id, legalName: `Gone Shop ${stamp}`, country: 'US' },
+    });
+    const fullName = `Gone Itest ${stamp}`;
+    const address = await prisma.address.create({
+      data: {
+        accountId: owner.id,
+        fullName,
+        line1: '1 Main',
+        city: 'Austin',
+        state: 'TX',
+        postalCode: '78701',
+        country: 'US',
+      },
+    });
+    const found = async (q: string) => (await service.list({ q, limit: 20 })).data;
+    const before = (await found(fullName))[0];
+    expect(before).toMatchObject({
+      id: owner.id,
+      name: fullName,
+      sellerName: `Gone Shop ${stamp}`,
+    });
+
+    await prisma.address.update({ where: { id: address.id }, data: { deletedAt: new Date() } });
+    await prisma.seller.update({
+      where: { id: seller.id },
+      data: { deletedAt: new Date() },
+    });
+    expect(await found(fullName)).toEqual([]);
+    expect((await found(owner.email))[0]).toMatchObject({ name: null, sellerName: null });
+    await prisma.seller.delete({ where: { id: seller.id } });
+  });
+
   it('sign-in: refused for a blocked buyer, allowed for a blocked seller account (BM-D9)', async () => {
     const env = loadApiEnv({
       NODE_ENV: 'test',

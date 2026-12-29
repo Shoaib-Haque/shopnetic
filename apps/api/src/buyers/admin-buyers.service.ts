@@ -133,7 +133,11 @@ export class AdminBuyersService {
       and.push({
         OR: [
           { email: { contains: pattern, mode: 'insensitive' } },
-          { addresses: { some: { fullName: { contains: pattern, mode: 'insensitive' } } } },
+          {
+            addresses: {
+              some: { deletedAt: null, fullName: { contains: pattern, mode: 'insensitive' } },
+            },
+          },
           ...(byOrder.length > 0 ? [{ id: { in: byOrder.map((o) => o.accountId) } }] : []),
         ],
       });
@@ -622,7 +626,7 @@ export class AdminBuyersService {
     if (ids.length === 0) return emptyExtras();
     const [addresses, orderStats, points, sellers] = await Promise.all([
       this.prisma.address.findMany({
-        where: { accountId: { in: ids } },
+        where: { accountId: { in: ids }, deletedAt: null },
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
         select: { accountId: true, fullName: true },
       }),
@@ -637,7 +641,7 @@ export class AdminBuyersService {
         select: { accountId: true, balance: true },
       }),
       this.prisma.seller.findMany({
-        where: { accountId: { in: ids } },
+        where: { accountId: { in: ids }, deletedAt: null },
         select: { accountId: true, legalName: true, shop: { select: { displayName: true } } },
       }),
     ]);
