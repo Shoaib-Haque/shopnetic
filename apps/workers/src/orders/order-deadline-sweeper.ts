@@ -96,7 +96,8 @@ export function parseStartAt(raw: string | undefined): Date | null {
  * 1) Mark `lateAt` when the pack day of a box passed and it is still un-packed.
  * 2) Send seller ship-by reminders (day before & day of, UTC) once per pack day.
  * 3) Send 2-day hold-expiry reminder (seller if nothing is packed, admin if a box is) once.
- * 4) Auto-cancel card parcels 12h before hold expiry and COD parcels 7d after placement. Never after
+ * 4) Auto-cancel card parcels 12h before hold expiry, and COD parcels and card parcels paid wholly
+ *    with the wallet (no hold, so nothing runs out) 7d after placement. Never after
  *    the first box has left: the money is taken then (plan/50 SH-T19).
  * 5) Cancel and refund a box that still waits 7 days after its pack day, once another one has left.
  * Ignores orders placed before `startAt` or without saved commission.
@@ -261,11 +262,13 @@ export async function sweepOrderDeadlines({
   }
 
   // 4a) Auto-cancel card parcels 12h before hold expiry or when Stripe already cancelled (`expired`).
-  const cardSubs = await prisma.$queryRaw<Array<{ id: string }>>`
-    SELECT s.id
+  // A part paid wholly with the wallet has no hold: the 7 days of a COD parcel.
+  const unpickedCutoff = new Date(now.getTime() - COD_UNPICKED_CANCEL_DAYS * 86_400_000);
+  const cardSubs = await prisma.$queryRaw<Array<{ id: string; wallet_only: boolean }>>`
+    SELECT s.id, pa.id IS NULL AS wallet_only
     FROM orders.sub_order s
     JOIN orders."order" o ON o.id = s.order_id
-    JOIN payment."authorization" pa ON pa.sub_order_id = s.id
+    LEFT JOIN payment."authorization" pa ON pa.sub_order_id = s.id
     WHERE s.commission_minor IS NOT NULL
       AND s.status::text = ANY(${[...OPEN_PRE_PICKUP]}::text[])
       AND o.payment_method_type::text = 'card'
@@ -273,6 +276,13 @@ export async function sweepOrderDeadlines({
       AND (
         pa.status::text = 'expired'
         OR (pa.status::text = 'authorized' AND pa.auth_expires_at <= ${cancelCutoff})
+        OR (
+          pa.id IS NULL
+          AND s.kind::text = 'physical'
+          AND s.wallet_paid_minor > 0
+          AND s.wallet_paid_minor = s.total_minor
+          AND o.placed_at <= ${unpickedCutoff}
+        )
       )
     ORDER BY s.id ASC
   `;
@@ -281,7 +291,7 @@ export async function sweepOrderDeadlines({
       await autoCancelSubOrder(
         { prisma, provider, ...(providers ? { providers } : {}), logger, now },
         s.id,
-        'hold_expired',
+        s.wallet_only ? 'late' : 'hold_expired',
       )
     ) {
       result.cancelledCard++;
@@ -289,14 +299,13 @@ export async function sweepOrderDeadlines({
   }
 
   // 4b) Auto-cancel COD parcels 7 days after placement.
-  const codCutoff = new Date(now.getTime() - COD_UNPICKED_CANCEL_DAYS * 86_400_000);
   const codSubs = await prisma.subOrder.findMany({
     where: {
       commissionMinor: { not: null },
       status: { in: [...OPEN_PRE_PICKUP] },
       order: {
         paymentMethodType: 'cod',
-        placedAt: { lte: codCutoff, ...(startAt ? { gte: startAt } : {}) },
+        placedAt: { lte: unpickedCutoff, ...(startAt ? { gte: startAt } : {}) },
       },
     },
     select: { id: true },

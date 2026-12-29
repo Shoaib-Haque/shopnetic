@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
-import { FakePaymentProvider, accountBalance } from '@shopnetic/payments';
+import {
+  FakePaymentProvider,
+  accountBalance,
+  creditWalletForRefund,
+  reserveParcelWallet,
+  walletBalance,
+} from '@shopnetic/payments';
 import { sweepDisputeSla } from './dispute-sla-sweeper.js';
 import { sweepEscrowRelease } from './escrow-release-sweeper.js';
 import { createNoticeReader } from './notice-reader.js';
@@ -280,6 +286,41 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
       },
     });
     expect(reminders).toBe(3);
+  });
+
+  it('a card parcel paid wholly with the wallet is cancelled after 7 days, money and stock back (RV-66)', async () => {
+    const now = new Date('2026-11-26T12:00:00.000Z');
+    const paidByWallet = async (placedAt: string) => {
+      const made = await seedParcel({ status: 'packed', placedAt: new Date(placedAt) });
+      const { accountId } = await prisma.order.findUniqueOrThrow({ where: { id: made.orderId } });
+      await prisma.subOrder.update({
+        where: { id: made.subId },
+        data: { walletPaidMinor: 2704n },
+      });
+      await prisma.$transaction(async (tx) => {
+        await creditWalletForRefund(tx, accountId, randomUUID(), 2704n);
+        await reserveParcelWallet(tx, made.subId, accountId, 2704n);
+      });
+      return { ...made, accountId };
+    };
+    const old = await paidByWallet('2026-11-19T10:00:00.000Z');
+    const fresh = await paidByWallet('2026-11-20T10:00:00.000Z');
+    const stockBefore = await prisma.stock.findUniqueOrThrow({ where: { id: stockId } });
+
+    await sweepOrderDeadlines({ prisma, provider, logger, now });
+
+    expect(await prisma.subOrder.findUniqueOrThrow({ where: { id: old.subId } })).toMatchObject({
+      status: 'cancelled',
+      cancelledBy: 'system',
+      cancelReason: 'late',
+    });
+    expect(await walletBalance(prisma, old.accountId)).toBe(2704n);
+    expect(await walletBalance(prisma, fresh.accountId)).toBe(0n);
+    const stock = await prisma.stock.findUniqueOrThrow({ where: { id: stockId } });
+    expect(stock.onHand).toBe(stockBefore.onHand + 1);
+    expect((await prisma.subOrder.findUniqueOrThrow({ where: { id: fresh.subId } })).status).toBe(
+      'packed',
+    );
   });
 
   it('two boxes (plan/50 SH2): late while one waits, admin told of a hold, both closed by a cancel', async () => {
