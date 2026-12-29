@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Permission, Role, type Actor } from '@shopnetic/auth';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import { accountBalance, FakePaymentProvider, requestPickup } from '@shopnetic/payments';
@@ -416,6 +416,35 @@ describe.skipIf(!hasDb)('Automatic Spend Tiers (C3 integration)', () => {
     const resumed = await spendTierService.resumeAdminTier(adminActor, sTier.id, {});
     expect(resumed.status).toBe('active');
     await spendTierService.pauseSellerTier(seller1Actor, sTier.id, {});
+  });
+
+  it('no tier change without its audit row (RV-61)', async () => {
+    const input = (name: string) => ({
+      ownerType: 'seller' as const,
+      name,
+      appliesToSaleItems: false,
+      startsAt: new Date(Date.now() - 60_000).toISOString(),
+      endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+      steps: [{ thresholdMinor: 900_000, saveMinor: 500 }],
+    });
+    const tier = await spendTierService.createSellerTier(seller1Actor, input(tag('audited')));
+    const newName = tag('audited-new');
+    const record = vi
+      .spyOn(AuditService.prototype, 'record')
+      .mockRejectedValue(new Error('audit is away'));
+    try {
+      const fails = 'audit is away';
+      await expect(spendTierService.createSellerTier(seller1Actor, input(newName))).rejects.toThrow(
+        fails,
+      );
+      await expect(spendTierService.pauseAdminTier(adminActor, tier.id, {})).rejects.toThrow(fails);
+    } finally {
+      record.mockRestore();
+    }
+    expect(await prisma.spendTier.count({ where: { name: newName } })).toBe(0);
+    const row = await prisma.spendTier.findUniqueOrThrow({ where: { id: tier.id } });
+    expect(row.status).toBe('active');
+    await spendTierService.pauseSellerTier(seller1Actor, tier.id, {});
   });
 
   it('stacks platform tier + seller tier + item coupon + free-shipping coupon, verifies commission, ledger journals, and full-cancel reversal', async () => {

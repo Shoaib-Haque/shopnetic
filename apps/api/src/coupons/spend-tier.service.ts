@@ -241,36 +241,41 @@ export class SpendTierService {
     meta: RequestMeta = {},
   ): Promise<SpendTierView> {
     assertCan(actor, Permission.COUPON_MANAGE);
-    const tier = await this.prisma.spendTier.create({
-      data: {
-        ownerType: 'platform',
-        sellerId: null,
-        name: input.name,
-        appliesToSaleItems: input.appliesToSaleItems,
-        budgetMinor: input.budgetMinor !== undefined ? BigInt(input.budgetMinor) : null,
-        startsAt: new Date(input.startsAt),
-        endsAt: new Date(input.endsAt),
-        steps: {
-          create: input.steps.map((s) => ({
-            thresholdMinor: BigInt(s.thresholdMinor),
-            saveMinor: BigInt(s.saveMinor),
-          })),
+    return this.prisma.$transaction(async (tx) => {
+      const tier = await tx.spendTier.create({
+        data: {
+          ownerType: 'platform',
+          sellerId: null,
+          name: input.name,
+          appliesToSaleItems: input.appliesToSaleItems,
+          budgetMinor: input.budgetMinor !== undefined ? BigInt(input.budgetMinor) : null,
+          startsAt: new Date(input.startsAt),
+          endsAt: new Date(input.endsAt),
+          steps: {
+            create: input.steps.map((s) => ({
+              thresholdMinor: BigInt(s.thresholdMinor),
+              saveMinor: BigInt(s.saveMinor),
+            })),
+          },
         },
-      },
-      include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
-    });
+        include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
+      });
 
-    await this.audit.record({
-      actorAccountId: actor.accountId,
-      action: 'coupons.spend_tier_created',
-      targetType: 'spend_tier',
-      targetId: tier.id,
-      after: { name: tier.name, ownerType: tier.ownerType, status: tier.status },
-      ...(meta.ip ? { ip: meta.ip } : {}),
-      ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
-    });
+      await this.audit.record(
+        {
+          actorAccountId: actor.accountId,
+          action: 'coupons.spend_tier_created',
+          targetType: 'spend_tier',
+          targetId: tier.id,
+          after: { name: tier.name, ownerType: tier.ownerType, status: tier.status },
+          ...(meta.ip ? { ip: meta.ip } : {}),
+          ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
+        },
+        tx,
+      );
 
-    return toSpendTierView(tier, null);
+      return toSpendTierView(tier, null);
+    });
   }
 
   async updateAdminTier(
@@ -319,41 +324,46 @@ export class SpendTierService {
     meta: RequestMeta = {},
   ): Promise<SpendTierView> {
     const seller = await this.coupons.sellerOf(actor);
-    const tier = await this.prisma.spendTier.create({
-      data: {
-        ownerType: 'seller',
-        sellerId: seller.id,
-        name: input.name,
-        appliesToSaleItems: input.appliesToSaleItems,
-        budgetMinor: input.budgetMinor !== undefined ? BigInt(input.budgetMinor) : null,
-        startsAt: new Date(input.startsAt),
-        endsAt: new Date(input.endsAt),
-        steps: {
-          create: input.steps.map((s) => ({
-            thresholdMinor: BigInt(s.thresholdMinor),
-            saveMinor: BigInt(s.saveMinor),
-          })),
+    return this.prisma.$transaction(async (tx) => {
+      const tier = await tx.spendTier.create({
+        data: {
+          ownerType: 'seller',
+          sellerId: seller.id,
+          name: input.name,
+          appliesToSaleItems: input.appliesToSaleItems,
+          budgetMinor: input.budgetMinor !== undefined ? BigInt(input.budgetMinor) : null,
+          startsAt: new Date(input.startsAt),
+          endsAt: new Date(input.endsAt),
+          steps: {
+            create: input.steps.map((s) => ({
+              thresholdMinor: BigInt(s.thresholdMinor),
+              saveMinor: BigInt(s.saveMinor),
+            })),
+          },
         },
-      },
-      include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
-    });
+        include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
+      });
 
-    await this.audit.record({
-      actorAccountId: actor.accountId,
-      action: 'coupons.spend_tier_created',
-      targetType: 'spend_tier',
-      targetId: tier.id,
-      after: {
-        name: tier.name,
-        ownerType: tier.ownerType,
-        sellerName: seller.shopName,
-        status: tier.status,
-      },
-      ...(meta.ip ? { ip: meta.ip } : {}),
-      ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
-    });
+      await this.audit.record(
+        {
+          actorAccountId: actor.accountId,
+          action: 'coupons.spend_tier_created',
+          targetType: 'spend_tier',
+          targetId: tier.id,
+          after: {
+            name: tier.name,
+            ownerType: tier.ownerType,
+            sellerName: seller.shopName,
+            status: tier.status,
+          },
+          ...(meta.ip ? { ip: meta.ip } : {}),
+          ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
+        },
+        tx,
+      );
 
-    return toSpendTierView(tier, seller.shopName);
+      return toSpendTierView(tier, seller.shopName);
+    });
   }
 
   async updateSellerTier(
@@ -636,63 +646,70 @@ export class SpendTierService {
     note: string | undefined,
     meta: RequestMeta,
   ): Promise<SpendTierView> {
-    const tier = await this.prisma.spendTier.findUnique({
-      where: { id: tierId },
-      include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
-    });
-    if (!tier) throw new AppError('NOT_FOUND', 404, { detail: 'Spend tier not found' });
-
-    if (requiredSellerId !== null) {
-      if (tier.sellerId !== requiredSellerId || tier.ownerType !== 'seller') {
-        throw new AppError('FORBIDDEN', 403, {
-          detail: 'You can only manage your own seller spend tiers',
-        });
-      }
-    }
-
-    const expectedFrom = pause ? 'active' : 'paused';
-    const nextStatus = pause ? 'paused' : 'active';
-    const now = new Date();
-    if (!pause) {
-      if (tier.endsAt <= now || tier.status === 'ended') {
-        throw new AppError('COUPON_ENDED', 422, { detail: 'Ended spend tier cannot be resumed' });
-      }
-      if (requiredSellerId !== null && tier.pausedBy === 'admin') {
-        throw new AppError('COUPON_PAUSED_BY_ADMIN', 403, {
-          detail: 'Spend tier was paused by an admin and cannot be resumed by seller',
-        });
-      }
-    }
-    if (tier.status !== expectedFrom) {
-      throw new AppError('VALIDATION_ERROR', 422, {
-        detail: `Spend tier must be ${expectedFrom} to ${pause ? 'pause' : 'resume'}`,
+    return this.prisma.$transaction(async (tx) => {
+      // Orders count up on this row without changing its version: read it under the lock.
+      await tx.$queryRaw`SELECT "id" FROM "promotion"."spend_tier" WHERE "id" = ${tierId}::uuid FOR UPDATE`;
+      const tier = await tx.spendTier.findUnique({
+        where: { id: tierId },
+        include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
       });
-    }
+      if (!tier) throw new AppError('NOT_FOUND', 404, { detail: 'Spend tier not found' });
 
-    const nextPausedBy = pause ? (requiredSellerId === null ? 'admin' : 'seller') : null;
-    // Conditional on the status read above, so a placement that ends the tier in between wins.
-    const res = await this.prisma.spendTier.updateMany({
-      where: { id: tierId, status: expectedFrom },
-      data: { status: nextStatus, pausedBy: nextPausedBy, updatedAt: now },
+      if (requiredSellerId !== null) {
+        if (tier.sellerId !== requiredSellerId || tier.ownerType !== 'seller') {
+          throw new AppError('FORBIDDEN', 403, {
+            detail: 'You can only manage your own seller spend tiers',
+          });
+        }
+      }
+
+      const expectedFrom = pause ? 'active' : 'paused';
+      const nextStatus = pause ? 'paused' : 'active';
+      const now = new Date();
+      if (!pause) {
+        if (tier.endsAt <= now || tier.status === 'ended') {
+          throw new AppError('COUPON_ENDED', 422, { detail: 'Ended spend tier cannot be resumed' });
+        }
+        if (requiredSellerId !== null && tier.pausedBy === 'admin') {
+          throw new AppError('COUPON_PAUSED_BY_ADMIN', 403, {
+            detail: 'Spend tier was paused by an admin and cannot be resumed by seller',
+          });
+        }
+      }
+      if (tier.status !== expectedFrom) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: `Spend tier must be ${expectedFrom} to ${pause ? 'pause' : 'resume'}`,
+        });
+      }
+
+      const nextPausedBy = pause ? (requiredSellerId === null ? 'admin' : 'seller') : null;
+      // Conditional on the status read above, so a placement that ends the tier in between wins.
+      const res = await tx.spendTier.updateMany({
+        where: { id: tierId, status: expectedFrom },
+        data: { status: nextStatus, pausedBy: nextPausedBy, updatedAt: now },
+      });
+      if (res.count === 0) {
+        throw AppError.conflict('CONFLICT', 'Spend tier was modified by another request');
+      }
+      const updated = await tx.spendTier.findUniqueOrThrow({
+        where: { id: tierId },
+        include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
+      });
+      const sellerName = await this.coupons.sellerNameOf(tier.sellerId, tx);
+      await this.audit.record(
+        {
+          actorAccountId,
+          action: pause ? 'coupons.spend_tier_paused' : 'coupons.spend_tier_resumed',
+          targetType: 'spend_tier',
+          targetId: tierId,
+          before: { name: tier.name, status: tier.status },
+          after: { name: updated.name, status: updated.status, ...(note ? { note } : {}) },
+          ...(meta.ip ? { ip: meta.ip } : {}),
+          ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
+        },
+        tx,
+      );
+      return toSpendTierView(updated, sellerName);
     });
-    if (res.count === 0) {
-      throw AppError.conflict('CONFLICT', 'Spend tier was modified by another request');
-    }
-    const updated = await this.prisma.spendTier.findUniqueOrThrow({
-      where: { id: tierId },
-      include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
-    });
-    const sellerName = await this.coupons.sellerNameOf(tier.sellerId);
-    await this.audit.record({
-      actorAccountId,
-      action: pause ? 'coupons.spend_tier_paused' : 'coupons.spend_tier_resumed',
-      targetType: 'spend_tier',
-      targetId: tierId,
-      before: { name: tier.name, status: tier.status },
-      after: { name: updated.name, status: updated.status, ...(note ? { note } : {}) },
-      ...(meta.ip ? { ip: meta.ip } : {}),
-      ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
-    });
-    return toSpendTierView(updated, sellerName);
   }
 }

@@ -155,9 +155,8 @@ export class VolumePriceService {
   ): Promise<VolumePriceView> {
     const seller = await this.coupons.sellerOf(actor, Permission.SELLER_CATALOG_MANAGE);
     await this.assertSellerProduct(seller.id, input.productId);
-    let created: Row;
     try {
-      created = await this.prisma.$transaction(async (tx) => {
+      return await this.prisma.$transaction(async (tx) => {
         const row = await tx.volumePrice.create({
           data: {
             sellerId: seller.id,
@@ -169,21 +168,23 @@ export class VolumePriceService {
           include: { steps: true },
         });
         await this.reindex(tx, row);
-        return row;
+        const view = await this.viewOf(row, tx);
+        await this.audit.record(
+          {
+            actorAccountId: actor.accountId,
+            action: 'coupons.volume_price_created',
+            targetType: 'volume_price',
+            targetId: row.id,
+            after: { ...auditFields(view), sellerName: seller.shopName },
+            ...auditMeta(meta),
+          },
+          tx,
+        );
+        return view;
       });
     } catch (err) {
       throw this.mapUnique(err);
     }
-    const view = await this.viewOf(created);
-    await this.audit.record({
-      actorAccountId: actor.accountId,
-      action: 'coupons.volume_price_created',
-      targetType: 'volume_price',
-      targetId: created.id,
-      after: { ...auditFields(view), sellerName: seller.shopName },
-      ...auditMeta(meta),
-    });
-    return view;
   }
 
   async updateSeller(
@@ -213,7 +214,7 @@ export class VolumePriceService {
       });
     }
     const before = await this.viewOf(row);
-    const updated = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       const res = await tx.volumePrice.updateMany({
         where: { id, updatedAt: row.updatedAt, deletedAt: null },
         data: { startsAt: nextStarts, endsAt: nextEnds, updatedAt: new Date() },
@@ -232,20 +233,22 @@ export class VolumePriceService {
         include: { steps: true },
       });
       await this.reindex(tx, fresh);
-      return fresh;
+      const view = await this.viewOf(fresh, tx);
+      const diff = auditDiff(auditFields(before), auditFields(view));
+      await this.audit.record(
+        {
+          actorAccountId: actor.accountId,
+          action: 'coupons.volume_price_updated',
+          targetType: 'volume_price',
+          targetId: id,
+          before: { product: before.productTitle, ...diff.before },
+          after: { product: view.productTitle, ...diff.after },
+          ...auditMeta(meta),
+        },
+        tx,
+      );
+      return view;
     });
-    const view = await this.viewOf(updated);
-    const diff = auditDiff(auditFields(before), auditFields(view));
-    await this.audit.record({
-      actorAccountId: actor.accountId,
-      action: 'coupons.volume_price_updated',
-      targetType: 'volume_price',
-      targetId: id,
-      before: { product: before.productTitle, ...diff.before },
-      after: { product: view.productTitle, ...diff.after },
-      ...auditMeta(meta),
-    });
-    return view;
   }
 
   async pauseSeller(
@@ -274,55 +277,58 @@ export class VolumePriceService {
     const row = await this.ownRowOrThrow(seller.id, id);
     if (row.deletedAt) return this.viewOf(row);
     const now = new Date();
-    const updated = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       const fresh = await tx.volumePrice.update({
         where: { id },
         data: { deletedAt: now, updatedAt: now },
         include: { steps: true },
       });
       await this.reindex(tx, fresh);
-      return fresh;
+      const view = await this.viewOf(fresh, tx);
+      await this.audit.record(
+        {
+          actorAccountId: actor.accountId,
+          action: 'coupons.volume_price_deleted',
+          targetType: 'volume_price',
+          targetId: id,
+          before: auditFields(view),
+          ...auditMeta(meta),
+        },
+        tx,
+      );
+      return view;
     });
-    const view = await this.viewOf(updated);
-    await this.audit.record({
-      actorAccountId: actor.accountId,
-      action: 'coupons.volume_price_deleted',
-      targetType: 'volume_price',
-      targetId: id,
-      before: auditFields(view),
-      ...auditMeta(meta),
-    });
-    return view;
   }
 
   async restoreSeller(actor: Actor, id: string, meta: RequestMeta = {}): Promise<VolumePriceView> {
     const seller = await this.coupons.sellerOf(actor, Permission.SELLER_CATALOG_MANAGE);
     const row = await this.ownRowOrThrow(seller.id, id);
     if (!row.deletedAt) return this.viewOf(row);
-    let updated: Row;
     try {
-      updated = await this.prisma.$transaction(async (tx) => {
+      return await this.prisma.$transaction(async (tx) => {
         const fresh = await tx.volumePrice.update({
           where: { id },
           data: { deletedAt: null, updatedAt: new Date() },
           include: { steps: true },
         });
         await this.reindex(tx, fresh);
-        return fresh;
+        const view = await this.viewOf(fresh, tx);
+        await this.audit.record(
+          {
+            actorAccountId: actor.accountId,
+            action: 'coupons.volume_price_restored',
+            targetType: 'volume_price',
+            targetId: id,
+            after: auditFields(view),
+            ...auditMeta(meta),
+          },
+          tx,
+        );
+        return view;
       });
     } catch (err) {
       throw this.mapUnique(err);
     }
-    const view = await this.viewOf(updated);
-    await this.audit.record({
-      actorAccountId: actor.accountId,
-      action: 'coupons.volume_price_restored',
-      targetType: 'volume_price',
-      targetId: id,
-      after: auditFields(view),
-      ...auditMeta(meta),
-    });
-    return view;
   }
 
   async listSellerProductOptions(
@@ -373,10 +379,13 @@ export class VolumePriceService {
     return row;
   }
 
-  private async viewOf(row: Row): Promise<VolumePriceView> {
+  private async viewOf(
+    row: Row,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<VolumePriceView> {
     const [info, sellerName] = await Promise.all([
-      loadDealProductInfo(this.prisma, [row.productId]),
-      this.coupons.sellerNameOf(row.sellerId),
+      loadDealProductInfo(db, [row.productId]),
+      this.coupons.sellerNameOf(row.sellerId, db),
     ]);
     return toView(row, info.get(row.productId), sellerName, new Date());
   }
@@ -453,7 +462,7 @@ export class VolumePriceService {
         detail: `Volume price must be ${expectedFrom} to ${pause ? 'pause' : 'resume'}`,
       });
     }
-    const updated = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       // Conditional on the status read above (no blind overwrite).
       const res = await tx.volumePrice.updateMany({
         where: { id, status: expectedFrom, deletedAt: null },
@@ -471,19 +480,21 @@ export class VolumePriceService {
         include: { steps: true },
       });
       await this.reindex(tx, fresh);
-      return fresh;
+      const view = await this.viewOf(fresh, tx);
+      await this.audit.record(
+        {
+          actorAccountId,
+          action: pause ? 'coupons.volume_price_paused' : 'coupons.volume_price_resumed',
+          targetType: 'volume_price',
+          targetId: id,
+          before: { product: view.productTitle, status: row.status },
+          after: { product: view.productTitle, status: fresh.status, ...(note ? { note } : {}) },
+          ...auditMeta(meta),
+        },
+        tx,
+      );
+      return view;
     });
-    const view = await this.viewOf(updated);
-    await this.audit.record({
-      actorAccountId,
-      action: pause ? 'coupons.volume_price_paused' : 'coupons.volume_price_resumed',
-      targetType: 'volume_price',
-      targetId: id,
-      before: { product: view.productTitle, status: row.status },
-      after: { product: view.productTitle, status: updated.status, ...(note ? { note } : {}) },
-      ...auditMeta(meta),
-    });
-    return view;
   }
 
   private async listInternal(query: VolumePriceListQuery, sellerId?: string) {

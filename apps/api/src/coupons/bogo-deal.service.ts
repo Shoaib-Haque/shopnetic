@@ -539,48 +539,53 @@ export class BogoDealService {
     meta: RequestMeta,
   ): Promise<BogoDealView> {
     await this.assertSellerProducts(sellerId, [...input.buyProductIds, ...input.getProductIds]);
-    const row = await this.prisma.bogoDeal.create({
-      data: {
-        ownerType,
-        sellerId,
-        name: input.name,
-        buyQty: input.buyQty,
-        getQty: input.getQty,
-        rewardKind: input.rewardKind,
-        percentBps: input.rewardKind === 'percent' ? (input.percentBps ?? null) : null,
-        amountMinor:
-          input.rewardKind === 'fixed' && input.amountMinor != null
-            ? BigInt(input.amountMinor)
-            : null,
-        maxSetsPerOrder: input.maxSetsPerOrder ?? null,
-        appliesToSaleItems: input.appliesToSaleItems,
-        budgetMinor: input.budgetMinor !== undefined ? BigInt(input.budgetMinor) : null,
-        startsAt: new Date(input.startsAt),
-        endsAt: new Date(input.endsAt),
-        products: {
-          create: [
-            ...input.buyProductIds.map((productId) => ({ productId, role: 'buy' as const })),
-            ...input.getProductIds.map((productId) => ({ productId, role: 'get' as const })),
-          ],
+    return this.prisma.$transaction(async (tx) => {
+      const row = await tx.bogoDeal.create({
+        data: {
+          ownerType,
+          sellerId,
+          name: input.name,
+          buyQty: input.buyQty,
+          getQty: input.getQty,
+          rewardKind: input.rewardKind,
+          percentBps: input.rewardKind === 'percent' ? (input.percentBps ?? null) : null,
+          amountMinor:
+            input.rewardKind === 'fixed' && input.amountMinor != null
+              ? BigInt(input.amountMinor)
+              : null,
+          maxSetsPerOrder: input.maxSetsPerOrder ?? null,
+          appliesToSaleItems: input.appliesToSaleItems,
+          budgetMinor: input.budgetMinor !== undefined ? BigInt(input.budgetMinor) : null,
+          startsAt: new Date(input.startsAt),
+          endsAt: new Date(input.endsAt),
+          products: {
+            create: [
+              ...input.buyProductIds.map((productId) => ({ productId, role: 'buy' as const })),
+              ...input.getProductIds.map((productId) => ({ productId, role: 'get' as const })),
+            ],
+          },
         },
-      },
-      include: { products: true },
+        include: { products: true },
+      });
+      const view = await this.viewOf(row, tx);
+      await this.audit.record(
+        {
+          actorAccountId,
+          action: 'coupons.bogo_deal_created',
+          targetType: 'bogo_deal',
+          targetId: row.id,
+          after: {
+            name: row.name,
+            ownerType: row.ownerType,
+            sellerName: view.sellerName,
+            status: row.status,
+          },
+          ...auditMeta(meta),
+        },
+        tx,
+      );
+      return view;
     });
-    const view = await this.viewOf(row);
-    await this.audit.record({
-      actorAccountId,
-      action: 'coupons.bogo_deal_created',
-      targetType: 'bogo_deal',
-      targetId: row.id,
-      after: {
-        name: row.name,
-        ownerType: row.ownerType,
-        sellerName: view.sellerName,
-        status: row.status,
-      },
-      ...auditMeta(meta),
-    });
-    return view;
   }
 
   private async updateInternal(
@@ -771,55 +776,62 @@ export class BogoDealService {
     note: string | undefined,
     meta: RequestMeta,
   ): Promise<BogoDealView> {
-    const deal = await this.rowOrThrow(dealId);
-    if (
-      requiredSellerId !== null &&
-      (deal.sellerId !== requiredSellerId || deal.ownerType !== 'seller')
-    ) {
-      throw new AppError('FORBIDDEN', 403, { detail: 'You can only manage your own deals' });
-    }
-    const now = new Date();
-    if (!pause) {
-      if (deal.endsAt <= now || deal.status === 'ended') {
-        throw new AppError('COUPON_ENDED', 422, { detail: 'An ended deal cannot be resumed' });
+    return this.prisma.$transaction(async (tx) => {
+      // Orders count up on this row without changing its version: read it under the lock.
+      await tx.$queryRaw`SELECT "id" FROM "promotion"."bogo_deal" WHERE "id" = ${dealId}::uuid FOR UPDATE`;
+      const deal = await this.rowOrThrow(dealId, tx);
+      if (
+        requiredSellerId !== null &&
+        (deal.sellerId !== requiredSellerId || deal.ownerType !== 'seller')
+      ) {
+        throw new AppError('FORBIDDEN', 403, { detail: 'You can only manage your own deals' });
       }
-      if (requiredSellerId !== null && deal.pausedBy === 'admin') {
-        throw new AppError('COUPON_PAUSED_BY_ADMIN', 403, {
-          detail: 'An admin paused this deal; only an admin can resume it',
+      const now = new Date();
+      if (!pause) {
+        if (deal.endsAt <= now || deal.status === 'ended') {
+          throw new AppError('COUPON_ENDED', 422, { detail: 'An ended deal cannot be resumed' });
+        }
+        if (requiredSellerId !== null && deal.pausedBy === 'admin') {
+          throw new AppError('COUPON_PAUSED_BY_ADMIN', 403, {
+            detail: 'An admin paused this deal; only an admin can resume it',
+          });
+        }
+      }
+      const expectedFrom = pause ? 'active' : 'paused';
+      if (deal.status !== expectedFrom) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: `Deal must be ${expectedFrom} to ${pause ? 'pause' : 'resume'}`,
         });
       }
-    }
-    const expectedFrom = pause ? 'active' : 'paused';
-    if (deal.status !== expectedFrom) {
-      throw new AppError('VALIDATION_ERROR', 422, {
-        detail: `Deal must be ${expectedFrom} to ${pause ? 'pause' : 'resume'}`,
+      // Conditional on the status read above: a placement that ends the deal in between wins, and
+      // this request gets a 409 instead of writing "paused" over "ended".
+      const res = await tx.bogoDeal.updateMany({
+        where: { id: dealId, status: expectedFrom },
+        data: {
+          status: pause ? 'paused' : 'active',
+          pausedBy: pause ? (requiredSellerId === null ? 'admin' : 'seller') : null,
+          updatedAt: now,
+        },
       });
-    }
-    // Conditional on the status read above: a placement that ends the deal in between wins, and
-    // this request gets a 409 instead of writing "paused" over "ended".
-    const res = await this.prisma.bogoDeal.updateMany({
-      where: { id: dealId, status: expectedFrom },
-      data: {
-        status: pause ? 'paused' : 'active',
-        pausedBy: pause ? (requiredSellerId === null ? 'admin' : 'seller') : null,
-        updatedAt: now,
-      },
+      if (res.count === 0) {
+        throw AppError.conflict('CONFLICT', 'Deal was modified by another request');
+      }
+      const updated = await this.rowOrThrow(dealId, tx);
+      const view = await this.viewOf(updated, tx);
+      await this.audit.record(
+        {
+          actorAccountId,
+          action: pause ? 'coupons.bogo_deal_paused' : 'coupons.bogo_deal_resumed',
+          targetType: 'bogo_deal',
+          targetId: dealId,
+          before: { name: deal.name, status: deal.status },
+          after: { name: updated.name, status: updated.status, ...(note ? { note } : {}) },
+          ...auditMeta(meta),
+        },
+        tx,
+      );
+      return view;
     });
-    if (res.count === 0) {
-      throw AppError.conflict('CONFLICT', 'Deal was modified by another request');
-    }
-    const updated = await this.rowOrThrow(dealId);
-    const view = await this.viewOf(updated);
-    await this.audit.record({
-      actorAccountId,
-      action: pause ? 'coupons.bogo_deal_paused' : 'coupons.bogo_deal_resumed',
-      targetType: 'bogo_deal',
-      targetId: dealId,
-      before: { name: deal.name, status: deal.status },
-      after: { name: updated.name, status: updated.status, ...(note ? { note } : {}) },
-      ...auditMeta(meta),
-    });
-    return view;
   }
 
   private async listInternal(

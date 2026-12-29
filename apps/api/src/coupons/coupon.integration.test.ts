@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Permission, Role, type Actor } from '@shopnetic/auth';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import {
@@ -761,6 +761,49 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
     await expect(
       checkoutService.applyCoupon(b1.accountId, sessAfterStop.id, { code: coCode }),
     ).rejects.toMatchObject({ code: 'COUPON_ENDED' });
+  });
+
+  it('no coupon change without its audit row (RV-61)', async () => {
+    const input = (own: string) => ({
+      ownerType: 'platform' as const,
+      name: 'Audited',
+      kind: 'fixed' as const,
+      code: own,
+      amountMinor: 500,
+      minSpendMinor: 0,
+      appliesToSaleItems: false,
+      isPublic: false,
+      maxPerBuyer: 1,
+      startsAt: new Date(Date.now() - 60_000).toISOString(),
+      endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+    const co = await couponService.createAdminCoupon(adminActor, {
+      ...input(code('AUDCO')),
+      ownerType: 'co_funded',
+      sellerId: seller1Id,
+      platformSharePct: 40,
+    });
+    const newCode = code('AUDNEW');
+    const record = vi
+      .spyOn(AuditService.prototype, 'record')
+      .mockRejectedValue(new Error('audit is away'));
+    try {
+      const fails = 'audit is away';
+      await expect(couponService.createAdminCoupon(adminActor, input(newCode))).rejects.toThrow(
+        fails,
+      );
+      await expect(couponService.pauseAdminCoupon(adminActor, co.id, {})).rejects.toThrow(fails);
+      await expect(couponService.acceptCoFundedCoupon(seller1Actor, co.id)).rejects.toThrow(fails);
+      await expect(couponService.stopCoFundedCoupon(seller1Actor, co.id)).rejects.toThrow(fails);
+    } finally {
+      record.mockRestore();
+    }
+    expect(await prisma.coupon.count({ where: { code: newCode } })).toBe(0);
+    expect(await prisma.coupon.findUniqueOrThrow({ where: { id: co.id } })).toMatchObject({
+      status: 'active',
+      sellerAcceptedAt: null,
+      sellerStoppedAt: null,
+    });
   });
 
   it('T14 full cancel reverses redemption, partial cancel does not; T16 editing rules', async () => {

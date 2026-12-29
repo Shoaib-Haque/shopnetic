@@ -26,6 +26,7 @@ import {
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
 import type { RequestMeta } from '../identity/identity.service.js';
+import type { Prisma } from '@shopnetic/db';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 /** C6a buyer points page and admin "Buyer points" (plan/34 LP7, LP8). */
@@ -36,8 +37,11 @@ export class PointsService {
     private readonly audit: AuditService,
   ) {}
 
-  private async balanceOf(accountId: string): Promise<number> {
-    const acc = await this.prisma.pointsAccount.findUnique({
+  private async balanceOf(
+    accountId: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<number> {
+    const acc = await db.pointsAccount.findUnique({
       where: { accountId },
       select: { balance: true },
     });
@@ -143,16 +147,32 @@ export class PointsService {
     meta: RequestMeta,
   ): Promise<AdminPointsBuyerView> {
     const buyer = await this.getBuyer(accountId);
-    let entryId: string;
     try {
-      entryId = await this.prisma.$transaction((tx) =>
-        adjustPoints(tx, {
+      return await this.prisma.$transaction(async (tx) => {
+        const entryId = await adjustPoints(tx, {
           accountId,
           points: input.points,
           staffAccountId,
           reason: input.reason,
-        }),
-      );
+        });
+        const balance = await this.balanceOf(accountId, tx);
+        await this.audit.record(
+          {
+            actorAccountId: staffAccountId,
+            action: 'points.adjusted',
+            targetType: 'account',
+            targetId: accountId,
+            reason: input.reason,
+            // From the row this transaction holds, not from a read before it.
+            before: { balance: balance - input.points },
+            after: { balance, points: input.points, entryId },
+            ...(meta.ip ? { ip: meta.ip } : {}),
+            ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
+          },
+          tx,
+        );
+        return { ...buyer, balance };
+      });
     } catch (err) {
       if (err instanceof PointsError) {
         throw new AppError('POINTS_INSUFFICIENT', 422, {
@@ -162,19 +182,6 @@ export class PointsService {
       }
       throw err;
     }
-    const after = await this.balanceOf(accountId);
-    await this.audit.record({
-      actorAccountId: staffAccountId,
-      action: 'points.adjusted',
-      targetType: 'account',
-      targetId: accountId,
-      reason: input.reason,
-      before: { balance: buyer.balance },
-      after: { balance: after, points: input.points, entryId },
-      ...(meta.ip ? { ip: meta.ip } : {}),
-      ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
-    });
-    return { ...buyer, balance: after };
   }
 
   /** Ledger page: points owed to buyers. */

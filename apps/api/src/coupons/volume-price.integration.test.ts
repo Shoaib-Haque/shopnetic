@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Permission, Role, type Actor } from '@shopnetic/auth';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import { FakePaymentProvider } from '@shopnetic/payments';
@@ -407,6 +407,31 @@ describe.skipIf(!hasDb)('Seller volume prices (C5 integration)', () => {
       where: { aggregateId: teeProductId, eventType: 'offer.volume_price_changed' },
     });
     expect(outbox).not.toBeNull();
+  });
+
+  it('no volume price change without its audit row (RV-61)', async () => {
+    const rule = await freshRule();
+    const record = vi
+      .spyOn(AuditService.prototype, 'record')
+      .mockRejectedValue(new Error('audit is away'));
+    try {
+      const fails = 'audit is away';
+      await expect(volumeService.pauseSeller(sellerActor, rule.id)).rejects.toThrow(fails);
+      await expect(volumeService.deleteSeller(sellerActor, rule.id)).rejects.toThrow(fails);
+      await expect(
+        volumeService.createSeller(sellerActor, {
+          productId: capProductId,
+          steps: [{ minQty: 2, percentBps: 100 }],
+        }),
+      ).rejects.toThrow(fails);
+    } finally {
+      record.mockRestore();
+    }
+    expect(await prisma.volumePrice.findUniqueOrThrow({ where: { id: rule.id } })).toMatchObject({
+      status: 'active',
+      deletedAt: null,
+    });
+    expect(await prisma.volumePrice.count({ where: { productId: capProductId } })).toBe(0);
   });
 
   it('cart: variants count together, struck list price, nudge, no price alert (VP3, VP5, VP9)', async () => {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Permission, Role, type Actor } from '@shopnetic/auth';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import {
@@ -513,6 +513,39 @@ describe.skipIf(!hasDb)('Buy X get Y deals (C4 integration)', () => {
       where: { targetType: 'bogo_deal', targetId: created.id },
     });
     expect(audits).toBe(4); // created, admin pause, admin resume, seller pause (none for refused)
+  });
+
+  it('no deal change without its audit row (RV-61)', async () => {
+    const input = (name: string) => ({
+      ownerType: 'seller' as const,
+      name,
+      buyQty: 2,
+      getQty: 1,
+      rewardKind: 'free' as const,
+      appliesToSaleItems: false,
+      startsAt,
+      endsAt,
+      buyProductIds: [s1.tee.productId],
+      getProductIds: [s1.tee.productId],
+    });
+    const deal = await dealService.createSellerDeal(seller1Actor, input(tag('audited')));
+    const newName = tag('audited-new');
+    const record = vi
+      .spyOn(AuditService.prototype, 'record')
+      .mockRejectedValue(new Error('audit is away'));
+    try {
+      const fails = 'audit is away';
+      await expect(dealService.createSellerDeal(seller1Actor, input(newName))).rejects.toThrow(
+        fails,
+      );
+      await expect(dealService.pauseAdminDeal(adminActor, deal.id, {})).rejects.toThrow(fails);
+    } finally {
+      record.mockRestore();
+    }
+    expect(await prisma.bogoDeal.count({ where: { name: newName } })).toBe(0);
+    const row = await prisma.bogoDeal.findUniqueOrThrow({ where: { id: deal.id } });
+    expect(row.status).toBe('active');
+    await dealService.pauseSellerDeal(seller1Actor, deal.id, {});
   });
 
   it('seller deal + platform deal + platform tier + 10% code + free shipping all stack; card place, commission, ledger', async () => {

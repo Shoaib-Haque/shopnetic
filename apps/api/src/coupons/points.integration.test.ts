@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import {
   adjustPoints,
@@ -16,6 +16,7 @@ import { RedisService } from '../redis/redis.service.js';
 import { AddressService } from '../identity/address.service.js';
 import { CheckoutService } from '../checkout/checkout.service.js';
 import { CouponService } from './coupon.service.js';
+import { PointsService } from './points.service.js';
 import { SpendTierService } from './spend-tier.service.js';
 import { BogoDealService } from './bogo-deal.service.js';
 
@@ -267,6 +268,23 @@ describe.skipIf(!hasDb)('Loyalty points at checkout (C6a integration)', () => {
     const view = await checkoutService.getSession(b.accountId, b.sessionId);
     expect(view.points).toMatchObject({ balance: 5000, requested: 0, applied: 0, maxUsable: 2000 });
     expect(view.pointsDiscountMinor).toBe(0);
+  });
+
+  it('no staff adjustment without its audit row (RV-61)', async () => {
+    const b = await buyerWith(1500, 1);
+    const svc = prisma as PrismaService;
+    const points = new PointsService(svc, new AuditService(svc));
+    const record = vi
+      .spyOn(AuditService.prototype, 'record')
+      .mockRejectedValue(new Error('audit is away'));
+    try {
+      await expect(
+        points.adjust(randomUUID(), b.accountId, { points: 300, reason: 'itest goodwill' }, {}),
+      ).rejects.toThrow('audit is away');
+    } finally {
+      record.mockRestore();
+    }
+    expect(await balance(b.accountId)).toBe(1500);
   });
 
   it('applies, places, spends under lock; commission ignores points; earns on delivery', async () => {
