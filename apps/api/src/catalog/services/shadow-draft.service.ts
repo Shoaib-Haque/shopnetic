@@ -714,6 +714,18 @@ export class ShadowDraftService {
     const snapshot = (draft.snapshot as Record<string, unknown>) ?? {};
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      // Claims the draft before anything is applied: a second review sent at the same moment waits
+      // here, then finds the draft changed and stops.
+      const claimed = await tx.productShadowDraft.updateMany({
+        where: { id: draftId, status: 'pending_review', updatedAt: draft.updatedAt },
+        data: { updatedAt: now },
+      });
+      if (claimed.count === 0) {
+        throw new AppError('CONFLICT', 409, {
+          detail: 'Shadow draft was modified concurrently; reload and try again',
+        });
+      }
+
       if (request.action === 'approve') {
         const fieldsToApply = Object.keys(snapshot).filter((k) => k !== '_baseline');
         await this.assertFreshness(draft, fieldsToApply, tx);

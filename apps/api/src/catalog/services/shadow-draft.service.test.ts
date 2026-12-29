@@ -368,6 +368,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
           update: vi.fn().mockResolvedValue({}),
         },
         productShadowDraft: {
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
           update: vi.fn().mockResolvedValue(approvedRow),
         },
         catalogOutbox: {
@@ -452,6 +453,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
           update: vi.fn(),
         },
         productShadowDraft: {
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
           update: vi.fn().mockResolvedValue(rejectedRow),
         },
         catalogOutbox: {
@@ -524,6 +526,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
           update: vi.fn().mockResolvedValue({}),
         },
         productShadowDraft: {
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
           update: vi.fn().mockResolvedValue(partiallyApprovedRow),
         },
         catalogOutbox: {
@@ -602,6 +605,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
 
       const txMock = {
         productShadowDraft: {
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
           findUnique: vi.fn().mockResolvedValue(pendingDraft),
           update: vi.fn().mockResolvedValue(updatedRow),
         },
@@ -717,6 +721,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
 
       const txMock = {
         productShadowDraft: {
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
           findUnique: vi.fn().mockResolvedValue(pendingDraft),
           update: vi.fn().mockResolvedValue(updatedRow),
         },
@@ -818,6 +823,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
 
       const txMock = {
         productShadowDraft: {
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
           findUnique: vi.fn().mockResolvedValue(pendingDraft),
           update: vi.fn().mockResolvedValue(updatedRow),
         },
@@ -918,6 +924,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
           update: vi.fn().mockResolvedValue({}),
         },
         productShadowDraft: {
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
           update: vi.fn().mockResolvedValue(partiallyApprovedRow),
         },
         catalogOutbox: {
@@ -991,6 +998,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
           updateMany: vi.fn().mockResolvedValue({ count: 0 }),
         },
         productShadowDraft: {
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
           update: vi.fn().mockResolvedValue(approvedRow),
         },
         catalogOutbox: {
@@ -1152,6 +1160,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
       };
 
       const txMock = {
+        productShadowDraft: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
         product: {
           findUnique: vi.fn().mockResolvedValue({
             id: 'prod-1',
@@ -1201,6 +1210,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
       };
 
       const txMock = {
+        productShadowDraft: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
         offer: {
           findUnique: vi.fn().mockResolvedValue({
             id: 'offer-1',
