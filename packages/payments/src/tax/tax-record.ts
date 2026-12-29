@@ -137,7 +137,7 @@ export async function recordParcelTax(
   const now = ctx.now?.() ?? new Date();
   const parcel = await prisma.subOrder.findUnique({
     where: { id: subOrderId },
-    select: { id: true, taxCalculationRef: true, taxMinor: true },
+    select: { id: true, taxCalculationRef: true, taxMinor: true, totalMinor: true },
   });
   if (!parcel?.taxCalculationRef) return { status: 'not_due' };
   const calculationRef = parcel.taxCalculationRef;
@@ -163,7 +163,7 @@ export async function recordParcelTax(
     }),
     prisma.chargeback.findMany({
       where: { subOrderId, outcome: 'lost' },
-      select: { id: true, closedAt: true, createdAt: true },
+      select: { id: true, amountMinor: true, closedAt: true, createdAt: true },
     }),
     prisma.taxTransaction.findMany({
       where: { subOrderId },
@@ -253,6 +253,7 @@ export async function recordParcelTax(
 
     let params: Stripe.Tax.TransactionCreateReversalParams;
     let amountTaxMinor: bigint;
+    const lostPart = chargebacks.find((c) => c.id === source.id)?.amountMinor;
     if (source.scope === 'lines') {
       const refund = refunds.find((r) => r.id === source.id);
       const refunded = refund ? await partialRefundLines(prisma, refund) : [];
@@ -306,6 +307,15 @@ export async function recordParcelTax(
       amountTaxMinor = -BigInt(
         lineItems.reduce((s, l) => s - l.amount_tax, 0) - (shippingCost?.amount_tax ?? 0),
       );
+    } else if (reversed === 0 && lostPart !== undefined && lostPart < parcel.totalMinor) {
+      // The bank took back the card part only (or less): Stripe spreads it over the lines.
+      params = {
+        mode: 'partial',
+        original_transaction: sale.stripeRef,
+        reference: source.id,
+        flat_amount: -Number(lostPart),
+      };
+      amountTaxMinor = -((parcel.taxMinor * lostPart) / parcel.totalMinor);
     } else if (reversed === 0 && source.scope === 'all') {
       params = { mode: 'full', original_transaction: sale.stripeRef, reference: source.id };
       amountTaxMinor = -sale.amountTaxMinor;

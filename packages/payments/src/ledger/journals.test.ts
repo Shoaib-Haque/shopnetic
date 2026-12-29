@@ -498,4 +498,21 @@ describe('chargeback journals (plan/44 S3)', () => {
     expect(sums['seller_available:s1']).toBe(1799n);
     expect(sums['seller_receivable:s1']).toBe(-1799n);
   });
+
+  it('lost chargeback of a card + wallet parcel: only the card share is reversed (RV-8)', () => {
+    // $27.04, $7.04 of it from the wallet: the bank took $20.00.
+    const draft = chargebackLostEscrowJournal('dp_lost_3', parcel, example, 200n, 2000n);
+    expect(shown(draft)).toEqual([
+      'escrow:s1 1332 0',
+      'commission_revenue 147 0',
+      'shipping_revenue 369 0',
+      'tax_payable 152 0',
+      'chargeback_hold 0 2000',
+    ]);
+    const sums = net(chargebackOpenedJournal('dp_lost_3', 2000n, 1500n), draft);
+    expect(sums['chargeback_hold']).toBe(0n);
+    expect(() => chargebackLostReleasedJournal('dp_lost_4', parcel, example, 200n, 2705n)).toThrow(
+      'Lost amount',
+    );
+  });
 });

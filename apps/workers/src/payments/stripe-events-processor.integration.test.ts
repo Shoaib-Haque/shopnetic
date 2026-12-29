@@ -792,6 +792,62 @@ describe.skipIf(!runDb)('Stripe Events Processor & Chargebacks (integration)', (
     ).toBe(true);
   });
 
+  it('lost chargeback of a card + wallet parcel: the seller gets the wallet share (RV-8)', async () => {
+    const ch = `ch_w_${randomUUID().slice(0, 6)}`;
+    const dp = `dp_w_${randomUUID().slice(0, 6)}`;
+    const { subOrderId } = await seedCapturedParcel({
+      chargeRef: ch,
+      piRef: `pi_w_${randomUUID().slice(0, 6)}`,
+      released: false,
+    });
+    await prisma.subOrder.update({ where: { id: subOrderId }, data: { walletPaidMinor: 704n } });
+    await prisma.paymentCapture.update({ where: { subOrderId }, data: { amountMinor: 2000n } });
+    const ev = await prisma.providerEvent.create({
+      data: {
+        eventRef: `evt_w_${randomUUID().slice(0, 12)}`,
+        type: 'charge.dispute.closed',
+        livemode: false,
+        payload: { id: 'evt_w', data: { object: { id: dp } } },
+      },
+    });
+    await processStripeEvent({
+      prisma,
+      providerEventId: ev.id,
+      paymentProviders: makeProviders({
+        disputeRetrieve: async () =>
+          ({
+            id: dp,
+            charge: ch,
+            amount: 2000,
+            reason: 'fraudulent',
+            status: 'lost',
+            created: Math.floor(Date.now() / 1000),
+            balance_transactions: [{ amount: -2000, fee: 1500 }],
+          }) as Partial<Stripe.Dispute> as Stripe.Dispute,
+      }),
+    });
+    const cb = await prisma.chargeback.findUniqueOrThrow({ where: { disputeRef: dp } });
+    const sums = await prisma.ledgerEntry.aggregate({
+      where: { account: { code: 'chargeback_hold' }, journal: { refId: cb.id } },
+      _sum: { debitMinor: true, creditMinor: true },
+    });
+    expect(sums._sum.debitMinor).toBe(2000n);
+    expect(sums._sum.creditMinor).toBe(2000n);
+
+    const sweep = () =>
+      sweepEscrowRelease({ prisma, logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } });
+    await sweep();
+    await sweep();
+    const released = await prisma.ledgerEntry.findMany({
+      where: {
+        account: { code: `seller_available:${sellerId}` },
+        journal: { type: 'release', refId: subOrderId },
+      },
+    });
+    // $17.99 for the seller, $13.32 of it went back with the card part.
+    expect(released.map((l) => l.creditMinor)).toEqual([467n]);
+  });
+
   it('partial dispute amount records chargeback row, posts NO journal, warns RECON_DISPUTE_PARTIAL', async () => {
     const chPart = `ch_part_${randomUUID().slice(0, 6)}`;
     const dpPart = `dp_part_${randomUUID().slice(0, 6)}`;

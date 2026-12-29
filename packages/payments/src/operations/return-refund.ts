@@ -777,6 +777,27 @@ export async function applyPartialRefund(
   });
 }
 
+/** What lost chargebacks of the parcel already took from escrow; more is left when a part was paid
+ * from the wallet (RV-8). */
+export async function escrowTakenByChargebacks(
+  tx: LedgerTx,
+  chargebackIds: readonly string[],
+  sellerId: string,
+): Promise<bigint> {
+  const sums = await tx.ledgerEntry.aggregate({
+    where: {
+      account: { code: ledgerAccounts.escrow(sellerId).code },
+      journal: {
+        type: 'chargeback_lost',
+        refType: 'chargeback',
+        refId: { in: [...chargebackIds] },
+      },
+    },
+    _sum: { debitMinor: true, creditMinor: true },
+  });
+  return (sums._sum.debitMinor ?? 0n) - (sums._sum.creditMinor ?? 0n);
+}
+
 /**
  * What return and box refunds of a part took from escrow (net of the commission they gave back to
  * escrow), so the release pays out only the rest (RT-T9, RT-D2 timing unchanged).

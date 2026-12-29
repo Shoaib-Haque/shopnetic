@@ -121,7 +121,7 @@ describe.skipIf(!mayUseDatabase())('Tax recording in Stripe (plan/33 TX3, integr
     ).id;
   }
 
-  async function lostChargeback(sub: string) {
+  async function lostChargeback(sub: string, amountMinor = 9308n) {
     const capture = await prisma.paymentCapture.findUniqueOrThrow({ where: { subOrderId: sub } });
     return (
       await prisma.chargeback.create({
@@ -129,7 +129,7 @@ describe.skipIf(!mayUseDatabase())('Tax recording in Stripe (plan/33 TX3, integr
           disputeRef: `dp_${randomUUID()}`,
           subOrderId: sub,
           captureId: capture.id,
-          amountMinor: 9308n,
+          amountMinor,
           reason: 'fraudulent',
           status: 'lost',
           openedAt: new Date(),
@@ -215,6 +215,21 @@ describe.skipIf(!mayUseDatabase())('Tax recording in Stripe (plan/33 TX3, integr
     const due = await findTaxRecordCandidates(prisma, 100_000);
     expect(due.map((c) => c.subOrderId)).toContain(sub);
     expect(await recordParcelTax(ctx, sub)).toMatchObject({ status: 'recorded', sale: true });
+  });
+
+  it('lost chargeback of a card + wallet parcel → only the card part goes back (RV-8)', async () => {
+    const sub = await parcel();
+    await captured(sub);
+    const cbId = await lostChargeback(sub, 4654n);
+    const { client, calls } = fakeStripe();
+    await recordParcelTax({ prisma, transactions: client, logger }, sub);
+    expect(calls.find((c) => c.op === 'reversal')?.params).toMatchObject({
+      mode: 'partial',
+      reference: cbId,
+      flat_amount: -4654,
+    });
+    const row = await prisma.taxTransaction.findFirstOrThrow({ where: { reference: cbId } });
+    expect(row.amountTaxMinor).toBe(-354n);
   });
 
   it('full refund → full reversal; a later lost chargeback has nothing left (TX-T14)', async () => {

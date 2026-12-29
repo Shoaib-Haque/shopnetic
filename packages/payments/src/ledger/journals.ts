@@ -369,24 +369,33 @@ export function chargebackWonJournal(
   };
 }
 
+/**
+ * The bank takes back the card part only. What the buyer paid from the wallet stays a sale and the
+ * seller keeps its share (RV-8, owner 2026-12-29): every other line is reversed for the card's share
+ * of the total, rounded down, the seller's line takes the remainder.
+ */
 function buildChargebackLostJournal(
   chargebackId: string,
   parcel: ParcelRef,
   amounts: ParcelAmounts,
   commissionMinor: bigint | null,
   sellerAccount: AccountRef,
+  lostMinor: bigint = amounts.totalMinor,
 ): JournalDraft {
-  const {
-    platformDiscountMinor,
-    sellerDiscountMinor,
-    platformShippingDiscountMinor,
-    sellerShippingDiscountMinor,
-  } = discountsOf(amounts);
-  const commission = savedCommission(amounts, commissionMinor);
-  const sellerNet =
-    amounts.itemsMinor - sellerDiscountMinor - sellerShippingDiscountMinor - commission;
-  const points = amounts.pointsDiscountMinor ?? 0n;
-  const platformPromoCredit = platformDiscountMinor - points + platformShippingDiscountMinor;
+  if (lostMinor <= 0n || lostMinor > amounts.totalMinor) {
+    throw new LedgerError('INVALID_AMOUNT', 'Lost amount must be within the parcel total');
+  }
+  const share = (minor: bigint): bigint => (minor * lostMinor) / amounts.totalMinor;
+  const { platformDiscountMinor, platformShippingDiscountMinor } = discountsOf(amounts);
+  const commission = share(savedCommission(amounts, commissionMinor));
+  const shipping = share(amounts.shippingMinor);
+  const tax = share(amounts.taxMinor);
+  const allPoints = amounts.pointsDiscountMinor ?? 0n;
+  const points = share(allPoints);
+  const platformPromoCredit = share(
+    platformDiscountMinor - allPoints + platformShippingDiscountMinor,
+  );
+  const sellerNet = lostMinor + platformPromoCredit + points - commission - shipping - tax;
   return {
     type: 'chargeback_lost',
     refType: 'chargeback',
@@ -394,9 +403,9 @@ function buildChargebackLostJournal(
     lines: [
       sellerNet >= 0n ? debit(sellerAccount, sellerNet) : credit(sellerAccount, -sellerNet),
       ...(commission > 0n ? [debit(ledgerAccounts.commissionRevenue, commission)] : []),
-      debit(ledgerAccounts.shippingRevenue, amounts.shippingMinor),
-      debit(ledgerAccounts.taxPayable, amounts.taxMinor),
-      credit(ledgerAccounts.chargebackHold, amounts.totalMinor),
+      debit(ledgerAccounts.shippingRevenue, shipping),
+      debit(ledgerAccounts.taxPayable, tax),
+      credit(ledgerAccounts.chargebackHold, lostMinor),
       ...(platformPromoCredit > 0n
         ? [credit(ledgerAccounts.promotionExpense, platformPromoCredit)]
         : []),
@@ -411,6 +420,7 @@ export function chargebackLostEscrowJournal(
   parcel: ParcelRef,
   amounts: ParcelAmounts,
   commissionMinor: bigint | null,
+  lostMinor: bigint = amounts.totalMinor,
 ): JournalDraft {
   return buildChargebackLostJournal(
     chargebackId,
@@ -418,6 +428,7 @@ export function chargebackLostEscrowJournal(
     amounts,
     commissionMinor,
     ledgerAccounts.escrow(parcel.sellerId),
+    lostMinor,
   );
 }
 
@@ -427,6 +438,7 @@ export function chargebackLostReleasedJournal(
   parcel: ParcelRef,
   amounts: ParcelAmounts,
   commissionMinor: bigint | null,
+  lostMinor: bigint = amounts.totalMinor,
 ): JournalDraft {
   return buildChargebackLostJournal(
     chargebackId,
@@ -434,6 +446,7 @@ export function chargebackLostReleasedJournal(
     amounts,
     commissionMinor,
     ledgerAccounts.sellerReceivable(parcel.sellerId),
+    lostMinor,
   );
 }
 

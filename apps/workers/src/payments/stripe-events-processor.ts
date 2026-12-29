@@ -531,12 +531,14 @@ export async function processStripeEvent(
                           parcel,
                           amounts,
                           subOrder.commissionMinor,
+                          amountMinor,
                         )
                       : chargebackLostEscrowJournal(
                           cb.id,
                           parcel,
                           amounts,
                           subOrder.commissionMinor,
+                          amountMinor,
                         );
                     await postJournal(tx, lostDraft);
                     // Released money lost: the seller now owes it (plan/45 PO-T11).

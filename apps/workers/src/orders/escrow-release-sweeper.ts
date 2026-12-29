@@ -14,6 +14,7 @@ import {
   ledgerAccounts,
   postJournal,
   providerShippingTax,
+  escrowTakenByChargebacks,
   escrowTakenByReturns,
   releaseJournalAfterReturns,
   type PaymentLogger,
@@ -91,7 +92,18 @@ export async function sweepEscrowRelease({
       AND NOT EXISTS (
         SELECT 1 FROM "payment"."chargeback" cb
         WHERE cb."sub_order_id" = s."id"
-          AND (cb."closed_at" IS NULL OR cb."outcome" = 'lost')
+          AND (
+            cb."closed_at" IS NULL
+            -- Lost: the wallet part of the parcel is still the seller's, once the loss is booked.
+            OR (cb."outcome" = 'lost' AND (
+              s."wallet_paid_minor" = 0
+              OR NOT EXISTS (
+                SELECT 1 FROM "ledger"."journal" lj
+                WHERE lj."type" = 'chargeback_lost' AND lj."ref_type" = 'chargeback'
+                  AND lj."ref_id" = cb."id"
+              )
+            ))
+          )
       )
     ORDER BY s."delivered_at" ASC, s."id" ASC
     LIMIT 200`);
@@ -155,19 +167,27 @@ export async function sweepEscrowRelease({
             })
           : null;
         if (openDispute) return null;
-        const blockingChargeback = tx.chargeback
-          ? await tx.chargeback.findFirst({
-              where: {
-                subOrderId: sub.id,
-                OR: [{ closedAt: null }, { outcome: 'lost' }],
-              },
-              select: { id: true },
+        const chargebacks = tx.chargeback
+          ? await tx.chargeback.findMany({
+              where: { subOrderId: sub.id, OR: [{ closedAt: null }, { outcome: 'lost' }] },
+              select: { id: true, closedAt: true },
             })
-          : null;
-        if (blockingChargeback) return null;
+          : [];
+        let takenByChargebacks = 0n;
+        if (chargebacks.length > 0) {
+          if (sub.walletPaidMinor === 0n || chargebacks.some((c) => c.closedAt === null)) {
+            return null;
+          }
+          const ids = chargebacks.map((c) => c.id);
+          const booked = await tx.ledgerJournal.count({
+            where: { type: 'chargeback_lost', refType: 'chargeback', refId: { in: ids } },
+          });
+          if (booked < ids.length) return null;
+          takenByChargebacks = await escrowTakenByChargebacks(tx, ids, sub.sellerId);
+        }
 
         // plan/47 RT-T9: return refunds before release already took their part from escrow.
-        const taken = await escrowTakenByReturns(tx, sub.id, sub.sellerId);
+        const taken = takenByChargebacks + (await escrowTakenByReturns(tx, sub.id, sub.sellerId));
         const draft = releaseJournalAfterReturns(
           { subOrderId: sub.id, sellerId: sub.sellerId },
           {
@@ -211,7 +231,10 @@ export async function sweepEscrowRelease({
           subOrderId: sub.id,
           orderNumber: sub.order.orderNumber,
           amountMinor: Number(
-            sub.itemsSubtotalMinor - sub.sellerDiscountMinor - sub.commissionMinor,
+            sub.itemsSubtotalMinor -
+              sub.sellerDiscountMinor -
+              sub.commissionMinor -
+              takenByChargebacks,
           ),
           currency: sub.order.currency,
         };
