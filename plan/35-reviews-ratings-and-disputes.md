@@ -38,6 +38,15 @@ Buyer trust and catalog integrity depend on authentic feedback and structured di
 
 ---
 
+**Questions and answers held by the text check, and their notices (owner, 2026-12-29, RV-26).** Built, review check open.
+
+- A held text is hidden from buyers. The writer reads that staff check it first. Staff with `review:moderate` publish or
+  hide it on the Customer Reviews page, view "Questions & answers"; of two decisions at once only the first counts.
+- A new question rings the bell of the shops that sell the product, an answer the bell of the buyer who asked. No email.
+  Several answers share one unread bell. Nothing rings for a held text before staff publish it, for one's own answer, or
+  for a suspended shop. The bell holds the product title and ids, never what somebody wrote.
+- UI tests: `Manual_UI_tests.txt` T667 to T671.
+
 ## 3. Data Model (`review` Schema)
 
 ```sql
@@ -221,6 +230,7 @@ Group 5: A-to-Z Dispute Case Management & Mediation Console
 
 ## Changelog
 
+- 2026-12-29 — Section 2: held questions and answers for staff, bell notices for questions and answers.
 - 2026-12-15 — `plan/48` MS4: reports with target `message`: reasons `offensive` / `scam`, created only from the conversation (the general report endpoint refuses `message`), actions `message_warned`, `thread_locked`, `sender_restricted` (with a length), 409 when already resolved.
 - 2026-12-15 — `48` MS0: `review.ReportTargetType` + `reportTargetTypeSchema` add `message` (migration `20270101100200`); `reviews.service.ts` and `qa.service.ts` now call the shared `screenUserText` module (`apps/api/src/common/text-screening.ts`) so spelled-out/obfuscated contact-detail tricks are also caught while keeping existing review/Q&A behaviour.
 

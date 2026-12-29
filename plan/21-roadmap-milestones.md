@@ -202,7 +202,7 @@ RV-19, 41, 136, 137 and 155 are notes about how we test, not faults of the shop.
   price. Stock may be 0 (shown as out of stock). The seller sees what is missing. Built in step 3, admin and seller
   pages. **Not decided:** products that are already live without these. Proposal: they stay live and staff get a list.
 - **Personal details in the audit log (RV-31).** They stay for 12 months after a buyer's account is erased, as proof, and
-  are then erased; who did what and when stays. The privacy text must say so (owner's list).
+  are then erased; who did what and when stays. The same goes for the email in failed sign-ins and the device address (IP). The privacy text must say so (owner's list).
 - **Shop logo and banner (RV-27).** Sellers upload a picture; pasted web addresses are no longer accepted. Shops that have
   one keep it until they change it.
 - **Orders paid wholly with the wallet (RV-66).** Cancelled after 7 days without pickup, with money and stock given back.

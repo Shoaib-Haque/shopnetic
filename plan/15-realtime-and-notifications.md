@@ -186,6 +186,8 @@ bounce rate, complaint rate, time-to-deliver.
 | `payout.sent` / `payout.failed` | seller | in-app, email |
 | `inventory.low_stock` | seller | in-app (digest), email (digest) |
 | `listing.moderation_result` | seller | in-app, email |
+| `seller.question_asked` (see `35`) | every approved shop with an offer on the product, and members with the messages area | in-app |
+| `buyer.question_answered` (see `35`) | the buyer who asked | in-app |
 | `seller.health_threshold` / `seller.suspended` | seller | in-app, email |
 | `message.new` | counterparty | in-app, push, email (if unread after N min) |
 | `dispute.opened/updated/resolved` | involved parties | in-app, email |
@@ -216,6 +218,7 @@ realtime reconnect reconciliation.
 
 ## Changelog
 
+- 2026-12-29 — Section 3: bell notices for product questions and answers.
 - 2026-12-29 — Section 2: messages are tried for about 8.5 hours, outdated ones are dropped (RV-52).
 - 2026-12-21 — Bell texts (Claude, passed on review, commit c420ac9b): 21 notice types (9 seller, 12 buyer: returns, replacement, carrier, dispute, stopped parcel) showed only the order number; each has a text now, and return notices open the return page. The stored row has no sub-case (accepted or rejected), so the text is neutral and the page shows the result. A test in each app goes through every notice type.
 - 2026-12-15 — `plan/49` CM2b: seller notice `sold_out`, admin bells `campaign.budget_warning` and `campaign.budget_used_up`; `campaign.offer_price_changed` sends `price.updated` and `buybox.updated`. An open product page drops its cached product data before a live refresh. Review pending.

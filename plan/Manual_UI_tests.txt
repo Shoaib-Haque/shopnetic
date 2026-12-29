@@ -1504,3 +1504,22 @@ Do each once in the seller portal and once in the storefront. All passed in head
 [ ] T666. Loading, errors and network. [03 3b.5]
         1. Slow answer: skeleton while the link is checked, spinner while saving; many clicks send once.
         2. Offline: a message about the connection, and the form keeps what you typed.
+
+========== 33. Product questions: staff check and bell notices (written 2026-12-29, plan/35 section 2) ==========
+[ ] T667. Bell for a new question. [35 section 2]
+        1. As buyer@ ask "Is it waterproof?" on a product that two shops sell.
+           Expect: both sellers get "New question about <product>"; a shop without that product gets nothing.
+        2. Click the bell row. Expect: the Questions tab opens and the question has a frame.
+[ ] T668. Bell for an answer. [35 section 2]
+        1. Answer as the seller. Expect: the buyer gets "Your question about <product> has an answer"; a click opens the questions.
+        2. Answer again from another account before the buyer opens the bell. Expect: still one unread row.
+        3. Answer your own question as the buyer. Expect: no bell.
+[ ] T669. Held question. [35 section 2]
+        1. As buyer@ ask a question with a web address in it. Expect: "Our staff checks your question first ...", no bell for the seller.
+        2. Admin -> Customer Reviews -> "Questions & answers" -> Publish. Expect: it shows on the product page, one bell per seller.
+        3. Hide another held one. Expect: it never shows, no bell.
+[ ] T670. Notices switched off and suspended shop. [35 section 2]
+        1. Switch the notice off in the notification settings (seller, then buyer). Expect: no bell.
+        2. Suspend one of the shops and ask again. Expect: no bell for that shop.
+[ ] T671. Loading, errors and network. [35 section 2]
+        1. Staff view and seller link with a slow answer: skeleton. With a 500: error and "Try again". Offline: a message about the connection.
