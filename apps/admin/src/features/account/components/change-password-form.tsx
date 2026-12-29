@@ -104,6 +104,7 @@ export function ChangePasswordForm({ loginHref }: { loginHref: string }) {
         <p className="text-sm text-muted-foreground">{t('changePassword.intro')}</p>
       </div>
       <form
+        method="post"
         noValidate
         className="flex w-full max-w-sm flex-col gap-4"
         onSubmit={handleSubmit(async ({ currentPassword, newPassword }) => {

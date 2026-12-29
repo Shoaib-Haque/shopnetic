@@ -1,4 +1,5 @@
 import 'server-only';
+import { clientIp } from '@shopnetic/http-client';
 import { headers } from 'next/headers';
 import { z } from 'zod';
 import {
@@ -21,7 +22,7 @@ export async function loadInvitePreview(
 
   // The API limits tries per visitor, not per portal server.
   const incoming = await headers();
-  const ip = incoming.get('x-forwarded-for') ?? incoming.get('x-real-ip');
+  const ip = clientIp(incoming);
   try {
     const res = await fetch(`${serverEnv.API_BASE_URL}/seller/v1/team-invites/preview`, {
       method: 'POST',

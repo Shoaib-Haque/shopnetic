@@ -56,8 +56,10 @@ export class RateLimitGuard implements CanActivate {
   }
 }
 
+/**
+ * `req.ip` follows `trust proxy` (main.ts): the last hop only. The first entry of the header is
+ * whatever the caller typed, a new one each time would never meet a limit (RV-3).
+ */
 function clientIp(req: Request): string {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.length > 0) return fwd.split(',')[0]!.trim();
   return req.ip ?? req.socket.remoteAddress ?? 'unknown';
 }

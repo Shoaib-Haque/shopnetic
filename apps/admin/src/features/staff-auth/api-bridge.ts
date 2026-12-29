@@ -1,4 +1,5 @@
 import 'server-only';
+import { clientIp } from '@shopnetic/http-client';
 import { createHash } from 'node:crypto';
 import { serverEnv } from '@/config/server-env';
 import { parseStaffSetCookie } from './parse-set-cookie';
@@ -58,7 +59,7 @@ async function performCallStaffApi(path: string, opts: CallOptions): Promise<Sta
   const fwd = opts.forwardHeaders;
   const ua = fwd?.get('user-agent');
   if (ua) headers['user-agent'] = ua;
-  const ip = fwd?.get('x-forwarded-for') ?? fwd?.get('x-real-ip');
+  const ip = fwd ? clientIp(fwd) : null;
   if (ip) headers['x-forwarded-for'] = ip;
   const correlationId = fwd?.get('x-correlation-id');
   if (correlationId) headers['x-correlation-id'] = correlationId;

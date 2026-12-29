@@ -94,7 +94,7 @@ export function LoginForm({ returnTo, invitedEmail }: LoginFormProps) {
           </div>
         )}
 
-        <form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form method="post" noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <Field
             label={t('emailLabel')}
             htmlFor="email"

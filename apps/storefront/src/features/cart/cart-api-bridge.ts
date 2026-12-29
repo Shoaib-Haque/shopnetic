@@ -1,4 +1,5 @@
 import 'server-only';
+import { clientIp } from '@shopnetic/http-client';
 import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
@@ -132,7 +133,7 @@ export async function proxyCartRequest(
 
     const ua = req.headers.get('user-agent');
     if (ua) headers['user-agent'] = ua;
-    const ip = req.headers.get('x-forwarded-for') ?? req.headers.get('x-real-ip');
+    const ip = clientIp(req.headers);
     if (ip) headers['x-forwarded-for'] = ip;
 
     const init: RequestInit = {

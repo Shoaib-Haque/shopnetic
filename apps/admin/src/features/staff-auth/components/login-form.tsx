@@ -158,6 +158,7 @@ export function StaffLoginForm({
           </details>
         </div>
         <form
+          method="post"
           className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault();
@@ -201,6 +202,7 @@ export function StaffLoginForm({
     };
     return (
       <form
+        method="post"
         className="flex w-full max-w-sm flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault();
@@ -259,6 +261,7 @@ export function StaffLoginForm({
 
   return (
     <form
+      method="post"
       noValidate
       className="flex w-full max-w-sm flex-col gap-4"
       onSubmit={handleSubmit(async (values) => {

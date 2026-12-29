@@ -96,5 +96,8 @@ describe('ZIP estimate over HTTP (plan/54 SR-T19)', () => {
       last = (await app.request('GET', `${url}10001`, { ip: '10.0.0.2' })).status;
     expect(last).toBe(429);
     expect((await app.request('GET', `${url}10001`, { ip: '10.0.0.3' })).status).toBe(200);
+    // A made-up address in front does not open it again (RV-3).
+    const forged = await app.request('GET', `${url}10001`, { ip: '9.9.9.9, 10.0.0.2' });
+    expect(forged.status).toBe(429);
   });
 });

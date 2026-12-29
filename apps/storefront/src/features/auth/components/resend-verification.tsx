@@ -22,6 +22,7 @@ export function ResendVerification({ defaultEmail = '' }: { defaultEmail?: strin
 
   return (
     <form
+      method="post"
       noValidate
       className="flex w-full flex-col gap-3"
       onSubmit={async (e) => {

@@ -114,6 +114,7 @@ export function LoginForm({ locale, next }: { locale: string; next?: string }) {
   return (
     <div className="flex w-full flex-col gap-4">
       <form
+        method="post"
         noValidate
         className="flex flex-col gap-4"
         onSubmit={handleSubmit((values) => signIn(values))}

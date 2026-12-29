@@ -1,3 +1,4 @@
+import { clientIp } from '@shopnetic/http-client';
 import { NextRequest, NextResponse } from 'next/server';
 import { zipEstimateQuerySchema } from '@shopnetic/contracts';
 import { serverEnv } from '@/config/server-env';
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
     );
   }
   // The API limits requests per address; without this every visitor would share one limit.
-  const ip = req.headers.get('x-forwarded-for') ?? req.headers.get('x-real-ip');
+  const ip = clientIp(req.headers);
   try {
     const upstream = await fetch(
       `${serverEnv.API_BASE_URL}/shipping/v1/estimate-by-zip?${new URLSearchParams(parsed.data)}`,

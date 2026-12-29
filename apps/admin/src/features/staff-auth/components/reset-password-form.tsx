@@ -154,6 +154,7 @@ export function ResetPasswordForm({
           <p className="text-sm text-muted-foreground">{t('resetPassword.intro')}</p>
         </div>
         <form
+          method="post"
           noValidate
           className="flex w-full max-w-sm flex-col gap-4"
           onSubmit={handleSubmit(async ({ newPassword }) => {

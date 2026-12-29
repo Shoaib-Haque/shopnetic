@@ -31,6 +31,21 @@ Target: `/var/www/html/idea/shopnetic-review`. The sweep ran at `1c2a0d99` / `92
 load tests ran at `3dac54b8`. Nothing in this list is fixed yet. The owner's rule (2026-12-24) is that
 sweep fixes wait until all features are built (seller depth SD3–SD6 and fraud).
 
+## Fixed
+
+Fixes started 2026-12-29. "Tests" = proven by automated tests; "review" = also checked on the review stack.
+
+| #      | Fixed      | What changed                                                                                                      | Proof |
+| ------ | ---------- | ----------------------------------------------------------------------------------------------------------------- | ----- |
+| RV-1   | 2026-12-29 | Staff are refused on the marketplace sign-in; a refresh never changes the plane of a session                        | Tests |
+| RV-2   | 2026-12-29 | A recovery code is claimed in one conditional write                                                                | Tests |
+| RV-17  | 2026-12-29 | The step of the last accepted app code is stored; the same code is refused                                         | Tests |
+| RV-3   | 2026-12-29 | The sites pass on only the last address of `x-forwarded-for`, the API counts by `req.ip`. The front proxy must put the visitor's address last or send only that one | Tests |
+| RV-46  | 2026-12-29 | Sign-in routes of all three sites refuse a write started by another website                                        | Tests |
+| RV-152 | 2026-12-29 | All sign-in and password forms post, so nothing lands in the page address without scripts                          | Code  |
+
+Also fixed: the seller login accepted `//host` as return address (found 2026-12-25, not in the tables below).
+
 ## Counts
 
 | Sev      |                                                                                        Rows |

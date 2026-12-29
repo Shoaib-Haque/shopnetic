@@ -147,6 +147,7 @@ export function AcceptInviteForm({
           <p className="text-sm text-muted-foreground">{t('accept.intro')}</p>
         </div>
         <form
+          method="post"
           noValidate
           className="flex w-full max-w-sm flex-col gap-4"
           onSubmit={handleSubmit(async ({ password }) => {

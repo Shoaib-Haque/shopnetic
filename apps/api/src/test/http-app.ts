@@ -1,7 +1,8 @@
 import 'reflect-metadata';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
-import { Module, type INestApplication, type Type } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Module, type Type } from '@nestjs/common';
 import { NestFactory, Reflector } from '@nestjs/core';
 import type { Actor } from '@shopnetic/auth';
 import { AuthGuard } from '../auth/auth.guard.js';
@@ -108,7 +109,9 @@ export async function startHttpApp(units: ControllerUnderTest[]): Promise<HttpAp
   })
   class HttpTestModule {}
 
-  const app: INestApplication = await NestFactory.create(HttpTestModule, { logger: false });
+  const app = await NestFactory.create<NestExpressApplication>(HttpTestModule, { logger: false });
+  // As in main.ts: the address is the last one the header names.
+  app.set('trust proxy', 1);
   app.useGlobalFilters(new AllExceptionsFilter());
   await app.listen(0, '127.0.0.1');
   const server: Server = app.getHttpServer();

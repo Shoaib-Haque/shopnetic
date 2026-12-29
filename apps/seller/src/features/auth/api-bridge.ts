@@ -1,4 +1,5 @@
 import 'server-only';
+import { clientIp } from '@shopnetic/http-client';
 import { serverEnv } from '@/config/server-env';
 import { parseRefreshSetCookie } from './parse-set-cookie';
 import { readTokens } from './tokens';
@@ -31,7 +32,7 @@ export async function callAuthApi(path: string, opts: CallOptions): Promise<Auth
   const fwd = opts.forwardHeaders;
   const ua = fwd?.get('user-agent');
   if (ua) headers['user-agent'] = ua;
-  const ip = fwd?.get('x-forwarded-for') ?? fwd?.get('x-real-ip');
+  const ip = fwd ? clientIp(fwd) : null;
   if (ip) headers['x-forwarded-for'] = ip;
 
   const init: RequestInit = { method: opts.method, headers, cache: 'no-store' };

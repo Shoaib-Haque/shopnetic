@@ -1,3 +1,4 @@
+import { clientIp } from '@shopnetic/http-client';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -52,7 +53,7 @@ export async function POST(req: Request): Promise<NextResponse> {
   if (access) headers['authorization'] = `Bearer ${access}`;
   const ua = req.headers.get('user-agent');
   if (ua) headers['user-agent'] = ua;
-  const ip = req.headers.get('x-forwarded-for') ?? req.headers.get('x-real-ip');
+  const ip = clientIp(req.headers);
   if (ip) headers['x-forwarded-for'] = ip;
 
   try {

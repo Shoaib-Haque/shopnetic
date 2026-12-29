@@ -31,6 +31,7 @@ export function RegisterForm() {
 
   return (
     <form
+      method="post"
       noValidate
       className="flex w-full flex-col gap-4"
       onSubmit={handleSubmit(async (values) => {
