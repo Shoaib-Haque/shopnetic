@@ -83,6 +83,7 @@ figures, delivery dates and "free returns for 30 days" in it are made up.
 | SR-D18 | **Margins: choice B (2026-12-25).** Big colour areas full width; product grids and rows with side margins, small gaps and round corners. |
 | SR-D19 | **Bring back what the redesign dropped (2026-12-25).** The 15 points in section 7 return in the new style, first in the mockup, then in code. |
 | SR-D20 | **Direction for the last design step (2026-12-29), not built yet.** The product sits on a pale tint of its department colour; the strong colour stays on the banner, the department tiles and the page headings (changes SR-P2). Equal tiles on department and search pages. An "On sale" filter. Quick price buttons next to the min and max boxes. **Not taken:** eight colours, brighter labels, large lead panels, a second design key. **Why:** a strong colour behind a photo tints it (a steel pot looks gold, a white mixer yellow), and tiles of different sizes are hard to compare. The owner still wants to see before/after pictures with the same products before it is final. |
+| SR-D21 | **Take what helps from the colour demo (2026-12-29), not built yet.** The owner asked to add what suits our shop without losing anything we already do better. The choice is points M1 to M12 in section 7. Built together with SR-D20 as batch SRM. |
 
 ## 4. Open questions for the owner
 
@@ -253,6 +254,42 @@ rows fading in.
 
 **Not lost, checked:** cart, checkout, orders and account; search engine data, view and search counting; the other
 14 points of SR-D19. Point 6 of SR-D19 is only half done (L11).
+
+### Taken from the colour demo, 2026-12-29 (SR-D21, batch SRM)
+
+M = a point of this list. The demo has 53 interactions. Most of what is useful was already here: search with arrow keys,
+marked letters and recent searches, picture flying to the cart, zoom, sticky buy bar, compare table, undo, buy again,
+order timeline, colour dots, second photo, ZIP code, points. The points below are new. **None may remove or replace
+something from this section.** All of them stop or become instant when the device asks for less movement.
+
+| # | What | Rule |
+| --- | --- | --- |
+| M1 | **Tile as a white card with the photo on a pale department tint** | SR-D20. In dark mode a dark card and a deep, quiet tint. Same height in a row; price and "+" on one line at the bottom |
+| M2 | **Free-shipping bar in the drawer and the cart**: "$12.40 more for free shipping" | Only from the real limit of the buyer's shipping zone, so only when a ZIP code or address is known. Hidden when the zone has no limit |
+| M3 | **Brands in the search panel**: up to 3 matching brands above the products | Real brands with products on sale; same arrow keys |
+| M4 | **"Only 3 left" on tiles** | Real stock of the shown offer, same limit as on the product page. Never for digital goods |
+| M5 | **Thin line at the top while the next page loads** | Starts only after 150 ms, so quick pages show nothing |
+| M6 | **Header gets lower when scrolling down on desktop** | Search and cart stay visible; the page below does not move |
+| M7 | **Popular brands row on home** | Still, not running. At least 6 brands, else hidden |
+| M8 | **Round "back to top" button** on long lists, after two screens | Never over the buy bar or the cookie notice; the link in the footer stays |
+| M9 | **Heart and "+" answer with one short pop** (under 250 ms) | No flying particles |
+| M10 | **Order placed: the tick draws itself once** (under 1 s) | Text is there at once; no confetti |
+| M11 | **Swipe closes the cart drawer and the menu on a phone** | The close button stays |
+| M12 | **The timer bar of a message stops while the pointer or focus is on it** | Today the message waits but its bar runs on (`packages/ui` toast) |
+
+**Not taken, and why**
+
+| Idea | Why |
+| --- | --- |
+| Currency switch | The shop sells in US dollars (`22` Q1). A converted price that is not charged misleads at checkout. After launch with real multi-currency |
+| "14 viewing now", invented "claimed" numbers | Not true. Campaigns already show real deal counts |
+| Drifting shapes, tilting cards, buttons that follow the mouse, light that follows the mouse, turning borders, rolling numbers | They compete with the products and cost battery. The demo has 36 movements running at the same time on an idle home page |
+| Hero that changes by itself, running brand row | Moves away while one reads; WCAG 2.2.2 asks for a stop button. We keep one banner (SR-P11) |
+| "Motion" button | We follow the setting of the device |
+| Price chart | Most prices rarely change; "Lowest price in 30 days" says the same in words (SR-P16) |
+| Quick look on every tile | Our small sheet opens when options must be chosen (SR-P17); the photo and title open the page |
+| Compare tray for any products, list view | After launch, as before |
+| Rainbow ribbon, eight strong colours, blue-violet buttons | SR-D6, SR-D20 |
 
 ## 8. Technical notes (from the code, 2026-12-25)
 
@@ -437,6 +474,7 @@ rows fading in.
 | **SR5** Cart and checkout | Drawer, cart by parcel, checkout, confirmation | Full test purchase per payment type |
 | **SR6** Campaigns | Flash sale and event pages, countdown, reminders | Before, during, after and sold out checked |
 | **SR7** Account and the rest | Orders, returns, messages, wallet, points, downloads, sign-in, empty and error pages, emails, link previews, icon (SR-P14), seller tile preview (SR-P12) | No page left in the old look |
+| **SRM** Pale tint and small comforts | SR-D20 (tint, equal tiles, "On sale" filter, quick price buttons) and M1 to M12. **SRM-1** tile, tint and filters, **SRM-2** search and header, **SRM-3** cart and messages, **SRM-4** home and movement | Before/after pictures with the same products shown to the owner; tests A71 to A82, C8 and E24 pass; nothing from section 7 is gone |
 | **SR8** Switch over | Speed, screen reader, Firefox and Safari pass, then remove the old look and the switch | Section 10 passes on review |
 | **SR9** Background removal | Automatic removal at upload (SR-D5), preview for the seller, keep the original, seller can refuse | Trial on real photos accepted by the owner; bad cutouts fall back to the photo tile |
 
@@ -522,6 +560,18 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | A68 | The parcel is picked up, then delivered | Blue "It’s on its way" with three of four steps done, then green with all four |
 | A69 | Sign up, seller warning, refund, new order for the seller | Yellow, orange, green and blue tops; one clear button; the text part says the same |
 | A70 | Read an email on a phone and in dark mode | Nothing runs off the side; dark background, readable text |
+| A71 | Department, search, brand and shop page, light and dark | White (dark) card, photo on a pale tint, all tiles of a row equally high; steel looks like steel |
+| A72 | "On sale" filter, alone and with a brand | Only products on sale; count, chip and address agree; removing the chip brings all back |
+| A73 | Quick price button, then own min and max | Button fills both boxes; own numbers switch the button off |
+| A74 | Cart below and above the free-shipping limit; without ZIP code; zone without a limit | Amount matches the checkout; "Free shipping" when reached; otherwise no bar |
+| A75 | Search for part of a brand name | Up to 3 brands above products; arrow keys and Enter open them |
+| A76 | Product with 3 in stock, one with many, a digital one | "Only 3 left" on the first only, same as on its page |
+| A77 | Slow next page and quick next page | Line at the top only for the slow one |
+| A78 | Scroll down and up on desktop | Header lower, then full again; page does not jump; anchors are not hidden |
+| A79 | Home with popular brands | Row stands still; a brand opens its page |
+| A80 | Long list: "back to top", also on a phone product page | Shows after two screens, covers no button |
+| A81 | Swipe the cart drawer and menu on a phone | Closes; a sideways scroll inside does not close it |
+| A82 | Remove an item, hold the pointer on the message | Bar and message both wait; Undo works |
 
 ### Group B: Buying
 
@@ -557,6 +607,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | C5 | Lighthouse mobile: home, department, PDP | LCP 2.5 s or less, CLS 0.1 or less, JS not above the SR0 baseline |
 | C6 | Firefox and Safari, home to checkout | Same as Chrome |
 | C7 | JavaScript off: header search and cart. Screen reader on: add to cart, type in the search, a tile with ratings | Both open their page; count, number of results and rating are spoken |
+| C8 | Device set to less movement: M5, M6, M9, M10, M11 | No movement, everything still works |
 
 ### Group D: Wishlist (exact rows after SR-Q9 and SR-Q10)
 
@@ -597,6 +648,7 @@ Draft; steps get exact data when each batch is designed. Run at 390 and 1440, li
 | E21 | "Use this photo" while offline, on a server error, or after staff decided | Each has its own message, nothing changes |
 | E22 | A small copy of a tile photo is missing | The full photo shows; if that is missing too, the placeholder |
 | E23 | Admin: change a department's colour or name; wait a minute; open search and a list with its products | Tiles show the new colour and name without a full reindex |
+| E24 | Free-shipping bar and brand row: slow, 500, offline | They stay away; cart, search and home work as before |
 
 ## 11. Next step
 
@@ -779,3 +831,5 @@ Batch SRL (L1 to L23 in section 7) is built and checked on review in Chrome.
   messages. E23 passes on review: a department's colour reached search about 2 s after the change.
 - 2026-12-29 — SR-D20 added: pale tint, equal tiles, "On sale" filter, quick price buttons. Order of work: `21`,
   "Order of work to launch", step 4.
+- 2026-12-29 — SR-D21 added: points M1 to M12 taken from the colour demo, what was not taken and why, batch SRM, tests A71 to A82,
+  C8 and E24. Nothing built yet.
