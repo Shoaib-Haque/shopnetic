@@ -9,10 +9,13 @@ import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { ProposalsView } from '@/features/proposals/proposals-view';
+import { pageTitle } from '@/config/page-title';
 
 interface ProposalsPageProps {
   params: Promise<{ locale: string }>;
 }
+
+export const generateMetadata = pageTitle('common.nav.proposals');
 
 export default async function ProposalsPage({ params }: ProposalsPageProps) {
   const { locale } = await params;

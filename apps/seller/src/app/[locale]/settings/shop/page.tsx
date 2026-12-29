@@ -10,10 +10,13 @@ import { shopPolicyResponseSchema, type ShopPolicy } from '@shopnetic/contracts'
 import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { ShopPolicyCard } from '@/features/shop-policy/shop-policy-card';
+import { pageTitle } from '@/config/page-title';
 
 interface ShopSettingsPageProps {
   params: Promise<{ locale: string }>;
 }
+
+export const generateMetadata = pageTitle('common.nav.shop');
 
 export default async function ShopSettingsPage({ params }: ShopSettingsPageProps) {
   const { locale } = await params;

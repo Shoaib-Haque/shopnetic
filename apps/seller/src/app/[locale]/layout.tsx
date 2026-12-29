@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { NextIntlClientProvider, hasLocale } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
@@ -9,6 +10,9 @@ import { SellerAccessProvider } from '@/features/common/access/seller-access-pro
 import { SellerShell } from '@/features/common/shell/seller-shell';
 import { PublicHeader } from '@/features/common/shell/public-header';
 import { OfflineIndicator } from '@/features/common/offline-indicator';
+
+/** For a page without its own title, such as "not found". */
+export const metadata: Metadata = { title: 'Shopnetic Seller' };
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));

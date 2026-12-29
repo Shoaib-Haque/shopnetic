@@ -8,10 +8,13 @@ import { OrderLoader } from '@/features/orders/order-loader';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
+import { pageTitle } from '@/config/page-title';
 
 interface OrderPageProps {
   params: Promise<{ locale: string; id: string }>;
 }
+
+export const generateMetadata = pageTitle('common.pageTitles.order');
 
 export default async function OrderPage({ params }: OrderPageProps) {
   const { locale, id } = await params;

@@ -3,6 +3,9 @@ import { setRequestLocale } from 'next-intl/server';
 import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { SellerVolumePricesView } from '@/features/volume-prices/seller-volume-prices-view';
+import { pageTitle } from '@/config/page-title';
+
+export const generateMetadata = pageTitle('common.nav.volumePrices');
 
 export default async function SellerVolumePricesPage({
   params,

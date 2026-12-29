@@ -3,6 +3,9 @@ import { setRequestLocale } from 'next-intl/server';
 import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { BalanceView } from '@/features/balance/balance-view';
+import { pageTitle } from '@/config/page-title';
+
+export const generateMetadata = pageTitle('common.nav.balance');
 
 export default async function SellerBalancePage({
   params,

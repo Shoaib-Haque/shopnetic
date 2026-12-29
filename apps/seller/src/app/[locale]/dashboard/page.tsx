@@ -17,10 +17,13 @@ import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { parseOrdersPage } from '@/features/orders/api';
 import { DashboardView } from '@/features/shop/dashboard-view';
+import { pageTitle } from '@/config/page-title';
 
 interface DashboardPageProps {
   params: Promise<{ locale: string }>;
 }
+
+export const generateMetadata = pageTitle('common.nav.dashboard');
 
 export default async function DashboardPage({ params }: DashboardPageProps) {
   const { locale } = await params;

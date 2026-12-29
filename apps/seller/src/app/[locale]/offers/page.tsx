@@ -9,11 +9,14 @@ import { canOpenArea, sellerCan } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { OfferList } from '@/features/offers/offer-list';
+import { pageTitle } from '@/config/page-title';
 
 interface OffersPageProps {
   params: Promise<{ locale: string }>;
   searchParams: Promise<{ digital?: string | string[] }>;
 }
+
+export const generateMetadata = pageTitle('common.nav.offers');
 
 export default async function OffersPage({ params, searchParams }: OffersPageProps) {
   const { locale } = await params;

@@ -231,6 +231,8 @@
     "retry": "Try again",
     "pageTitles": {
       "login": "Sign in",
+      "onboarding": "Open your shop",
+      "onboardingStatus": "Application status",
       "campaign": "Campaign",
       "order": "Order",
       "packingLabel": "Packing label"

@@ -3,6 +3,9 @@ import { setRequestLocale } from 'next-intl/server';
 import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { SellerSpendTiersView } from '@/features/spend-tiers/seller-spend-tiers-view';
+import { pageTitle } from '@/config/page-title';
+
+export const generateMetadata = pageTitle('common.nav.spendTiers');
 
 export default async function SellerSpendTiersPage({
   params,

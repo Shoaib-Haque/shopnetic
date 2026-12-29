@@ -7,10 +7,13 @@ import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { WarehouseList } from '@/features/warehouses/warehouse-list';
+import { pageTitle } from '@/config/page-title';
 
 interface WarehousesPageProps {
   params: Promise<{ locale: string }>;
 }
+
+export const generateMetadata = pageTitle('common.nav.warehouses');
 
 export default async function WarehousesPage({ params }: WarehousesPageProps) {
   const { locale } = await params;

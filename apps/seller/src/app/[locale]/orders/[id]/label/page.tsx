@@ -10,6 +10,7 @@ import { LabelLoader } from '@/features/orders/label-view';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
+import { pageTitle } from '@/config/page-title';
 
 /** One of several boxes; without it every packed box gets its label. */
 const boxParam = z.string().uuid().optional();
@@ -18,6 +19,8 @@ interface LabelPageProps {
   params: Promise<{ locale: string; id: string }>;
   searchParams: Promise<{ box?: string | string[] }>;
 }
+
+export const generateMetadata = pageTitle('common.pageTitles.packingLabel');
 
 export default async function LabelPage({ params, searchParams }: LabelPageProps) {
   const { locale, id } = await params;

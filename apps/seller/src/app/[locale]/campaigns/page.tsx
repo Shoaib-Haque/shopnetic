@@ -3,6 +3,9 @@ import { setRequestLocale } from 'next-intl/server';
 import { SellerCampaignsView } from '@/features/campaigns/seller-campaigns-view';
 import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
+import { pageTitle } from '@/config/page-title';
+
+export const generateMetadata = pageTitle('common.nav.campaigns');
 
 export default async function SellerCampaignsPage({
   params,

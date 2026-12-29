@@ -13,9 +13,12 @@ import { StandingPanel } from '@/features/health/standing-panel';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
+import { pageTitle } from '@/config/page-title';
 
 /** Statuses that can read their health (plan/53 SD0: suspended sellers need it to appeal). */
 const HEALTH_STATUSES = new Set(['approved', 'suspended', 'offboarding']);
+
+export const generateMetadata = pageTitle('common.nav.health');
 
 export default async function SellerHealthPage({
   params,

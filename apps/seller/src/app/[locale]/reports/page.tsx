@@ -21,10 +21,13 @@ import { SellerReportsView } from '@/features/reports/seller-reports-view';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { canOpenArea, sellerCan } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
+import { pageTitle } from '@/config/page-title';
 
 function firstStr(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
 }
+
+export const generateMetadata = pageTitle('common.nav.reports');
 
 export default async function SellerReportsPage({
   params,

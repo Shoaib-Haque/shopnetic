@@ -10,6 +10,7 @@ import { OrdersView } from '@/features/orders/orders-view';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
+import { pageTitle } from '@/config/page-title';
 
 interface OrdersPageProps {
   params: Promise<{ locale: string }>;
@@ -17,6 +18,8 @@ interface OrdersPageProps {
 }
 
 const settingsSchema = z.object({ data: sellerOrderSettingsSchema });
+
+export const generateMetadata = pageTitle('common.nav.orders');
 
 export default async function OrdersPage({ params, searchParams }: OrdersPageProps) {
   const { locale } = await params;

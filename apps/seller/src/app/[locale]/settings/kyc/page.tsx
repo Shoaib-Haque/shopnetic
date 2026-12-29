@@ -7,10 +7,13 @@ import { canOpenArea } from '@/features/common/access/seller-areas';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { callSellerApi } from '@/features/seller-api/bridge';
 import { KycSettingsView } from '@/features/kyc/kyc-settings-view';
+import { pageTitle } from '@/config/page-title';
 
 interface KycSettingsPageProps {
   params: Promise<{ locale: string }>;
 }
+
+export const generateMetadata = pageTitle('common.nav.kyc');
 
 export default async function KycSettingsPage({ params }: KycSettingsPageProps) {
   const { locale } = await params;
