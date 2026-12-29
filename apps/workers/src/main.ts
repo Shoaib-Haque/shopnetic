@@ -84,6 +84,7 @@ import {
   buildSellerPayoutDispatchJobs,
   isSellerPayoutDispatchEvent,
 } from './payouts/seller-payout-dispatch.js';
+import { eraseOldAuditDetails } from './identity/audit-details-eraser.js';
 import {
   BUYER_DELETION_QUEUE_NAME,
   BUYER_DELETION_SCHEDULER_ID,
@@ -1508,6 +1509,8 @@ function main(): void {
           }),
       });
       log.info(r, 'buyer deletion sweep done');
+      // RV-31: personal details in the audit rows of buyers erased 12 months ago.
+      log.info(await eraseOldAuditDetails({ prisma, logger: log }), 'audit details erased');
     },
     { connection, concurrency: 1 },
   );
