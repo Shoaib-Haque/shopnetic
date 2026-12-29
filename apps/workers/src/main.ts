@@ -227,6 +227,7 @@ import {
   sendCampaignReminders,
   sweepCampaigns,
 } from './promotions/campaign-sweeper.js';
+import { nextCampaignTime, nextSaleTime, sweepAgainAt } from './promotions/exact-sweep.js';
 import { createCampaignPriceRefresh } from './promotions/campaign-price-refresh.js';
 import {
   buildCampaignDispatchJobs,
@@ -575,6 +576,7 @@ function main(): void {
         env,
         logger: log,
       });
+      await sweepAgainAt(saleWindowSweepQueue, await nextSaleTime(prisma));
     },
     {
       connection,
@@ -1701,6 +1703,7 @@ function main(): void {
           'campaign reminder send failed',
         );
       }
+      await sweepAgainAt(campaignSweepQueue, await nextCampaignTime(prisma));
     },
     { connection, concurrency: 1 },
   );

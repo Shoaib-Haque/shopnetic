@@ -8,6 +8,7 @@ import {
 } from '@shopnetic/db';
 import { buildCampaignDispatchJobs } from './campaign-dispatch.js';
 import { recalculateBuybox } from '../catalog-import/recalculate-buybox.js';
+import { nextCampaignTime, nextSaleTime, sweepAgainAt } from './exact-sweep.js';
 import {
   alertCampaignBudgets,
   alertWaitingApplications,
@@ -113,6 +114,47 @@ describe.skipIf(!hasDb)('campaign sweeper (plan/49 CM-T10)', () => {
       await Promise.all([closing, starting, ending, missed, early, draft].map(statusOf)),
     ).toEqual(['scheduled', 'live', 'ended', 'ended', 'open', 'draft']);
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('runs once more at the exact start or end within the minute, not for later ones (RV-56)', async () => {
+    const seconds = (n: number) => n / 3600;
+    const add = vi.fn().mockResolvedValue(undefined);
+    await campaign('scheduled', { close: -5, start: 2, end: 9 });
+    await campaign('draft', { close: -5, start: seconds(5), end: 9 });
+    const base = await nextCampaignTime(prisma, now);
+    expect(await sweepAgainAt({ add }, base, now)).toBe(false);
+    await campaign('live', { close: -9, start: -5, end: seconds(40) });
+    await campaign('scheduled', { close: -5, start: seconds(25), end: 9 });
+
+    const next = await nextCampaignTime(prisma, now);
+    expect(next).toEqual(from(seconds(25)));
+    expect(await sweepAgainAt({ add }, next, now)).toBe(true);
+    expect(add).toHaveBeenCalledTimes(1);
+    const { delay, jobId } = add.mock.calls[0]?.[2] as { delay: number; jobId: string };
+    expect(delay).toBeGreaterThanOrEqual(25_000);
+    expect(delay).toBeLessThan(25_100);
+    expect(jobId).not.toContain(':');
+    expect(await nextCampaignTime(prisma, from(seconds(25)))).toEqual(from(seconds(40)));
+  });
+
+  it('runs once more at the exact time of an offer sale (RV-56)', async () => {
+    const at = new Date('2001-05-05T10:00:30.000Z');
+    await prisma.offer.create({
+      data: {
+        sellerId,
+        variantId: randomUUID(),
+        priceMinor: 2000n,
+        salePriceMinor: 1500n,
+        saleStartsAt: at,
+        saleEndsAt: new Date('2001-05-06T10:00:00.000Z'),
+        currency: 'USD',
+      },
+    });
+    expect(await nextSaleTime(prisma, new Date('2001-05-05T10:00:00.000Z'))).toEqual(at);
+    expect(await nextSaleTime(prisma, at)).toBeNull();
+    expect(await nextSaleTime(prisma, new Date('2001-05-06T09:59:10.000Z'))).toEqual(
+      new Date('2001-05-06T10:00:00.000Z'),
+    );
   });
 
   it('marks when each price was on, and a campaign that never went live leaves none (CM-T18, T27)', async () => {
