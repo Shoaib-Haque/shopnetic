@@ -160,7 +160,7 @@ describe('sweepEscrowRelease', () => {
         accountId: ACC_1,
         eventId: `escrow_release:${SUB_1}`,
         type: 'seller.escrow_released',
-        payload: expect.objectContaining({ orderNumber: 'SN-1', amountMinor: 1800 }),
+        payload: expect.objectContaining({ orderNumber: 'SN-1', amountMinor: 1799 }), // the journal's amount (RV-73)
       }),
     });
     // plan/53 SD-T45: a member with the finance tick gets the bell row too.

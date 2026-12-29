@@ -230,12 +230,8 @@ export async function sweepEscrowRelease({
           orderId: sub.orderId,
           subOrderId: sub.id,
           orderNumber: sub.order.orderNumber,
-          amountMinor: Number(
-            sub.itemsSubtotalMinor -
-              sub.sellerDiscountMinor -
-              sub.commissionMinor -
-              takenByChargebacks,
-          ),
+          // The amount the ledger released, so the notice never differs from the balance.
+          amountMinor: Number(releasedMinor),
           currency: sub.order.currency,
         };
         const members = await noticeMembers(
