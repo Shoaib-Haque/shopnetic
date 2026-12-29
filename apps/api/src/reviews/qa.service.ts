@@ -256,6 +256,7 @@ export class QaService {
       upvotes: created.upvotes,
       createdAt: created.createdAt.toISOString(),
       answers: [],
+      held: screening.flagged,
     };
   }
 
@@ -343,6 +344,7 @@ export class QaService {
       isAccepted: created.isAccepted,
       upvotes: created.upvotes,
       createdAt: created.createdAt.toISOString(),
+      held: screening.flagged,
     };
   }
 

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AlertCircle, HelpCircle, MessageCircle } from 'lucide-react';
-import type { ProductQuestionDto } from '@shopnetic/contracts';
+import type { ProductAnswerDto, ProductQuestionDto } from '@shopnetic/contracts';
 import {
   Button,
   Input,
@@ -106,10 +106,14 @@ export function PdpQaSection({ productId, locale }: { productId: string; locale:
         return;
       }
       const json = (await res.json()) as { data?: ProductQuestionDto };
+      setQuestionText('');
+      if (json.data?.held) {
+        notify.info(t('questionHeld'), 6000);
+        return;
+      }
       if (json.data) {
         setItems((prev) => [json.data!, ...prev]);
       }
-      setQuestionText('');
       notify.saved(t('questionSaved'));
     } catch {
       notify.error(navigator.onLine ? t('submitError') : tErr('offline'));
@@ -149,8 +153,13 @@ export function PdpQaSection({ productId, locale }: { productId: string; locale:
         );
         return;
       }
+      const json = (await res.json().catch(() => null)) as { data?: ProductAnswerDto } | null;
       setReplyOpenId(null);
       setAnswerText('');
+      if (json?.data?.held) {
+        notify.info(t('answerHeld'), 6000);
+        return;
+      }
       notify.saved(t('answerSaved'));
       void load();
     } catch {

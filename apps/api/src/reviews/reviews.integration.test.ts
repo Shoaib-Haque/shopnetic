@@ -396,6 +396,7 @@ describe.skipIf(!hasDb)('Reviews & Q&A DB integration (Batch 15b & 15c)', () => 
     const answer = await qa.createAnswer(ids.buyerId, open.id, {
       answerText: 'Write me at someone@example.com',
     });
+    expect([question.held, open.held, answer.held]).toEqual([true, false, true]);
     const isPublic = async () => {
       const { items } = await qa.listProductQuestions(ids.productId, {});
       return [question.id, answer.id].filter((id) =>

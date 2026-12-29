@@ -88,6 +88,8 @@
       "submitError": "Could not post your message. Please sign in and try again.",
       "questionSaved": "Your question has been posted.",
       "answerSaved": "Your answer has been posted.",
+      "questionHeld": "Our staff checks your question first. It appears here once it is approved.",
+      "answerHeld": "Our staff checks your answer first. It appears here once it is approved.",
       "loadMore": "Load more questions",
       "questionTooShort": "Please enter at least 5 characters for your question.",
       "answerTooShort": "Please enter at least 2 characters for your answer."

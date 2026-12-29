@@ -141,6 +141,8 @@ export const productAnswerSchema = z.object({
   isAccepted: z.boolean(),
   upvotes: z.number().int().min(0),
   createdAt: z.string(),
+  /** Only in the reply to the author: the text check held it, staff decide first. */
+  held: z.boolean().optional(),
 });
 export type ProductAnswerDto = z.infer<typeof productAnswerSchema>;
 
@@ -152,6 +154,8 @@ export const productQuestionSchema = z.object({
   upvotes: z.number().int().min(0),
   createdAt: z.string(),
   answers: z.array(productAnswerSchema),
+  /** Only in the reply to the author: the text check held it, staff decide first. */
+  held: z.boolean().optional(),
 });
 export type ProductQuestionDto = z.infer<typeof productQuestionSchema>;
 
