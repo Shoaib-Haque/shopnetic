@@ -10,6 +10,7 @@ import type {
   KycUploadUrlResponse,
 } from '@shopnetic/contracts';
 import { assertCan, Permission, type Actor } from '@shopnetic/auth';
+import type { Prisma } from '@shopnetic/db';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -110,36 +111,34 @@ export class KycService {
       });
     }
 
-    const doc = await this.prisma.kycDocument.create({
-      data: {
-        sellerId,
-        kind: req.kind,
-        fileKey: req.fileKey,
-        status: 'pending',
-      },
-    });
-
-    // Update seller overall kycStatus to pending if currently unsubmitted or rejected
-    if (seller.kycStatus === 'unsubmitted' || seller.kycStatus === 'rejected_resubmit_needed') {
-      await this.prisma.seller.update({
-        where: { id: sellerId },
+    const doc = await this.prisma.$transaction(async (tx) => {
+      await lockSeller(tx, sellerId);
+      const created = await tx.kycDocument.create({
+        data: { sellerId, kind: req.kind, fileKey: req.fileKey, status: 'pending' },
+      });
+      // Pending again if nothing was sent yet or something was refused.
+      await tx.seller.updateMany({
+        where: { id: sellerId, kycStatus: { in: ['unsubmitted', 'rejected_resubmit_needed'] } },
         data: { kycStatus: 'pending' },
       });
-    }
-
-    await this.audit.record({
-      actorAccountId: actor.accountId,
-      action: 'seller.kyc_document_submitted',
-      targetType: 'kyc_document',
-      targetId: doc.id,
-      after: {
-        sellerId,
-        kind: doc.kind,
-        status: doc.status,
-        fileKey: doc.fileKey,
-      },
-      ...(meta?.ip ? { ip: meta.ip } : {}),
-      ...(meta?.correlationId ? { correlationId: meta.correlationId } : {}),
+      await this.audit.record(
+        {
+          actorAccountId: actor.accountId,
+          action: 'seller.kyc_document_submitted',
+          targetType: 'kyc_document',
+          targetId: created.id,
+          after: {
+            sellerId,
+            kind: created.kind,
+            status: created.status,
+            fileKey: created.fileKey,
+          },
+          ...(meta?.ip ? { ip: meta.ip } : {}),
+          ...(meta?.correlationId ? { correlationId: meta.correlationId } : {}),
+        },
+        tx,
+      );
+      return created;
     });
 
     return {
@@ -168,9 +167,8 @@ export class KycService {
     // Permission check: document owner or staff with SELLER_APPROVE
     if (actor.plane === 'marketplace') {
       if (doc.seller.accountId !== actor.accountId) {
-        throw new AppError('FORBIDDEN', 403, {
-          detail: 'You are not authorized to view this document',
-        });
+        // The same answer as for an id that does not exist.
+        throw new AppError('KYC_DOCUMENT_NOT_FOUND', 404, { detail: 'KYC document not found' });
       }
     } else {
       assertCan(actor, Permission.SELLER_APPROVE);
@@ -238,12 +236,11 @@ export class KycService {
   ): Promise<KycDocument> {
     assertCan(staffActor, Permission.SELLER_APPROVE);
 
-    const doc = await this.prisma.kycDocument.findUnique({
+    const found = await this.prisma.kycDocument.findUnique({
       where: { id: documentId },
-      include: { seller: true },
+      select: { sellerId: true },
     });
-
-    if (!doc) {
+    if (!found) {
       throw new AppError('KYC_DOCUMENT_NOT_FOUND', 404, { detail: 'KYC document not found' });
     }
 
@@ -251,66 +248,76 @@ export class KycService {
       body.decision === 'verify' ? 'verified' : 'rejected_resubmit_needed';
     const rejectReason = body.decision === 'reject' ? (body.rejectReason ?? null) : null;
 
-    const updatedDoc = await this.prisma.kycDocument.update({
-      where: { id: documentId },
-      data: {
-        status: nextStatus,
-        reviewedBy: staffActor.accountId,
-        rejectReason,
-      },
-    });
+    // One review of a seller at a time: the seller's status is worked out from all documents, so two
+    // staff members reviewing two of them at once would each miss the other's answer (RV-22).
+    const updatedDoc = await this.prisma.$transaction(async (tx) => {
+      await lockSeller(tx, found.sellerId);
+      const doc = await tx.kycDocument.findUniqueOrThrow({ where: { id: documentId } });
+      const updated = await tx.kycDocument.update({
+        where: { id: documentId },
+        data: {
+          status: nextStatus,
+          reviewedBy: staffActor.accountId,
+          rejectReason,
+        },
+      });
 
-    // Recalculate seller's overall kycStatus across all required document kinds
-    const allDocs = await this.prisma.kycDocument.findMany({
-      where: { sellerId: doc.sellerId },
-      orderBy: { createdAt: 'desc' },
-    });
+      // Recalculate seller's overall kycStatus across all required document kinds
+      const allDocs = await tx.kycDocument.findMany({
+        where: { sellerId: doc.sellerId },
+        orderBy: { createdAt: 'desc' },
+      });
 
-    // Group by kind to get the latest status for each kind
-    const latestByKind = new Map<string, KycDocumentStatus>();
-    for (const d of allDocs) {
-      if (!latestByKind.has(d.kind)) {
-        latestByKind.set(d.kind, d.status);
+      // Group by kind to get the latest status for each kind
+      const latestByKind = new Map<string, KycDocumentStatus>();
+      for (const d of allDocs) {
+        if (!latestByKind.has(d.kind)) {
+          latestByKind.set(d.kind, d.status);
+        }
       }
-    }
 
-    const requiredKinds = ['government_id', 'business_registration', 'tax_id'] as const;
-    const statuses = requiredKinds.map((k) => latestByKind.get(k));
+      const requiredKinds = ['government_id', 'business_registration', 'tax_id'] as const;
+      const statuses = requiredKinds.map((k) => latestByKind.get(k));
 
-    let sellerKycStatus: KycStatus = 'unsubmitted';
-    if (statuses.every((s) => s === 'verified')) {
-      sellerKycStatus = 'verified';
-    } else if (statuses.some((s) => s === 'rejected_resubmit_needed')) {
-      sellerKycStatus = 'rejected_resubmit_needed';
-    } else if (statuses.some((s) => s === 'pending' || s === 'verified')) {
-      sellerKycStatus = 'pending';
-    }
+      let sellerKycStatus: KycStatus = 'unsubmitted';
+      if (statuses.every((s) => s === 'verified')) {
+        sellerKycStatus = 'verified';
+      } else if (statuses.some((s) => s === 'rejected_resubmit_needed')) {
+        sellerKycStatus = 'rejected_resubmit_needed';
+      } else if (statuses.some((s) => s === 'pending' || s === 'verified')) {
+        sellerKycStatus = 'pending';
+      }
 
-    await this.prisma.seller.update({
-      where: { id: doc.sellerId },
-      data: { kycStatus: sellerKycStatus },
-    });
+      await tx.seller.update({
+        where: { id: doc.sellerId },
+        data: { kycStatus: sellerKycStatus },
+      });
 
-    await this.audit.record({
-      actorAccountId: staffActor.accountId,
-      action:
-        body.decision === 'verify'
-          ? 'seller.kyc_document_verified'
-          : 'seller.kyc_document_rejected',
-      targetType: 'kyc_document',
-      targetId: doc.id,
-      before: {
-        status: doc.status,
-        rejectReason: doc.rejectReason,
-      },
-      after: {
-        status: updatedDoc.status,
-        rejectReason: updatedDoc.rejectReason,
-        sellerKycStatus,
-      },
-      ...(body.decision === 'reject' && body.rejectReason ? { reason: body.rejectReason } : {}),
-      ...(meta?.ip ? { ip: meta.ip } : {}),
-      ...(meta?.correlationId ? { correlationId: meta.correlationId } : {}),
+      await this.audit.record(
+        {
+          actorAccountId: staffActor.accountId,
+          action:
+            body.decision === 'verify'
+              ? 'seller.kyc_document_verified'
+              : 'seller.kyc_document_rejected',
+          targetType: 'kyc_document',
+          targetId: doc.id,
+          before: {
+            status: doc.status,
+            rejectReason: doc.rejectReason,
+          },
+          after: {
+            status: updated.status,
+            rejectReason: updated.rejectReason,
+            sellerKycStatus,
+          },
+          ...(body.decision === 'reject' && body.rejectReason ? { reason: body.rejectReason } : {}),
+          ...(meta?.ip ? { ip: meta.ip } : {}),
+          ...(meta?.correlationId ? { correlationId: meta.correlationId } : {}),
+        },
+        tx,
+      );
+      return updated;
     });
 
     return {
@@ -325,4 +332,8 @@ export class KycService {
       updatedAt: updatedDoc.updatedAt.toISOString(),
     };
   }
+}
+
+async function lockSeller(tx: Prisma.TransactionClient, sellerId: string): Promise<void> {
+  await tx.$queryRaw`SELECT "id" FROM "seller"."seller" WHERE "id" = ${sellerId}::uuid FOR UPDATE`;
 }

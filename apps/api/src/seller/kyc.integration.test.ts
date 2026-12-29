@@ -5,7 +5,6 @@ import { AuditService } from '../audit/audit.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { KycService } from './kyc.service.js';
-import { AppError } from '../common/app-error.js';
 import type { ApiEnv } from '../config/env.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
@@ -261,12 +260,15 @@ describe.skipIf(!hasDb)('KycService (integration)', () => {
       expect(res.viewUrl).toContain(encodeURIComponent(fileKey));
     });
 
-    it('forbids other sellers from viewing document with 403', async () => {
+    it('answers 404 to another seller, like an id that does not exist (RV-22)', async () => {
       const fileKey = `kyc/${sellerId}/doc-private-${stamp}.jpg`;
       await storage.saveFile(fileKey, Buffer.from('content'));
       const doc = await service.submitDocument(sellerId, { kind: 'tax_id', fileKey }, sellerActor);
 
-      await expect(service.getViewUrl(doc.id, competitorActor)).rejects.toThrow(AppError);
+      await expect(service.getViewUrl(doc.id, competitorActor)).rejects.toMatchObject({
+        status: 404,
+        code: 'KYC_DOCUMENT_NOT_FOUND',
+      });
     });
 
     it('allows staff with SELLER_APPROVE to get signed view URL', async () => {
@@ -321,6 +323,38 @@ describe.skipIf(!hasDb)('KycService (integration)', () => {
       });
       expect(auditEvent).toBeDefined();
       expect(auditEvent?.reason).toContain('blurry');
+    });
+
+    it('counts a refusal saved by another staff member at the same moment (RV-22)', async () => {
+      const kinds = ['government_id', 'business_registration', 'tax_id'] as const;
+      const ids: string[] = [];
+      for (const kind of kinds) {
+        const fileKey = `kyc/${sellerId}/race-${kind}-${stamp}.jpg`;
+        await storage.saveFile(fileKey, Buffer.from('content'));
+        ids.push((await service.submitDocument(sellerId, { kind, fileKey }, sellerActor)).id);
+      }
+      const [first = '', second = '', third = ''] = ids;
+      await service.reviewDocument(first, { decision: 'verify' }, staffActor);
+      await service.reviewDocument(second, { decision: 'verify' }, staffActor);
+
+      // The other review holds the seller, refuses the second document and saves a moment later.
+      let approving: Promise<unknown> = Promise.resolve();
+      await prisma.$transaction(async (tx) => {
+        await tx.seller.update({
+          where: { id: sellerId },
+          data: { kycStatus: 'rejected_resubmit_needed' },
+        });
+        approving = service.reviewDocument(third, { decision: 'verify' }, staffActor);
+        await new Promise((done) => setTimeout(done, 300));
+        await tx.kycDocument.update({
+          where: { id: second },
+          data: { status: 'rejected_resubmit_needed' },
+        });
+      });
+      await approving;
+
+      const seller = await prisma.seller.findUniqueOrThrow({ where: { id: sellerId } });
+      expect(seller.kycStatus).toBe('rejected_resubmit_needed');
     });
 
     it('verifies all 3 document kinds and sets seller.kycStatus to verified', async () => {
