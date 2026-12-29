@@ -16,8 +16,8 @@ import { SEARCH_SUGGEST_LIMITS } from '@shopnetic/contracts';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { SearchIndexQueueService } from '../queue/search-index-queue.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { AppError } from '../common/app-error.js';
 import { createLogger } from '@shopnetic/observability';
+import { SEARCH_TIMEOUT_MS, SearchEngineGuard } from './search-engine-guard.js';
 import { TtlCache } from './ttl-cache.js';
 
 const log = createLogger({ service: 'search-service' });
@@ -38,6 +38,7 @@ export type SearchResult = Omit<SearchQueryResponse, 'facets'> & {
 export class SearchService {
   private readonly client: Meilisearch;
   private readonly indexUid: string;
+  private readonly engine = new SearchEngineGuard();
   private readonly results = new TtlCache<SearchResult>(RESULT_TTL_MS, 500);
   private readonly brandCounts = new TtlCache<Record<string, number>>(NAMES_TTL_MS, 1);
   private readonly brandNames = new TtlCache<Map<string, string>>(NAMES_TTL_MS, 1);
@@ -50,6 +51,7 @@ export class SearchService {
     this.client = new Meilisearch({
       host: env.MEILISEARCH_HOST,
       apiKey: env.MEILISEARCH_API_KEY,
+      timeout: SEARCH_TIMEOUT_MS,
     });
     this.indexUid = env.MEILISEARCH_INDEX_PRODUCTS;
   }
@@ -62,12 +64,14 @@ export class SearchService {
     const unique = [...new Set(productIds)];
     if (unique.length === 0) return [];
     const filter = `isActive = true AND inStock = true AND productId IN [${unique.map(quoteFilterValue).join(', ')}]`;
-    const res = await this.client.index<SearchDocument>(this.indexUid).search('', {
-      filter,
-      page: 1,
-      hitsPerPage: unique.length,
-      distinct: 'productId',
-    });
+    const res = await this.engine.ask('products by id', () =>
+      this.client.index<SearchDocument>(this.indexUid).search('', {
+        filter,
+        page: 1,
+        hitsPerPage: unique.length,
+        distinct: 'productId',
+      }),
+    );
     return res.hits;
   }
 
@@ -123,45 +127,36 @@ export class SearchService {
     };
     const brandFiltered = Boolean(request.brandIds?.length || request.brandSlugs?.length);
 
-    let searchRes;
-    let brandDistribution: Record<string, number> | undefined;
-    try {
+    const { searchRes, brandDistribution } = await this.engine.ask('search', async () => {
       if (!brandFiltered) {
-        searchRes = await this.client
+        const res = await this.client
           .index<SearchDocument>(this.indexUid)
           .search(request.q || '', query);
-        brandDistribution = searchRes.facetDistribution?.['brandSlug'];
-      } else {
-        // Disjunctive brand facet: brand counts ignore the brand filter itself,
-        // so picking "Bose" still lists the other brands to add (OR within brands).
-        const { results } = await this.client.multiSearch({
-          queries: [
-            { indexUid: this.indexUid, q: request.q || '', ...query },
-            {
-              indexUid: this.indexUid,
-              q: request.q || '',
-              filter: buildSearchFilter(request, { omitBrands: true }),
-              page: 1,
-              hitsPerPage: 0,
-              distinct: 'productId',
-              facets: ['brandSlug'],
-            },
-          ],
-        });
-        const [main, brandsOnly] = results;
-        if (!main) throw new Error('multi-search returned no results');
-        searchRes = main as typeof main & { hits: SearchDocument[] };
-        brandDistribution = brandsOnly?.facetDistribution?.['brandSlug'];
+        return { searchRes: res, brandDistribution: res.facetDistribution?.['brandSlug'] };
       }
-    } catch (err) {
-      log.error({ err, request }, 'error executing meilisearch query');
-      // A failed search is not "zero results" — surface it so clients can show
-      // an error state (plan/CODING-RULES.md section E5).
-      throw new AppError('SEARCH_UNAVAILABLE', 503, {
-        detail: 'search engine unavailable',
-        cause: err,
+      // Disjunctive brand facet: brand counts ignore the brand filter itself,
+      // so picking "Bose" still lists the other brands to add (OR within brands).
+      const { results } = await this.client.multiSearch({
+        queries: [
+          { indexUid: this.indexUid, q: request.q || '', ...query },
+          {
+            indexUid: this.indexUid,
+            q: request.q || '',
+            filter: buildSearchFilter(request, { omitBrands: true }),
+            page: 1,
+            hitsPerPage: 0,
+            distinct: 'productId',
+            facets: ['brandSlug'],
+          },
+        ],
       });
-    }
+      const [main, brandsOnly] = results;
+      if (!main) throw new Error('multi-search returned no results');
+      return {
+        searchRes: main as typeof main & { hits: SearchDocument[] },
+        brandDistribution: brandsOnly?.facetDistribution?.['brandSlug'],
+      };
+    });
 
     const totalHits =
       ('totalHits' in searchRes ? searchRes.totalHits : undefined) ??
@@ -219,22 +214,16 @@ export class SearchService {
   }
 
   private async loadBrandProductCounts(): Promise<Record<string, number>> {
-    try {
-      const res = await this.client.index<SearchDocument>(this.indexUid).search('', {
+    const res = await this.engine.ask('brand product counts', () =>
+      this.client.index<SearchDocument>(this.indexUid).search('', {
         filter: 'isActive = true',
         page: 1,
         hitsPerPage: 0,
         distinct: 'productId',
         facets: ['brandSlug'],
-      });
-      return res.facetDistribution?.['brandSlug'] ?? {};
-    } catch (err) {
-      log.error({ err }, 'error executing meilisearch brand facet distribution query');
-      throw new AppError('SEARCH_UNAVAILABLE', 503, {
-        detail: 'Search engine unavailable while fetching brand product counts',
-        cause: err,
-      });
-    }
+      }),
+    );
+    return res.facetDistribution?.['brandSlug'] ?? {};
   }
 
   /**
@@ -243,21 +232,15 @@ export class SearchService {
    * Throws 503 if engine is unavailable (B5).
    */
   async getBrandProductCount(brandSlug: string): Promise<number> {
-    try {
-      const res = await this.client.index<SearchDocument>(this.indexUid).search('', {
+    const res = await this.engine.ask('product count of a brand', () =>
+      this.client.index<SearchDocument>(this.indexUid).search('', {
         filter: `brandSlug = ${quoteFilterValue(brandSlug)} AND isActive = true`,
         page: 1,
         hitsPerPage: 0,
         distinct: 'productId',
-      });
-      return res.totalHits ?? 0;
-    } catch (err) {
-      log.error({ err, brandSlug }, 'error executing meilisearch brand product count query');
-      throw new AppError('SEARCH_UNAVAILABLE', 503, {
-        detail: `Search engine unavailable while fetching product count for brand ${brandSlug}`,
-        cause: err,
-      });
-    }
+      }),
+    );
+    return res.totalHits ?? 0;
   }
 
   /**
@@ -270,9 +253,8 @@ export class SearchService {
     const filter = buildSearchFilter(
       request.categoryPath ? { categoryPath: request.categoryPath } : {},
     );
-    let res;
-    try {
-      res = await this.client.index<SearchDocument>(this.indexUid).search(request.q, {
+    const res = await this.engine.ask('suggest', () =>
+      this.client.index<SearchDocument>(this.indexUid).search(request.q, {
         filter,
         limit: SUGGEST_HIT_POOL,
         distinct: 'productId',
@@ -291,14 +273,8 @@ export class SearchService {
           'buyBoxCurrency',
           'priceRangeMinor',
         ],
-      });
-    } catch (err) {
-      log.error({ err, q: request.q }, 'error executing meilisearch suggest query');
-      throw new AppError('SEARCH_UNAVAILABLE', 503, {
-        detail: 'search engine unavailable',
-        cause: err,
-      });
-    }
+      }),
+    );
     return buildSuggestResponse(
       request.q,
       request.locale,
@@ -369,7 +345,9 @@ export class SearchService {
     }));
 
     try {
-      const { results } = await this.client.multiSearch({ queries });
+      const { results } = await this.engine.ask('department pictures', () =>
+        this.client.multiSearch({ queries }),
+      );
       results.forEach((res, idx) => {
         const slug = subSlugs[idx];
         if (slug === undefined) return;
