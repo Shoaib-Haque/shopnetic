@@ -9,6 +9,10 @@
     "./tsconfig/next.json": "./tsconfig/next.json",
     "./tsconfig/nest.json": "./tsconfig/nest.json",
     "./tsconfig/react-lib.json": "./tsconfig/react-lib.json",
+    "./next/security-headers": {
+      "types": "./next/security-headers.d.ts",
+      "default": "./next/security-headers.js"
+    },
     "./tailwind": {
       "types": "./tailwind/preset.d.ts",
       "default": "./tailwind/preset.js"

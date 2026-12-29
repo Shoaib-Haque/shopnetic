@@ -1,14 +1,21 @@
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
+import { securityHeaders } from '@shopnetic/config/next/security-headers';
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  poweredByHeader: false,
   transpilePackages: ['@shopnetic/ui'],
+  // RV-43 for every path; a later rule wins for the same header.
   // plan/53 SD6: the invite link holds a secret token. It must not reach another host as a
   // referrer, a cache or a search engine.
   headers: async () => [
+    {
+      source: '/:path*',
+      headers: securityHeaders({ production: process.env.NODE_ENV === 'production' }),
+    },
     {
       source: '/:locale/team-invite',
       headers: [
