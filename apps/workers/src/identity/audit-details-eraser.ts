@@ -3,10 +3,11 @@ import type { PaymentLogger } from '@shopnetic/payments';
 
 /**
  * How long the audit log keeps the personal details of a buyer whose account was erased, as proof
- * for disputes (owner decision 2026-12-29, RV-31). Counted from the day of the erasure.
+ * for disputes (owner decisions 2026-12-29, RV-31). Counted from the day of the erasure.
  */
 export const ERASED_BUYER_AUDIT_MONTHS = 12;
 
+const LOGIN_FAILED = 'identity.login_failed';
 const AUDIT_ANONYMIZED = 'buyer.anonymized';
 export const AUDIT_DETAILS_ERASED = 'buyer.audit_details_erased';
 
@@ -29,7 +30,8 @@ export interface AuditDetailsResult {
 }
 
 /**
- * Nightly: replaces those values once the time is over. Who did what and when, the row ids and all
+ * Nightly: once the time is over, replaces those values, the email typed at the buyer's failed
+ * sign-ins and the IP address of the buyer's own rows. Who did what and when, the row ids and all
  * staff actions stay, and the change writes an audit row of its own, which also marks the buyer as
  * done: a second run finds nothing. One transaction per buyer.
  */
@@ -90,6 +92,20 @@ async function eraseOne(tx: Prisma.TransactionClient, accountId: string): Promis
   });
   if (done > 0 || account?.buyerStatus !== 'anonymized') return null;
 
+  const erasure = await tx.auditEvent.findFirst({
+    where: { targetType: 'buyer', targetId: accountId, action: AUDIT_ANONYMIZED },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
+  });
+  if (!erasure) return null;
+
+  // Before the sign-up row is replaced: it is the only place that still has the address.
+  const signIns = await eraseFailedSignIns(tx, accountId, erasure.createdAt);
+  const { count: addresses } = await tx.auditEvent.updateMany({
+    where: { actorAccountId: accountId, ip: { not: null } },
+    data: { ip: null },
+  });
+
   const rows = await tx.auditEvent.findMany({
     where: { actorAccountId: accountId, action: { in: ACTIONS_WITH_DETAILS } },
     select: { id: true, before: true, after: true },
@@ -109,11 +125,40 @@ async function eraseOne(tx: Prisma.TransactionClient, accountId: string): Promis
       action: AUDIT_DETAILS_ERASED,
       targetType: 'buyer',
       targetId: accountId,
-      after: { rows: rows.length },
+      after: { rows: rows.length, failedSignIns: signIns, ipAddresses: addresses },
       reason: `${ERASED_BUYER_AUDIT_MONTHS} months after the account was erased`,
     },
   });
   return rows.length;
+}
+
+/**
+ * The failed sign-ins of this buyer: with their account as actor, or without one but with their
+ * address. Only from before the erasure: afterwards somebody else may have the address.
+ */
+async function eraseFailedSignIns(
+  tx: Prisma.TransactionClient,
+  accountId: string,
+  erasedAt: Date,
+): Promise<number> {
+  const signUps = await tx.auditEvent.findMany({
+    where: { actorAccountId: accountId, action: 'identity.account_registered' },
+    select: { after: true },
+  });
+  // The sign-in form stores the address in lower case, so this is an indexed, exact lookup.
+  const emails = signUps.flatMap(({ after }) =>
+    isObject(after) && typeof after['email'] === 'string' ? [after['email'].toLowerCase()] : [],
+  );
+  const { count } = await tx.auditEvent.updateMany({
+    where: {
+      action: LOGIN_FAILED,
+      targetType: 'email',
+      createdAt: { lt: erasedAt },
+      OR: [{ actorAccountId: accountId }, { actorAccountId: null, targetId: { in: emails } }],
+    },
+    data: { targetId: ERASED, ip: null },
+  });
+  return count;
 }
 
 function isObject(value: Prisma.JsonValue): value is Prisma.JsonObject {

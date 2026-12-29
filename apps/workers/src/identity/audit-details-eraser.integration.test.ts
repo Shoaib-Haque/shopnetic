@@ -23,10 +23,12 @@ describe.skipIf(!scratch)('Audit details of erased buyers (integration, RV-31)',
     country: 'US',
   });
 
+  const emailOf = (id: string) => `anna-${id}@test.local`;
+
   /** A buyer with a sign-up row and address rows, erased on `erasedAt`. */
   async function erasedBuyer(erasedAt: string | null) {
     const id = randomUUID();
-    const email = `anna-${id}@test.local`;
+    const email = emailOf(id);
     await prisma.account.create({
       data: {
         id,
@@ -44,7 +46,7 @@ describe.skipIf(!scratch)('Audit details of erased buyers (integration, RV-31)',
           action: 'identity.account_registered',
           targetType: 'account',
           targetId: id,
-          after: { email, plane: 'marketplace' },
+          after: { email: email.replace('anna', 'Anna'), plane: 'marketplace' },
         },
         {
           ...own,
@@ -99,10 +101,11 @@ describe.skipIf(!scratch)('Audit details of erased buyers (integration, RV-31)',
 
     const after = await rowsOf(old);
     const kept = after.filter((r) => r.action !== AUDIT_DETAILS_ERASED);
-    expect(JSON.stringify(kept)).not.toMatch(/Anna|Road|78701|555|anna-/);
-    // Who, what, when and the row ids are as they were.
+    expect(JSON.stringify(kept)).not.toMatch(/Anna|Road|78701|555|anna-|10\.1/);
+    // Who, what, when and the row ids are as they were; the IP address is gone.
     const frame = (rows: typeof after) =>
-      rows.map(({ before: _b, after: _a, ...rest }) => ({ ...rest }));
+      rows.map(({ before: _b, after: _a, ip: _ip, ...rest }) => ({ ...rest }));
+    expect(kept.every((r) => r.ip === null)).toBe(true);
     expect(frame(kept)).toEqual(frame(before.old));
     expect(kept.find((r) => r.action === 'identity.address_updated')?.after).toMatchObject({
       fullName: 'erased',
@@ -115,7 +118,7 @@ describe.skipIf(!scratch)('Audit details of erased buyers (integration, RV-31)',
       country: 'US',
     });
     expect(after.filter((r) => r.action === AUDIT_DETAILS_ERASED)).toMatchObject([
-      { targetId: old, actorAccountId: null, after: { rows: 3 } },
+      { targetId: old, actorAccountId: null, after: { rows: 3, failedSignIns: 0, ipAddresses: 3 } },
     ]);
 
     expect(await rowsOf(recent)).toEqual(before.recent);
@@ -128,6 +131,70 @@ describe.skipIf(!scratch)('Audit details of erased buyers (integration, RV-31)',
       failed: 0,
     });
     expect(await rowsOf(old)).toEqual(after);
+  });
+
+  // Buyers marked as done before these two were added do not exist: the first is due in 12 months.
+  it('erases the typed email and the IP address of failed sign-ins, only of this buyer', async () => {
+    const erasedAt = '2026-12-20T00:45:00Z';
+    const id = await erasedBuyer(erasedAt);
+    const other = await erasedBuyer(null);
+    const recent = await erasedBuyer('2027-02-01T00:45:00Z');
+    const staff = randomUUID();
+    await prisma.account.create({
+      data: { id: staff, email: `staff-${staff}@test.local`, plane: 'staff' },
+    });
+    const at = (iso: string) => new Date(iso);
+    const failed = { action: 'identity.login_failed', targetType: 'email', ip: '10.1.2.3' };
+    const row = (data: { targetId: string; actorAccountId: string | null; createdAt: Date }) =>
+      prisma.auditEvent.create({ data: { ...failed, ...data } });
+    const email = emailOf(id);
+    const gone = [
+      await row({ targetId: email, actorAccountId: id, createdAt: at('2026-03-01T00:00:00Z') }),
+      // Tried before the account existed.
+      await row({ targetId: email, actorAccountId: null, createdAt: at('2026-01-01T00:00:00Z') }),
+    ];
+    const stay = [
+      // Somebody else has the address now.
+      await row({ targetId: email, actorAccountId: null, createdAt: at('2026-12-21T00:00:00Z') }),
+      await row({ targetId: email, actorAccountId: other, createdAt: at('2026-03-01T00:00:00Z') }),
+      await row({
+        targetId: emailOf(other),
+        actorAccountId: null,
+        createdAt: at('2026-03-01T00:00:00Z'),
+      }),
+      await row({
+        targetId: emailOf(recent),
+        actorAccountId: recent,
+        createdAt: at('2026-03-01T00:00:00Z'),
+      }),
+      // Staff acted on this buyer.
+      await prisma.auditEvent.create({
+        data: {
+          action: 'buyer.suspended',
+          targetType: 'buyer',
+          targetId: id,
+          actorAccountId: staff,
+          ip: '10.9.9.9',
+          createdAt: at('2026-04-01T00:00:00Z'),
+        },
+      }),
+    ];
+    const read = (rows: { id: string }[]) =>
+      prisma.auditEvent.findMany({
+        where: { id: { in: rows.map((r) => r.id) } },
+        orderBy: { id: 'asc' },
+      });
+    const stayBefore = await read(stay);
+
+    expect((await eraseOldAuditDetails({ prisma, logger, now })).failed).toBe(0);
+
+    for (const [i, r] of (await read(gone)).entries()) {
+      expect(r).toEqual({ ...gone[i], targetId: 'erased', ip: null });
+    }
+    expect(await read(stay)).toEqual(stayBefore);
+    expect(
+      await prisma.auditEvent.findFirst({ where: { targetId: id, action: AUDIT_DETAILS_ERASED } }),
+    ).toMatchObject({ after: { rows: 3, failedSignIns: 2, ipAddresses: 3 } });
   });
 
   it('two runs at the same moment write one audit row', async () => {
