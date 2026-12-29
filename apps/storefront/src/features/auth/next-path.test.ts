@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { safeNextPath } from './next-path';
+import { safeNextPath } from '@shopnetic/i18n';
 
 describe('safeNextPath', () => {
   it.each([
@@ -16,6 +16,10 @@ describe('safeNextPath', () => {
     ['https://evil.example/'],
     ['//evil.example/en/'],
     ['/en\\..\\evil'],
+    ['/en/..//evil.example'],
+    ['/en/%2e%2e//evil.example'],
+    ['/en/x/../login'],
+    ['/\t/evil.example'],
     ['/fr/p/x'],
     ['/enx/p'],
     ['/en/login'],

@@ -153,7 +153,6 @@ export function InviteView({
           {expires}
         </Card>
         <LoginForm
-          locale={locale}
           returnTo={`/${locale}/team-invite?token=${encodeURIComponent(token)}`}
           invitedEmail={preview.email}
         />

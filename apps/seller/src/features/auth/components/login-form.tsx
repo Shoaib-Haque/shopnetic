@@ -10,13 +10,13 @@ import { Button, Input, PasswordInput, Field } from '@shopnetic/ui';
 import { Store, AlertCircle } from 'lucide-react';
 
 interface LoginFormProps {
-  locale: string;
-  returnTo?: string | null;
+  /** Already checked on the server (`safeNextPath`). */
+  returnTo: string;
   /** plan/53 SD6: the invite page shows the form itself, with the invited address filled in. */
   invitedEmail?: string;
 }
 
-export function LoginForm({ locale, returnTo, invitedEmail }: LoginFormProps) {
+export function LoginForm({ returnTo, invitedEmail }: LoginFormProps) {
   const t = useTranslations('auth');
   const router = useRouter();
   const Heading = invitedEmail ? 'h2' : 'h1';
@@ -62,11 +62,7 @@ export function LoginForm({ locale, returnTo, invitedEmail }: LoginFormProps) {
       }
 
       // Successful login
-      if (returnTo && returnTo.startsWith('/')) {
-        router.push(returnTo);
-      } else {
-        router.push(`/${locale}`);
-      }
+      router.push(returnTo);
       router.refresh();
     } catch {
       setError(t('networkError'));

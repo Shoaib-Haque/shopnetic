@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { AuthCard } from '@/features/auth/components/auth-card';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { LoginForm } from '@/features/auth/components/login-form';
-import { safeNextPath } from '@/features/auth/next-path';
+import { safeNextPath } from '@shopnetic/i18n';
 
 type Props = {
   params: Promise<{ locale: string }>;

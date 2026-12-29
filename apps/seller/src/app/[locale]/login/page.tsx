@@ -1,11 +1,12 @@
 import { redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
+import { safeNextPath } from '@shopnetic/i18n';
 import { getCurrentActor } from '@/features/auth/current-actor';
 import { LoginForm } from '@/features/auth/components/login-form';
 
 interface LoginPageProps {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ returnTo?: string }>;
+  searchParams: Promise<{ returnTo?: string | string[] }>;
 }
 
 export default async function LoginPage({ params, searchParams }: LoginPageProps) {
@@ -13,14 +14,9 @@ export default async function LoginPage({ params, searchParams }: LoginPageProps
   setRequestLocale(locale);
 
   const actor = await getCurrentActor();
-  const { returnTo } = await searchParams;
+  const returnTo = safeNextPath(locale, (await searchParams).returnTo);
 
-  if (actor) {
-    if (returnTo && returnTo.startsWith('/')) {
-      redirect(returnTo);
-    }
-    redirect(`/${locale}`);
-  }
+  if (actor) redirect(returnTo);
 
-  return <LoginForm locale={locale} returnTo={returnTo ?? null} />;
+  return <LoginForm returnTo={returnTo} />;
 }
