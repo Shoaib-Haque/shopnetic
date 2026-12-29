@@ -243,11 +243,12 @@ export class QaService {
     }
     const { productId, questionText } = parsed.data;
 
+    // Only a live product has a page to show the question on.
     const product = await this.prisma.product.findUnique({
       where: { id: productId },
-      select: { id: true },
+      select: { status: true, deletedAt: true },
     });
-    if (!product) {
+    if (product?.status !== 'active' || product.deletedAt) {
       throw new AppError('NOT_FOUND', 404, { detail: 'Product not found' });
     }
 

@@ -41,7 +41,9 @@ function makeService() {
     reviewOutbox: { create: vi.fn() },
   };
   const prisma = {
-    product: { findUnique: vi.fn().mockResolvedValue({ id: PROD_ID }) },
+    product: {
+      findUnique: vi.fn().mockResolvedValue({ id: PROD_ID, status: 'active', deletedAt: null }),
+    },
     productQuestion: {
       findUnique: vi.fn().mockResolvedValue({ id: Q_ID, productId: PROD_ID, status: 'published' }),
     },
@@ -62,6 +64,19 @@ function makeService() {
 }
 
 describe('QaService', () => {
+  it.each([
+    ['unknown', null],
+    ['a draft', { status: 'draft', deletedAt: null }],
+    ['archived', { status: 'archived', deletedAt: null }],
+    ['deleted', { status: 'active', deletedAt: new Date() }],
+  ])('refuses a question when the product is %s (RV-94)', async (_name, product) => {
+    const { service, prisma } = makeService();
+    prisma.product.findUnique.mockResolvedValueOnce(product);
+    await expect(
+      service.createQuestion(ACCT_ID, { productId: PROD_ID, questionText: 'Does it fit?' }),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
   it('creates a product question and verified buyer answer', async () => {
     const { service } = makeService();
     const q = await service.createQuestion(ACCT_ID, {

@@ -109,6 +109,7 @@ Fixes started 2026-12-29. "Tests" = proven by automated tests; "review" = also c
 | RV-69 | 2026-12-29 | Two first adds to a cart at the same moment both succeed: the later one is run again | integration test, fails without the change |
 | RV-82 | 2026-12-29 | A new shop name is written to the buy box in the same save | integration test |
 | RV-91 | 2026-12-29 | Warn, lock and restrict on a message report need `message:moderate`; every built-in staff role that had it keeps it | integration test |
+| RV-94 | 2026-12-29 | Questions are taken only on live products; a held question already says that staff check it first | unit tests |
 | RV-99 | 2026-12-29 | Already solved when looked at: pause and resume lock the coupon row before reading its status | code read |
 | RV-88 | 2026-12-29 | robots.txt also covers addresses with a language (a46e09b1) | unit test |
 | RV-93 | 2026-12-29 | Two reviews at once: 409; votes wait for each other (e2e3a121) | integration test |
