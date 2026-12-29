@@ -4,12 +4,13 @@ import { DomainEvent } from '@shopnetic/events';
 import { boxOfPart, moveBoxes } from '../boxes/boxes.js';
 import { markBoxDelivered, markBoxPickedUpByCarrier } from '../boxes/box-delivery.js';
 import { carrierLossJournal } from '../ledger/journals.js';
-import { postJournal, type LedgerTx } from '../ledger/ledger.js';
+import { postJournal } from '../ledger/ledger.js';
 import { beginBoxRefund } from '../operations/box-refund.js';
 import { recordBoxChange, startBoxBack } from '../operations/box-over.js';
 import { inTransaction, lockParcel } from '../operations/common.js';
 import { syncOrderStatus } from '../operations/parcel.js';
 import { runRefund, type RefundCall } from '../operations/refund.js';
+import { lockLabelPart } from './labels.js';
 import { processReturnLabelEvents } from './return-tracking.js';
 import { earnPointsForParcel } from '../points/points.js';
 import {
@@ -113,15 +114,10 @@ export interface ProcessTrackingOutcome {
   eventsProcessed: number;
 }
 
-async function lockLabelRow(tx: LedgerTx, labelId: string): Promise<void> {
-  await tx.$queryRaw(
-    Prisma.sql`SELECT "id" FROM "shipping"."label" WHERE "id" = ${labelId}::uuid FOR UPDATE`,
-  );
-}
-
 /**
  * Processes a stored tracking event (and any queued unprocessed events for the same label in
- * ascending `eventAt` order) under a label row lock (plan/50 SH-T62). Never moves a box backwards.
+ * ascending `eventAt` order) under the locks of a label change: seller part first, then its labels
+ * (plan/50 SH-T14, SH-T62). Never moves a box backwards.
  */
 export async function processTrackingEvent(
   ctx: PaymentContext,
@@ -163,14 +159,14 @@ export async function processTrackingEvent(
   // plan/50 SH-T79: return and send-back labels move the return, not a box.
   const owner = await ctx.prisma.shippingLabel.findUnique({
     where: { id: resolvedLabelId },
-    select: { returnId: true },
+    select: { returnId: true, subOrderId: true },
   });
   if (owner?.returnId) {
     const n = await processReturnLabelEvents(ctx, resolvedLabelId, owner.returnId, now);
     return { outcome: 'processed', eventsProcessed: n };
   }
   const txResult = await inTransaction(ctx.prisma, async (tx) => {
-    await lockLabelRow(tx, resolvedLabelId);
+    if (owner) await lockLabelPart(tx, owner.subOrderId);
     const pending = await tx.trackingEvent.findMany({
       where: { labelId: resolvedLabelId, processedAt: null },
       orderBy: [{ eventAt: 'asc' }, { receivedAt: 'asc' }, { id: 'asc' }],
@@ -199,11 +195,6 @@ export async function processTrackingEvent(
         data: { processedAt: now },
       });
       return { eventsProcessed: pending.length, refundCalls: [] as RefundCall[] };
-    }
-
-    // Lock the seller part if we have a box so parcel status transitions are serialized.
-    if (label.parcelId) {
-      await lockParcel(tx, label.subOrderId);
     }
 
     const refundCalls: RefundCall[] = [];
@@ -707,7 +698,10 @@ export async function markLabelChecked(
   },
 ): Promise<{ labelId: string; clearedReason: string }> {
   return inTransaction(ctx.prisma, async (tx) => {
-    await lockLabelRow(tx, params.labelId);
+    // The label alone: nothing of the seller part is read or changed here.
+    await tx.$queryRaw(
+      Prisma.sql`SELECT "id" FROM "shipping"."label" WHERE "id" = ${params.labelId}::uuid FOR UPDATE`,
+    );
     const label = await tx.shippingLabel.findUnique({
       where: { id: params.labelId },
       select: { id: true, failureCode: true },

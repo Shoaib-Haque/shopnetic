@@ -197,6 +197,22 @@ describe.skipIf(!hasDb)('Carrier tracking & lost by carrier, plan/50 SH5a (integ
     expect(boxAfter.status).toBe('delivered');
   });
 
+  it('waits for the seller part before it takes the label, like every label change (RV-23)', async () => {
+    const { partId, boxId, label } = await carrierOrderWithLabel();
+    let job: Promise<unknown> = Promise.resolve();
+    // Someone changes a label of this part (void, cancel, lost): part first, then its labels.
+    await kit.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "orders"."sub_order" WHERE "id" = ${partId}::uuid FOR UPDATE`;
+      job = sendAndProcess(label.trackingNo!, 'TRANSIT', new Date('2026-12-18T10:00:00.000Z'));
+      await new Promise((r) => setTimeout(r, 600));
+      // The waiting job must not hold the label: that is the deadlock.
+      await tx.$queryRaw`SELECT "id" FROM "shipping"."label" WHERE "sub_order_id" = ${partId}::uuid FOR UPDATE NOWAIT`;
+    });
+    await job;
+    const box = await kit.prisma.parcel.findUniqueOrThrow({ where: { id: boxId } });
+    expect(box.status).toBe('picked_up');
+  });
+
   it('deduplicates same event and serializes concurrent tracking jobs on one label', async () => {
     const { partId, boxId, label } = await carrierOrderWithLabel();
     const ref = `dup_${randomUUID().slice(0, 8)}`;
@@ -512,6 +528,9 @@ describe.skipIf(!hasDb)('Carrier tracking & lost by carrier, plan/50 SH5a (integ
       const b = await accountBalance(kit.prisma, availCode);
       return b.creditMinor - b.debitMinor;
     };
+
+    // Parcels the tests above delivered are past their release day by now: not part of the gain.
+    await sweepEscrowRelease({ prisma: kit.prisma, logger: quiet, now: new Date() });
 
     // 1-box control: delivered + escrow release vs lostByCarrier
     const offer1 = await kit.offer('Mug', { dallas: 10 });
