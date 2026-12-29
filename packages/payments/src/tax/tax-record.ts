@@ -3,6 +3,8 @@ import Stripe from 'stripe';
 import { partialRefundLines } from '../operations/partial-refund.js';
 import type { StripeClient } from '../provider/stripe-client.js';
 import { upsertReconciliationIssue } from '../reconciliation/issue-writer.js';
+import { codSaleAt } from '../operations/paid-moment.js';
+import { PAID_PARTS_CTE } from '../reports/paid-parts.js';
 
 /** The Stripe Tax transaction calls the recorder needs (plan/33 TX-T13, TX-T14). */
 export type TaxTransactionsClient = NonNullable<StripeClient['tax']>['transactions'];
@@ -97,6 +99,31 @@ function isUniqueViolation(err: unknown): boolean {
 }
 
 /**
+ * The `reference` a paid order line can have in Stripe: the checkout line it was made from (the
+ * calculation runs before the order exists). A cart holds an offer once, so session and offer name
+ * one line. A line of a replacement parcel stands for the paid one.
+ */
+async function stripeLineRefs(
+  prisma: PrismaClient,
+  orderLineIds: readonly string[],
+): Promise<Map<string, string[]>> {
+  const rows = await prisma.$queryRaw<
+    { id: string; paid_id: string; checkout_id: string | null }[]
+  >(
+    Prisma.sql`
+      SELECT l."id", p."id" AS paid_id, cl."id" AS checkout_id
+      FROM "orders"."order_line" l
+      JOIN "orders"."order_line" p ON p."id" = COALESCE(l."replacement_of_line_id", l."id")
+      JOIN "orders"."sub_order" s ON s."id" = p."sub_order_id"
+      JOIN "orders"."order" o ON o."id" = s."order_id"
+      LEFT JOIN "orders"."checkout_line" cl
+        ON cl."session_id" = o."checkout_session_id" AND cl."offer_id" = p."offer_id"
+      WHERE l."id" = ANY(${[...orderLineIds]}::uuid[])`,
+  );
+  return new Map(rows.map((r) => [r.id, [r.checkout_id, r.paid_id].filter((v) => v !== null)]));
+}
+
+/**
  * Brings one parcel's tax in Stripe up to date (plan/33 TX-T13 – TX-T15): the sale once the money
  * is in (card captured or cash collected), then a reversal per refund or lost chargeback. Every
  * Stripe call has a stable idempotency key, so a retry returns the same transaction. Runs outside
@@ -143,7 +170,9 @@ export async function recordParcelTax(
       select: { kind: true, stripeRef: true, reference: true, amountTaxMinor: true },
     }),
   ]);
-  if (capture?.status !== 'succeeded' && !cash) return { status: 'not_due' };
+  if (capture?.status !== 'succeeded' && !cash && !(await codSaleAt(prisma, subOrderId))) {
+    return { status: 'not_due' };
+  }
 
   let sale = recorded.find((r) => r.kind === 'sale') ?? null;
   let saleRecorded = false;
@@ -229,13 +258,30 @@ export async function recordParcelTax(
       const refunded = refund ? await partialRefundLines(prisma, refund) : [];
       const lines = await transactions.listLineItems(sale.stripeRef);
       const lineItems: Stripe.Tax.TransactionCreateReversalParams.LineItem[] = [];
+      const refsOf = await stripeLineRefs(
+        prisma,
+        refunded.map((r) => r.orderLineId),
+      );
       for (const r of refunded) {
-        const original = lines.find((l) => l.reference === r.orderLineId);
-        if (!original) continue;
+        const refs = refsOf.get(r.orderLineId) ?? [];
+        const original = lines.find((l) => l.reference !== null && refs.includes(l.reference));
+        if (!original) {
+          await raiseTaxIssue(prisma, {
+            kind: 'tax_not_recorded',
+            subOrderId,
+            providerRef: sale.stripeRef,
+            expectedMinor: r.taxMinor,
+            note: `refund ${source.id}: order line ${r.orderLineId} is not in the Stripe transaction`,
+            now,
+          });
+          logger.warn({ subOrderId, refundId: source.id }, 'refunded line unknown to stripe tax');
+          return { status: 'refused', kind: 'tax_not_recorded' };
+        }
         lineItems.push({
           original_line_item: original.id,
           reference: original.reference,
-          amount: -Number(r.grossMinor),
+          // Stripe got the line after discounts.
+          amount: -Number(r.itemsMinor),
           amount_tax: -Number(r.taxMinor),
         });
       }
@@ -338,13 +384,12 @@ export async function findTaxRecordCandidates(
   limit = 100,
 ): Promise<TaxRecordCandidate[]> {
   const rows = await prisma.$queryRaw<{ sub_order_id: string; due_since: Date }[]>(Prisma.sql`
-    WITH paid AS (
-      SELECT so."id", COALESCE(c."succeeded_at", cc."created_at") AS paid_at
+    WITH ${PAID_PARTS_CTE},
+    paid AS (
+      SELECT so."id", pp."paid_at"
       FROM "orders"."sub_order" so
-      LEFT JOIN "payment"."capture" c ON c."sub_order_id" = so."id" AND c."status" = 'succeeded'
-      LEFT JOIN "payment"."cash_collection" cc ON cc."sub_order_id" = so."id"
+      JOIN paid_parts pp ON pp."sub_order_id" = so."id"
       WHERE so."tax_calculation_ref" IS NOT NULL
-        AND (c."id" IS NOT NULL OR cc."id" IS NOT NULL)
         AND NOT EXISTS (
           SELECT 1 FROM "payment"."reconciliation_issue" i
           WHERE i."our_ref" = so."id"::text

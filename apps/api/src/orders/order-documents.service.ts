@@ -75,7 +75,7 @@ export class OrderDocumentsService {
     const out = new Map<string, ParcelDocumentsSummary>();
     if (subOrderIds.length === 0) return out;
 
-    const [docs, captures, cash] = await Promise.all([
+    const [docs, captures, cash, codSales] = await Promise.all([
       this.prisma.document.findMany({
         where: { subOrderId: { in: [...subOrderIds] } },
         select: {
@@ -96,11 +96,17 @@ export class OrderDocumentsService {
         where: { subOrderId: { in: [...subOrderIds] } },
         select: { subOrderId: true },
       }),
+      // Cash on delivery paid by the wallet in full has no cash row.
+      this.prisma.ledgerJournal.findMany({
+        where: { type: 'cod_sale', refType: 'sub_order', refId: { in: [...subOrderIds] } },
+        select: { refId: true },
+      }),
     ]);
 
     const paidSet = new Set([
       ...captures.map((c) => c.subOrderId),
       ...cash.map((c) => c.subOrderId),
+      ...codSales.map((j) => j.refId),
     ]);
     const bySubOrder = new Map<string, typeof docs>();
     for (const d of docs) {

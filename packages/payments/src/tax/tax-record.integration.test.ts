@@ -9,6 +9,8 @@ import {
   recordParcelTax,
   type TaxTransactionsClient,
 } from './tax-record.js';
+import { codSaleJournal } from '../ledger/journals.js';
+import { postJournal } from '../ledger/ledger.js';
 
 type Call =
   | { op: 'sale'; params: Stripe.Tax.TransactionCreateFromCalculationParams; key: string }
@@ -196,6 +198,23 @@ describe.skipIf(!mayUseDatabase())('Tax recording in Stripe (plan/33 TX3, integr
       status: 'recorded',
       sale: true,
     });
+  });
+
+  it('records a COD parcel the wallet paid in full: no cash row, the sale at delivery (RV-7)', async () => {
+    const sub = await parcel({ method: 'cod' });
+    const { client } = fakeStripe();
+    const ctx = { prisma, transactions: client, logger };
+    expect(await recordParcelTax(ctx, sub)).toEqual({ status: 'not_due' });
+    const amounts = { itemsMinor: 8000n, shippingMinor: 599n, taxMinor: 709n, totalMinor: 9308n };
+    await prisma.$transaction((tx) =>
+      postJournal(
+        tx,
+        codSaleJournal({ subOrderId: sub, sellerId: randomUUID() }, amounts, randomUUID(), 9308n),
+      ),
+    );
+    const due = await findTaxRecordCandidates(prisma, 100_000);
+    expect(due.map((c) => c.subOrderId)).toContain(sub);
+    expect(await recordParcelTax(ctx, sub)).toMatchObject({ status: 'recorded', sale: true });
   });
 
   it('full refund → full reversal; a later lost chargeback has nothing left (TX-T14)', async () => {

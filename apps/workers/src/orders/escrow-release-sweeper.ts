@@ -70,6 +70,8 @@ export async function sweepEscrowRelease({
       AND s."replacement_of_return_id" IS NULL
       AND (
         o."payment_method_type" = 'card'
+        -- The wallet paid it all at placement: there is no cash to hand in.
+        OR s."wallet_paid_minor" >= s."total_minor"
         OR EXISTS (
           SELECT 1 FROM "payment"."cash_collection" cc
           WHERE cc."sub_order_id" = s."id" AND cc."handin_id" IS NOT NULL
@@ -122,6 +124,7 @@ export async function sweepEscrowRelease({
             shippingTaxMinor: true,
             taxCalculationRef: true,
             totalMinor: true,
+            walletPaidMinor: true,
             commissionMinor: true,
             order: { select: { orderNumber: true, currency: true, paymentMethodType: true } },
           },
@@ -135,7 +138,7 @@ export async function sweepEscrowRelease({
         ) {
           return null;
         }
-        if (sub.order.paymentMethodType === 'cod') {
+        if (sub.order.paymentMethodType === 'cod' && sub.walletPaidMinor < sub.totalMinor) {
           const cc = await tx.cashCollection.findUnique({
             where: { subOrderId: sub.id },
             select: { handinId: true },

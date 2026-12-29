@@ -13,6 +13,8 @@ import {
   buildInvoiceSnapshot,
   type PlatformLegalInfo,
 } from './snapshot.js';
+import { codSaleAt } from '../operations/paid-moment.js';
+import { PAID_PARTS_CTE } from '../reports/paid-parts.js';
 
 export const DOCUMENT_NOT_ISSUED = 'DOCUMENT_NOT_ISSUED';
 /**
@@ -184,7 +186,11 @@ export async function issueDocument(
         select: { id: true },
       }),
     ]);
-    if (capture?.status !== 'succeeded' && !cash) {
+    if (
+      capture?.status !== 'succeeded' &&
+      !cash &&
+      !(await codSaleAt(ctx.prisma, target.subOrderId))
+    ) {
       return { status: 'not_due' };
     }
   }
@@ -335,18 +341,12 @@ export async function findDocumentCandidates(
       due_since: Date;
     }>
   >(Prisma.sql`
-    WITH paid AS (
-      SELECT so."id" AS sub_order_id, COALESCE(c."succeeded_at", cc."created_at") AS paid_at
-      FROM "orders"."sub_order" so
-      LEFT JOIN "payment"."capture" c ON c."sub_order_id" = so."id" AND c."status" = 'succeeded'
-      LEFT JOIN "payment"."cash_collection" cc ON cc."sub_order_id" = so."id"
-      WHERE c."id" IS NOT NULL OR cc."id" IS NOT NULL
-    )
+    WITH ${PAID_PARTS_CTE}
     SELECT 'invoice'::"orders"."DocumentKind" AS kind,
            p.sub_order_id,
            NULL::uuid AS refund_id,
            p.paid_at AS due_since
-    FROM paid p
+    FROM paid_parts p
     LEFT JOIN "orders"."document" d
       ON d."sub_order_id" = p.sub_order_id AND d."kind" = 'invoice'
     WHERE d."id" IS NULL OR d."pdf_key" IS NULL

@@ -481,6 +481,30 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
       },
     });
     expect(notifs).toBe(2);
+
+    // RV-7: the wallet paid this COD parcel in full, so nobody ever hands in cash for it.
+    const walletSub = await seedParcel({
+      status: 'delivered',
+      placedAt: new Date(now.getTime() - 12 * 86_400_000),
+      deliveredAt: new Date(now.getTime() - 8 * 86_400_000),
+      cod: true,
+    });
+    const releases = () =>
+      prisma.ledgerJournal.count({
+        where: { type: 'release', refType: 'sub_order', refId: walletSub.subId },
+      });
+    await prisma.subOrder.update({
+      where: { id: walletSub.subId },
+      data: { walletPaidMinor: 2703n },
+    });
+    await sweepEscrowRelease({ prisma, redisPub: { publish }, logger, now });
+    expect(await releases()).toBe(0);
+    await prisma.subOrder.update({
+      where: { id: walletSub.subId },
+      data: { walletPaidMinor: 2704n },
+    });
+    await sweepEscrowRelease({ prisma, redisPub: { publish }, logger, now });
+    expect(await releases()).toBe(1);
   });
 
   it('sweepDisputeSla sends an overdue case to admins when no card refund is possible, once', async () => {

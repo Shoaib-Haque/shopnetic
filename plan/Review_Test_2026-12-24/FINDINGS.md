@@ -39,6 +39,8 @@ Fixes started 2026-12-29. "Tests" = proven by automated tests; "review" = also c
 | ------ | ---------- | ----------------------------------------------------------------------------------------------------------------- | ----- |
 | RV-1   | 2026-12-29 | Staff are refused on the marketplace sign-in; a refresh never changes the plane of a session                        | Tests |
 | RV-2   | 2026-12-29 | A recovery code is claimed in one conditional write                                                                | Tests |
+| RV-6   | 2026-12-29 | The refunded line is found in Stripe by its checkout line; it is sent after discounts (before discounts Stripe would have refused it); a line Stripe does not know becomes an admin issue instead of a try every minute. Also catches up old refunds | Tests |
+| RV-7   | 2026-12-29 | One rule for "paid": card capture, cash row, or the sale booked at delivery. Invoice, credit note, order page and Stripe Tax use it; escrow is released after 7 days when the wallet paid it all. Old parcels are caught up by the sweepers | Tests |
 | RV-17  | 2026-12-29 | The step of the last accepted app code is stored; the same code is refused                                         | Tests |
 | RV-3   | 2026-12-29 | The sites pass on only the last address of `x-forwarded-for`, the API counts by `req.ip`. The front proxy must put the visitor's address last or send only that one | Tests |
 | RV-46  | 2026-12-29 | Sign-in routes of all three sites refuse a write started by another website                                        | Tests |

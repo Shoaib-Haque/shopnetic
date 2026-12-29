@@ -7,8 +7,10 @@ import { requestRefund } from '../operations/refund.js';
 import { SYSTEM_ACTOR } from '../operations/types.js';
 import { FakePaymentProvider } from '../provider/fake-provider.js';
 import { mayUseDatabase } from '../scratch-database.js';
-import { issueDocument, type DocumentIssueContext } from './issue.js';
-import { DocumentAmountMismatchError } from './snapshot.js';
+import { findDocumentCandidates, issueDocument, type DocumentIssueContext } from './issue.js';
+import { DocumentAmountMismatchError, buildInvoiceSnapshot } from './snapshot.js';
+import { codSaleJournal } from '../ledger/journals.js';
+import { postJournal } from '../ledger/ledger.js';
 
 const logger = { info: () => undefined, warn: () => undefined, error: () => undefined };
 const platform = {
@@ -358,6 +360,33 @@ describe.skipIf(!mayUseDatabase())('Invoices and credit notes (plan/46 INV2a, in
     expect(noneSnap.seller.addressSource).toBe('none');
     expect(noneSnap.seller.address).toBeNull();
     expect(noneSnap.payment).toEqual({ method: 'card', brand: null, last4: null });
+  });
+
+  it('issues the invoice of a COD parcel the wallet paid in full (RV-7)', async () => {
+    const { subOrderId } = await seedOrderParcel({ method: 'cod', paid: 'none' });
+    const listed = async () =>
+      (await findDocumentCandidates(prisma, 100_000)).some((c) => c.subOrderId === subOrderId);
+    expect(await listed()).toBe(false);
+    const amounts = {
+      itemsMinor: 1503n,
+      platformDiscountMinor: 100n,
+      shippingMinor: 499n,
+      taxMinor: 121n,
+      totalMinor: 2023n,
+    };
+    await prisma.$transaction((tx) =>
+      postJournal(
+        tx,
+        codSaleJournal({ subOrderId, sellerId: randomUUID() }, amounts, randomUUID(), 2023n),
+      ),
+    );
+    expect(await listed()).toBe(true);
+    const sale = await prisma.ledgerJournal.findFirstOrThrow({ where: { refId: subOrderId } });
+    const snap = await prisma.$transaction((tx) =>
+      buildInvoiceSnapshot(tx, subOrderId, 'SN-INV-2026-999999', new Date()),
+    );
+    expect(snap.payment).toEqual({ method: 'cod' });
+    expect(snap.eventAt).toBe(sale.createdAt.toISOString());
   });
 
   it('issues credit notes for full and buyer_refused refunds, rejects amount mismatch, and skips unpaid/chargeback parcels', async () => {

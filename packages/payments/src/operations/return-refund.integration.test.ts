@@ -16,7 +16,11 @@ import type { OperationParams, OperationResult } from '../provider/provider.js';
 import { FakePaymentProvider } from '../provider/fake-provider.js';
 import { computeDayRollup } from '../reports/rollup.js';
 import { mayUseDatabase } from '../scratch-database.js';
-import { recordParcelTax, type TaxTransactionsClient } from '../tax/tax-record.js';
+import {
+  findTaxRecordCandidates,
+  recordParcelTax,
+  type TaxTransactionsClient,
+} from '../tax/tax-record.js';
 import { inTransaction } from './common.js';
 import { runRefund } from './refund.js';
 import {
@@ -504,6 +508,128 @@ describe.skipIf(!hasDb)('Return refunds (plan/47 RT3, integration)', () => {
       where: { subOrderId: p.sub, kind: 'reversal' },
     });
     expect(row.amountTaxMinor).toBe(-80n);
+  });
+
+  it('tax: Stripe knows the line by its checkout line and after discounts (RV-6)', async () => {
+    const p = await parcel({
+      lines: [
+        { unit: 2000n, qty: 1, ownTax: 160n },
+        { unit: 1000n, qty: 1, ownTax: 72n, platformDiscount: 100n },
+      ],
+    });
+    const { order, lines } = await prisma.subOrder.findUniqueOrThrow({
+      where: { id: p.sub },
+      include: { order: true, lines: { orderBy: { id: 'asc' } } },
+    });
+    const checkoutLineIds = lines.map(() => randomUUID());
+    await prisma.checkoutSession.create({
+      data: {
+        id: order.checkoutSessionId,
+        accountId: order.accountId,
+        expiresAt: new Date(),
+        lines: {
+          create: lines.map((l, n) => ({
+            id: checkoutLineIds[n] ?? '',
+            cartItemId: randomUUID(),
+            offerId: l.offerId,
+            sellerId: randomUUID(),
+            variantId: l.variantId,
+            productId: l.productId,
+            qty: l.qty,
+            unitPriceMinor: l.unitPriceMinor,
+            titleSnapshot: {},
+            sellerNameSnapshot: 'itest',
+          })),
+        },
+      },
+    });
+    const ret = await acceptedReturn(p, [{ orderLineId: p.lineIds[1] ?? '', qty: 1 }]);
+    await refundNow(ret.id);
+    await prisma.taxTransaction.create({
+      data: {
+        subOrderId: p.sub,
+        kind: 'sale',
+        stripeRef: `tax_sale_${p.sub}`,
+        reference: p.sub,
+        amountTaxMinor: 280n,
+      },
+    });
+    const reversals: Stripe.Tax.TransactionCreateReversalParams[] = [];
+    const transactions: TaxTransactionsClient = {
+      createFromCalculation: async () => {
+        throw new Error('sale is recorded');
+      },
+      createReversal: async (params) => {
+        reversals.push(params);
+        return { id: `tax_rev_${randomUUID()}` } as Stripe.Tax.Transaction;
+      },
+      retrieve: async (id) =>
+        ({ id, shipping_cost: { amount: 499, amount_tax: 40 } }) as Stripe.Tax.Transaction,
+      listLineItems: async (id) =>
+        [
+          { id: `${id}-1`, reference: checkoutLineIds[0], amount: 2000, amount_tax: 160 },
+          { id: `${id}-2`, reference: checkoutLineIds[1], amount: 900, amount_tax: 72 },
+        ].map((l) => l as Stripe.Tax.TransactionLineItem),
+    };
+    const result = await recordParcelTax(
+      { prisma, transactions, logger: { info() {}, warn() {} } },
+      p.sub,
+    );
+    expect(result).toMatchObject({ status: 'recorded', reversals: 1 });
+    expect(reversals[0]).toMatchObject({
+      mode: 'partial',
+      line_items: [{ original_line_item: `tax_sale_${p.sub}-2`, amount: -900, amount_tax: -72 }],
+    });
+    expect(reversals[0]?.shipping_cost).toBeUndefined();
+    const row = await prisma.taxTransaction.findFirstOrThrow({
+      where: { subOrderId: p.sub, kind: 'reversal' },
+    });
+    expect(row.amountTaxMinor).toBe(-72n);
+  });
+
+  it('tax: a line Stripe does not know goes to staff, not round for ever (RV-6)', async () => {
+    const p = await parcel();
+    const ret = await acceptedReturn(p, [{ orderLineId: p.lineIds[1] ?? '', qty: 1 }]);
+    await refundNow(ret.id);
+    await prisma.taxTransaction.create({
+      data: {
+        subOrderId: p.sub,
+        kind: 'sale',
+        stripeRef: `tax_sale_${p.sub}`,
+        reference: p.sub,
+        amountTaxMinor: 280n,
+      },
+    });
+    const reversals: Stripe.Tax.TransactionCreateReversalParams[] = [];
+    const transactions: TaxTransactionsClient = {
+      createFromCalculation: async () => {
+        throw new Error('sale is recorded');
+      },
+      createReversal: async (params) => {
+        reversals.push(params);
+        return { id: `tax_rev_${randomUUID()}` } as Stripe.Tax.Transaction;
+      },
+      retrieve: async (id) =>
+        ({ id, shipping_cost: { amount: 499, amount_tax: 40 } }) as Stripe.Tax.Transaction,
+      listLineItems: async (id) =>
+        [
+          { id: `${id}-1`, reference: p.lineIds[0], amount: 2000, amount_tax: 160 },
+          { id: `${id}-2`, reference: 'another-line', amount: 1000, amount_tax: 80 },
+        ].map((l) => l as Stripe.Tax.TransactionLineItem),
+    };
+    const result = await recordParcelTax(
+      { prisma, transactions, logger: { info() {}, warn() {} } },
+      p.sub,
+    );
+    expect(result).toEqual({ status: 'refused', kind: 'tax_not_recorded' });
+    expect(reversals).toHaveLength(0);
+    expect(
+      await prisma.reconciliationIssue.count({
+        where: { kind: 'tax_not_recorded', ourRef: p.sub },
+      }),
+    ).toBe(1);
+    const due = await findTaxRecordCandidates(prisma, 100_000);
+    expect(due.map((c) => c.subOrderId)).not.toContain(p.sub);
   });
 
   it('credit note: only the returned line and the pickup line, total = −refund', async () => {

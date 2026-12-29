@@ -54,6 +54,7 @@ describe('sweepEscrowRelease', () => {
         shippingMinor: 500n,
         taxMinor: 200n,
         totalMinor: 2700n,
+        walletPaidMinor: 0n,
         commissionMinor: 200n,
         order: { orderNumber: 'SN-1', currency: 'USD', paymentMethodType: 'card' },
       })
@@ -69,6 +70,7 @@ describe('sweepEscrowRelease', () => {
         shippingMinor: 500n,
         taxMinor: 200n,
         totalMinor: 2700n,
+        walletPaidMinor: 0n,
         commissionMinor: 200n,
         order: { orderNumber: 'SN-2', currency: 'USD', paymentMethodType: 'cod' },
       });

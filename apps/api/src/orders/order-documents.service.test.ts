@@ -46,6 +46,7 @@ describe('OrderDocumentsService (plan/46 INV3)', () => {
       },
       paymentCapture: { findMany: vi.fn().mockResolvedValue([]) },
       cashCollection: { findMany: vi.fn().mockResolvedValue([]) },
+      ledgerJournal: { findMany: vi.fn().mockResolvedValue([]) },
       order: {
         findFirst: vi.fn().mockResolvedValue(null),
         findUnique: vi.fn().mockResolvedValue(null),

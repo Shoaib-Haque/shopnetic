@@ -13,6 +13,7 @@ import {
 import { splitTax, providerShippingTax, type ParcelAmounts } from '../ledger/amounts.js';
 import type { LedgerTx } from '../ledger/ledger.js';
 import { partialRefundLines } from '../operations/partial-refund.js';
+import { codSaleAt } from '../operations/paid-moment.js';
 
 export type PlatformLegalInfo = DocumentPlatform;
 
@@ -168,7 +169,9 @@ export async function buildInvoiceSnapshot(
   ]);
 
   const paidAt =
-    capture?.status === 'succeeded' ? (capture.succeededAt ?? capture.createdAt) : cash?.createdAt;
+    capture?.status === 'succeeded'
+      ? (capture.succeededAt ?? capture.createdAt)
+      : (cash?.createdAt ?? (await codSaleAt(tx, subOrderId)));
   if (!paidAt) {
     throw new DocumentNotDueError(`Parcel ${subOrderId} has not reached its paid moment`);
   }
