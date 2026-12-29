@@ -401,12 +401,27 @@ RUN('SellerReportsService (plan/30 RP2, integration)', () => {
     expect(grossTile.lastYear).toBeNull();
 
     // Verify sellerId isolation: caller uses approvedSellerIdOf(actor)
+    const { AuthorizationError, ROLE_PERMISSIONS, Role } = await import('@shopnetic/auth');
     const resolved = await service.approvedSellerIdOf({
       accountId: sellerAccountId,
       plane: 'marketplace',
-      grants: [],
+      grants: [
+        {
+          role: Role.SELLER,
+          scopeType: 'seller',
+          scopeId: sellerId,
+          permissions: ROLE_PERMISSIONS[Role.SELLER],
+        },
+      ],
     });
     expect(resolved).toBe(sellerId);
+    await expect(
+      service.approvedSellerIdOf({
+        accountId: sellerAccountId,
+        plane: 'marketplace',
+        grants: [],
+      }),
+    ).rejects.toThrow(AuthorizationError);
 
     // 2. Weekly bucket check (Monday-Sunday): 2026-12-01 is Tuesday -> week bucket 2026-11-30
     const weekly = await service.getSales(sellerId, {

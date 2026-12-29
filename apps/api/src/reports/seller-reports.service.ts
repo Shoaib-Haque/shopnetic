@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Permission, type Actor } from '@shopnetic/auth';
+import { assertCan, Permission, type Actor } from '@shopnetic/auth';
 import {
   REPORT_CSV_COLUMNS,
   type ReportGranularity,
@@ -206,6 +206,7 @@ export class SellerReportsService {
         detail: 'Seller is not approved or not found',
       });
     }
+    assertCan(actor, permission, { sellerId: seller.id });
     assertMemberCan(actor, seller.id, permission);
     return seller.id;
   }
