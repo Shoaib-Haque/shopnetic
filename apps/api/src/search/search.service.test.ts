@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { MeilisearchApiError } from 'meilisearch';
 import type { SearchQueryRequest } from '@shopnetic/contracts';
 import { SearchService, buildSearchFilter, quoteFilterValue } from './search.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -74,6 +75,28 @@ describe('SearchService', () => {
     mockPrisma = {
       brand: { findMany: vi.fn().mockResolvedValue([{ slug: 'nike', name: 'Nike' }]) },
     };
+  });
+
+  it('an index without the "On sale" field gives no products; any other failure stays a 503', async () => {
+    const service = makeService();
+    const refuse = (code: string) =>
+      vi.fn().mockRejectedValue(
+        new MeilisearchApiError(new Response(null, { status: 400 }), {
+          message: 'refused',
+          code,
+          type: 'invalid_request',
+          link: '',
+        }),
+      );
+    const ask = (search: ReturnType<typeof vi.fn>, q: string, onSaleOnly: boolean) => {
+      // @ts-expect-error accessing private property for mock
+      service.client.index = vi.fn().mockReturnValue({ search });
+      return service.search({ q, onSaleOnly, sortBy: 'relevance', page: 1, limit: 24 });
+    };
+    const old = await ask(refuse('invalid_search_filter'), 'a', true);
+    expect([old.totalHits, old.hits, old.zeroResults]).toEqual([0, [], true]);
+    await expect(ask(refuse('invalid_search_filter'), 'b', false)).rejects.toThrow();
+    await expect(ask(refuse('internal'), 'c', true)).rejects.toThrow();
   });
 
   it('triggers reindex by enqueuing job', async () => {
@@ -431,6 +454,16 @@ describe('buildSearchFilter', () => {
     const base = { sortBy: 'relevance' as const, page: 1, limit: 24 };
     expect(buildSearchFilter({ ...base, digitalOnly: true })).toContain('isDigital = true');
     expect(buildSearchFilter(base)).not.toContain('isDigital');
+  });
+
+  it('"On sale" (plan/54 SR-D20): the best offer, or the shop’s own on a shop page', () => {
+    const base = { sortBy: 'relevance' as const, page: 1, limit: 24, onSaleOnly: true };
+    expect(buildSearchFilter({ ...base, brandSlugs: ['nike'] })).toBe(
+      'isActive = true AND onSale = true AND brandSlug IN ["nike"]',
+    );
+    const shop = buildSearchFilter({ ...base, sellerSlug: 'apex' });
+    expect(shop).toContain('onSaleSellerSlugs = "apex"');
+    expect(shop).not.toContain('onSale = true');
   });
 
   it('filters by brand slug', () => {

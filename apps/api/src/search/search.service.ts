@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Meilisearch } from 'meilisearch';
+import { Meilisearch, MeilisearchApiError } from 'meilisearch';
 import type {
   SearchQueryRequest,
   SearchQueryResponse,
@@ -78,7 +78,16 @@ export class SearchService {
   /** Same answer for every visitor, so it is kept for a few seconds. */
   search(request: SearchQueryRequest): Promise<SearchResult> {
     const key = JSON.stringify(Object.entries(request).sort(([a], [b]) => a.localeCompare(b)));
-    return this.results.get(key, () => this.runSearch(request));
+    return this.results.get(key, async () => {
+      try {
+        return await this.runSearch(request);
+      } catch (err) {
+        // An index made before the "On sale" filter does not know the field: no products, not an error page.
+        if (!request.onSaleOnly || !isUnknownFilter(err)) throw err;
+        log.error({ indexUid: this.indexUid }, 'search index has no "On sale" field: reindex it');
+        return nothingFound(request);
+      }
+    });
   }
 
   private async runSearch(request: SearchQueryRequest): Promise<SearchResult> {
@@ -368,6 +377,25 @@ export class SearchService {
   }
 }
 
+/** The engine refused a filter because its index was not set up for that field. */
+function isUnknownFilter(err: unknown): boolean {
+  const cause = err instanceof Error ? err.cause : undefined;
+  return cause instanceof MeilisearchApiError && cause.cause?.code === 'invalid_search_filter';
+}
+
+function nothingFound(request: SearchQueryRequest): SearchResult {
+  return {
+    hits: [],
+    totalHits: 0,
+    page: request.page ?? 1,
+    totalPages: 0,
+    limit: request.limit ?? 24,
+    facets: { categories: [], brands: [], attributes: {} },
+    zeroResults: true,
+    suggestion: null,
+  };
+}
+
 /**
  * Quote a value for a Meilisearch filter expression. User input (category
  * slug, brand slug, attribute value) must never be able to close the string
@@ -393,6 +421,13 @@ export function buildSearchFilter(
     clauses.push('inStock = true');
   }
   if (request.digitalOnly) clauses.push('isDigital = true');
+  if (request.onSaleOnly) {
+    clauses.push(
+      request.sellerSlug
+        ? `onSaleSellerSlugs = ${quoteFilterValue(request.sellerSlug)}`
+        : 'onSale = true',
+    );
+  }
   if (request.categoryId) clauses.push(`categoryId = ${quoteFilterValue(request.categoryId)}`);
   if (request.categoryPath) {
     clauses.push(`categoryPath = ${quoteFilterValue(request.categoryPath)}`);

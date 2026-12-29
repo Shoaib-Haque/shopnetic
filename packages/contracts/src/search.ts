@@ -13,6 +13,9 @@ export const searchSortBySchema = z.enum([
 ]);
 export type SearchSortBy = z.infer<typeof searchSortBySchema>;
 
+/** "Only 3 left" shows from this many units down (product page and tiles). */
+export const LOW_STOCK_LIMIT = 5;
+
 export const searchSellerOfferSchema = z.object({
   sellerSlug: z.string(),
   /** What the shopper pays (sale price when on sale). */
@@ -87,6 +90,17 @@ export const searchDocumentSchema = z.object({
   buyBoxCampaignSoldOut: z.boolean().default(false),
   /** The winner's own price, struck through beside a campaign price. */
   buyBoxListPriceMinor: z.number().int().nonnegative().nullable().default(null),
+  /**
+   * plan/54 SR-D20: the best offer costs less than its regular price now (own sale or campaign).
+   * This and the three fields below are missing in documents written before them.
+   */
+  onSale: z.boolean().optional(),
+  /** The regular price to strike through beside the best offer's price; null without a sale. */
+  buyBoxRegularPriceMinor: z.number().int().nonnegative().nullable().optional(),
+  /** Shops whose own offer is on sale (the shop page's "On sale" filter). */
+  onSaleSellerSlugs: z.array(z.string()).optional(),
+  /** plan/54 SR-D21 M4: units of the best offer, only from 1 to `LOW_STOCK_LIMIT`; else null. */
+  buyBoxLowStock: z.number().int().min(1).nullable().optional(),
   buyBoxCurrency: z.string().default('USD'),
   buyBoxWinningSellerName: z.string().nullable().default(null),
   /** C5: largest live volume % of the buy-box seller on this product (search card badge, VP10). */
@@ -155,6 +169,11 @@ export const searchQueryRequestSchema = z.object({
     .transform((val) => (val === undefined ? undefined : val === true || val === 'true')),
   /** plan/51 DG-T57: only downloads and licence keys. */
   digitalOnly: z
+    .union([z.boolean(), z.enum(['true', 'false'])])
+    .optional()
+    .transform((val) => (val === undefined ? undefined : val === true || val === 'true')),
+  /** plan/54 SR-D20: only products on sale; with `sellerSlug`, on sale in that shop. */
+  onSaleOnly: z
     .union([z.boolean(), z.enum(['true', 'false'])])
     .optional()
     .transform((val) => (val === undefined ? undefined : val === true || val === 'true')),

@@ -51,6 +51,9 @@ export async function setupMeilisearchIndex(
       'inStock',
       // plan/51 DG-T57: "Digital only" filter.
       'isDigital',
+      // plan/54 SR-D20: "On sale" filter, and the same inside one shop.
+      'onSale',
+      'onSaleSellerSlugs',
       'isActive',
       'priceRangeMinor.min',
       'priceRangeMinor.max',

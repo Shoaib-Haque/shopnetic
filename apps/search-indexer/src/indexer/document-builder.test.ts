@@ -262,6 +262,7 @@ describe('document-builder', () => {
       entry: object | null,
       winningPriceMinor: bigint,
       salePriceMinor?: bigint,
+      onHand = 10,
     ) => {
       const offer = {
         id: offerId,
@@ -271,7 +272,7 @@ describe('document-builder', () => {
         saleStartsAt: null,
         saleEndsAt: null,
         currency: 'USD',
-        stocks: [{ onHand: 10, reserved: 0, backorder: false }],
+        stocks: [{ onHand, reserved: 1, backorder: false }],
       };
       const row = {
         id: 'entry-1',
@@ -309,6 +310,7 @@ describe('document-builder', () => {
             updatedAt: new Date(),
             product: {
               id: 'prod-1',
+              kind: 'physical',
               slug: 'tee',
               status: 'active',
               deletedAt: null,
@@ -351,6 +353,12 @@ describe('document-builder', () => {
         box: [doc?.buyBoxPriceMinor, doc?.buyBoxListPriceMinor, doc?.buyBoxCampaignName],
         shop: [shop?.priceMinor, shop?.listPriceMinor, shop?.campaignName],
         soldOut: [doc?.buyBoxCampaignSoldOut, shop?.campaignSoldOut],
+        sale: [
+          doc?.onSale,
+          doc?.buyBoxRegularPriceMinor,
+          doc?.onSaleSellerSlugs,
+          doc?.buyBoxLowStock,
+        ],
       };
     };
 
@@ -359,6 +367,7 @@ describe('document-builder', () => {
         box: [1500, 2000, '12.12 Sale'],
         shop: [1500, 2000, '12.12 Sale'],
         soldOut: [false, false],
+        sale: [true, 2000, ['apex'], null],
       });
     });
 
@@ -367,14 +376,31 @@ describe('document-builder', () => {
         box: [2000, null, '12.12 Sale'],
         shop: [2000, null, '12.12 Sale'],
         soldOut: [true, true],
+        sale: [false, null, [], null],
       });
-      const own = { box: [2000, null, null], shop: [2000, null, null], soldOut: [false, false] };
+      const own = {
+        box: [2000, null, null],
+        shop: [2000, null, null],
+        soldOut: [false, false],
+        sale: [false, null, [], null],
+      };
       expect(await build(null, 2000n)).toEqual(own);
       expect(await build({}, 1400n, 1400n)).toEqual({
         ...own,
         box: [1400, null, null],
         shop: [1400, 2000, null],
+        sale: [true, 2000, ['apex'], null],
       });
+    });
+
+    it('counts the units that are left only from 1 to the limit (plan/54 M4)', async () => {
+      const left = async (onHand: number) => (await build(null, 2000n, undefined, onHand)).sale[3];
+      expect([await left(1), await left(2), await left(6), await left(7)]).toEqual([
+        null,
+        1,
+        5,
+        null,
+      ]);
     });
 
     it('an old buy box price is never called a campaign price', async () => {

@@ -1,5 +1,6 @@
 import { loadListedCampaignPrices, type PrismaClient } from '@shopnetic/db';
 import {
+  LOW_STOCK_LIMIT,
   activeSalePriceMinor,
   buildTileSrcSet,
   mediaVariantsSchema,
@@ -184,6 +185,19 @@ export async function buildSearchDocumentForVariant(
     winnerListed.priceMinor === buybox?.winningPriceMinor;
   const winnerCampaign = winnerOnCampaignPrice || winnerListed?.soldOut ? winnerListed : undefined;
 
+  // Same sum as the price beside it: the regular price above what the winner costs now.
+  const winnerPrice = buybox?.winningPriceMinor ?? null;
+  const winnerRegular = !winner
+    ? null
+    : winnerOnCampaignPrice
+      ? effectivePriceMinor(winner, now)
+      : winner.priceMinor;
+  const regularPriceMinor =
+    winnerPrice !== null && winnerRegular !== null && winnerRegular > winnerPrice
+      ? Number(winnerRegular)
+      : null;
+  const winnerUnits = winner && product.kind === 'physical' ? unitsOf(winner) : 0;
+
   // Price range calculation
   let minPrice = prices.length > 0 ? Math.min(...prices) : 0;
   let maxPrice = prices.length > 0 ? Math.max(...prices) : 0;
@@ -336,6 +350,12 @@ export async function buildSearchDocumentForVariant(
     buyBoxCampaignSoldOut: winnerCampaign?.soldOut ?? false,
     buyBoxListPriceMinor:
       winner && winnerOnCampaignPrice ? Number(effectivePriceMinor(winner, now)) : null,
+    onSale: regularPriceMinor !== null,
+    buyBoxRegularPriceMinor: regularPriceMinor,
+    onSaleSellerSlugs: sellerOffers
+      .filter((o) => o.inStock && o.listPriceMinor !== null && o.listPriceMinor > o.priceMinor)
+      .map((o) => o.sellerSlug),
+    buyBoxLowStock: winnerUnits > 0 && winnerUnits <= LOW_STOCK_LIMIT ? winnerUnits : null,
     buyBoxCurrency: buybox?.winningCurrency ?? product.currency ?? 'USD',
     buyBoxWinningSellerName: buybox?.winningSellerName ?? null,
     buyBoxVolumeMaxBps: buybox?.winningSellerId
