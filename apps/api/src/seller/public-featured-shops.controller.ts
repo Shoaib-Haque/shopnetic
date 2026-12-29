@@ -1,6 +1,7 @@
 import { Controller, Get, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import {
+  GOOD_SHOP_MIN_RATING,
   SELLER_RATING_MIN_COUNT,
   type PublicFeaturedShop,
   type PublicFeaturedShopProduct,
@@ -38,7 +39,7 @@ const MIN_IN_STOCK_PRODUCTS = 3;
 /**
  * Public read endpoint for the storefront "Good shops" row (plan/54 SR-D21 M13).
  * One parameterized SQL query: open approved shops (not on vacation, not deleted),
- * real verified ratings (`>= SELLER_RATING_MIN_COUNT`), at least 3 distinct active
+ * rated 4 or better by enough buyers (`>= SELLER_RATING_MIN_COUNT`), at least 3 distinct active
  * products in stock, preferring one shop per top-level department.
  */
 @Controller('catalog/featured-shops')
@@ -93,6 +94,7 @@ export class PublicFeaturedShopsController {
         WHERE s.status = 'approved'
           AND s.deleted_at IS NULL
           AND s.rating_count >= ${SELLER_RATING_MIN_COUNT}
+          AND s.rating_avg >= ${GOOD_SHOP_MIN_RATING}
           AND sh.deleted_at IS NULL
           AND (sh.vacation_until IS NULL OR sh.vacation_until <= NOW())
           AND o.status = 'active'

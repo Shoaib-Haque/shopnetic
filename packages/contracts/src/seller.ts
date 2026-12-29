@@ -49,6 +49,8 @@ export const REASON_REQUIRED_SELLER_STATUSES: readonly SellerStatus[] = [
 export const SELLER_RATING_WINDOW_DAYS = 365;
 /** Under this many ratings the storefront shows "New seller" instead of stars. */
 export const SELLER_RATING_MIN_COUNT = 3;
+/** The "good shops" row on the home page shows only shops rated at least this (plan/54 M13). */
+export const GOOD_SHOP_MIN_RATING = 4;
 export function hasSellerRating(count: number): boolean {
   return count >= SELLER_RATING_MIN_COUNT;
 }
