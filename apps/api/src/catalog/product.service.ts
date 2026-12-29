@@ -29,6 +29,12 @@ import {
 } from '../common/text-search.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { writeCatalogOutbox } from './catalog-outbox.js';
+import {
+  lockProductStatus,
+  missingForGoLive,
+  notReady,
+  offersFromProposal,
+} from './product-go-live.js';
 import { writeInventoryOutbox } from '../inventory/inventory-outbox.js';
 import { BuyboxService } from '../inventory/buybox.service.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -48,6 +54,7 @@ const MAX_LIMIT = 100;
 @Injectable()
 export class ProductService {
   private readonly record: ReturnType<typeof auditRecordFor>;
+  private readonly recordOffer: ReturnType<typeof auditRecordFor>;
   private readonly buyboxService: BuyboxService;
   private readonly categoryService: CategoryService;
   private readonly taxCodes: TaxCodesService;
@@ -63,6 +70,7 @@ export class ProductService {
     @Optional() taxCodes?: TaxCodesService,
   ) {
     this.record = auditRecordFor(this.audit, 'product');
+    this.recordOffer = auditRecordFor(this.audit, 'offer');
     // Without the tax module (unit / integration tests) the fallback code list is used.
     this.taxCodes = taxCodes ?? new TaxCodesService(null);
     this.buyboxService = buybox ?? new BuyboxService(prisma);
@@ -193,6 +201,9 @@ export class ProductService {
         });
       }
     }
+
+    // Photos and offers need a product to belong to: it starts as a draft (Q36).
+    if (input.status === 'active') throw notReady(['photo', 'offer']);
 
     const created = await this.prisma.$transaction(async (tx) => {
       const row = await tx.product.create({
@@ -466,6 +477,13 @@ export class ProductService {
         : undefined;
 
     await this.prisma.$transaction(async (tx) => {
+      if (input.status !== undefined && input.status !== current.status) {
+        // Two decisions at once: only the first one counts.
+        await lockProductStatus(tx, id, current.status);
+      }
+      if (input.status === 'active' && current.status !== 'active') {
+        await this.assertReadyToGoLive(tx, current, isApproval, actor, meta);
+      }
       await tx.product.update({ where: { id }, data });
       await writeCatalogOutbox(tx, 'product', outboxEvent, id, {
         id,
@@ -489,6 +507,32 @@ export class ProductService {
       ...(rejectionNote ? { rejectionNote } : {}),
     });
     return view;
+  }
+
+  /** Q36: a photo and a priced offer. Approving a seller's proposal creates that offer first. */
+  private async assertReadyToGoLive(
+    tx: Prisma.TransactionClient,
+    product: ProductRow,
+    isApproval: boolean,
+    actor: Actor,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const sellerId = product.proposedBySellerId;
+    let priceMissing = false;
+    if (isApproval && sellerId) {
+      const offers = await offersFromProposal(tx, this.buyboxService, {
+        ...product,
+        proposedBySellerId: sellerId,
+      });
+      priceMissing = offers === null;
+      for (const offer of offers ?? []) {
+        await this.recordOffer(actor, 'offer.create', offer.id, meta, { after: offer }, tx);
+      }
+    }
+    const missing = (await missingForGoLive(tx, product.id)).map((what) =>
+      what === 'offer' && priceMissing ? ('price' as const) : what,
+    );
+    if (missing.length > 0) throw notReady(missing);
   }
 
   async remove(id: string, actor: Actor, meta: RequestMeta): Promise<void> {

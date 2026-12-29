@@ -741,7 +741,7 @@
       "titlePlaceholder": "e.g. Wireless Noise-Cancelling Headphones",
       "skuLabel": "Initial Variant SKU",
       "skuPlaceholder": "e.g. WN-HD-001",
-      "priceLabel": "Catalog Base Price (Optional)",
+      "priceLabel": "Your price",
       "currencyLabel": "Currency",
       "descriptionLabel": "Product Description (Optional)",
       "descriptionPlaceholder": "Detail the key features, materials, and specifications…",
@@ -755,7 +755,9 @@
         "titleMin": "Product title must be at least 2 characters.",
         "titleMax": "Product title cannot exceed 200 characters.",
         "skuInvalid": "SKU code must be alphanumeric with hyphens (max 64 chars).",
-        "pricePositive": "Base price must be greater than zero."
+        "priceRequired": "Enter the price you want to sell it for.",
+        "priceMax": "The price is too high.",
+        "pricePositive": "The price must be greater than zero."
       },
       "messages": {
         "proposalSubmitted": "Product proposal submitted successfully. Our catalog moderation team will review it.",
@@ -779,6 +781,8 @@
         "digital_file": "Digital download (files)",
         "digital_key": "Licence key"
       },
+      "offerHint": "When we approve it, the product goes live with your offer at this price: new, ships within 1 day, returns allowed, stock 0. Buyers can order once you enter stock under Offers. Check condition, shipping time and returns there first.",
+      "offerHintDigital": "When we approve it, the product goes live with your offer at this price. Buyers can order once you added the files or keys and we checked them.",
       "digitalAsk": "To sell downloads or licence keys, ask Shopnetic support to turn on digital selling for your shop.",
       "tile": {
         "title": "How buyers see your main photo",
@@ -793,13 +797,14 @@
         "removeBackgroundHint": "This takes a moment after you send it. You can go back to your own photo in the proposals list."
       },
       "photos": {
-        "label": "Photos (optional)",
+        "label": "Photos",
         "hint": "Up to {max} photos: JPEG, PNG, WebP or AVIF, up to {mb} MB each. Best is {px} px or more on the shorter side.",
         "tips": {
           "background": "Use a plain white or see-through background for the main photo.",
           "frame": "Show the whole product, large in the picture, without text or logos on it.",
           "light": "Take it in even light, sharp, with true colours."
         },
+        "required": "Add at least one photo. A product cannot go live without one.",
         "add": "Add photos",
         "full": "{max} of {max} photos added",
         "main": "Main photo",
@@ -1823,6 +1828,12 @@
     "emptyTitle": "No proposals yet",
     "emptyDesc": "When a product is not in the catalog, propose it here or from Add Offer. Its review status shows up in this list.",
     "editResubmit": "Edit and resubmit",
+    "approvedHint": "Live. Buyers can order once your offer has stock.",
+    "approvedHintDigital": "Live. Buyers can order once your files or keys are added and checked.",
+    "toOffers": "Open offers",
+    "missing": "Needed before it can go live: {what}.",
+    "missingPhoto": "a photo",
+    "missingPrice": "a price",
     "columns": {
       "product": "Product",
       "category": "Category",

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import type { Product } from '@shopnetic/contracts';
 import { Button, StatusBadge, formatCategoryBreadcrumb, type StatusTone } from '@shopnetic/ui';
@@ -36,6 +37,12 @@ export function proposalState(p: Product): ProposalState {
   if (p.status === 'archived') return 'archived';
   return p.lastReviewNote ? 'rejected' : 'draft';
 }
+
+/** Q36: without these staff cannot approve it; newer proposals always have both. */
+const missingOf = (p: Product): ('missingPhoto' | 'missingPrice')[] => [
+  ...(p.photos?.length ? [] : ['missingPhoto' as const]),
+  ...(p.basePriceMinor ? [] : ['missingPrice' as const]),
+];
 
 const TONE: Record<ProposalState, StatusTone> = {
   pending: 'warning',
@@ -182,8 +189,31 @@ export function ProposalsView({
                         <StatusBadge tone={TONE[state]}>{t(`status.${state}`)}</StatusBadge>
                       </td>
                       <td className="max-w-sm px-4 py-3.5 text-muted-foreground">
+                        {(state === 'pending' || canResubmit) && missingOf(p).length > 0 ? (
+                          <span className="block">
+                            {t('missing', {
+                              what: missingOf(p)
+                                .map((key) => t(key))
+                                .join(', '),
+                            })}
+                          </span>
+                        ) : null}
                         {p.lastReviewNote ? (
                           <span className="whitespace-pre-wrap">{p.lastReviewNote}</span>
+                        ) : state === 'approved' ? (
+                          <>
+                            {t(
+                              (p.kind ?? 'physical') === 'physical'
+                                ? 'approvedHint'
+                                : 'approvedHintDigital',
+                            )}{' '}
+                            <Link
+                              href={`/${locale}/offers`}
+                              className="font-medium text-primary underline"
+                            >
+                              {t('toOffers')}
+                            </Link>
+                          </>
                         ) : (
                           '—'
                         )}

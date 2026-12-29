@@ -48,7 +48,7 @@ describe('ProposeProductModal', () => {
     expect(screen.getByText('Propose Brand-New Product')).toBeInTheDocument();
     expect(screen.getByLabelText('Product Title')).toBeInTheDocument();
     expect(screen.getByLabelText('Initial Variant SKU')).toBeInTheDocument();
-    expect(screen.getByLabelText('Catalog Base Price (Optional)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Your price')).toBeInTheDocument();
     expect(screen.getByLabelText('Product Description (Optional)')).toBeInTheDocument();
 
     await waitFor(() => {
@@ -106,7 +106,7 @@ describe('ProposeProductModal', () => {
     fireEvent.change(screen.getByLabelText('Initial Variant SKU'), {
       target: { value: 'EAR-PRO-01' },
     });
-    fireEvent.change(screen.getByLabelText('Catalog Base Price (Optional)'), {
+    fireEvent.change(screen.getByLabelText('Your price'), {
       target: { value: '99.99' },
     });
     fireEvent.change(screen.getByLabelText('Product Description (Optional)'), {

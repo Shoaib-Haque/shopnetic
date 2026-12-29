@@ -22,8 +22,8 @@ function rejected(): Product {
     description: null,
     slug: 'old-lamp',
     status: 'draft',
-    basePriceMinor: null,
-    currency: null,
+    basePriceMinor: '2000',
+    currency: 'USD',
     spec: {},
     proposedBySellerId: 'seller',
     lastReviewNote: 'Blurry photo',
@@ -138,6 +138,20 @@ describe('photos of a proposal (plan/54 SR-T18)', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Resubmit for review' })).toBeEnabled(),
     );
+  });
+
+  it('needs a photo and a price, because the product cannot go live without them (Q36)', async () => {
+    openResubmit();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove photo 1' }));
+    submit();
+    expect(await screen.findByText(/Add at least one photo/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Your price'), { target: { value: '' } });
+    submit();
+    expect(await screen.findByText(/Enter the price you want/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Your price'), { target: { value: '9999999' } });
+    submit();
+    expect(await screen.findByText('The price is too high.')).toBeInTheDocument();
+    expect(sent(`/proposed/${PRODUCT}`)).toHaveLength(0);
   });
 
   it('warns about a small photo but lets it through', async () => {

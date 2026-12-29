@@ -45,7 +45,7 @@ import {
 import { FormModal } from '@/components/crud/form-modal';
 import { slugify, slugifyLive } from '@/lib/slugify';
 import { AdminApiError } from '@/features/admin-api/client';
-import { catalogErrorKey } from '@/features/catalog/error-copy';
+import { catalogErrorKey, notReadyText } from '@/features/catalog/error-copy';
 import { TaxCodePicker, type InheritedTaxCode } from '@/features/catalog/tax/tax-code-picker';
 import {
   SUPPORTED_CURRENCIES,
@@ -368,7 +368,9 @@ export function ProductFormModal({
         });
         return;
       }
-      setFormError(t(catalogErrorKey(e instanceof AdminApiError ? e.code : undefined)));
+      setFormError(
+        notReadyText(e, t) ?? t(catalogErrorKey(e instanceof AdminApiError ? e.code : undefined)),
+      );
     }
   }
 

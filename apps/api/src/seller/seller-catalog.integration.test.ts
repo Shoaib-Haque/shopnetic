@@ -568,6 +568,21 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
     await prisma.offer.update({ where: { id: myOffer.id }, data: { status: 'active' } });
   });
 
+  /** Asks for an upload address and stores a real picture there, as the browser does. */
+  const upload = async (content?: Buffer): Promise<string> => {
+    const { data } = await controller.photoUploadUrl(mockReq, approvedSellerActor, {
+      fileName: 'my shoe.JPG.png',
+      contentType: 'image/jpeg',
+    });
+    photoKeys.push(data.fileKey);
+    const picture = sharp({
+      create: { width: 40, height: 30, channels: 3, background: '#c33' },
+    }).jpeg();
+    await storage.saveFile(data.fileKey, content ?? (await picture.toBuffer()), 'image/jpeg');
+    return data.fileKey;
+  };
+  const price = { basePriceMinor: 2500, currency: 'USD' as const };
+
   it('seller can propose a brand-new product in pending status and list own proposals', async () => {
     // Look up a category that allows a brand (an unordered findFirst could pick a 'none' one)
     const cat = await prisma.category.findFirst({
@@ -596,6 +611,7 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
       basePriceMinor: 18999,
       currency: 'USD',
       initialVariantSku: s('KB-ERG-01'),
+      photos: [{ fileKey: await upload() }],
     });
 
     expect(proposed.data.status).toBe('pending');
@@ -635,12 +651,15 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
       categoryId: cat!.id,
       kind: 'physical',
       title: { en: s('Resubmit Lamp') },
+      ...price,
+      photos: [{ fileKey: await upload() }],
     });
 
     // Still pending: nothing to resubmit yet.
     await expect(
       controller.resubmitProposedProduct(mockReq, approvedSellerActor, proposed.data.id, {
         title: { en: s('Resubmit Lamp v2') },
+        ...price,
         expectedUpdatedAt: proposed.data.updatedAt,
       }),
     ).rejects.toMatchObject({ code: 'PRODUCT_NOT_RESUBMITTABLE', status: 409 });
@@ -666,6 +685,7 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
     await expect(
       controller.resubmitProposedProduct(mockReq, competitorActor, proposed.data.id, {
         title: { en: s('Hijack') },
+        ...price,
         expectedUpdatedAt: rejected.updatedAt.toISOString(),
       }),
     ).rejects.toMatchObject({ status: 404 });
@@ -674,6 +694,7 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
     await expect(
       controller.resubmitProposedProduct(mockReq, approvedSellerActor, proposed.data.id, {
         title: { en: s('Resubmit Lamp v2') },
+        ...price,
         expectedUpdatedAt: proposed.data.updatedAt,
       }),
     ).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
@@ -700,19 +721,6 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
   });
 
   describe('proposal photos (plan/54 SR-T18)', () => {
-    /** Asks for an upload address and stores a real picture there, as the browser does. */
-    const upload = async (content?: Buffer): Promise<string> => {
-      const { data } = await controller.photoUploadUrl(mockReq, approvedSellerActor, {
-        fileName: 'my shoe.JPG.png',
-        contentType: 'image/jpeg',
-      });
-      photoKeys.push(data.fileKey);
-      const picture = sharp({
-        create: { width: 40, height: 30, channels: 3, background: '#c33' },
-      }).jpeg();
-      await storage.saveFile(data.fileKey, content ?? (await picture.toBuffer()), 'image/jpeg');
-      return data.fileKey;
-    };
     const propose = async (photos: { fileKey: string; width?: number; height?: number }[]) => {
       const cat = await prisma.category.findFirstOrThrow({
         where: { deletedAt: null, brandRequirement: { not: 'required' } },
@@ -721,6 +729,7 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
         categoryId: cat.id,
         kind: 'physical',
         title: { en: s('Photo Lamp') },
+        ...price,
         photos,
       });
     };
@@ -765,6 +774,7 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
       const send = (expectedUpdatedAt: string) =>
         controller.resubmitProposedProduct(mockReq, approvedSellerActor, data.id, {
           title: { en: s('Photo Lamp') },
+          ...price,
           photos: [{ fileKey: added }, { mediaId: idB ?? '' }],
           expectedUpdatedAt,
         });

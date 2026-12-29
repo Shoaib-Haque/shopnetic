@@ -1554,6 +1554,14 @@
       "brandHasProducts": "Cannot archive this brand because it is used by active or draft products.",
       "brandParentArchived": "That product’s brand is archived — restore or reassign the brand first.",
       "productParentArchived": "That product is archived — restore the product first.",
+      "productNotReady": "This product cannot go live yet.",
+      "missing": {
+        "photo": "Add at least one photo.",
+        "offer": "Add a seller offer with a price; stock may be 0.",
+        "price": "The proposal has no price for the seller's offer: reject it with a note, so the seller can add the price and send it again."
+      },
+      "proposalSellerNotApproved": "The seller who proposed this product is not approved right now, so it cannot go live with their offer.",
+      "digitalNotAllowed": "This seller may not sell digital goods. Allow it on the seller's page first.",
       "productInReview": "This product is pending review. Approve or reject the proposal before modifying it.",
       "optionTypeCodeTaken": "That code is already in use by another option type.",
       "optionTypeNameTaken": "Another option type already has that name (names are case-insensitive).",

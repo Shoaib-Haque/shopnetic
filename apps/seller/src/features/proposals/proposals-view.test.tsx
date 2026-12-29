@@ -5,6 +5,7 @@ import { renderSeller } from '@/test/render';
 import { ProposalsView, proposalState } from './proposals-view';
 
 const CAT = '11111111-1111-1111-1111-111111111111';
+const PHOTO = '33333333-3333-4333-8333-333333333333';
 
 function product(over: Partial<Product>): Product {
   return {
@@ -66,6 +67,20 @@ describe('ProposalsView', () => {
     expect(screen.queryByRole('combobox', { name: /tax/i })).toBeNull();
   });
 
+  it('says what an old proposal still needs and what an approved one waits for (Q36)', () => {
+    vi.mocked(global.fetch).mockImplementation(
+      async () => new Response(JSON.stringify({ data: [] }), { status: 200 }),
+    );
+    renderSeller(
+      <ProposalsView
+        initialProposals={[product({}), product({ id: 'p-9', status: 'active', slug: 'b' })]}
+      />,
+    );
+    expect(screen.getByText('Needed before it can go live: a photo, a price.')).toBeInTheDocument();
+    expect(screen.getByText(/Buyers can order once your offer has stock/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open offers' })).toHaveAttribute('href', '/en/offers');
+  });
+
   it('shows status and reviewer note, and resubmits a rejected proposal', async () => {
     const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -104,6 +119,9 @@ describe('ProposalsView', () => {
             title: { en: 'Lamp' },
             status: 'draft',
             lastReviewNote: 'Title is too vague',
+            basePriceMinor: '2000',
+            currency: 'USD',
+            photos: [{ id: PHOTO, url: 'http://media.test/a.jpg', width: 900, height: 900 }],
             updatedAt: '2026-11-30T10:00:00.000Z',
           }),
         ]}

@@ -1,3 +1,6 @@
+import { PRODUCT_MISSING } from '@shopnetic/contracts';
+import { AdminApiError } from '@/features/admin-api/client';
+
 /**
  * Maps a catalog API error `code` to a key in the `catalog` message namespace.
  * Never surface the server's own text (plan/CODING-RULES.md section F2).
@@ -38,6 +41,8 @@ const CODE_TO_KEY: Record<string, string> = {
   BRAND_PARENT_ARCHIVED: 'errors.brandParentArchived',
   PRODUCT_PARENT_ARCHIVED: 'errors.productParentArchived',
   PRODUCT_IN_REVIEW: 'errors.productInReview',
+  PROPOSAL_SELLER_NOT_APPROVED: 'errors.proposalSellerNotApproved',
+  DIGITAL_NOT_ALLOWED: 'errors.digitalNotAllowed',
   PRODUCT_OPTION_NOT_CONFIGURED: 'errors.categoryOptionNotConfigured',
   PRODUCT_OPTION_VALUE_INVALID: 'errors.productOptionValueInvalid',
   VARIANT_COMBO_EXISTS: 'errors.variantComboExists',
@@ -86,4 +91,17 @@ const CODE_TO_KEY: Record<string, string> = {
 
 export function catalogErrorKey(code: string | undefined): string {
   return (code && CODE_TO_KEY[code]) || 'errors.generic';
+}
+
+/** Q36: names each thing a product still needs before it can go live; null for other errors. */
+export function notReadyText(
+  error: unknown,
+  t: (key: string, values?: Record<string, string>) => string,
+): string | null {
+  if (!(error instanceof AdminApiError) || error.code !== 'PRODUCT_NOT_READY') return null;
+  const fields = new Set(error.details?.errors?.map((e) => e.field));
+  const missing = PRODUCT_MISSING.filter((what) => fields.has(what));
+  return [t('errors.productNotReady'), ...missing.map((what) => t(`errors.missing.${what}`))].join(
+    ' ',
+  );
 }

@@ -39,6 +39,7 @@ import {
 } from '../common/text-search.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { BuyboxService } from './buybox.service.js';
+import { insertOffer } from './insert-offer.js';
 import { writeInventoryOutbox } from './inventory-outbox.js';
 import { ShadowDraftService } from '../catalog/services/shadow-draft.service.js';
 import { SensitivityClassificationService } from '../catalog/services/sensitivity-classification.service.js';
@@ -564,8 +565,10 @@ export class OfferService {
         ? 'under_review'
         : (data.status ?? (data.initialStock > 0 && data.warehouseId ? 'active' : 'out_of_stock'));
 
-      const offer = await tx.offer.create({
-        data: {
+      const offer = await insertOffer(
+        tx,
+        this.buybox,
+        {
           sellerId,
           variantId: data.variantId,
           priceMinor,
@@ -582,28 +585,10 @@ export class OfferService {
           minQty: data.minQty,
           maxQty: data.maxQty ?? null,
         },
-      });
-
-      if (data.initialStock > 0 && data.warehouseId) {
-        await tx.stock.create({
-          data: {
-            offerId: offer.id,
-            warehouseId: data.warehouseId,
-            onHand: data.initialStock,
-          },
-        });
-      }
-
-      await recordOfferPrice(tx, offer.id);
-      await this.buybox.recalculate(data.variantId, tx);
-
-      await writeInventoryOutbox(tx, 'offer', 'offer.created', offer.id, {
-        offerId: offer.id,
-        sellerId,
-        variantId: data.variantId,
-        priceMinor: data.priceMinor,
-        currency: data.currency,
-      });
+        data.initialStock > 0 && data.warehouseId
+          ? { warehouseId: data.warehouseId, onHand: data.initialStock }
+          : undefined,
+      );
 
       return tx.offer.findUniqueOrThrow({
         where: { id: offer.id },

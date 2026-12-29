@@ -818,6 +818,32 @@ describe('ProductFormModal', () => {
       expect(screen.getByText('20 / 2,000')).toBeInTheDocument();
     });
 
+    it('names each thing a proposal still needs when it cannot be approved (Q36)', async () => {
+      mockedUpdateProduct.mockRejectedValueOnce(
+        new AdminApiError('PRODUCT_NOT_READY', 422, {
+          errors: ['photo', 'price'].map((field) => ({ field, rule: 'required', message: field })),
+        }),
+      );
+      renderAdmin(
+        <ProductFormModal
+          open
+          onOpenChange={vi.fn()}
+          mode="review"
+          product={{ ...sampleProduct(), status: 'pending' }}
+          categories={mockCategories}
+          brands={mockBrands}
+          onSaved={vi.fn()}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+      expect(
+        await screen.findByText(
+          /cannot go live yet\. Add at least one photo\. The proposal has no price/,
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Add a seller offer/)).not.toBeInTheDocument();
+    });
+
     it('maps backend PRODUCT_SLUG_TAKEN (409) to inline error on Slug field', async () => {
       mockedCreateProduct.mockRejectedValueOnce(new AdminApiError('PRODUCT_SLUG_TAKEN', 409));
 

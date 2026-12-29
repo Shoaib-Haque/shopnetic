@@ -10,6 +10,7 @@ import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { AuditService } from '../audit/audit.service.js';
 import { OptionTypeService } from './option-type.service.js';
 import { CategoryOptionService } from './category-option.service.js';
+import { giveOffer, givePhoto, removeTestSeller, testSeller } from './go-live-test-kit.js';
 import { ProductService } from './product.service.js';
 import { ProductOptionService } from './product-option.service.js';
 import { VariantService } from './variant.service.js';
@@ -40,6 +41,9 @@ describe.skipIf(!hasDb)('Product / ProductOption / Variant (integration)', () =>
   let colorTypeId: string;
   let colorValues: Record<string, string> = {};
   let materialTypeId: string;
+  let goLiveSeller: { id: string; accountId: string };
+  const photo = (id: string) => givePhoto(prisma, id);
+  const offer = (id: string) => giveOffer(prisma, id, goLiveSeller.id);
 
   beforeAll(async () => {
     prisma = getPrismaClient();
@@ -55,6 +59,7 @@ describe.skipIf(!hasDb)('Product / ProductOption / Variant (integration)', () =>
       data: { email: `itest-pr-${stamp}@shopnetic.test`, plane: 'staff', status: 'active' },
     });
     actor = { accountId: acc.id, plane: 'staff', grants: [] };
+    goLiveSeller = await testSeller(prisma, s('go-live-seller'));
 
     const mkCat = async (slug: string, req: 'optional' | 'none' | 'required'): Promise<string> => {
       const c = await prisma.category.create({
@@ -125,6 +130,7 @@ describe.skipIf(!hasDb)('Product / ProductOption / Variant (integration)', () =>
 
   afterAll(async () => {
     if (!prisma) return;
+    await removeTestSeller(prisma, goLiveSeller);
     const testCats = await prisma.category.findMany({
       where: { slug: { startsWith: `itest-pr-${stamp}-` } },
       select: { id: true },
@@ -568,6 +574,8 @@ describe.skipIf(!hasDb)('Product / ProductOption / Variant (integration)', () =>
       actor,
       {},
     );
+    await photo(pActive.id);
+    await offer(pActive.id);
     await products.update(
       pActive.id,
       { status: 'active', expectedUpdatedAt: pActive.updatedAt },
@@ -950,6 +958,8 @@ describe.skipIf(!hasDb)('Product / ProductOption / Variant (integration)', () =>
     );
     expect(pendingForApprove.status).toBe('pending');
 
+    await photo(p.id);
+    await offer(p.id);
     // 11. Approving with approverActor succeeds and transitions to active
     const approved = await products.update(
       p.id,
@@ -1025,6 +1035,8 @@ describe.skipIf(!hasDb)('Product / ProductOption / Variant (integration)', () =>
     );
     const pConfigured = await products.get(pReq.id);
 
+    await photo(pReq.id);
+    await offer(pReq.id);
     // Now publishing succeeds
     const published = await products.update(
       pReq.id,
@@ -1403,6 +1415,7 @@ describe.skipIf(!hasDb)('Product / ProductOption / Variant (integration)', () =>
       },
     });
 
+    await offer(draftProd.id);
     // Now activation succeeds! (2 images, has size chart, 0 videos)
     const activated = await products.update(draftProd.id, { status: 'active' }, actor, {});
     expect(activated.status).toBe('active');
@@ -1453,18 +1466,18 @@ describe.skipIf(!hasDb)('Product / ProductOption / Variant (integration)', () =>
       status: 422,
     });
 
-    // 7. Direct product creation with status: 'active' succeeds even when category has minImages > 0
-    // (since media assets cannot be attached until product exists; enforcement occurs upon draft -> active update)
-    const directActive = await products.create(
-      {
-        categoryId: catRulesId,
-        slug: s('direct-active-prod'),
-        title: t('Direct Active Prod'),
-        status: 'active',
-      },
-      actor,
-      {},
-    );
-    expect(directActive.status).toBe('active');
+    // 7. A new product has neither photo nor offer yet, so it cannot start as active (Q36).
+    await expect(
+      products.create(
+        {
+          categoryId: catRulesId,
+          slug: s('direct-active-prod'),
+          title: t('Direct Active Prod'),
+          status: 'active',
+        },
+        actor,
+        {},
+      ),
+    ).rejects.toMatchObject({ code: 'PRODUCT_NOT_READY', status: 422 });
   });
 });

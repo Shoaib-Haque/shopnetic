@@ -7,13 +7,15 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
   type Product,
-  currencySchema,
   decimalToMinor,
   docToPlainText,
   getCurrencyExponent,
-  isSupportedCurrency,
+  isOfferCurrency,
   minorToDecimal,
+  OFFER_CURRENCIES,
+  offerCurrencySchema,
   plainTextToDoc,
+  PRODUCT_BASE_PRICE_MAX_MINOR,
   PRODUCT_KINDS,
   productKindSchema,
 } from '@shopnetic/contracts';
@@ -39,11 +41,7 @@ import {
   notify,
 } from '@shopnetic/ui';
 import { PackagePlus } from 'lucide-react';
-import {
-  SUPPORTED_CURRENCIES,
-  decimalKeyDownHandler,
-  decimalPasteHandler,
-} from '@/lib/numeric-input';
+import { decimalKeyDownHandler, decimalPasteHandler } from '@/lib/numeric-input';
 import {
   fetchCatalogBrands,
   fetchCatalogCategories,
@@ -77,23 +75,20 @@ const proposeFormSchema = z
     brandId: z.string().uuid().optional().or(z.literal('')),
     title: z.string().trim().min(2, 'propose.err.titleMin').max(200, 'propose.err.titleMax'),
     sku: z.string().trim().max(64, 'propose.err.skuInvalid').optional().or(z.literal('')),
-    price: z.string().trim().optional().or(z.literal('')),
-    currency: currencySchema,
+    price: z.string().trim().min(1, 'propose.err.priceRequired'),
+    currency: offerCurrencySchema,
     description: z.string().trim().max(2000).optional().or(z.literal('')),
     kind: productKindSchema,
   })
   .superRefine((data, ctx) => {
-    if (data.price && data.price.trim() !== '') {
-      const priceMinorStr = decimalToMinor(data.price, data.currency);
-      const priceMinor = priceMinorStr !== null ? BigInt(priceMinorStr) : null;
-      if (priceMinor === null || priceMinor <= 0n) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['price'],
-          message: 'propose.err.pricePositive',
-        });
-      }
-    }
+    if (data.price === '') return;
+    const minor = Number(decimalToMinor(data.price, data.currency) ?? 0);
+    if (minor > 0 && minor <= PRODUCT_BASE_PRICE_MAX_MINOR) return;
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['price'],
+      message: minor > 0 ? 'propose.err.priceMax' : 'propose.err.pricePositive',
+    });
   });
 
 type ProposeFormValues = z.infer<typeof proposeFormSchema>;
@@ -111,14 +106,16 @@ function formValuesFor(product: Product | null | undefined): ProposeFormValues {
       kind: 'physical',
     };
   }
-  const currency = isSupportedCurrency(product.currency) ? product.currency : 'USD';
+  // An old proposal in a currency offers cannot have: the seller enters a new price.
+  const currency = isOfferCurrency(product.currency) ? product.currency : null;
   return {
     categoryId: product.categoryId,
     brandId: product.brandId ?? '',
     title: product.title['en'] ?? '',
     sku: '',
-    price: product.basePriceMinor ? minorToDecimal(product.basePriceMinor, currency) : '',
-    currency,
+    price:
+      product.basePriceMinor && currency ? minorToDecimal(product.basePriceMinor, currency) : '',
+    currency: currency ?? 'USD',
     description: docToPlainText(product.description?.['en']),
     kind: product.kind ?? 'physical',
   };
@@ -242,8 +239,12 @@ export function ProposeProductModal({
         setApiError(t('propose.photos.fix'));
         return;
       }
+      if (photos.items.length === 0) {
+        setApiError(t('propose.photos.required'));
+        return;
+      }
 
-      const pMinor = data.price?.trim() ? decimalToMinor(data.price, data.currency) : null;
+      const basePriceMinor = Number(decimalToMinor(data.price, data.currency));
 
       const descriptionText = data.description?.trim() ?? '';
       const description = descriptionText ? { en: plainTextToDoc(descriptionText) } : undefined;
@@ -253,8 +254,8 @@ export function ProposeProductModal({
             brandId: data.brandId ? data.brandId : null,
             title: { en: data.title },
             description: description ?? null,
-            basePriceMinor: pMinor ? Number(pMinor) : null,
-            currency: data.price?.trim() ? data.currency : null,
+            basePriceMinor,
+            currency: data.currency,
             photos: photos.items.map((p, i) => newPhoto(p, i) ?? { mediaId: p.id }),
             expectedUpdatedAt: product.updatedAt,
           })
@@ -263,8 +264,8 @@ export function ProposeProductModal({
             brandId: data.brandId ? data.brandId : undefined,
             title: { en: data.title },
             description,
-            basePriceMinor: pMinor ? Number(pMinor) : null,
-            currency: data.price?.trim() ? data.currency : null,
+            basePriceMinor,
+            currency: data.currency,
             initialVariantSku: data.sku?.trim() || undefined,
             kind: digitalAllowed ? data.kind : 'physical',
             photos: photos.items.flatMap((p, i) => newPhoto(p, i) ?? []),
@@ -495,7 +496,7 @@ export function ProposeProductModal({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {SUPPORTED_CURRENCIES.map((c) => (
+                        {OFFER_CURRENCIES.map((c) => (
                           <SelectItem key={c.code} value={c.code}>
                             {c.label}
                           </SelectItem>
@@ -506,6 +507,14 @@ export function ProposeProductModal({
                 />
               </Field>
             </div>
+
+            <p className="text-xs text-muted-foreground">
+              {t(
+                (product?.kind ?? watch('kind')) === 'physical'
+                  ? 'propose.offerHint'
+                  : 'propose.offerHintDigital',
+              )}
+            </p>
 
             {/* Description */}
             <Field
@@ -528,7 +537,7 @@ export function ProposeProductModal({
               <TilePreview
                 photoUrl={photos.items[0].url}
                 title={watch('title')}
-                price={watch('price') ?? ''}
+                price={watch('price')}
                 currency={selectedCurrency}
                 categoryId={selectedCategoryId}
                 categories={categoryMap}

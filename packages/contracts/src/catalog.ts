@@ -492,7 +492,7 @@ export type ProductListStatus = z.infer<typeof productListStatusSchema>;
 export const productOriginSchema = z.enum(['all', '1p', '3p']);
 export type ProductOrigin = z.infer<typeof productOriginSchema>;
 
-import { currencySchema, type Currency } from './currency.js';
+import { currencySchema, offerCurrencySchema, type Currency } from './currency.js';
 export { currencySchema, type Currency };
 export * from './catalog-description.js';
 import { productDescriptionSchema } from './catalog-description.js';
@@ -630,6 +630,10 @@ export const updateProductRequestSchema = z
   .partial();
 export type UpdateProductRequest = z.infer<typeof updateProductRequestSchema>;
 
+/** What a product still needs before it can go live (Q36, plan/22). */
+export const PRODUCT_MISSING = ['photo', 'offer', 'price'] as const;
+export type ProductMissing = (typeof PRODUCT_MISSING)[number];
+
 /** Photos a seller may add to one proposal (plan/54 SR-T18); staff can add more later. */
 export const SELLER_PROPOSAL_MAX_PHOTOS = 8;
 /** Below this a photo looks blurry on large tiles and in the zoom: a warning, never a block. */
@@ -666,20 +670,23 @@ export const sellerPhotoRefSchema = z.union([
 ]);
 export type SellerPhotoRef = z.infer<typeof sellerPhotoRefSchema>;
 
+/** Approval turns it into the seller's offer (Q36), so an offer's limits and currencies apply. */
+const proposalPriceMinorSchema = z.number().int().min(1).max(PRODUCT_BASE_PRICE_MAX_MINOR);
+
 export const sellerProposeProductRequestSchema = z.object({
   categoryId: z.string().uuid(),
   brandId: z.string().uuid().nullish(),
   title: localizedTextSchema,
   description: productDescriptionSchema.optional(),
   slug: slugSchema.optional(),
-  basePriceMinor: priceMinorSchema.nullish(),
-  currency: currencySchema.nullish(),
+  basePriceMinor: proposalPriceMinorSchema,
+  currency: offerCurrencySchema,
   spec: productSpecSchema.optional(),
   initialVariantSku: z.string().trim().min(1).max(64).optional(),
   /** plan/51 DG-D4: a digital kind only for a seller staff allowed. */
   kind: productKindSchema.default('physical'),
   /** In the order buyers see them; the first is the main photo. */
-  photos: z.array(sellerNewPhotoSchema).max(SELLER_PROPOSAL_MAX_PHOTOS).optional(),
+  photos: z.array(sellerNewPhotoSchema).min(1).max(SELLER_PROPOSAL_MAX_PHOTOS),
 });
 export type SellerProposeProductRequest = z.infer<typeof sellerProposeProductRequestSchema>;
 
@@ -692,10 +699,10 @@ export const sellerResubmitProductRequestSchema = z.object({
   brandId: z.string().uuid().nullish(),
   title: localizedTextSchema,
   description: productDescriptionSchema.nullish(),
-  basePriceMinor: priceMinorSchema.nullish(),
-  currency: currencySchema.nullish(),
+  basePriceMinor: proposalPriceMinorSchema,
+  currency: offerCurrencySchema,
   /** The whole list in its new order; photos left out are deleted. Not sent = no change. */
-  photos: z.array(sellerPhotoRefSchema).max(SELLER_PROPOSAL_MAX_PHOTOS).optional(),
+  photos: z.array(sellerPhotoRefSchema).min(1).max(SELLER_PROPOSAL_MAX_PHOTOS).optional(),
   expectedUpdatedAt: z.string().datetime(),
 });
 export type SellerResubmitProductRequest = z.infer<typeof sellerResubmitProductRequestSchema>;
