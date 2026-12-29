@@ -3,8 +3,11 @@ import { setRequestLocale } from 'next-intl/server';
 import { z } from 'zod';
 import { PayoutsView } from '@/features/payouts/payouts-view';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
+import { pageTitle } from '@/config/page-title';
 
 const sellerParam = z.string().uuid().catch('');
+
+export const generateMetadata = pageTitle('admin.nav.payouts');
 
 export default async function AdminPayoutsPage({
   params,

@@ -3,8 +3,11 @@ import { setRequestLocale } from 'next-intl/server';
 import { z } from 'zod';
 import { CASH_TABS, CashView } from '@/features/cash';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
+import { pageTitle } from '@/config/page-title';
 
 const tabSchema = z.enum(CASH_TABS);
+
+export const generateMetadata = pageTitle('admin.nav.cash');
 
 export default async function CashPage({
   params,

@@ -4,6 +4,7 @@ import { ADMIN_BASE_PATH } from '@/config/site';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
 import { AdminReportsView } from '@/features/reports/admin-reports-view';
 import type { AdminReportTab } from '@/features/reports/reports-api';
+import { pageTitle } from '@/config/page-title';
 
 const VALID_TABS: readonly AdminReportTab[] = [
   'sales',
@@ -17,6 +18,8 @@ const VALID_TABS: readonly AdminReportTab[] = [
 function parseTab(raw: string | undefined): AdminReportTab {
   return VALID_TABS.find((t) => t === raw) ?? 'sales';
 }
+
+export const generateMetadata = pageTitle('admin.nav.reports');
 
 export default async function AdminReportsPage({
   params,

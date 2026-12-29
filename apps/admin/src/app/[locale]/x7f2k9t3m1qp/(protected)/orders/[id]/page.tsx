@@ -4,6 +4,9 @@ import { z } from 'zod';
 import { ADMIN_BASE_PATH } from '@/config/site';
 import { OrderDetailView } from '@/features/orders';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
+import { pageTitle } from '@/config/page-title';
+
+export const generateMetadata = pageTitle('admin.pageTitles.order');
 
 export default async function OrderPage({
   params,

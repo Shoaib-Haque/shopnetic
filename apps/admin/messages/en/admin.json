@@ -42,6 +42,16 @@
       "signOutFailed": "Couldn’t sign you out. Check your connection and try again.",
       "soon": "Soon"
     },
+    "pageTitles": {
+      "changePassword": "Change password",
+      "mySessions": "My sessions",
+      "buyer": "Buyer",
+      "campaign": "Campaign",
+      "order": "Order",
+      "orderCheckLimits": "Order check limits",
+      "staffInvite": "Invite staff",
+      "staffSessions": "Staff sessions"
+    },
     "nav": {
       "sections": {
         "overview": "Overview",

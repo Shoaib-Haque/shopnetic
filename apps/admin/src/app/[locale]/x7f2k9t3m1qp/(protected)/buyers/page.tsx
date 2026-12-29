@@ -4,12 +4,15 @@ import { adminBuyerListQuerySchema, buyerStatusSchema } from '@shopnetic/contrac
 import { ADMIN_BASE_PATH } from '@/config/site';
 import { BuyersView } from '@/features/buyers';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
+import { pageTitle } from '@/config/page-title';
 
 const first = (v: string | string[] | undefined): string | undefined =>
   Array.isArray(v) ? v[0] : v;
 
 /** The API asks for `buyer:read` (plan/43 BM-D1). */
 const ROLES = ['SERVICE_ADMIN', 'ADMIN', 'SUPER_ADMIN'];
+
+export const generateMetadata = pageTitle('admin.nav.buyers');
 
 export default async function BuyersPage({
   params,

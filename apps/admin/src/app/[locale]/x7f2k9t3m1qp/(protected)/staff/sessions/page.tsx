@@ -1,6 +1,9 @@
 import { setRequestLocale } from 'next-intl/server';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
 import { StaffSessions } from '@/features/staff-sessions/components/staff-sessions';
+import { pageTitle } from '@/config/page-title';
+
+export const generateMetadata = pageTitle('admin.pageTitles.staffSessions');
 
 export default async function StaffSessionsPage({
   params,

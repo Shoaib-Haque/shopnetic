@@ -6,9 +6,12 @@ import { ADMIN_PARCEL_VIEWS, DELIVERY_VIEWS } from '@shopnetic/contracts';
 import { AllParcelsView, DeliveriesView } from '@/features/deliveries';
 import { ADMIN_BASE_PATH } from '@/config/site';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
+import { pageTitle } from '@/config/page-title';
 
 const tabSchema = z.enum([...DELIVERY_VIEWS, 'cash']);
 const adminTabSchema = z.enum(ADMIN_PARCEL_VIEWS);
+
+export const generateMetadata = pageTitle('admin.nav.deliveries');
 
 export default async function DeliveriesPage({
   params,

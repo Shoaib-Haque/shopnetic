@@ -4,9 +4,12 @@ import { z } from 'zod';
 import { ADMIN_BASE_PATH } from '@/config/site';
 import { BuyerDetailView } from '@/features/buyers';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
+import { pageTitle } from '@/config/page-title';
 
 /** The API asks for `buyer:read` (plan/43 BM-D1). */
 const ROLES = ['SERVICE_ADMIN', 'ADMIN', 'SUPER_ADMIN'];
+
+export const generateMetadata = pageTitle('admin.pageTitles.buyer');
 
 export default async function BuyerPage({
   params,

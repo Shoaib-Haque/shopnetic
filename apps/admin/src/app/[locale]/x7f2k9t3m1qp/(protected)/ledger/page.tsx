@@ -2,6 +2,9 @@ import { notFound } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { LedgerView } from '@/features/ledger/ledger-view';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
+import { pageTitle } from '@/config/page-title';
+
+export const generateMetadata = pageTitle('admin.nav.ledger');
 
 export default async function LedgerPage({
   params,

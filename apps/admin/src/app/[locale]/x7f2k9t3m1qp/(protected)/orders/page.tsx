@@ -4,9 +4,12 @@ import { adminOrderListQuerySchema, orderStatusSchema } from '@shopnetic/contrac
 import { ADMIN_BASE_PATH } from '@/config/site';
 import { OrdersView } from '@/features/orders';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
+import { pageTitle } from '@/config/page-title';
 
 const first = (v: string | string[] | undefined): string | undefined =>
   Array.isArray(v) ? v[0] : v;
+
+export const generateMetadata = pageTitle('admin.nav.orders');
 
 export default async function OrdersPage({
   params,

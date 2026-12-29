@@ -1,8 +1,11 @@
 import { setRequestLocale } from 'next-intl/server';
 import { AdminMessagingView } from '@/features/messaging/admin-messaging-view';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
+import { pageTitle } from '@/config/page-title';
 
 export const dynamic = 'force-dynamic';
+
+export const generateMetadata = pageTitle('admin.nav.messaging');
 
 /** plan/48 MS-T20: conversations for staff (`message:moderate` / `message:investigate`). */
 export default async function AdminMessagingPage({

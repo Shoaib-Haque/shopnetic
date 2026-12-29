@@ -4,6 +4,9 @@ import { z } from 'zod';
 import { ADMIN_BASE_PATH } from '@/config/site';
 import { CampaignDetailView } from '@/features/campaigns/campaign-detail-view';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
+import { pageTitle } from '@/config/page-title';
+
+export const generateMetadata = pageTitle('admin.pageTitles.campaign');
 
 export default async function AdminCampaignPage({
   params,

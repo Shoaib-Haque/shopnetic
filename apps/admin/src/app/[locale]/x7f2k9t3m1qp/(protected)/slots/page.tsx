@@ -4,6 +4,9 @@ import { z } from 'zod';
 import { slotKindSchema } from '@shopnetic/contracts';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
 import { SlotsView } from '@/features/slots/slots-view';
+import { pageTitle } from '@/config/page-title';
+
+export const generateMetadata = pageTitle('admin.nav.slots');
 
 export default async function AdminSlotsPage({
   params,

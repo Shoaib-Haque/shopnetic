@@ -1,4 +1,7 @@
 import { BuyerPointsView } from '@/features/points/buyer-points-view';
+import { pageTitle } from '@/config/page-title';
+
+export const generateMetadata = pageTitle('admin.nav.buyerPoints');
 
 export default async function AdminBuyerPointsPage({
   params,

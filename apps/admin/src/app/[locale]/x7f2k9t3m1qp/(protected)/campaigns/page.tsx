@@ -3,6 +3,9 @@ import { setRequestLocale } from 'next-intl/server';
 import { ADMIN_BASE_PATH } from '@/config/site';
 import { CampaignsView } from '@/features/campaigns/campaigns-view';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
+import { pageTitle } from '@/config/page-title';
+
+export const generateMetadata = pageTitle('admin.nav.campaigns');
 
 export default async function AdminCampaignsPage({
   params,

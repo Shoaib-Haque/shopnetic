@@ -1,5 +1,6 @@
 import { AdminReturnsView } from '@/features/returns/admin-returns-view';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
+import { pageTitle } from '@/config/page-title';
 
 export const dynamic = 'force-dynamic';
 
@@ -7,6 +8,8 @@ type PageProps = {
   params: Promise<{ locale: string }>;
   searchParams: Promise<{ return?: string | string[] }>;
 };
+
+export const generateMetadata = pageTitle('admin.nav.returns');
 
 export default async function AdminReturnsPage({ params, searchParams }: PageProps) {
   const [{ locale }, query, staff] = await Promise.all([params, searchParams, getCurrentStaff()]);
