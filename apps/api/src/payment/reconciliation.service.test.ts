@@ -34,7 +34,7 @@ describe('ReconciliationService & Controller (S5)', () => {
     expect(buildStripeTestDashboardUrl(null)).toBeNull();
   });
 
-  it('lists open issues first with filters and resolves order links', async () => {
+  it('lists open issues with filters and resolves order links', async () => {
     const issueId = '00000000-0000-4000-8000-000000000010';
     const captureId = '00000000-0000-4000-8000-000000000020';
     const subOrderId = '00000000-0000-4000-8000-000000000030';
@@ -84,11 +84,7 @@ describe('ReconciliationService & Controller (S5)', () => {
     });
     expect(findManyIssues).toHaveBeenCalledWith(
       expect.objectContaining({
-        orderBy: [
-          { resolvedAt: { sort: 'asc', nulls: 'first' } },
-          { detectedAt: 'desc' },
-          { id: 'desc' },
-        ],
+        orderBy: [{ detectedAt: 'desc' }, { id: 'desc' }],
       }),
     );
     expect(res.items[0]).toMatchObject({

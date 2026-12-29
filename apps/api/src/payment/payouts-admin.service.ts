@@ -37,6 +37,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { PayoutRunQueueService } from '../queue/payout-run-queue.service.js';
 import { writeSellerOutbox } from '../seller/seller-outbox.js';
 import { readSellerPayout } from './seller-payout-read.js';
+import { afterCursor } from '../reviews/after-cursor.js';
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -222,6 +223,7 @@ export class PayoutsAdminService {
     if (query.to) createdAt.lt = new Date(new Date(`${query.to}T00:00:00Z`).getTime() + DAY_MS);
     const rows = await this.prisma.sellerPayout.findMany({
       where: {
+        ...afterCursor(query.cursor).where,
         ...(query.sellerId ? { sellerId: query.sellerId } : {}),
         ...(query.status ? { status: query.status } : {}),
         ...(query.method ? { method: query.method } : {}),
@@ -229,7 +231,7 @@ export class PayoutsAdminService {
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: query.limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      ...afterCursor(query.cursor).page,
     });
     const page = rows.slice(0, query.limit);
     const last = page[page.length - 1];

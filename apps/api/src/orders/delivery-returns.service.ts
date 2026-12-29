@@ -18,6 +18,7 @@ import { SecretBoxService } from '../crypto/secret-box.service.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { generateDeliveryCode } from './delivery-code.service.js';
+import { afterCursor } from '../reviews/after-cursor.js';
 
 const MINE_STATUSES = ['pickup_assigned', 'in_transit', 'sending_back'] as const;
 /** In the pool: pickups (to the seller) and send-back trips (to the buyer, plan/47 RT5). */
@@ -85,9 +86,9 @@ export class DeliveryReturnsService {
 
     const [rows, poolCount, mineCount] = await Promise.all([
       this.prisma.returnRequest.findMany({
-        where,
+        where: { ...where, ...afterCursor(query.cursor).where },
         take: query.limit + 1,
-        ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+        ...afterCursor(query.cursor).page,
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         include: returnInclude,
       }),

@@ -56,6 +56,7 @@ import { makeCaseNumber } from '../reviews/case-number.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { generateReturnNumber } from './return-number.js';
 import { ownSellerWhere } from '../seller/acting-seller.js';
+import { afterCursor } from '../reviews/after-cursor.js';
 
 const OPEN_DISPUTE_STATUSES = ['opened', 'seller_response_pending', 'under_review'] as const;
 const SELLER_COMING_STATUSES = ['approved', 'pickup_assigned', 'in_transit'] as const;
@@ -830,9 +831,9 @@ export class ReturnsService {
       ...tabFilter,
     };
     const rows = await this.prisma.returnRequest.findMany({
-      where,
+      where: { ...where, ...afterCursor(query.cursor).where },
       take: query.limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      ...afterCursor(query.cursor).page,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
         order: { select: { orderNumber: true } },
@@ -1382,9 +1383,9 @@ export class ReturnsService {
         : {}),
     };
     const rows = await this.prisma.returnRequest.findMany({
-      where,
+      where: { ...where, ...afterCursor(query.cursor).where },
       take: query.limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      ...afterCursor(query.cursor).page,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
         order: { select: { orderNumber: true } },

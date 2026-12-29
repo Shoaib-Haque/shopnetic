@@ -476,6 +476,42 @@ describe.skipIf(!hasDb)('Returns RT1 (integration)', () => {
     expect(adminList.data.some((r) => r.returnNumber === ret.returnNumber)).toBe(true);
   });
 
+  it('pages on without skipping a return when the last one shown has left the list', async () => {
+    const numbers: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const { orderNumber, sub, line } = await makeOrder({});
+      const ret = await service.createBuyerReturn(buyerAccountId, orderNumber, sub.id, {
+        subOrderId: sub.id,
+        resolution: 'refund',
+        lines: [
+          {
+            orderLineId: line.id,
+            qty: 1,
+            reason: 'damaged',
+            photos: [`returns/${buyerAccountId}/img.jpg`],
+          },
+        ],
+      });
+      numbers.unshift(ret.returnNumber);
+    }
+    const { status } = await prisma.returnRequest.findFirstOrThrow({
+      where: { returnNumber: numbers[0] ?? '' },
+    });
+    for (const list of [
+      (cursor?: string) =>
+        service.listSellerReturns(sellerActor, { tab: 'coming', limit: 1, cursor }),
+      (cursor?: string) => service.listAdminReturns({ sellerId, status, limit: 1, cursor }),
+    ]) {
+      const first = await list();
+      expect(first.data[0]?.returnNumber).toBe(numbers[0]);
+      const where = { returnNumber: numbers[0] ?? '' };
+      await prisma.returnRequest.update({ where, data: { status: 'cancelled' } });
+      const second = await list(first.nextCursor ?? undefined);
+      expect(second.data[0]?.returnNumber).toBe(numbers[1]);
+      await prisma.returnRequest.update({ where, data: { status } });
+    }
+  });
+
   it('preview returns 422 on out-of-range qty or duplicate lines, and concurrent cancel emits one event', async () => {
     const { orderNumber, sub, line } = await makeOrder({ qty: 1 });
     await expect(

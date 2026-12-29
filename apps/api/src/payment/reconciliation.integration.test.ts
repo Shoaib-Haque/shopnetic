@@ -45,6 +45,32 @@ describe.skipIf(!hasDb)('ReconciliationService (S5-fix H1 integration)', () => {
     service = new ReconciliationService(prisma as never, audit);
   });
 
+  it('pages on through the open issues when the last one shown was resolved', async () => {
+    const day = new Date('2001-03-04T00:00:00.000Z');
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const issue = await prisma.reconciliationIssue.create({
+        data: {
+          kind: 'amount_mismatch',
+          providerRef: `re_h1_page_${Date.now()}_${i}`,
+          currency: 'USD',
+          day,
+          detectedAt: new Date(day.getTime() + i * 60_000),
+        },
+      });
+      ids.unshift(issue.id);
+    }
+    const query = { status: 'open', day: '2001-03-04', limit: 1 } as const;
+    const first = await service.list(query);
+    expect(first.items[0]?.id).toBe(ids[0]);
+    await prisma.reconciliationIssue.update({
+      where: { id: ids[0] ?? '' },
+      data: { resolvedAt: new Date() },
+    });
+    const second = await service.list({ ...query, cursor: first.nextCursor ?? undefined });
+    expect(second.items[0]?.id).toBe(ids[1]);
+  });
+
   afterAll(async () => {
     await prisma.auditEvent.deleteMany({ where: { actorAccountId: adminAccountId } });
     await prisma.reconciliationIssue.deleteMany({

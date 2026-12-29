@@ -13,6 +13,7 @@ import { auditRecordFor } from '../audit/audit-record-for.js';
 import { AppError } from '../common/app-error.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { afterCursor } from '../reviews/after-cursor.js';
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 100;
@@ -172,11 +173,14 @@ export class ReconciliationService {
     };
 
     const rows = await this.prisma.reconciliationIssue.findMany({
-      where,
+      where: { ...where, ...afterCursor(query.cursor).where },
       take: limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      ...afterCursor(query.cursor).page,
       orderBy: [
-        { resolvedAt: { sort: 'asc', nulls: 'first' } },
+        // Not among open ones: the last one shown would jump to the end once it is resolved.
+        ...(query.status === 'open'
+          ? []
+          : [{ resolvedAt: { sort: 'asc' as const, nulls: 'first' as const } }]),
         { detectedAt: 'desc' },
         { id: 'desc' },
       ],
