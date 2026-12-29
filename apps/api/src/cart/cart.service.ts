@@ -24,6 +24,7 @@ import { writeCartOutbox } from './cart-outbox.js';
 import { CartRevalidationService } from './cart-revalidation.service.js';
 import { getOwnerKey, type CartOwner } from './cart.types.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
+import { loadCartOffers } from './cart-offers.js';
 import { fileCap } from './digital-cap.js';
 
 export { PLATFORM_LINE_QTY_CAP, MAX_CART_LINES, MAX_SAVED_ITEMS };
@@ -131,7 +132,11 @@ export class CartService {
     dto: AddToCartDto,
     options?: { deleteSavedItemId?: string },
   ): Promise<CartResponse> {
-    const offer = await this.offerService.get(dto.offerId);
+    const found = (await loadCartOffers(this.prisma, [dto.offerId])).get(dto.offerId);
+    if (!found) {
+      throw new AppError('OFFER_NOT_FOUND', 404, { detail: `offer ${dto.offerId} not found` });
+    }
+    const offer = { ...found.row, productKind: found.productKind };
 
     if (offer.currency !== 'USD') {
       throw new AppError('CURRENCY_MISMATCH', 422, {
@@ -139,21 +144,15 @@ export class CartService {
       });
     }
 
-    if (offer.status !== 'active' || !offer.isProductLive || offer.deletedAt) {
+    if (offer.status !== 'active' || !found.isProductLive) {
       throw new AppError('OFFER_NOT_FOUND', 404, { detail: 'Offer is not available' });
     }
 
-    try {
-      const seller = await this.sellerService.get(offer.sellerId);
-      if (seller.status !== 'approved') {
-        throw new AppError('SELLER_NOT_APPROVED', 403, { detail: 'Seller is not active' });
-      }
-    } catch (err) {
-      if (err instanceof AppError) throw err;
+    if (!found.sellerApproved) {
       throw new AppError('SELLER_NOT_APPROVED', 403, { detail: 'Seller is not active' });
     }
 
-    const availableStock = Math.max(0, offer.totalAvailable);
+    const availableStock = Math.max(0, found.totalAvailable);
     if (availableStock <= 0) {
       throw new AppError('STOCK_INSUFFICIENT', 422, { detail: 'Item is out of stock' });
     }
@@ -188,20 +187,15 @@ export class CartService {
         .join(' / ') || 'Standard';
 
     const snapshot: CartItemSnapshot = {
-      productTitle: offer.productTitle ?? { en: 'Product' },
+      productTitle: found.productTitle ?? { en: 'Product' },
       variantTitle,
-      sku: offer.skuCode || variant.skuCode || 'SKU',
+      sku: variant.skuCode || 'SKU',
       mediaStorageKey: mediaKey,
-      sellerName: offer.sellerName,
+      sellerName: found.sellerName,
       condition: offer.condition,
     };
 
-    const effectivePrice = effectivePriceMinor({
-      priceMinor: BigInt(offer.priceMinor),
-      salePriceMinor: offer.salePriceMinor != null ? BigInt(offer.salePriceMinor) : null,
-      saleStartsAt: offer.saleStartsAt,
-      saleEndsAt: offer.saleEndsAt,
-    });
+    const effectivePrice = effectivePriceMinor(offer);
 
     await this.prisma.$transaction(async (tx) => {
       let cart = await tx.cart.findFirst({

@@ -11,9 +11,6 @@ import {
 } from '@shopnetic/payments';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
-import { BuyboxService } from '../inventory/buybox.service.js';
-import { OfferService } from '../inventory/offer.service.js';
-import { SellerService } from '../seller/seller.service.js';
 import { CartRevalidationService } from '../cart/cart-revalidation.service.js';
 import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import { TaxService } from '../tax/tax.service.js';
@@ -200,20 +197,13 @@ describe.skipIf(!hasDb)('Digital goods DG2: seller + kind parts (integration)', 
       coupons,
     );
 
-    {
-      const audit = new AuditService(prisma as PrismaService);
-      const pr = prisma as PrismaService;
-      const buybox = new BuyboxService(pr);
-      revalidation = new CartRevalidationService(
-        pr,
-        new OfferService(pr, audit, buybox),
-        new SellerService(pr, audit, buybox),
-        undefined,
-        undefined,
-        undefined,
-        new ShippingPriceService(pr),
-      );
-    }
+    revalidation = new CartRevalidationService(
+      pr,
+      undefined,
+      undefined,
+      undefined,
+      new ShippingPriceService(pr),
+    );
 
     // The zone row is shared: remember it, use fixed amounts, put it back.
     savedZone = await prisma.shippingZone.findFirstOrThrow({ where: { isRest: true } });

@@ -277,8 +277,6 @@ describe.skipIf(!hasDb)('Campaigns CM2a (integration)', () => {
     const dealService = new BogoDealService(prismaSvc, audit, couponService);
     const cartReval = new CartRevalidationService(
       prismaSvc,
-      offerService,
-      sellerService,
       testEnv,
       spendTierService,
       dealService,

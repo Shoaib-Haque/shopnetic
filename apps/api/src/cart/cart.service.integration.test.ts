@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
+import { getPrismaClient, PrismaClient } from '@shopnetic/db';
 import { Permission, type Actor } from '@shopnetic/auth';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { ShippingPriceService } from '../shipping/shipping-price.service.js';
@@ -37,6 +37,27 @@ describe.skipIf(!hasDb)('CartService (integration)', () => {
   let offerEurId: string;
   let buyerAccountId: string;
 
+  function buildCartService(pr: PrismaService): CartService {
+    const audit = new AuditService(pr);
+    const buybox = new BuyboxService(pr);
+    const offers = new OfferService(pr, audit, buybox);
+    const sellers = new SellerService(pr, audit, buybox);
+    return new CartService(
+      pr,
+      offers,
+      sellers,
+      new VariantService(pr, audit, buybox),
+      new CartRevalidationService(
+        pr,
+        undefined,
+        undefined,
+        undefined,
+        new ShippingPriceService(pr),
+      ),
+      new IdempotencyService(redis),
+    );
+  }
+
   beforeAll(async () => {
     prisma = getPrismaClient();
     const pr = prisma as PrismaService;
@@ -51,26 +72,7 @@ describe.skipIf(!hasDb)('CartService (integration)', () => {
     const sellerService = new SellerService(pr, audit, buyboxService);
     const warehouseService = new WarehouseService(pr, audit);
     offerService = new OfferService(pr, audit, buyboxService);
-    const variantService = new VariantService(pr, audit, buyboxService);
-    const revalidationService = new CartRevalidationService(
-      pr,
-      offerService,
-      sellerService,
-      undefined,
-      undefined,
-      undefined,
-      new ShippingPriceService(pr),
-    );
-    const idempotency = new IdempotencyService(redis);
-
-    cartService = new CartService(
-      pr,
-      offerService,
-      sellerService,
-      variantService,
-      revalidationService,
-      idempotency,
-    );
+    cartService = buildCartService(pr);
 
     // Setup staff actor
     const staffAccount = await prisma.account.create({
@@ -263,6 +265,57 @@ describe.skipIf(!hasDb)('CartService (integration)', () => {
 
   afterAll(async () => {
     await redis.onModuleDestroy();
+  });
+
+  it('reads a cart with the same number of queries whatever its size, and an add stays light (RV-57)', async () => {
+    const counting = new PrismaClient({ log: [{ emit: 'event', level: 'query' }] });
+    let queries = 0;
+    counting.$on('query', () => (queries += 1));
+    const count = async (run: () => Promise<unknown>): Promise<number> => {
+      queries = 0;
+      await run();
+      await new Promise((r) => setTimeout(r, 50));
+      return queries;
+    };
+    const service = buildCartService(counting as PrismaService);
+    const owner: CartOwner = { accountId: null, anonTokenHash: s('anon-queries') };
+    try {
+      const offerIds: string[] = [];
+      for (let i = 0; i < 6; i += 1) {
+        const variant = await prisma.variant.create({
+          data: {
+            productId,
+            skuCode: s(`SKU-q${i}`),
+            comboSignature: s(`sig-q${i}`),
+            status: 'active',
+          },
+        });
+        const offer = await offerService.create(
+          sellerId,
+          {
+            variantId: variant.id,
+            condition: 'new',
+            priceMinor: '1000',
+            currency: 'USD',
+            warehouseId,
+            initialStock: 5,
+          },
+          staffActor,
+          { ip: '127.0.0.1' },
+        );
+        offerIds.push(offer.id);
+      }
+      for (const offerId of offerIds.slice(0, 2)) await service.addItem(owner, { offerId, qty: 1 });
+      const two = await count(() => service.getCart(owner));
+      for (const offerId of offerIds.slice(2, 5)) await service.addItem(owner, { offerId, qty: 1 });
+      const add = await count(() => service.addItem(owner, { offerId: offerIds[5] ?? '', qty: 1 }));
+      const six = await count(() => service.getCart(owner));
+      expect((await service.getCart(owner)).itemCount).toBe(6);
+      expect(six).toBe(two);
+      expect(add).toBeLessThan(40);
+    } finally {
+      await counting.$disconnect();
+    }
   });
 
   describe('Empty & Uninitialized Cart', () => {

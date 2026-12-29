@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
+import { Injectable, Optional, Inject } from '@nestjs/common';
 import {
   loadCampaignPricingFacts,
   resolveCampaignLines,
@@ -21,9 +21,7 @@ import {
 } from '@shopnetic/contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { loadProductDepartments } from '../catalog/product-department.js';
-import { OfferService } from '../inventory/offer.service.js';
-import { SellerService } from '../seller/seller.service.js';
-import { AppError } from '../common/app-error.js';
+import { loadCartOffers } from './cart-offers.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import {
   computeSpendTierNudges,
@@ -53,14 +51,24 @@ const BLOCKING_TYPES: CartItemAlertChangeType[] = [
   'out_of_stock',
 ];
 
+function toAlertView(a: CartItemAlert): CartLineItem['alerts'][number] {
+  return {
+    id: a.id,
+    cartItemId: a.cartItemId,
+    savedItemId: a.savedItemId,
+    changeType: a.changeType,
+    severity: a.severity,
+    oldValue: a.oldValue,
+    newValue: a.newValue,
+    acknowledgedAt: a.acknowledgedAt?.toISOString() ?? null,
+    createdAt: a.createdAt.toISOString(),
+  };
+}
+
 @Injectable()
 export class CartRevalidationService {
-  private readonly logger = new Logger(CartRevalidationService.name);
-
   constructor(
     private readonly prisma: PrismaService,
-    private readonly offerService: OfferService,
-    private readonly sellerService: SellerService,
     @Optional() @Inject(API_ENV) private readonly env?: ApiEnv,
     @Optional() private readonly spendTiers?: SpendTierService,
     @Optional() private readonly bogoDeals?: BogoDealService,
@@ -84,50 +92,62 @@ export class CartRevalidationService {
       { listPriceMinor: bigint; salePriceMinor: bigint | null }
     >();
 
+    const offers = await loadCartOffers(
+      this.prisma,
+      cart.items.map((i) => i.offerId),
+    );
+    // Most lines have none open, so most lines need no write.
+    const openAlerts = new Set(
+      (
+        await this.prisma.cartItemAlert.findMany({
+          where: { cartId: cart.id, resolvedAt: null },
+          select: { cartItemId: true, changeType: true },
+        })
+      ).map((a) => `${a.cartItemId}:${a.changeType}`),
+    );
+    const resolveAlerts = async (
+      cartItemId: string,
+      changeTypes: CartItemAlertChangeType[],
+    ): Promise<void> => {
+      if (changeTypes.some((t) => openAlerts.has(`${cartItemId}:${t}`))) {
+        await this.resolveAlerts(cartItemId, changeTypes);
+      }
+    };
+
     for (const item of cart.items) {
       let isAvailable = true;
       let availableStock = 0;
       let livePriceMinor = item.addedPriceMinor;
       let isOnSale = false;
       let currentSellerName = '';
-      let isSellerApproved = true;
       let offerMinQty = 1;
       let offerMaxQty: number | null = null;
 
-      try {
-        const offer = await this.offerService.get(item.offerId);
+      const offer = offers.get(item.offerId);
+      if (!offer) {
+        isAvailable = false;
+        await this.ensureAlert(cart.id, item.id, 'listing_removed', 'blocking', {}, {});
+      } else {
         currentSellerName = offer.sellerName;
-        handlingDaysByLine.set(item.id, offer.handlingDays);
+        handlingDaysByLine.set(item.id, offer.row.handlingDays);
         availableStock = Math.max(0, offer.totalAvailable);
-        offerMinQty = offer.minQty ?? 1;
-        offerMaxQty = offer.maxQty ?? null;
+        offerMinQty = offer.row.minQty ?? 1;
+        offerMaxQty = offer.row.maxQty ?? null;
         if (offer.productKind === 'digital_file') offerMaxQty = 1; // plan/51 DG-P10
         if (offer.productKind !== 'physical') digitalLineIds.add(item.id);
 
-        try {
-          const seller = await this.sellerService.get(offer.sellerId);
-          if (seller.status !== 'approved') {
-            isSellerApproved = false;
-          }
-        } catch {
-          isSellerApproved = false;
-        }
-
-        if (offer.deletedAt) {
-          isAvailable = false;
-          await this.ensureAlert(cart.id, item.id, 'listing_removed', 'blocking', {}, {});
-        } else if (!isSellerApproved) {
+        if (!offer.sellerApproved) {
           isAvailable = false;
           await this.ensureAlert(cart.id, item.id, 'seller_suspended', 'blocking', {}, {});
         } else if (
-          offer.status === 'out_of_stock' ||
-          (offer.status === 'active' && availableStock <= 0)
+          offer.row.status === 'out_of_stock' ||
+          (offer.row.status === 'active' && availableStock <= 0)
         ) {
           // Inventory flips the offer to out_of_stock when stock hits 0 — tell the buyer that,
           // not "paused".
           isAvailable = false;
           await this.ensureAlert(cart.id, item.id, 'out_of_stock', 'blocking', {}, {});
-        } else if (offer.status !== 'active' || !offer.isProductLive) {
+        } else if (offer.row.status !== 'active' || !offer.isProductLive) {
           isAvailable = false;
           await this.ensureAlert(cart.id, item.id, 'listing_paused', 'blocking', {}, {});
         } else if (availableStock <= 0) {
@@ -135,7 +155,7 @@ export class CartRevalidationService {
           await this.ensureAlert(cart.id, item.id, 'out_of_stock', 'blocking', {}, {});
         } else {
           // Conditions cleared: resolve any stale blocking alerts
-          await this.resolveAlerts(item.id, [
+          await resolveAlerts(item.id, [
             'listing_removed',
             'seller_suspended',
             'listing_paused',
@@ -163,23 +183,23 @@ export class CartRevalidationService {
 
           // Check price drift
           livePriceMinor = effectivePriceMinor({
-            priceMinor: BigInt(offer.priceMinor),
-            salePriceMinor: offer.salePriceMinor != null ? BigInt(offer.salePriceMinor) : null,
-            saleStartsAt: offer.saleStartsAt,
-            saleEndsAt: offer.saleEndsAt,
+            priceMinor: offer.row.priceMinor,
+            salePriceMinor: offer.row.salePriceMinor,
+            saleStartsAt: offer.row.saleStartsAt,
+            saleEndsAt: offer.row.saleEndsAt,
           });
-          isOnSale = livePriceMinor < BigInt(offer.priceMinor);
+          isOnSale = livePriceMinor < offer.row.priceMinor;
           listAndSale.set(item.id, {
-            listPriceMinor: BigInt(offer.priceMinor),
+            listPriceMinor: offer.row.priceMinor,
             salePriceMinor: activeSalePriceMinor({
-              salePriceMinor: offer.salePriceMinor != null ? BigInt(offer.salePriceMinor) : null,
-              saleStartsAt: offer.saleStartsAt,
-              saleEndsAt: offer.saleEndsAt,
+              salePriceMinor: offer.row.salePriceMinor,
+              saleStartsAt: offer.row.saleStartsAt,
+              saleEndsAt: offer.row.saleEndsAt,
             }),
           });
           if (livePriceMinor < item.addedPriceMinor) {
             // Price drop -> update baseline automatically + info alert
-            await this.resolveAlerts(item.id, ['price_increased']);
+            await resolveAlerts(item.id, ['price_increased']);
             await this.prisma.cartItem.update({
               where: { id: item.id },
               data: { addedPriceMinor: livePriceMinor },
@@ -195,7 +215,7 @@ export class CartRevalidationService {
             item.addedPriceMinor = livePriceMinor;
           } else if (livePriceMinor > item.addedPriceMinor) {
             // Price rise -> keep baseline until acknowledged + action_required alert
-            await this.resolveAlerts(item.id, ['price_decreased']);
+            await resolveAlerts(item.id, ['price_decreased']);
             await this.ensureAlert(
               cart.id,
               item.id,
@@ -207,25 +227,10 @@ export class CartRevalidationService {
           } else {
             // Prices are equal. A pending rise went back down -> resolve it. A drop is already in
             // the baseline, so its info alert ("was $X") stays until the buyer acknowledges it.
-            await this.resolveAlerts(item.id, ['price_increased']);
+            await resolveAlerts(item.id, ['price_increased']);
           }
         }
-      } catch (err) {
-        this.logger.debug(`Offer ${item.offerId} not accessible during revalidation: ${err}`);
-        isAvailable = false;
-        const isNotFound =
-          (err instanceof AppError &&
-            (err.code === 'NOT_FOUND' || err.code === 'OFFER_NOT_FOUND')) ||
-          (err as { status?: number }).status === 404;
-        if (isNotFound) {
-          await this.ensureAlert(cart.id, item.id, 'listing_removed', 'blocking', {}, {});
-        }
       }
-
-      // Load item alerts
-      const itemAlerts = await this.prisma.cartItemAlert.findMany({
-        where: { cartItemId: item.id, acknowledgedAt: null, resolvedAt: null },
-      });
 
       const snapshot = cartItemSnapshotSchema.parse(item.snapshot);
       if (currentSellerName && snapshot) {
@@ -255,17 +260,7 @@ export class CartRevalidationService {
         availableStock,
         minQty,
         maxQty,
-        alerts: itemAlerts.map((a) => ({
-          id: a.id,
-          cartItemId: a.cartItemId,
-          savedItemId: a.savedItemId,
-          changeType: a.changeType,
-          severity: a.severity,
-          oldValue: a.oldValue,
-          newValue: a.newValue,
-          acknowledgedAt: a.acknowledgedAt?.toISOString() ?? null,
-          createdAt: a.createdAt.toISOString(),
-        })),
+        alerts: [],
         dealDiscountMinor: 0,
         listUnitPriceMinor: null,
         volumeBps: 0,
@@ -413,6 +408,9 @@ export class CartRevalidationService {
     const unacknowledgedAlerts = await this.prisma.cartItemAlert.findMany({
       where: { cartId: cart.id, acknowledgedAt: null, resolvedAt: null },
     });
+    for (const line of [...availableLines, ...unavailableLines]) {
+      line.alerts = unacknowledgedAlerts.filter((a) => a.cartItemId === line.id).map(toAlertView);
+    }
 
     // Group available lines by seller
     const sellerGroupMap = new Map<string, CartLineItem[]>();
@@ -537,17 +535,7 @@ export class CartRevalidationService {
       updatedAt: cart.updatedAt.toISOString(),
       groups,
       unavailableItems: unavailableLines,
-      unacknowledgedAlerts: unacknowledgedAlerts.map((a) => ({
-        id: a.id,
-        cartItemId: a.cartItemId,
-        savedItemId: a.savedItemId,
-        changeType: a.changeType,
-        severity: a.severity,
-        oldValue: a.oldValue,
-        newValue: a.newValue,
-        acknowledgedAt: a.acknowledgedAt?.toISOString() ?? null,
-        createdAt: a.createdAt.toISOString(),
-      })),
+      unacknowledgedAlerts: unacknowledgedAlerts.map(toAlertView),
       canCheckout,
       appliedSpendTiers,
       spendTierNudges,

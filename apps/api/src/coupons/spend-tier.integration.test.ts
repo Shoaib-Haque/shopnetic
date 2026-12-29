@@ -119,13 +119,7 @@ describe.skipIf(!hasDb)('Automatic Spend Tiers (C3 integration)', () => {
 
     couponService = new CouponService(prismaSvc, audit, shippingPrices);
     spendTierService = new SpendTierService(prismaSvc, audit, couponService);
-    const cartReval = new CartRevalidationService(
-      prismaSvc,
-      offerService,
-      sellerService,
-      testEnv,
-      spendTierService,
-    );
+    const cartReval = new CartRevalidationService(prismaSvc, testEnv, spendTierService);
     cartService = new CartService(
       prismaSvc,
       offerService,

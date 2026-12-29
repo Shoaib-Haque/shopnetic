@@ -112,8 +112,6 @@ describe.skipIf(!hasDb)('Seller volume prices (C5 integration)', () => {
     volumeService = new VolumePriceService(prismaSvc, audit, couponService);
     const cartReval = new CartRevalidationService(
       prismaSvc,
-      offerService,
-      sellerService,
       testEnv,
       spendTierService,
       dealService,

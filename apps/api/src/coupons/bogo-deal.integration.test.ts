@@ -139,8 +139,6 @@ describe.skipIf(!hasDb)('Buy X get Y deals (C4 integration)', () => {
     dealService = new BogoDealService(prismaSvc, audit, couponService);
     const cartReval = new CartRevalidationService(
       prismaSvc,
-      offerService,
-      sellerService,
       testEnv,
       spendTierService,
       dealService,
