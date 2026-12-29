@@ -93,6 +93,9 @@
       "openWithDue": "Chargeback: {reason}, {amount}, respond in Stripe by {date}",
       "openNoDue": "Chargeback: {reason}, {amount}, respond in Stripe",
       "closed": "Chargeback ({reason}, {amount}): {outcome}",
+      "inquiryWithDue": "Question from the buyer's bank: {reason}, {amount}, answer in Stripe by {date}. No money was taken.",
+      "inquiryNoDue": "Question from the buyer's bank: {reason}, {amount}, answer in Stripe. No money was taken.",
+      "inquiryClosed": "Question from the buyer's bank ({reason}, {amount}): closed, no money was taken",
       "outcomeWon": "won",
       "outcomeLost": "lost",
       "reasons": {

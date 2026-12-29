@@ -93,7 +93,11 @@ export async function countSellerHealth(
             SELECT 1 FROM review.dispute_case d
             WHERE d.sub_order_id = so.id AND d.status <> 'withdrawn'
           )
-          OR EXISTS (SELECT 1 FROM payment.chargeback c WHERE c.sub_order_id = so.id)
+          -- A bank's question (Stripe inquiry) is no chargeback.
+          OR EXISTS (
+            SELECT 1 FROM payment.chargeback c
+            WHERE c.sub_order_id = so.id AND c.status NOT LIKE 'warning_%'
+          )
         )::int AS defects
       FROM so
       WHERE so.created_at >= ${odrFrom} AND so.created_at < ${now}

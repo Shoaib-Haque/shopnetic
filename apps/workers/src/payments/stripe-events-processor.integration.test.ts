@@ -560,6 +560,79 @@ describe.skipIf(!runDb)('Stripe Events Processor & Chargebacks (integration)', (
     expect(netByCode.get('gateway_clearing')).toBe(0n);
   });
 
+  it('bank inquiry: no money is booked; closed frees the parcel; a real dispute is booked (RV-18)', async () => {
+    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    async function kit() {
+      const ch = `ch_inq_${randomUUID().slice(0, 6)}`;
+      const dp = `dp_inq_${randomUUID().slice(0, 6)}`;
+      const { subOrderId } = await seedCapturedParcel({
+        chargeRef: ch,
+        piRef: `pi_inq_${randomUUID().slice(0, 6)}`,
+        released: false,
+      });
+      const published: string[] = [];
+      const pubRedis = { publish: async (_c: string, m: string) => published.push(m) };
+      const send = async (status: Stripe.Dispute['status'], taken = false) => {
+        const ev = await prisma.providerEvent.create({
+          data: {
+            eventRef: `evt_inq_${randomUUID().slice(0, 12)}`,
+            type: 'charge.dispute.updated',
+            livemode: false,
+            payload: { id: 'evt_inq', data: { object: { id: dp } } },
+          },
+        });
+        await processStripeEvent({
+          prisma,
+          pubRedis,
+          providerEventId: ev.id,
+          paymentProviders: makeProviders({
+            disputeRetrieve: async () =>
+              ({
+                id: dp,
+                charge: ch,
+                amount: 2704,
+                reason: 'general',
+                status,
+                created: Math.floor(Date.now() / 1000),
+                balance_transactions: taken ? [{ amount: -2704, fee: 1500 }] : [],
+              }) as Partial<Stripe.Dispute> as Stripe.Dispute,
+          }),
+        });
+        return prisma.chargeback.findUniqueOrThrow({ where: { disputeRef: dp } });
+      };
+      const journals = async (id: string) =>
+        (await prisma.ledgerJournal.findMany({ where: { refId: id } })).map((j) => j.type).sort();
+      const isReleased = async () => {
+        await sweepEscrowRelease({ prisma, logger });
+        return (await journals(subOrderId)).includes('release');
+      };
+      return { send, journals, isReleased, published };
+    }
+
+    const a = await kit();
+    const open = await a.send('warning_needs_response');
+    expect(open.closedAt).toBeNull();
+    expect(await a.journals(open.id)).toEqual([]);
+    expect(a.published.some((m) => m.includes('Bank inquiry'))).toBe(true);
+    expect(await a.isReleased()).toBe(false);
+    const closed = await a.send('warning_closed');
+    expect(closed).toMatchObject({ outcome: null, closedAt: expect.any(Date) });
+    expect(await a.journals(open.id)).toEqual([]);
+    expect(await a.isReleased()).toBe(true);
+
+    const b = await kit();
+    await b.send('warning_needs_response');
+    const real = await b.send('needs_response', true);
+    expect(real).toMatchObject({ closedAt: null, feeMinor: 1500n });
+    expect(await b.journals(real.id)).toEqual(['chargeback_opened']);
+    expect(
+      b.published.some(
+        (m) => m.includes('"Chargeback: general') || m.includes('Chargeback: general'),
+      ),
+    ).toBe(true);
+    expect(await b.isReleased()).toBe(false);
+  });
+
   it('chargeback lost: clears chargeback_hold, uses escrow when unreleased, seller_receivable when released', async () => {
     // 1) In escrow + out-of-order (closed event arrives first!)
     const ch1 = `ch_l1_${randomUUID().slice(0, 6)}`;

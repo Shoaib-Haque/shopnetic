@@ -344,6 +344,11 @@ export async function processStripeEvent(
               extractDisputeAmounts(dispute);
             const outcome: 'won' | 'lost' | null =
               dispute.status === 'won' ? 'won' : dispute.status === 'lost' ? 'lost' : null;
+            // An inquiry is a question of the bank: no money moves. It is answered and closed, or it
+            // becomes a real dispute under the same id (RV-18).
+            const isInquiry = dispute.status.startsWith('warning_');
+            const isClosed = outcome !== null || dispute.status === 'warning_closed';
+            const accessOutcome = dispute.status === 'warning_closed' ? 'won' : outcome;
             const evidenceDueBy = dispute.evidence_details?.due_by
               ? new Date(dispute.evidence_details.due_by * 1000)
               : null;
@@ -351,8 +356,15 @@ export async function processStripeEvent(
 
             const existingCb = await prisma.chargeback.findUnique({
               where: { disputeRef: dispute.id },
-              select: { id: true, feeMinor: true, closedAt: true },
+              select: { id: true, feeMinor: true, closedAt: true, status: true },
             });
+            const escalated = !isInquiry && (existingCb?.status.startsWith('warning_') ?? false);
+            const closedAtChange =
+              isClosed && !existingCb?.closedAt
+                ? { closedAt: now }
+                : escalated && !isClosed
+                  ? { closedAt: null }
+                  : {};
             const effectiveFeeMinor =
               withdrawalFeeMinor > 0n ? withdrawalFeeMinor : (existingCb?.feeMinor ?? 0n);
 
@@ -370,7 +382,7 @@ export async function processStripeEvent(
                   status: dispute.status,
                   evidenceDueBy,
                   openedAt,
-                  closedAt: outcome ? now : null,
+                  closedAt: isClosed ? now : null,
                   outcome,
                 },
                 update: {
@@ -378,12 +390,12 @@ export async function processStripeEvent(
                   reason: dispute.reason,
                   status: dispute.status,
                   evidenceDueBy,
-                  ...(outcome && !existingCb?.closedAt ? { closedAt: now } : {}),
+                  ...closedAtChange,
                   outcome,
                 },
               });
               // plan/51 DG-T18: the buyer cannot use what is being charged back.
-              await syncDigitalAccessForChargeback(prisma, subOrder.id, dispute.id, outcome);
+              await syncDigitalAccessForChargeback(prisma, subOrder.id, dispute.id, accessOutcome);
               reconNote = `RECON_DISPUTE_PARTIAL:${dispute.id}`;
               logger?.warn(
                 {
@@ -434,7 +446,7 @@ export async function processStripeEvent(
                     status: dispute.status,
                     evidenceDueBy,
                     openedAt,
-                    closedAt: outcome ? now : null,
+                    closedAt: isClosed ? now : null,
                     outcome,
                   },
                   update: {
@@ -442,13 +454,13 @@ export async function processStripeEvent(
                     reason: dispute.reason,
                     status: dispute.status,
                     evidenceDueBy,
-                    ...(outcome && !existingCb?.closedAt ? { closedAt: now } : {}),
+                    ...closedAtChange,
                     outcome,
                   },
                   select: { id: true },
                 });
                 // plan/51 DG-T18: blocked while open, open again when won.
-                await syncDigitalAccessForChargeback(tx, subOrder.id, dispute.id, outcome);
+                await syncDigitalAccessForChargeback(tx, subOrder.id, dispute.id, accessOutcome);
 
                 // Always ensure opened journal exists (idempotent; handles out-of-order closed before created).
                 const existingOpened = await tx.ledgerJournal.findUnique({
@@ -461,14 +473,15 @@ export async function processStripeEvent(
                   },
                   select: { id: true },
                 });
-                if (!existingOpened) {
+                if (!existingOpened && !isInquiry) {
                   await postJournal(
                     tx,
                     chargebackOpenedJournal(cb.id, amountMinor, effectiveFeeMinor),
                   );
                 }
 
-                if (outcome === 'won') {
+                // An inquiry booked as a withdrawal before RV-18 is taken back like a won one.
+                if (outcome === 'won' || (existingOpened && dispute.status === 'warning_closed')) {
                   const existingWon = await tx.ledgerJournal.findUnique({
                     where: {
                       type_refType_refId: {
@@ -532,10 +545,10 @@ export async function processStripeEvent(
                 }
               });
 
-              if (!existingCb && outcome === null) {
+              if ((!existingCb || escalated) && !isClosed) {
                 await emitAdminBell(pubRedis, {
                   kind: DomainEvent.PAYMENT_CHARGEBACK_OPENED,
-                  title: `Chargeback: ${dispute.reason} (${subOrder.order.orderNumber})`,
+                  title: `${isInquiry ? 'Bank inquiry' : 'Chargeback'}: ${dispute.reason} (${subOrder.order.orderNumber})`,
                   targetType: 'order',
                   orderId: subOrder.orderId,
                   subOrderId: subOrder.id,

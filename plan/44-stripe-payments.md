@@ -106,6 +106,7 @@ Order: Seller A tee $19.99 + $4.99 shipping + $2.06 tax = **$27.04**; Seller B s
   - won: Dr `gateway_clearing` (amount Stripe returned, from the dispute's balance transactions) / Cr `chargeback_hold` amount; if Stripe returned the fee too: Dr `gateway_clearing` / Cr `dispute_fee_expense`.
   - lost, parcel money still in escrow (SP-D9): the same lines as a full refund of the parcel (`refundJournal` shape incl. commission reversal, coupons and points as for "failed delivery"), with `chargeback_hold` credited instead of `gateway_clearing`.
   - lost, already released: Dr `seller_receivable:{seller}` (what the seller got for this parcel) and the platform's own parts as in the refund shape / Cr `chargeback_hold`. Recovery from the next payout is the payouts phase.
+  - inquiry (`warning_needs_response`, `warning_under_review`; RV-18, 2026-12-29): a row but no journal, Stripe has taken nothing; the parcel's money and downloads wait. `warning_closed`: `closed_at` set, outcome stays null, both are free again. If it becomes a dispute the same row opens again and the `opened` journal is booked then.
   - A partial dispute amount (≠ captured amount) is not auto-posted: reconciliation issue for admin.
 - SP-T25 While a chargeback is open the escrow-release sweeper skips that parcel (money stays in escrow; SP-D8).
 - SP-T26 Admin: parcel/order page banner "Chargeback: <reason>, $X, respond in Stripe by <date>" with the outcome when closed; admin bell event `payment.chargeback_opened` (Admin + Super Admin); no buyer or seller notification in this phase.

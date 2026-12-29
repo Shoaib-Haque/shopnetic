@@ -365,6 +365,11 @@ function Amount({ label, value, strong }: { label: string; value: string; strong
   );
 }
 
+/** The bank only asks; Stripe has taken nothing (plan/44). */
+function isBankInquiry(p: AdminOrderParcel): boolean {
+  return p.chargeback?.status.startsWith('warning_') ?? false;
+}
+
 function ParcelCard({
   orderId,
   parcel: p,
@@ -438,7 +443,7 @@ function ParcelCard({
           }
         >
           {p.chargeback.closedAt ? (
-            t('chargeback.closed', {
+            t(p.chargeback.outcome === null ? 'chargeback.inquiryClosed' : 'chargeback.closed', {
               reason: chargebackReasonText(p.chargeback.reason),
               amount: money(p.chargeback.amountMinor),
               outcome:
@@ -448,14 +453,14 @@ function ParcelCard({
             })
           ) : p.chargeback.evidenceDueBy ? (
             <span>
-              {t('chargeback.openWithDue', {
+              {t(isBankInquiry(p) ? 'chargeback.inquiryWithDue' : 'chargeback.openWithDue', {
                 reason: chargebackReasonText(p.chargeback.reason),
                 amount: money(p.chargeback.amountMinor),
                 date: new Date(p.chargeback.evidenceDueBy).toLocaleDateString(locale),
               })}
             </span>
           ) : (
-            t('chargeback.openNoDue', {
+            t(isBankInquiry(p) ? 'chargeback.inquiryNoDue' : 'chargeback.openNoDue', {
               reason: chargebackReasonText(p.chargeback.reason),
               amount: money(p.chargeback.amountMinor),
             })
