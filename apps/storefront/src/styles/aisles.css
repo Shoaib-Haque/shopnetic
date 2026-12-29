@@ -332,6 +332,29 @@ html[data-redesign='aisles'].dark .aisle-btn:hover {
   flex-wrap: wrap;
 }
 
+/* Thin line while the next page loads (SR-D21 M5) */
+.aisle-line {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: 3px;
+  background: var(--link);
+  transform-origin: left;
+  pointer-events: none;
+  animation: aisle-line 10s cubic-bezier(0.1, 0.7, 0.2, 1) both;
+}
+[dir='rtl'] .aisle-line {
+  transform-origin: right;
+}
+@keyframes aisle-line {
+  from {
+    transform: scaleX(0.04);
+  }
+  to {
+    transform: scaleX(0.92);
+  }
+}
+
 /* Sticky top bar + department aisle strip */
 .aisle-top {
   position: sticky;
@@ -424,6 +447,27 @@ html[data-redesign='aisles'].dark .aisle-btn:hover {
 }
 html[data-aisle-nav='hidden'] .aisle-nav {
   transform: translateY(-101%);
+}
+/* Lower on the way down (SR-D21 M6). The nav takes what the top row gives, so the page stays still. */
+@media (min-width: 901px) {
+  .aisle-top-inner {
+    transition: padding 0.3s var(--aisle-ease);
+  }
+  .aisle-nav {
+    transition:
+      transform 0.3s var(--aisle-ease),
+      margin 0.3s var(--aisle-ease);
+  }
+  html[data-redesign='aisles'][data-aisle-nav='hidden'] {
+    --aisle-top-h: 56px;
+  }
+  html[data-aisle-nav='hidden'] .aisle-top-inner {
+    padding-block: 4px;
+  }
+  html[data-aisle-nav='hidden'] .aisle-nav {
+    margin-top: 12px;
+    transform: translateY(calc(-101% - 12px));
+  }
 }
 html[data-aisle-nav='hidden'] .aisle-top-inner {
   box-shadow: 0 1px 0 var(--line);

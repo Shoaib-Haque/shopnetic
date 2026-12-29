@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { notFound } from 'next/navigation';
 import { Inter } from 'next/font/google';
 import localFont from 'next/font/local';
@@ -6,6 +6,7 @@ import { NextIntlClientProvider, hasLocale } from 'next-intl';
 import { getMessages, setRequestLocale } from 'next-intl/server';
 import { routing } from '@/i18n/routing';
 import { pickClientMessages } from '@/i18n/client-messages';
+import { AislePageLine } from '@/features/redesign/components/aisle-page-line';
 import { isAislesEnabled } from '@/features/redesign/switch';
 import { Toaster } from '@shopnetic/ui';
 
@@ -72,6 +73,11 @@ export default async function LocaleLayout({
       <body className="min-h-screen bg-canvas text-foreground antialiased font-sans">
         <NextIntlClientProvider messages={clientMessages}>
           <Toaster topOffset={80} />
+          {aisles ? (
+            <Suspense>
+              <AislePageLine />
+            </Suspense>
+          ) : null}
           {children}
         </NextIntlClientProvider>
       </body>
