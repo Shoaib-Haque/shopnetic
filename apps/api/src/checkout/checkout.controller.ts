@@ -97,9 +97,10 @@ export class CheckoutController {
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Body() body: unknown,
   ): Promise<{ data: OrderDetailView; meta: { requestId: string } }> {
-    if (!idempotencyKey || idempotencyKey.trim().length === 0) {
+    const key = idempotencyKey?.trim() ?? '';
+    if (key.length === 0 || key.length > 128) {
       throw new AppError('VALIDATION_ERROR', 400, {
-        detail: 'Idempotency-Key header is required to place an order',
+        detail: 'Idempotency-Key header is required and must be at most 128 characters',
       });
     }
 
@@ -110,13 +111,7 @@ export class CheckoutController {
       ...(typeof correlationId === 'string' ? { correlationId } : {}),
     };
 
-    const result = await this.checkoutService.placeOrder(
-      actor.accountId,
-      id,
-      idempotencyKey.trim(),
-      input,
-      meta,
-    );
+    const result = await this.checkoutService.placeOrder(actor.accountId, id, key, input, meta);
     res.status(result.isReplay ? 200 : 201);
     return ok(req, result.order);
   }
