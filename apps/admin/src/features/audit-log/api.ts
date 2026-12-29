@@ -9,7 +9,32 @@ export interface AuditEventsPage {
   names?: Record<string, string> | undefined;
 }
 
-export type AuditDomain = 'catalog' | 'identity' | 'seller' | 'orders';
+/** The first part of an action name; the API accepts the same list (`audit.controller.ts`). */
+export const AUDIT_DOMAINS = [
+  'catalog',
+  'identity',
+  'seller',
+  'orders',
+  'buyer',
+  'campaign',
+  'coupons',
+  'dispute',
+  'fraud',
+  'inventory',
+  'media',
+  'messaging',
+  'notification_template',
+  'payment',
+  'points',
+  'reco',
+  'report',
+  'returns',
+  'review',
+  'shipping',
+  'slot_item',
+  'wallet',
+] as const;
+export type AuditDomain = (typeof AUDIT_DOMAINS)[number];
 
 export interface AuditEventsFilters {
   q?: string | undefined;

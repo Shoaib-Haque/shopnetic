@@ -7,7 +7,10 @@ import { triggerIntersection } from '@/test/intersection-observer';
 import { listAuditEvents } from '../api';
 import { AuditLog, humanizeField } from './audit-log';
 
-vi.mock('../api', () => ({ listAuditEvents: vi.fn() }));
+vi.mock('../api', async (original) => ({
+  ...(await original<typeof import('../api')>()),
+  listAuditEvents: vi.fn(),
+}));
 
 const PATHNAME = '/en/x7f2k9t3m1qp/audit-log';
 // per-test control over what `useSearchParams()` returns on mount —
@@ -86,6 +89,24 @@ afterEach(() => {
 });
 
 describe('AuditLog', () => {
+  it('a buyer row opens the buyer page, and the filters know buyers and templates (RV-36)', async () => {
+    mockSearchParams = new URLSearchParams('domain=buyer&targetType=notification_template');
+    mockedListAuditEvents.mockResolvedValue({
+      events: [event({ action: 'buyer.suspended', targetType: 'buyer', targetId: 'b-1' })],
+      nextCursor: undefined,
+      names: { 'b-1': 'ann@example.test' },
+    });
+    renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
+    const links = await screen.findAllByRole('link', { name: 'buyer: ann@example.test' });
+    expect(links[0]?.getAttribute('href')).toBe('/en/x7f2k9t3m1qp/buyers/b-1');
+    expect(mockedListAuditEvents).toHaveBeenCalledWith(
+      expect.objectContaining({ domain: 'buyer', targetType: 'notification_template' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    expect(await screen.findByText('Buyers')).toBeTruthy();
+    expect(screen.getByText('notification_template')).toBeTruthy();
+  });
+
   it('load error → shows the error state, retry re-fetches', async () => {
     mockedListAuditEvents
       .mockRejectedValueOnce(new Error('offline'))
@@ -734,7 +755,7 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     for (const text of texts) expect(text.closest('a')).toBeNull();
   });
 
-  it('a targetType with no admin page yet (e.g. session_family) stays plain text and renders plain ID without false deleted suffix', async () => {
+  it('a session family has no page: plain text, with the owner when the API sent the name', async () => {
     mockedListAuditEvents.mockResolvedValueOnce({
       events: [
         event({
@@ -744,17 +765,15 @@ describe('AuditLog — Target column deep-links to the live record', () => {
         }),
       ],
       nextCursor: undefined,
+      names: { 'sf-1': 'Session [ann@example.test]' },
     });
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
-    const texts = await screen.findAllByText('session_family: sf-1');
+    const texts = await screen.findAllByText('session_family: Session [ann@example.test]');
     for (const text of texts) expect(text.closest('a')).toBeNull();
-    expect(
-      screen.queryByText(/session_family: sf-1 \(deleted \/ not found\)/),
-    ).not.toBeInTheDocument();
   });
 
-  it('renders session and email targets plain without false "(deleted / not found)" suffix', async () => {
+  it('a session that is gone says so; an email target stays plain without a "(deleted / not found)" suffix', async () => {
     mockedListAuditEvents.mockResolvedValueOnce({
       events: [
         event({
@@ -774,11 +793,10 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     });
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
-    expect(await screen.findAllByText('session: 01a1ed3f-session-id')).toHaveLength(2);
-    expect(screen.getAllByText('email: admin@shopnetic.com')).toHaveLength(2);
     expect(
-      screen.queryByText(/01a1ed3f-session-id \(deleted \/ not found\)/),
-    ).not.toBeInTheDocument();
+      await screen.findAllByText('session: 01a1ed3f-session-id (deleted / not found)'),
+    ).toHaveLength(2);
+    expect(screen.getAllByText('email: admin@shopnetic.com')).toHaveLength(2);
     expect(
       screen.queryByText(/admin@shopnetic.com \(deleted \/ not found\)/),
     ).not.toBeInTheDocument();
@@ -1002,12 +1020,13 @@ describe('AuditLog — Target column deep-links to the live record', () => {
         }),
       ],
       nextCursor: undefined,
+      names: { 'zone-1': 'West coast' },
     });
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
     for (const text of [
       ...(await screen.findAllByText('platform_shipping: 1')),
-      ...screen.getAllByText('shipping_zone: zone-1'),
+      ...screen.getAllByText('shipping_zone: West coast'),
     ]) {
       expect(text.closest('a')).toHaveAttribute('href', '/en/x7f2k9t3m1qp/settings/shipping');
     }

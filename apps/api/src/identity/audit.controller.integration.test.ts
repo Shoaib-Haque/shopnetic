@@ -5,7 +5,7 @@ import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import type { ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
 import { Permission, type Actor } from '@shopnetic/auth';
-import { RESOLVABLE_AUDIT_TARGET_TYPES } from '@shopnetic/contracts';
+import { anonymizedEmail, RESOLVABLE_AUDIT_TARGET_TYPES } from '@shopnetic/contracts';
 import type { ApiEnv } from '../config/env.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -14,7 +14,12 @@ import { JwksService } from '../crypto/jwks.service.js';
 import { AccessTokenService, STAFF_AUDIENCE } from './access-token.service.js';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { StaffAuthGuard } from '../auth/staff-auth.guard.js';
-import { AuditController, RESOLVED_AUDIT_TARGET_HANDLERS } from './audit.controller.js';
+import { GUARDED_AUDIT_TARGET_TYPES } from './audit-target-names.js';
+import {
+  AuditController,
+  RESOLVED_AUDIT_TARGET_HANDLERS,
+  type RawAuditEvent,
+} from './audit.controller.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
 
@@ -797,6 +802,99 @@ describe.skipIf(!hasDb)('AuditController (integration)', () => {
       expect(Object.keys(RESOLVED_AUDIT_TARGET_HANDLERS).sort()).toEqual(
         [...RESOLVABLE_AUDIT_TARGET_TYPES].sort(),
       );
+      const guarded = Object.entries(RESOLVED_AUDIT_TARGET_HANDLERS)
+        .filter(([, how]) => how === 'guarded')
+        .map(([type]) => type);
+      expect([...GUARDED_AUDIT_TARGET_TYPES].sort()).toEqual(guarded.sort());
+    });
+
+    it('names targets outside the catalog by what the reader may see (RV-36)', async () => {
+      const raw = (target_type: string, target_id: string): RawAuditEvent => ({
+        id: randomUUID(),
+        actor_account_id: null,
+        actor_email: null,
+        action: 'itest.names',
+        target_type,
+        target_id,
+        before: null,
+        after: null,
+        reason: null,
+        ip: null,
+        correlation_id: null,
+        created_at: new Date(),
+      });
+      const erasedId = randomUUID();
+      const buyerEmail = `itest-names-${stamp}@shopnetic.test`;
+      const buyer = await prisma.account.create({
+        data: { email: buyerEmail, plane: 'marketplace', status: 'active' },
+      });
+      await prisma.account.create({
+        data: {
+          id: erasedId,
+          email: anonymizedEmail(erasedId),
+          plane: 'marketplace',
+          status: 'anonymized',
+        },
+      });
+      const place = { fullName: 'Ann', line1: '1 Road', city: 'Austin', state: 'TX' };
+      const address = await prisma.address.create({
+        data: { ...place, postalCode: '73301', accountId: buyer.id },
+      });
+      const makeOrder = (n: number) =>
+        prisma.order.create({
+          data: {
+            orderNumber: `SN-N${n}-${stamp}`,
+            accountId: buyer.id,
+            checkoutSessionId: randomUUID(),
+            idempotencyKey: randomUUID(),
+            itemsSubtotalMinor: 1n,
+            shippingTotalMinor: 0n,
+            taxTotalMinor: 0n,
+            grandTotalMinor: 1n,
+            shippingAddress: {},
+          },
+        });
+      const orders = [await makeOrder(1), await makeOrder(2)];
+      const template = await prisma.notificationTemplate.findFirst();
+      const gone = randomUUID();
+      const rows = [
+        raw('buyer', buyer.id),
+        raw('buyer', erasedId),
+        raw('address', address.id),
+        raw('address', gone),
+        ...orders.map((o) => raw('order', o.id)),
+        ...(template ? [raw('notification_template', template.id)] : []),
+      ];
+      try {
+        const full = actorWith(actorId, [
+          Permission.AUDITLOG_READ,
+          Permission.BUYER_READ,
+          Permission.ORDER_MANAGE,
+          Permission.CMS_MANAGE,
+        ]);
+        const names = await controller.resolveEntityNames(rows, full);
+        expect(names[buyer.id]).toBe(buyerEmail);
+        expect(names[erasedId]).toBe('Deleted buyer');
+        expect(names[address.id]).toBe(`Address [${buyerEmail}]`);
+        expect(names[gone]).toBeUndefined();
+        expect(orders.map((o) => names[o.id])).toEqual(orders.map((o) => o.orderNumber));
+        if (template) expect(names[template.id]).toContain(template.eventKey);
+
+        const little = await controller.resolveEntityNames(rows, serviceAdmin);
+        expect(orders.map((o) => little[o.id])).toEqual(['Order (no access)', 'Order (no access)']);
+        expect(little[address.id]).toBe('Address (no access)');
+        if (template) expect(little[template.id]).toBe('Message template (no access)');
+      } finally {
+        await prisma.order.deleteMany({ where: { accountId: buyer.id } });
+        await prisma.account.deleteMany({ where: { id: { in: [buyer.id, erasedId] } } });
+      }
+    });
+
+    it('filters by every part of the shop, not only the first four', async () => {
+      await audit.record({ actorAccountId: actorId, action: 'buyer.itest_probe' });
+      const res = await controller.list(req, superAdmin, undefined, '5', undefined, 'buyer');
+      expect(res.data.length).toBeGreaterThan(0);
+      expect(res.data.every((e) => e.action.startsWith('buyer.'))).toBe(true);
     });
   });
 });

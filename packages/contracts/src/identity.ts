@@ -49,27 +49,54 @@ export type AuditEventsMeta = z.infer<typeof auditEventsMetaSchema>;
  * Target types whose entities the audit log resolver actively covers and resolves in `meta.names`.
  * When an event's `targetType` is in this list but its `targetId` is absent from `meta.names`,
  * it indicates the entity was deleted or not found, warranting the "(deleted / not found)" suffix.
- * Target types not in this list (e.g. `session`, `session_family`, `email`) cannot be resolved from
- * catalog/identity tables and must render their targetId plain.
+ * Target types not in this list (e.g. `email`, `platform_shipping`) carry a readable id already or
+ * have nothing to look up, and render their targetId plain.
  */
 export const RESOLVABLE_AUDIT_TARGET_TYPES = [
   'account',
+  'address',
+  'bogo_deal',
   'brand',
+  'buyer',
   'category',
   'category_option',
+  'coupon',
+  'dispute_case',
   'import_job',
   'kyc_document',
+  'label',
   'media_asset',
+  'messaging_thread',
+  'misinformation_report',
+  'notification_template',
   'offer',
   'option_type',
   'option_value',
+  'order',
+  'parcel',
+  'platform_campaign',
   'product',
+  'product_answer',
   'product_option',
+  'product_question',
+  'product_review',
   'product_shadow_draft',
+  'return_request',
   'seller',
+  'seller_appeal',
+  'seller_health_case',
+  'session',
+  'session_family',
+  'shipping_label',
+  'shipping_zone',
+  'size_chart',
+  'slot_item',
+  'spend_tier',
   'stock',
+  'sub_order',
   'value_set',
   'variant',
+  'volume_price',
   'warehouse',
 ] as const;
 

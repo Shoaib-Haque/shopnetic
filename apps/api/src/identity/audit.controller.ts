@@ -19,11 +19,35 @@ import { isRecord } from '../common/is-record.js';
 import { StaffAuthGuard } from '../auth/staff-auth.guard.js';
 import { PermissionGuard } from '../auth/permission.guard.js';
 import { RequirePermission } from '../auth/require-permission.decorator.js';
+import { accountName, resolveGuardedAuditNames } from './audit-target-names.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
-const DOMAINS = ['catalog', 'identity', 'seller', 'orders'] as const;
+const DOMAINS = [
+  'catalog',
+  'identity',
+  'seller',
+  'orders',
+  'buyer',
+  'campaign',
+  'coupons',
+  'dispute',
+  'fraud',
+  'inventory',
+  'media',
+  'messaging',
+  'notification_template',
+  'payment',
+  'points',
+  'reco',
+  'report',
+  'returns',
+  'review',
+  'shipping',
+  'slot_item',
+  'wallet',
+] as const;
 type Domain = (typeof DOMAINS)[number];
 
 /** Every `staff:manage`-gated action (`staff.controller.ts`'s invite/role/
@@ -64,6 +88,33 @@ export const RESOLVED_AUDIT_TARGET_HANDLERS: Record<ResolvableAuditTargetType, s
   value_set: 'prisma.valueSet',
   variant: 'prisma.variant',
   warehouse: 'prisma.warehouse',
+  buyer: 'prisma.account',
+  address: 'guarded',
+  bogo_deal: 'guarded',
+  coupon: 'guarded',
+  dispute_case: 'guarded',
+  label: 'guarded',
+  messaging_thread: 'guarded',
+  misinformation_report: 'guarded',
+  notification_template: 'guarded',
+  order: 'guarded',
+  parcel: 'guarded',
+  platform_campaign: 'guarded',
+  product_answer: 'guarded',
+  product_question: 'guarded',
+  product_review: 'guarded',
+  return_request: 'guarded',
+  seller_appeal: 'guarded',
+  seller_health_case: 'guarded',
+  session: 'guarded',
+  session_family: 'guarded',
+  shipping_label: 'guarded',
+  shipping_zone: 'guarded',
+  size_chart: 'guarded',
+  slot_item: 'guarded',
+  spend_tier: 'guarded',
+  sub_order: 'guarded',
+  volume_price: 'guarded',
 };
 
 /** @internal exported for tests */
@@ -219,7 +270,7 @@ export class AuditController {
 
     const { page, nextCursor: keysetCursor } = paginate(rows, limit);
     const nextCursor = isSearch ? rankedNextCursor(rows.length, limit, offset) : keysetCursor;
-    const names = await this.resolveEntityNames(page);
+    const names = await this.resolveEntityNames(page, actor);
     return ok(req, page.map(toAuditView), {
       count: page.length,
       ...(nextCursor ? { nextCursor } : {}),
@@ -228,7 +279,7 @@ export class AuditController {
   }
 
   /** @internal exported for tests */
-  async resolveEntityNames(rows: RawAuditEvent[]): Promise<Record<string, string>> {
+  async resolveEntityNames(rows: RawAuditEvent[], actor?: Actor): Promise<Record<string, string>> {
     const idSet = new Set<string>();
     for (const row of rows) {
       if (row.target_id) {
@@ -360,7 +411,7 @@ export class AuditController {
 
     const names: Record<string, string> = {};
     for (const a of accounts) {
-      names[a.id] = a.email;
+      names[a.id] = accountName(a.email);
     }
     for (const b of brands) {
       names[b.id] = b.mergedInto ? `${b.name} (merged into ${b.mergedInto.name})` : b.name;
@@ -477,6 +528,7 @@ export class AuditController {
       const variantName = off ? names[off.variantId] : undefined;
       names[st.id] = variantName ? `${variantName} @ ${whName}` : `@ ${whName}`;
     }
+    Object.assign(names, await resolveGuardedAuditNames(this.prisma, rows, actor));
     for (const row of rows) {
       if (row.target_id && row.target_id.includes(':')) {
         const [part1, part2] = row.target_id.split(':');

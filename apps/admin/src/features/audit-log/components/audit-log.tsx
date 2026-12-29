@@ -43,7 +43,7 @@ import {
 import { useScrollLoad } from '@/components/crud/use-scroll-load';
 import { useDebouncedSearch } from '@/hooks/use-debounced-search';
 import { useUrlParamsSync } from '@/hooks/use-url-params-sync';
-import { listAuditEvents, type AuditDomain } from '../api';
+import { AUDIT_DOMAINS, listAuditEvents, type AuditDomain } from '../api';
 import { diffRecords } from '../diff';
 
 function formatTime(iso: string): string {
@@ -65,10 +65,10 @@ function openDatePicker(e: MouseEvent<HTMLInputElement>): void {
   if (typeof el.showPicker === 'function') el.showPicker();
 }
 
-const DOMAINS: Array<AuditDomain | 'all'> = ['all', 'catalog', 'identity', 'seller', 'orders'];
+const DOMAINS: ReadonlyArray<AuditDomain | 'all'> = ['all', ...AUDIT_DOMAINS];
 
 function parseDomain(v: string | null): AuditDomain | 'all' {
-  return v === 'catalog' || v === 'identity' || v === 'seller' || v === 'orders' ? v : 'all';
+  return AUDIT_DOMAINS.find((d) => d === v) ?? 'all';
 }
 
 // Every `targetType` any `audit.record()` call site writes today (raw,
@@ -76,26 +76,60 @@ function parseDomain(v: string | null): AuditDomain | 'all' {
 // these strings as-is rather than humanized copy).
 const TARGET_TYPES = [
   'account',
+  'address',
+  'bogo_deal',
+  'brand',
+  'buyer',
+  'carrier_bill',
+  'cash_handin',
+  'category',
+  'category_option',
+  'coupon',
+  'digital_access',
+  'dispute_case',
   'email',
+  'fraud_setting',
+  'import_job',
+  'kyc_document',
+  'label',
+  'media_asset',
+  'message',
+  'messaging_thread',
+  'misinformation_report',
+  'notification_template',
+  'offer',
+  'option_type',
+  'option_value',
+  'order',
+  'parcel',
+  'platform_campaign',
+  'platform_shipping',
+  'product',
+  'product_answer',
+  'product_option',
+  'product_question',
+  'product_review',
+  'product_shadow_draft',
+  'reco_rail',
+  'return_request',
+  'saved_card',
+  'seller',
+  'seller_appeal',
+  'seller_health_case',
   'session',
   'session_family',
-  'category',
-  'brand',
-  'option_type',
-  'category_option',
-  'product',
-  'product_shadow_draft',
-  'product_option',
-  'variant',
-  'value_set',
-  'size_chart',
-  'media_asset',
-  'seller',
-  'platform_shipping',
+  'shipping_label',
   'shipping_zone',
-  'platform_campaign',
-  'reco_rail',
-  'fraud_setting',
+  'size_chart',
+  'slot_item',
+  'spend_tier',
+  'stock',
+  'sub_order',
+  'value_set',
+  'variant',
+  'volume_price',
+  'wallet_cashout',
+  'warehouse',
 ];
 
 // Only these target types have any admin page to land on today (per
@@ -136,6 +170,9 @@ function targetHref(event: AuditEvent, locale: string, basePath: string): string
   }
   if (event.targetType === 'account' && event.action.startsWith('identity.staff_')) {
     return `/${locale}/${basePath}/staff?highlight=${encodeURIComponent(event.targetId)}`;
+  }
+  if (event.targetType === 'buyer') {
+    return `/${locale}/${basePath}/buyers/${encodeURIComponent(event.targetId)}`;
   }
   if (event.targetType === 'seller') {
     return `/${locale}/${basePath}/sellers?target=${encodeURIComponent(event.targetId)}`;
