@@ -54,6 +54,18 @@ Fixes started 2026-12-29. "Tests" = proven by automated tests; "review" = also c
 | RV-45  | 2026-12-29 | Ten wrong tries for one email close its sign-in for 15 minutes, from any address (owner, 2026-12-29). Buyer/seller and staff count apart, wrong app codes count too, an unknown email closes the same way, the right password starts the count again; a staff password reset opens it at once | Tests |
 | RV-152 | 2026-12-29 | All sign-in and password forms post, so nothing lands in the page address without scripts                          | Code  |
 | RV-12  | 2026-12-29 | Cause: React ends every page render by aborting a signal with an Error; the Error's unread stack kept that request and, through Node's timer list, the requests next to it, so nothing was freed (known upstream: react/react#37289, nodejs/node#66129). The storefront now reads the stack at the abort (`apps/storefront/src/lib/release-abort-reason.ts`). To be removed when React or Node has the fix. The long mixed load of the finding must be run again | Small load on a production build, 20 visitors at once, memory after a forced cleanup: before 64 → 208 MB in 880 requests, after 64 → 65 MB in 2,393 |
+| RV-4   | 2026-12-29 | Buyers and sellers can reset a forgotten password and change it (`03` section 5). Links work once, for one hour, only on the plane of the account. A reset ends every sign-in, a change every other one; both send a notice. `SELLER_APP_URL` must be set in production | Tests, and headless Chrome on main |
+| RV-13  | 2026-12-29 | Each program has its own limit of database connections: API 20, workers 15, search-indexer 6, scripts 5 (`DATABASE_POOL_SIZE` changes it, `25` section 3.6). Two API copies under load are still to be counted | Tests |
+| RV-151 | 2026-12-29 | The outbox relay sends a row again when its job did not finish within 30 minutes, for at most a day (`31` section 4). Needs migration `20270208100000_outbox_queued_at` before the new code. Emails and notices already waiting in their own queues still need a Redis that keeps its data | Tests, and once on a real Redis |
+| RV-20  | 2026-12-29 | Brand rename, brand merge and the CSV import now reach search; the media part was already right in the code | Tests |
+| RV-21  | 2026-12-29 | Writers take a number per variant, so an older product state never overwrites a newer one | Tests |
+| RV-16  | 2026-12-29 | Search asks for no price facet; the same search is answered from memory for 15 s. **Load test with 100k products open** | Tests, 8,201 products only |
+| RV-15  | 2026-12-29 | The full rebuild works in batches of 200, removes leftovers and ends with an error code when it fails. **Run with 100k products open** | Tests, 296 products only |
+| RV-146 | 2026-12-29 | Search jobs are tried 8 times over about 4 minutes, a full rebuild runs every night, and the search container may open 65,536 files (after it is created again). **Longer outage under load open** | Tests, 16 s outage |
+| RV-147 | 2026-12-29 | API side: a search that hangs answers 503 after 3 s, and at once for 5 s after three such failures. **Storefront search page with search paused still to be checked in a browser** | Tests |
+
+Partly fixed: **RV-53**. The API no longer hangs when search is down (see RV-147). Category pages from the database when
+search is down are not built.
 
 Also fixed: the seller login accepted `//host` as return address (found 2026-12-25, not in the tables below). The CSV import set the stock of a known offer to 0 when the file had no stock cell (found 2026-12-29).
 

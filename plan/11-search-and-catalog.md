@@ -196,6 +196,11 @@ merchandised pins.
   extraction candidate.
 - Circuit breaker: if search is down, storefront falls back to a Postgres-backed
   "browse by category" + cached popular lists, with a banner.
+- Built 2026-12-29 (RV-16, 21, 147): search answers are kept 15 seconds per API process, brand names and counts 60
+  seconds. The price facet is not requested, so `facets.priceStats` stays at its default 0/0; no page reads it. Writers
+  take a number per variant in Redis (`search:write-order:*`), so older data never replaces newer data. Each search call
+  has a limit of 3 seconds; after three timeouts in a row the API answers `SEARCH_UNAVAILABLE` at once for 5 seconds.
+  The fallback to Postgres for category pages above is **not built** (RV-53).
 - Index size/shard planning; snapshot backups (even though rebuildable — faster
   recovery).
 - Query logging (sampled) → analytics: top queries, zero-result queries (feed
@@ -212,6 +217,7 @@ merchandised pins.
 
 ## Changelog
 
+- 2026-12-29 — Search limits, short memory of answers and write order (RV-15, 16, 20, 21, 146, 147): section 9. The load test with 100k products is open.
 - 2026-12-16 — Curated "Featured" row above the results (`49` CM-T48): up to 4 hand-picked products from `GET /catalog/v1/slots/featured`, for a whole search text or a category, on page 1 with the default sort and no filters. It is a separate request: ranking, counts and the result list do not change.
 - 2026-12-25 — The indexer writes picture URLs with `STORAGE_PUBLIC_BASE_URL` (before it always used `http://localhost:4000/uploads`). It does not start in production without it. After setting it on a server: run one full reindex.
 - 2026-11-30 — Search freshness fix (Claude, from seller manual test C1): the outbox relay matched event names the API never writes, so new or changed offers, stock and products never reached the index (only a full reindex did). Relay now maps the real names, every job is an upsert, `SearchIndexJob.offerId` added for stock events. **Review: run one full reindex** (`pnpm --filter @shopnetic/search-indexer reindex`) to catch up on changes missed so far.

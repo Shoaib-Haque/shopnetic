@@ -301,6 +301,7 @@ When modifying or writing code, **strictly adhere** to the locked rules in `plan
   - Email verification with single-use tokens (via Mailpit).
   - Login with JWT access token + rotating `sn_rt` HTTP-only refresh cookie (with token family reuse detection).
   - Logout, session retrieval, unverified login guidance.
+  - Forgot, reset and change password for buyers and sellers (built 2026-12-29, review check open).
 - [x] **Staff Auth & Security (Admin BFF + API):**
   - Invite-only staff flow (`staff:manage`).
   - Login with email/password + mandatory TOTP MFA.

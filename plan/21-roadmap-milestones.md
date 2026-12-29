@@ -171,6 +171,9 @@ next one starts. A new idea goes to the after-launch list unless it blocks the l
 
 ### Open findings per step
 
+**Progress.** 2026-12-29: step 1 is fixed in main (RV-4, 12, 13, 15, 16, 151). The load tests of RV-12, 13, 15 and 16 and the
+checks on review are open. From step 3, search is fixed except the category pages of RV-53. The other groups of step 3 are in work.
+
 | Step | Group | Findings |
 | --- | --- | --- |
 | 1 | HIGH | RV-4, 12, 13, 15, 16 (and RV-151, MED) |

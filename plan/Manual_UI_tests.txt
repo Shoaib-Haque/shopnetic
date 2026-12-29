@@ -1482,3 +1482,25 @@ Partly checked, the rest needs more data on review: T631 (real DevTools offline)
            Expect: a desktop notice about the new order within some seconds, also with the portal tab in the background.
         3. Click the notice. Expect: that order opens in the seller portal.
         4. "Disable push alerts" on the same page. Expect: the next order brings no desktop notice.
+
+========== 32. Forgot, reset and change password (written 2026-12-29, RV-4, plan/03 section 5) ==========
+Do each once in the seller portal and once in the storefront. All passed in headless Chrome on main.
+[ ] T662. Forgot password. [03 3b.1]
+        1. Sign-in page -> "Forgot password?" -> send the address of a test account. Expect: a text that a link was sent if the account exists.
+        2. Send an address that has no account. Expect: exactly the same text, and no email.
+        3. Send the test account four times within 15 minutes. Expect: at most 3 emails.
+[ ] T663. Set a new password with the link. [03 3b.2]
+        1. Sign in with the test account in a second browser. Then open the link from the email in the first one.
+        2. Type a short password, then two different ones. Expect: an error at the field.
+        3. Save a good one. Expect: "Your password was changed", and a notice email.
+        4. Expect: the second browser is signed out, the old password is refused, the new one works.
+[ ] T664. Links that must not work. [03 3b.3]
+        1. Open the used link again. Expect: already used, with "Get a new link".
+        2. Remove the last letters of a new link. Expect: a clear message, no form.
+[ ] T665. Change password while signed in. [03 3b.4]
+        1. Seller: account menu -> Password. Buyer: Your account -> Change password.
+        2. Wrong current password. Expect: error at the field, still signed in.
+        3. Right one and a new password. Expect: a message, still signed in here, signed out in a second browser, a notice email.
+[ ] T666. Loading, errors and network. [03 3b.5]
+        1. Slow answer: skeleton while the link is checked, spinner while saving; many clicks send once.
+        2. Offline: a message about the connection, and the form keeps what you typed.

@@ -259,6 +259,9 @@ refund, admin bulk action) carries an idempotency key; the handler records
 
 - PgBouncer (transaction pooling) in front of Postgres; per-service pool caps so
   one service can't exhaust connections.
+- Built 2026-12-29 (RV-13): limits per program in `packages/db/src/pool.ts`: API 20, workers 15, search-indexer 6, scripts
+  5. One of each is 46 connections, two API and two workers copies are 81 of Postgres' 100. More copies need a lower
+  `DATABASE_POOL_SIZE` or PgBouncer. A `connection_limit` in `DATABASE_URL` wins.
 - Long-running reports/exports run against a **read replica**, never the primary,
   never inside a transaction with app writes.
 - No transaction spans a user "think time" (don't open a txn on form load and
@@ -266,6 +269,7 @@ refund, admin bulk action) carries an idempotency key; the handler records
 
 ## Changelog
 
+- 2026-12-29 — Section 3.6: connection limits per program (RV-13).
 - 2026-11-25 — Ledger rows are append-only by trigger (OL-2a). Their tests leave rows behind, and a data-only restore must load the ledger with triggers disabled.
 - 2026-08-31 — Initial draft.
 - 2026-09-01 — Identity & Access persistence slice. Recorded reality vs. plan:

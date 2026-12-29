@@ -98,7 +98,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Buyer registration/login/email-verify, refresh rotation | Shipped | `03` | |
+| Buyer registration/login/email-verify, refresh rotation | Shipped | `03` | Forgot, reset and change password (also sellers) built 2026-12-29, review check open. |
 | Staff invite-only onboarding + mandatory TOTP MFA + recovery codes | Shipped | `03` | |
 | Dual-plane (marketplace vs staff) token separation | Shipped | `03` | |
 | Permission-driven RBAC (`can()`/`assertCan()`, no hard-coded roles) | Shipped | `03` | |
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-29 — `03`: forgot, reset and change password for buyers and sellers built (RV-4), review check open. No row of its own; Done unchanged at 136/245.
 - 2026-12-29 — Q36 (incomplete products) and Q41 (dropshipping) Open decision → Decided. Decision rows are not counted; Done unchanged at 136/245.
 - 2026-12-28 — `54` SRL (23 points of the old storefront brought back) built behind the redesign switch, checked on review in Chrome. No status changes; Done unchanged at 136/245.
 - 2026-12-28 — `54` SR-P12 seller tile preview built, review check open. No status changes; Done unchanged at 136/245.

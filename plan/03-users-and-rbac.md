@@ -287,6 +287,19 @@ needs that security visibility even though it can't itself manage staff.
   `staff_session_created` / `staff_login_failed` / `staff_mfa_failed`) are
   recorded too.
 
+### Forgotten and changed passwords of buyers and sellers (RV-4, 2026-12-29)
+
+- Routes under `identity/v1/auth`: `forgot-password` (always 202 with the same answer; the work happens after it),
+  `reset-password/check`, `reset-password`, `change-password`.
+- A link works once, for `PASSWORD_RESET_TTL_HOURS`, only on the plane of the account, and at most 3 are sent per account
+  in 15 minutes. The token stands after `#`, so it reaches no log and no other site.
+- Only accounts that can sign in get a link.
+- A reset ends every sign-in, confirms the email address and opens a sign-in closed by wrong tries. A change keeps the
+  current device. An access token already given out works for up to 15 minutes more, as for staff.
+- Both send the email `account.password_changed`. Audit: `identity.password_reset_requested`, `identity.password_reset`,
+  `identity.password_changed`, `identity.password_change_failed`.
+- Staff links: a refused new password no longer uses up the link.
+
 ## 6. Edge cases to handle
 
 - Seller account suspended mid-checkout → their items drop from carts with a
@@ -358,6 +371,19 @@ Group 5: Network, Loading & Resiliency Tests
 
 ---
 
+#### Group 3b: Forgotten and changed password (RV-4)
+
+Steps for the owner: `Manual_UI_tests.txt` T662 to T666. The same steps apply to the seller portal and the storefront
+(old and new design). All passed in headless Chrome on main; review is open.
+
+| # | Test | Expected |
+| --- | --- | --- |
+| 3b.1 | Ask for a link with a known and an unknown address | Same text; only the known one gets an email, at most 3 in 15 minutes |
+| 3b.2 | Open the link, save a new password | Notice email; the old password and other browsers are signed out |
+| 3b.3 | Used, too old, cut-off or staff link | A clear message and "Get a new link" |
+| 3b.4 | Change the password while signed in, with a wrong current one first | Error at the field, still signed in; then this device stays, others end |
+| 3b.5 | Slow, 500, 429, offline, 390 px, keyboard, dark | Skeleton or spinner, sent once, the form stays filled, own offline message |
+
 #### Group 4: Dual-Plane Access Control & Guard Invariants
 
 | # | Test Scenario | Target Feature / Modal | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
@@ -381,6 +407,7 @@ Group 5: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-12-29 — Forgot, reset and change password for buyers and sellers (RV-4): section 5 and UI tests group 3b. Review check open.
 - 2026-12-25 — `53` SD5: shop members (sub-accounts). A member is a marketplace account with a shop-scoped grant (`SELLER_MEMBER`) that is built from `seller.member` on every request, with the permissions the owner ticked; it is not a system role and has no row in `identity.grant`. Added `seller:catalog:manage`, `seller:finance:read`, `seller:policies:manage` and `seller:team:manage` (owner only) to the Seller role; the migration adds them to existing databases.
 - 2026-12-23 — `52` RC5: added `reco:manage` (`RECO_MANAGE`, Admin and Super Admin) and `reco:read` (`RECO_READ`, Service Admin, Admin, Super Admin) for the admin "Suggestions" page; seeded by `packages/db/prisma/seed.ts`.
 - 2026-12-22 — `51` DG1: added `seller:digital:manage` (Seller; files and keys of the shop's digital offers, only while staff allow the shop) and `digital:manage` (Admin, Super Admin; allow a shop, review digital offers, open checked files). Existing databases get them from `db:seed`; staff and sellers sign in again.

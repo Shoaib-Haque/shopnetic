@@ -108,6 +108,11 @@ change, so the job survives a crash even before the relay has run.
 - **Domain Event Processor (`apps/workers/src/outbox/domain-event-processor.ts`)**: Consumes `QueueName.DOMAIN_EVENTS`. Parses incoming payloads with Zod schemas at the perimeter (`draftApprovedPayloadSchema`, etc.) and implements telemetry and projection sinks for `catalog.draft_approved`, `catalog.draft_rejected`, `catalog.draft_partially_approved`, `catalog.draft_cancelled`, and fallback sinks for all other domain events.
 - **Invariant — Strict No-Mail Policy on Domain Event Consumer**: Review notifications to proposers remain synchronous in `reviewDraft()` (`apps/api/src/catalog/services/shadow-draft.service.ts`). `domain-event-processor` has ZERO `MailService` or nodemailer dependencies to prevent double-emailing.
 - **Identity Outbox Wire-up**: Created `apps/api/src/identity/identity-outbox.ts` (`writeIdentityOutbox`) and wired `identity.account_registered` atomically within `identity.service.ts#register`.
+- **Lost jobs are sent again (RV-151, 2026-12-29)**: the relay sets `queued_at` for the event job, and `search_queued_at`
+  for the search job (catalog, inventory and seller rows). Each job clears its own column when it is done. Every 5 minutes
+  the relay sends rows older than 30 minutes again with the same job id, for at most 24 hours; then it logs an error with
+  the row ids. Events that send a plain email are cleared before the first email, so no email goes out twice. The later
+  queues (`mail`, `notification-dispatch`) rely on a Redis that keeps its data (`LAUNCH-READINESS.md` LR-20).
 
 ## 5. Job catalog
 
@@ -168,6 +173,7 @@ loop inside a cron job's own code — that's reinventing the queue, worse.
 - **`reco-hourly` (plan/52 RC-T17, RC1)**: `10 * * * *` UTC, `concurrency: 1` (`apps/workers/src/reco/reco-lists.ts`). Rewrites the best-seller lists in `reco.product_list`: `trending_7d`, `popular_now` and `best_category_30d` from `report.daily_product` (units minus refunded units), `top_state_30d` from paid parts by order address state. Each list in its own transaction. Bumps `reco:cache:v` in Redis after writing (the API's rail cache, plan/52 RC-T64).
 - **`reco-nightly` (plan/52 RC-T18, RC-T24, RC1)**: `30 3 * * *` UTC, `concurrency: 1` (`apps/workers/src/reco/reco-pairs.ts`). Rewrites `bought_together`, `also_bought`, `also_viewed`, `term_product` and `similar_product`, each kind in its own transaction (a failed kind keeps its old rows), then bumps `reco:cache:v`. Manual CLI: `pnpm --filter @shopnetic/workers reco:run -- --job=hourly|nightly`. Both jobs (and the CLI) store a `reco.job_run` row with rows per kind and raise a `reco_job_empty` reconciliation issue when a kind writes 0 after 100+ a day before (plan/52 RC-T82, RC-T85, RC5).
 - **`sale-window-sweeper` (Phase 9, `plan/11`)**: periodic sweep detecting expired and active sale windows, triggering buy-box recalculation and search index updates.
+- **`search-reindex-nightly` (RV-146)**: daily at 03:30 UTC, queue `search-index`, action `reindex_all`. Writes all documents again in batches and removes those the database no longer has. New action `reindex_brand` after a brand is renamed or merged.
 
 ## 7. When to reach for this — checklist
 
@@ -208,6 +214,7 @@ SMTP send succeeded end to end, not just "the job was created."
 
 ## Changelog
 
+- 2026-12-29 — Jobs that Redis lost are sent again (RV-151, section 4) and the nightly full search rebuild (RV-146, section 6).
 - 2026-12-29 — `55` FR3, no new queue: `stripe-events` handles `radar.early_fraud_warning.created` (the live webhook endpoint must have this event switched on); `order-deadline-sweeper` ends with deleting card tries older than 90 days.
 - 2026-12-28 — `55` FR1, no new queue: `order-deadline-sweeper` first runs `sweepOrderHolds` (reminder after 24 h, cancel after 48 h). Late marking, ship-by and card hold reminders, `digital-charge` and the seller health job skip orders that wait for the payment check.
 - 2026-12-18 — `50` SH5a: new queue/worker `carrier-tracking`, daily tracking check (500 limit, 48h/20h) and 3-day no-scan reminder inside `carrier-label-daily`.

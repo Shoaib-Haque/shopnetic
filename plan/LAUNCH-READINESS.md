@@ -179,12 +179,12 @@ Status values: **Open**, **In progress**, **Done** (proof linked), **Waived** (r
 | LR-12 | k6 load, spike and soak at `20` targets | 3.3 | | Open | |
 | LR-13 | Storefront speed (LCP, INP, CLS) on a mid-range phone | 3.3 | | Open | |
 | LR-14 | ZAP baseline clean, outside pen test done | 3.4 | | Open | |
-| LR-15 | Dev switches and seed data absent in production build; no private upload served without a signed link (LV-09) | 3.4 | | Open | |
+| LR-15 | Dev switches and seed data absent in production build; `SELLER_APP_URL` set (else links in seller emails lead to localhost); no private upload served without a signed link (LV-09) | 3.4 | | Open | |
 | LR-16 | CSP and headers on storefront, seller, admin | 3.4 | | Open | |
 | LR-17 | App database role without ledger change rights | 3.4 | | Open | |
 | LR-18 | Backup restore drill timed | 3.5 | | Open | |
 | LR-19 | Release and migration rollback rehearsed | 3.5 | | Open | |
-| LR-20 | Jobs run once with two workers; Redis persistence on | 3.5 | | Open | |
+| LR-20 | Jobs run once with two workers; Redis with `appendonly yes`, `appendfsync everysec`, `maxmemory-policy noeviction` and a disk volume; Meilisearch may open 65,536 files; `prisma migrate deploy` always before the new code | 3.5 | | Open | |
 | LR-21 | Outage behaviour of Stripe, carrier, email, search, ClamAV | 3.5 | | Open | |
 | LR-22 | Browsers and real phones, incl. 3-D Secure | 3.6 | | Open | |
 | LR-23 | WCAG 2.2 AA (axe) and screen reader pass | 3.6 | | Open | |
@@ -204,3 +204,4 @@ Status values: **Open**, **In progress**, **Done** (proof linked), **Waived** (r
 - 2026-12-24 — Renamed from `54-launch-readiness.md` to `LAUNCH-READINESS.md` (a cross-cutting list like `FEATURE-INDEX.md`, not a numbered feature doc); the generic blueprint file removed.
 - 2026-12-24 — Section 3.4 and LR-15: private uploads served without sign-in in development (sweep LV-09).
 - 2026-12-29 — Out-of-date statements corrected (seller depth, fraud plan `55`, load scripts); LR-1 to LR-3 In progress. No row is Done.
+- 2026-12-29 — LR-15 and LR-20 name the settings found while fixing RV-4, 146 and 151.
