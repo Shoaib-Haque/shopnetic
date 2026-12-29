@@ -94,9 +94,20 @@ export async function sweepDocumentIssues(params: {
   const { prisma, queue, logger } = params;
   const now = params.now ?? new Date();
   const candidates = await findDocumentCandidates(prisma, 200, documentSweepSince(now));
+  let queued = 0;
   let flagged = 0;
 
   for (const c of candidates) {
+    const ref = c.kind === 'invoice' ? c.subOrderId : c.refundId;
+    const dueSince: unknown = c.dueSince;
+    if (!(dueSince instanceof Date) || Number.isNaN(dueSince.getTime())) {
+      logger.warn(
+        { kind: c.kind, ourRef: ref },
+        'document candidate missing valid dueSince; skipping row',
+      );
+      continue;
+    }
+
     const target: DocumentTarget =
       c.kind === 'invoice'
         ? { kind: 'invoice', subOrderId: c.subOrderId }
@@ -118,8 +129,9 @@ export async function sweepDocumentIssues(params: {
       removeOnComplete: true,
       removeOnFail: { age: DOCUMENT_ISSUE_FAILED_KEEP_S },
     });
+    queued += 1;
 
-    if (now.getTime() - c.dueSince.getTime() < DOCUMENT_ISSUE_GRACE_MS || !hasRun) continue;
+    if (now.getTime() - dueSince.getTime() < DOCUMENT_ISSUE_GRACE_MS || !hasRun) continue;
 
     let ourRef: string;
     let expectedMinor: bigint | null = null;
@@ -145,7 +157,7 @@ export async function sweepDocumentIssues(params: {
       ourRef,
       expectedMinor,
       actualMinor: null,
-      note: `${DOCUMENT_NOT_ISSUED}: ${c.kind === 'invoice' ? 'invoice' : 'credit note'} due since ${c.dueSince.toISOString()}, still has no stored PDF`,
+      note: `${DOCUMENT_NOT_ISSUED}: ${c.kind === 'invoice' ? 'invoice' : 'credit note'} due since ${dueSince.toISOString()}, still has no stored PDF`,
       now,
     });
     if (raised) {
@@ -157,10 +169,10 @@ export async function sweepDocumentIssues(params: {
     }
   }
 
-  if (candidates.length > 0) {
-    logger.info({ queued: candidates.length, flagged }, 'document issue sweep');
+  if (queued > 0) {
+    logger.info({ queued, flagged }, 'document issue sweep');
   }
-  return { queued: candidates.length, flagged };
+  return { queued, flagged };
 }
 
 /**
