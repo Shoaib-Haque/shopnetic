@@ -28,6 +28,7 @@ describe('order checks over HTTP (plan/55 FR2)', () => {
     approve: vi.fn(),
     cancel: vi.fn(),
     settings: vi.fn(),
+    salesJumps: vi.fn(),
     setSetting: vi.fn(),
   };
   beforeAll(async () => {
@@ -49,6 +50,7 @@ describe('order checks over HTTP (plan/55 FR2)', () => {
 
   const review: [string, string, unknown?][] = [
     ['GET', `${BASE}/checks`],
+    ['GET', `${BASE}/sales-jumps`],
     ['GET', `${BASE}/checks/${id}`],
     ['POST', `${BASE}/checks/${id}/approve`, {}],
     ['POST', `${BASE}/checks/${id}/cancel`, { note: 'not the card owner' }],

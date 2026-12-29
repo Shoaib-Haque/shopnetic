@@ -57,6 +57,7 @@ export interface NoticeParcel {
   shipBy: Date | null;
   autoAccepted: boolean;
   /** plan/55: the payment check never let this order go on, so its seller was never told of it. */
+  /** Waits since it was placed, so its seller has not heard of it (plan/55 FR-T22, FR-T30). */
   isHeld?: boolean;
   cancelledBy: ActorType | null;
   cancelReason: string | null;
@@ -122,6 +123,8 @@ const orderPayload = z.object({
   orderId: z.string().uuid(),
   /** plan/55 FR-T13: sellers hear of it on `order.hold_released`. */
   onHold: z.boolean().optional(),
+  /** FR-T30: the hold began later, the sellers had their notice. */
+  sellersKnow: z.boolean().optional(),
 });
 
 const ATTEMPT_REASON: Record<DeliveryAttemptReason, string> = {
@@ -182,8 +185,8 @@ export async function orderNotices(
     job.eventType === DomainEvent.ORDER_PLACED ||
     job.eventType === DomainEvent.ORDER_HOLD_RELEASED
   ) {
-    const { orderId, onHold } = orderPayload.parse(job.payload);
-    if (onHold) return out;
+    const { orderId, onHold, sellersKnow } = orderPayload.parse(job.payload);
+    if (onHold || sellersKnow) return out;
     for (const p of await reader.parcelsOfOrder(orderId)) {
       if (p.digital) continue;
       const due = p.shipBy ? ` Please pack it by ${dateText(p.shipBy)}.` : '';

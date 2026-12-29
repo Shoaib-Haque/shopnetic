@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
-import { syncOrderStatus, type PartCancelCall } from '@shopnetic/payments';
+import { isLateHold, syncOrderStatus, type PartCancelCall } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { StockService } from '../inventory/stock.service.js';
@@ -43,10 +43,20 @@ export class OrderHoldService {
         select: { sellerId: true },
       });
       const autoAccept = new Set(shops.map((s) => s.sellerId));
-      for (const part of open.filter((p) => p.kind === 'physical')) {
-        // The seller could not start before now, so the days count from now.
+      const started = await tx.orderEvent.findFirst({
+        where: { orderId, type: 'payment_check_started' },
+        orderBy: { createdAt: 'desc' },
+        select: { payload: true },
+      });
+      const isLate = isLateHold(started);
+      // After a late hold a part may already be confirmed or packed (FR-T30).
+      const toShip = parts.filter(
+        (p) => p.kind === 'physical' && ['pending', 'confirmed', 'packed'].includes(p.status),
+      );
+      for (const part of toShip) {
+        // The seller could not go on before now, so the days count from now.
         const due = shipBy(now, part.handlingDays);
-        const accepted = autoAccept.has(part.sellerId);
+        const accepted = part.status === 'pending' && autoAccept.has(part.sellerId);
         await tx.subOrder.update({
           where: { id: part.id },
           data: { shipBy: due, ...(accepted ? { status: 'confirmed', confirmedAt: now } : {}) },
@@ -73,7 +83,7 @@ export class OrderHoldService {
           aggregateType: 'order',
           aggregateId: orderId,
           eventType: DomainEvent.ORDER_HOLD_RELEASED,
-          payload: { orderId },
+          payload: { orderId, ...(isLate ? { sellersKnow: true } : {}) },
         },
       });
       await this.record(tx, { orderId, accountId, note }, 'approved', meta);

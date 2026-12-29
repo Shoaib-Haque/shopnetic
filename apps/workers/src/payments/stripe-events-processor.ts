@@ -18,6 +18,7 @@ import {
   type PaymentProviderRegistry,
   syncDigitalAccessForChargeback,
 } from '@shopnetic/payments';
+import { applyEarlyWarning } from '../fraud/early-warning.js';
 import { upsertReconciliationIssue } from './stripe-reconcile.js';
 
 export interface StripeEventsLogger {
@@ -124,6 +125,11 @@ function parseFallbackDispute(obj: Record<string, unknown>, fallbackId: string):
     evidence_details: { due_by: typeof dueByRaw === 'number' ? dueByRaw : null },
     balance_transactions: balanceTransactions,
   };
+}
+
+/** An id, or the object with that id when Stripe sent it expanded. */
+function refOf(v: unknown): string | null {
+  return asString(v) ?? asString(asRecord(v)?.['id']);
 }
 
 function extractChargeIdFromDispute(dispute: DisputeLike): string | null {
@@ -539,6 +545,25 @@ export async function processStripeEvent(
             }
           }
         }
+      }
+    } else if (row.type === 'radar.early_fraud_warning.created') {
+      const ref = obj ? asString(obj['id']) : null;
+      if (obj && ref) {
+        const result = await applyEarlyWarning(
+          prisma,
+          {
+            ref,
+            chargeRef: refOf(obj['charge']),
+            paymentRef: refOf(obj['payment_intent']),
+            fraudType: asString(obj['fraud_type']) ?? 'misc',
+          },
+          now,
+        );
+        if (result === 'unmatched') reconNote = `FRAUD_WARNING_UNMATCHED:${ref}`;
+        logger?.info(
+          { code: 'FRAUD_WARNING', eventRef: row.eventRef, result },
+          'bank fraud warning',
+        );
       }
     } else if (row.type === 'transfer.reversed') {
       // plan/45 PO-T22: a payout transfer reversed (e.g. in the Stripe dashboard).

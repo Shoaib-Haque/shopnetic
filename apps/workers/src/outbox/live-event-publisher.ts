@@ -271,7 +271,8 @@ export function createLiveEventPublisher(
         // 3c. An order waits for staff, or still waits after a day -> /admin queue:fraud (plan/55 FR2)
         if (
           job.eventType === DomainEvent.ORDER_HELD ||
-          job.eventType === DomainEvent.ORDER_HOLD_REMINDER
+          job.eventType === DomainEvent.ORDER_HOLD_REMINDER ||
+          job.eventType === DomainEvent.ORDER_FRAUD_WARNING
         ) {
           const orderId =
             typeof payload['orderId'] === 'string' ? payload['orderId'] : job.aggregateId;

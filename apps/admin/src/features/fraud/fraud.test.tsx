@@ -14,6 +14,7 @@ import {
   cancelCheck,
   getCheck,
   getFraudSettings,
+  getSalesJumps,
   listChecks,
   setFraudSetting,
 } from './api';
@@ -26,6 +27,7 @@ vi.mock('./api', () => ({
   approveCheck: vi.fn(),
   cancelCheck: vi.fn(),
   getFraudSettings: vi.fn(),
+  getSalesJumps: vi.fn(),
   setFraudSetting: vi.fn(),
 }));
 const { query } = vi.hoisted(() => ({ query: { value: '' } }));
@@ -96,6 +98,7 @@ const click = (root: HTMLElement, name: string) =>
 beforeEach(() => {
   query.value = '';
   vi.mocked(listChecks).mockReset().mockResolvedValue(page());
+  vi.mocked(getSalesJumps).mockReset().mockResolvedValue({ shops: [] });
   vi.mocked(getCheck).mockReset().mockResolvedValue(check());
   vi.mocked(approveCheck).mockReset();
   vi.mocked(cancelCheck).mockReset();
@@ -118,6 +121,20 @@ describe('order checks (plan/55 FR2)', () => {
     expect(signs[1]).toBe('First order');
     expect(screen.getByRole('tab', { name: 'Waiting (1)' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Limits' })).toBeNull();
+  });
+
+  it('notes a shop with a sudden jump, and says when that note is missing (FR-Q1)', async () => {
+    vi.mocked(getSalesJumps).mockRejectedValueOnce(new AdminApiError('INTERNAL_ERROR', 500));
+    vi.mocked(getSalesJumps).mockResolvedValueOnce({
+      shops: [{ sellerId: ID, name: 'Fast Shop', weekMinor: 900_000, averageWeekMinor: 10_000 }],
+    });
+    show();
+    await screen.findByText('SN-1');
+    expect(screen.getByText('The sales note could not be loaded.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    const link = await screen.findByRole('link', { name: 'Fast Shop' });
+    expect(link.getAttribute('href')).toBe(`/en/x/sellers?target=${ID}`);
+    expect(screen.getByText('$9,000.00 in 7 days, usual week $100.00')).toBeTruthy();
   });
 
   it('a tab change clears the old rows at once', async () => {
@@ -231,6 +248,7 @@ describe('fraud limits (plan/55 FR-D4)', () => {
     vi.mocked(getFraudSettings).mockResolvedValue({
       settings: settings(),
       last30Days: { strong: 2, checked: 40 },
+      signs: [{ code: 'shared_address', found: 7, approved: 5, cancelled: 1 }],
     });
     renderAdmin(<LimitsView locale="en" basePath="x" />);
     return screen.findByLabelText('High amount from a new buyer');
@@ -241,6 +259,7 @@ describe('fraud limits (plan/55 FR-D4)', () => {
     expect(box).toHaveProperty('value', '500');
     expect(screen.getAllByRole('switch')).toHaveLength(FRAUD_SETTING_KEYS.length);
     expect(screen.getByText(/2 of 40 orders/)).toBeTruthy();
+    expect(screen.getByText('Last 30 days: 7 orders. Staff approved 5, cancelled 1.')).toBeTruthy();
   });
 
   it.each(['', 'abc', '9', '100001', '10.123', '-20'])('refuses "%s"', async (text) => {

@@ -19,6 +19,7 @@
         "payoutAlert": "Seller payout alert",
         "walletCashoutRequested": "Wallet cash-out requested",
         "orderHeld": "Order waiting for a check",
+        "orderFraudWarning": "A bank reported a payment as fraud",
         "orderHoldReminder": "Order still waiting after a day",
         "campaignApplications": "Campaign applications waiting",
         "campaignBudgetWarning": "Campaign budget 80% spent",

@@ -19,15 +19,12 @@ export async function sweepOrderHolds(deps: AutoCancelDeps): Promise<HoldSweepRe
   const { prisma, logger, now } = deps;
   const result: HoldSweepResult = { reminded: 0, expired: 0, cancelledParts: 0 };
 
-  const waiting = await prisma.fraudOrderCheck.findMany({
-    where: {
-      state: 'held',
-      remindedAt: null,
-      createdAt: { lte: new Date(now.getTime() - FRAUD_HOLD_REMIND_HOURS * 3_600_000) },
-      deadlineAt: { gt: now },
-    },
-    select: { orderId: true },
-  });
+  // A day from the hold, not from the order: a bank warning can start it later (FR-T30).
+  const waiting = await prisma.$queryRaw<{ orderId: string }[]>`
+    SELECT c.order_id AS "orderId" FROM fraud.order_check c
+    JOIN orders."order" o ON o.id = c.order_id
+    WHERE c.state = 'held' AND c.reminded_at IS NULL AND c.deadline_at > ${now}
+      AND o.held_at <= ${new Date(now.getTime() - FRAUD_HOLD_REMIND_HOURS * 3_600_000)}`;
   for (const { orderId } of waiting) {
     const sent = await prisma.$transaction(async (tx) => {
       const { count } = await tx.fraudOrderCheck.updateMany({

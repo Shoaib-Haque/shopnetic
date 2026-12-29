@@ -2,7 +2,7 @@
 
 Status: **Accepted 2026-12-28.** Owner decisions FR-D1 to FR-D4, proposals FR-P1 to FR-P8 and FR-Q1
 accepted by the owner the same day. FR0 checked on review 2026-12-28; FR1 built the same day, FR2
-built 2026-12-29, review check of both open. Holds are switched off until FR2 has passed.
+and FR3 built 2026-12-29, review check open. Holds are switched off until FR2 has passed.
 Roadmap: `21` Phase 2b #8. Builds on `12` checkout, `42` order lifecycle, `43` buyer status, `44`
 Stripe, `50` boxes and labels, `51` digital goods; answers the threats in `16` and `13` section 10.
 
@@ -122,7 +122,7 @@ Mina signs up at 10:00 and at 10:20 orders a $900 laptop from shop A and a $30 l
 | FR-T12 | **Stripe:** `authorize` and `getAuthorization` also return risk level, postcode check and card fingerprint from the charge they already expand. The fake provider gets test cards for each. Proved on a test key 2026-12-28: elevated risk, failed postcode and card code arrive; the "highest" test card is refused by Stripe itself (`fraudulent`), so it shows up as a declined try. |
 | FR-T13 | **Seller notices wait.** `order.placed` still sends the buyer's confirmation. For a held order the seller's "new order" notice goes out on `order.hold_released`. |
 | FR-T14 | **Permissions:** `fraud:review` (Service Admin and up), `fraud:manage` (Admin and up). The seed adds them; existing databases get them by migration. |
-| FR-T15 | **Privacy.** The internet address is stored only as a keyed hash, never shown, and `card_attempt` rows are deleted after 90 days. Signs are never sent to the storefront or seller API, not even in a hidden field; a test checks both answers. Anonymizing a buyer (`43`) also clears their attempts. |
+| FR-T15 | **Privacy.** The internet address is stored only as a keyed hash, never shown, and `card_attempt` rows are deleted after 90 days (in the hourly `order-deadline-sweeper`). A row whose order has a fraud chargeback or bank warning stays, because `past_fraud` needs its card code; anonymizing the buyer deletes it too. Signs are never sent to the storefront or seller API, not even in a hidden field; a test checks both answers. Anonymizing a buyer (`43`) also clears their attempts. |
 | FR-T16 | **The internet address can be forged** by a caller when no trusted proxy is in front. It is therefore used only for FR-P3 and a weak sign, never for a hold. Launch work must make the proxy overwrite `x-forwarded-for`. |
 | FR-T17 | **Early fraud warnings:** webhook `radar.early_fraud_warning.created` is recorded once per warning. Not charged yet: the order is held. Already charged: staff get a bell with a link to the order; refunding stays their decision. |
 | FR-T18 | **Delivered orders:** a digital part is "delivered" seconds after it is bought, so it counts only once it is 14 days old. Otherwise one cheap file would make any buyer look known. |
@@ -137,6 +137,10 @@ Mina signs up at 10:00 and at 10:20 orders a $900 laptop from shop A and a $30 l
 | FR-T27 | **Staff pages:** `/order-checks` (`fraud:review`) and `/order-checks/limits` (`fraud:manage`). API under `admin/v1/fraud`. Waiting orders are sorted by the time they cancel themselves, which is already the earlier of 48 hours and 12 hours before the card hold ends. |
 | FR-T28 | **Limits:** one row per changed limit, its range is checked by the same function on the page and in the API. A first change has no row to lock, so changes of one limit wait for each other on a database lock. |
 | FR-T29 | **Cancel and suspend** are two steps: the permission is checked first, then the order is cancelled, then the buyer is suspended. If only the second one fails, staff are told and do it on the buyer page. |
+| FR-T30 | **Bank warning (FR-T17), details.** Table `fraud.early_warning`, one row per warning, found by the payment or the charge. The order waits only when holds are on, nothing of it is charged and no part has left the shop; an order staff approved before waits again. In every other case staff get the bell and the check shows the sign `bank_warning`; a wholly cancelled order is only recorded. The sellers already know such an order: they get no second "new order" notice after approval, but do hear of a cancellation. Confirmed and packed parts keep their status and get new ship-by days. The 24 hour reminder counts from the hold, not from the order. |
+| FR-T31 | **`past_fraud`** counts orders with a "fraudulent" chargeback or a bank warning, on this account or this card. A chargeback we won clears both. |
+| FR-T32 | **Sales jump note (FR-Q1):** read from the daily report table when the Order checks page opens, no job and no bell. 7 days with today, at least 5 times the average week of the 28 days before, and over $5,000. A new shop has an average of 0, so $5,000 is enough. |
+| FR-T33 | **Counts per sign** on the Limits page: found in 30 days, and how many of those staff approved or cancelled. Orders ended by the buyer or by the time limit are not counted as a decision. |
 
 **Known limit.** Time spent on hold comes out of the card hold. With a Visa hold of 4 days and 18
 hours, a full 48 hour wait leaves the seller about 2 days before the sweeper cancels. The staff page
@@ -194,7 +198,10 @@ and paid Stripe Radar rules. They can come later on the same tables.
 | FR-U26 | Admin changes a limit | Used for the next order; old checks keep their old value; audit row |
 | FR-U27 | Holds switched off | New risky orders are only marked "would have been held"; waiting orders stay waiting |
 | FR-U28 | Nobody decides | Reminder at 24 hours, cancelled at 48 hours, one email each |
-| FR-U29 | Early fraud warning, before and after the charge | Before: order held. After: staff bell only |
+| FR-U29 | Early fraud warning, before and after the charge (Stripe test card `pm_card_createIssuerFraudRecord`) | Before: order held. After: staff bell only |
+| FR-U30 | Approve an order held by a bank warning | It goes on with new ship-by days; no second "new order" notice to the seller |
+| FR-U31 | Shop with a sudden jump in sales | Note above the list with both amounts, link to the shop; no note without a jump |
+| FR-U32 | Limits page after some decisions | Under each sign: how often found, approved and cancelled in 30 days |
 
 **Loading, error and network**
 
@@ -213,3 +220,4 @@ and paid Stripe Radar rules. They can come later on the same tables.
 - 2026-12-28: accepted. FR0 built: tables, rules, card try limit, check written with every order. Holds do not exist yet. Added FR-T18 to FR-T21. Tests: 29 rule tests, 14 on the database, provider and checkout page tests. On review with Stripe test cards: signs for risk, postcode and earlier fraud, sixth card try refused, cash still works, message seen on desktop and phone (FR-U7; reopening after an hour only in the database test). Found there and fixed: a card refused at the first step was saved without its card code.
 - 2026-12-28: FR1 built: the hold, one guard in the money, label, pickup, seller and delivery steps, approve, cancel and expiry, buyer and seller wording, three emails. Added FR-T22 to FR-T26; the staff bell moved to FR2, where its page is. Tests on the scratch database: 11 for the hold, plus guards for card charge, labels and the delivery list, 4 for the jobs, 8 for the notices.
 - 2026-12-29: FR2 built: permissions, staff bell, order checks list and decision, limits page with the holds switch, badge on admin orders, audit links. Added FR-T27 to FR-T29. Tests: 6 over HTTP, 5 on the scratch database, 18 page tests. Not looked at in a browser yet (long load test running on review).
+- 2026-12-29: FR3 built: bank warnings, `past_fraud` from chargebacks and warnings, sales jump note, counts per sign, 90-day cleanup. Added FR-T30 to FR-T33 and FR-U30 to FR-U32. Tests on the scratch database: 7 for warnings and cleanup, 3 for approval, counts and the jump. Not seen on review yet.

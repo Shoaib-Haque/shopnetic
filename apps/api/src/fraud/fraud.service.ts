@@ -1,13 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@shopnetic/db';
-import {
-  FRAUD_CARD_CLOSED_MINUTES,
-  FRAUD_HOLD_MAX_HOURS,
-  HOLD_EXPIRY_CANCEL_HOURS,
-  type FraudSign,
-} from '@shopnetic/contracts';
+import { FRAUD_CARD_CLOSED_MINUTES, type FraudSign } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
-import type { CardRisk } from '@shopnetic/payments';
+import { holdDeadline, type CardRisk } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { SecretBoxService } from '../crypto/secret-box.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -283,15 +278,24 @@ export class FraudService {
           },
         }),
         this.prisma.order.count({ where: { accountId } }),
+        // Orders with a fraud chargeback or a bank warning; a chargeback we won clears both.
         this.prisma.$queryRaw<{ n: number }[]>`
-          SELECT COUNT(DISTINCT c."id")::int AS "n"
-          FROM "payment"."chargeback" c
-          JOIN "orders"."sub_order" s ON s."id" = c."sub_order_id"
-          JOIN "orders"."order" o ON o."id" = s."order_id"
-          WHERE c."reason" = 'fraudulent' AND c."outcome" IS DISTINCT FROM 'won'
-            AND (o."account_id" = ${accountId}::uuid OR EXISTS (
-              SELECT 1 FROM "fraud"."card_attempt" a
-              WHERE a."order_id" = o."id" AND a."fingerprint" = ${fingerprint}))`,
+          SELECT COUNT(*)::int AS "n" FROM (
+            SELECT o."id", o."account_id"
+            FROM "payment"."chargeback" c
+            JOIN "orders"."sub_order" s ON s."id" = c."sub_order_id"
+            JOIN "orders"."order" o ON o."id" = s."order_id"
+            WHERE c."reason" = 'fraudulent' AND c."outcome" IS DISTINCT FROM 'won'
+            UNION
+            SELECT w."order_id", w."account_id"
+            FROM "fraud"."early_warning" w
+            WHERE NOT EXISTS (
+              SELECT 1 FROM "payment"."chargeback" c
+              WHERE c."sub_order_id" = w."sub_order_id" AND c."outcome" = 'won')
+          ) f
+          WHERE f."account_id" = ${accountId}::uuid OR EXISTS (
+            SELECT 1 FROM "fraud"."card_attempt" a
+            WHERE a."order_id" = f."id" AND a."fingerprint" = ${fingerprint})`,
         this.prisma.fraudCardAttempt.findMany({
           where: {
             accountId,
@@ -374,15 +378,6 @@ export class FraudService {
   private failed(what: string, err: unknown): void {
     this.logger.error(`Fraud: ${what}: ${err instanceof Error ? err.message : String(err)}`);
   }
-}
-
-/** FR-T8: 48 hours, but before the job that cancels orders whose card hold runs out. */
-export function holdDeadline(now: Date, cardHoldEndsAt: Date | null): Date {
-  const latest = now.getTime() + FRAUD_HOLD_MAX_HOURS * 3_600_000;
-  if (cardHoldEndsAt === null) return new Date(latest);
-  return new Date(
-    Math.min(latest, cardHoldEndsAt.getTime() - HOLD_EXPIRY_CANCEL_HOURS * 3_600_000),
-  );
 }
 
 function hoursAgo(hours: number): Date {

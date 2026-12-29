@@ -26,6 +26,7 @@ import { onStaffAlert } from '@/lib/staff-alert-event';
 import { listChecks } from './api';
 import { CheckStateBadge, SignList } from './check-display';
 import { fraudErrorKey } from './errors';
+import { SalesJumps } from './sales-jumps';
 import { OrderCheckModal } from './order-check-modal';
 
 const TABS = fraudCheckTabSchema.options;
@@ -81,7 +82,10 @@ export function OrderChecksView({
   );
   const list = useScrollLoad<AdminFraudCheck>(fetchPage, [tab, search]);
   const { refresh } = list;
-  useEffect(() => onStaffAlert(['order.held', 'order.hold_reminder'], refresh), [refresh]);
+  useEffect(
+    () => onStaffAlert(['order.held', 'order.hold_reminder', 'order.fraud_warning'], refresh),
+    [refresh],
+  );
 
   const root = `/${locale}/${basePath}`;
   const isEmpty = !list.loading && !list.loadError && list.items.length === 0;
@@ -101,6 +105,7 @@ export function OrderChecksView({
           ) : undefined
         }
       />
+      <SalesJumps locale={locale} root={root} />
       <div className="space-y-3">
         <SearchInput
           value={q}

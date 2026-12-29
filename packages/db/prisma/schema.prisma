@@ -5368,6 +5368,21 @@ model FraudCardAttempt {
   @@schema("fraud")
 }
 
+/// plan/55 FR-T17: a bank reported a payment as fraud; one row per warning.
+model FraudEarlyWarning {
+  warningRef String   @id @map("warning_ref") @db.VarChar(128)
+  orderId    String   @map("order_id") @db.Uuid
+  subOrderId String   @map("sub_order_id") @db.Uuid
+  accountId  String   @map("account_id") @db.Uuid
+  fraudType  String   @map("fraud_type") @db.VarChar(64)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([accountId], map: "early_warning_account_idx")
+  @@index([orderId], map: "early_warning_order_idx")
+  @@map("early_warning")
+  @@schema("fraud")
+}
+
 /// Only changed limits; start values are `FRAUD_SETTINGS` in contracts.
 model FraudSetting {
   key       String   @id @db.VarChar(40)

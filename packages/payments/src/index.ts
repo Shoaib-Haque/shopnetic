@@ -68,6 +68,8 @@ export { syncOrderStatus } from './operations/parcel.js';
 export {
   assertNotHeld,
   closeHoldIfAllCancelled,
+  holdDeadline,
+  isLateHold,
   isOrderHeld,
   NOT_HELD,
 } from './operations/order-hold.js';

@@ -8,6 +8,7 @@ import {
   FRAUD_STRONG_SIGNS,
   FRAUD_WEAK_SIGNS,
   formatMoney,
+  isFraudSignSetting,
   isFraudValueAllowed,
   type AdminFraudSetting,
   type AdminFraudSettingsResponse,
@@ -22,7 +23,7 @@ import { getFraudSettings, setFraudSetting } from './api';
 import { fraudErrorKey } from './errors';
 
 const GROUPS: { id: 'strong' | 'weak' | 'cards'; keys: readonly FraudSettingKey[] }[] = [
-  { id: 'strong', keys: FRAUD_STRONG_SIGNS.filter((c) => c !== 'check_failed') },
+  { id: 'strong', keys: FRAUD_STRONG_SIGNS.filter(isFraudSignSetting) },
   { id: 'weak', keys: FRAUD_WEAK_SIGNS },
   { id: 'cards', keys: ['card_tries_account', 'card_tries_network'] },
 ];
@@ -65,6 +66,7 @@ export function LimitsView({ locale, basePath }: { locale: string; basePath: str
         // A saved or reloaded row starts again from its new number.
         key={`${key}:${setting.updatedAt ?? ''}`}
         setting={setting}
+        counts={data?.signs.find((s) => s.code === key)}
         locale={locale}
         online={online}
         onSaved={onSaved}
@@ -126,12 +128,15 @@ export function LimitsView({ locale, basePath }: { locale: string; basePath: str
 
 function LimitRow({
   setting,
+  counts,
   locale,
   online,
   onSaved,
   onStale,
 }: {
   setting: AdminFraudSetting;
+  /** `undefined`: not a sign, or not found in 30 days. */
+  counts: AdminFraudSettingsResponse['signs'][number] | undefined;
   locale: string;
   online: boolean;
   onSaved: (row: AdminFraudSetting) => void;
@@ -186,6 +191,15 @@ function LimitRow({
         <p id={`${id}-hint`} className="text-xs text-muted-foreground">
           {t(`limits.hint.${key}`)}
         </p>
+        {counts ? (
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {t('limits.counts', {
+              found: counts.found,
+              approved: counts.approved,
+              cancelled: counts.cancelled,
+            })}
+          </p>
+        ) : null}
         {setting.updatedAt ? (
           <p className="mt-0.5 text-xs text-muted-foreground">
             {t('limits.changedBy', {

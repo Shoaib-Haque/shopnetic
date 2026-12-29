@@ -835,6 +835,12 @@ describe('Payment check notices (plan/55 FR-P8, FR-T13)', () => {
     same(jobs[0]!);
   });
 
+  it('approved after a bank warning: the seller had their notice before (FR-T30)', async () => {
+    const job = makeJob(DomainEvent.ORDER_HOLD_RELEASED, { orderId: ORDER_ID, sellersKnow: true });
+    const jobs = await buildOrderDispatchJobs(job, read({}), LINKS);
+    expect(jobs.map((j) => j.eventKey)).toEqual(['buyer.order_confirmed.check_done']);
+  });
+
   it('approved: a part cancelled meanwhile is not announced', async () => {
     const job = makeJob(DomainEvent.ORDER_HOLD_RELEASED, { orderId: ORDER_ID });
     const jobs = await buildOrderDispatchJobs(job, read({ cancelledBy: 'buyer' }), LINKS);

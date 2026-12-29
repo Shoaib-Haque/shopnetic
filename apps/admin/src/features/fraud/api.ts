@@ -4,6 +4,7 @@ import type {
   AdminFraudCheckDetail,
   AdminFraudCheckListResponse,
   AdminFraudDecisionResponse,
+  AdminFraudSalesJumpsResponse,
   AdminFraudSetting,
   AdminFraudSettingsResponse,
   AdminFraudSettingUpdateBody,
@@ -41,6 +42,9 @@ export const cancelCheck = (
 
 export const getFraudSettings = (): Promise<AdminFraudSettingsResponse> =>
   adminApi('/fraud/settings');
+
+export const getSalesJumps = (): Promise<AdminFraudSalesJumpsResponse> =>
+  adminApi('/fraud/sales-jumps');
 
 export const setFraudSetting = (
   key: FraudSettingKey,

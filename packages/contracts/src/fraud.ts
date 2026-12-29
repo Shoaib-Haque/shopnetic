@@ -14,6 +14,8 @@ export const FRAUD_STRONG_SIGNS = [
   'many_cards',
   'shared_card',
   'past_fraud',
+  /** FR-T17: the bank reported this payment after the order was placed; not a setting. */
+  'bank_warning',
   /** FR-T6: the check itself failed; not a setting. */
   'check_failed',
 ] as const;
@@ -98,6 +100,10 @@ export const FRAUD_SETTINGS = {
 } as const satisfies Record<string, FraudSettingRule>;
 
 export type FraudSettingKey = keyof typeof FRAUD_SETTINGS;
+/** Every sign has a setting, except the two that are never switched off. */
+export function isFraudSignSetting<C extends FraudSignCode>(code: C): code is C & FraudSettingKey {
+  return Object.hasOwn(FRAUD_SETTINGS, code);
+}
 export const FRAUD_SETTING_KEYS = Object.keys(FRAUD_SETTINGS).filter(
   (k): k is FraudSettingKey => k in FRAUD_SETTINGS,
 );
@@ -105,6 +111,12 @@ export const FRAUD_SETTING_KEYS = Object.keys(FRAUD_SETTINGS).filter(
 /** FR-P5: delivered orders without a fraud chargeback that make a buyer trusted. */
 export const FRAUD_TRUSTED_ORDERS = 3;
 export const FRAUD_CARD_CLOSED_MINUTES = 60;
+
+/** FR-T15: card tries are kept this long. */
+export const FRAUD_CARD_TRY_DAYS = 90;
+/** FR-Q1: paid sales of 7 days against the average week of the 4 weeks before. */
+export const FRAUD_JUMP_FACTOR = 5;
+export const FRAUD_JUMP_MIN_MINOR = 500_000;
 
 /** FR-D2: staff are reminded of a waiting order, then it is cancelled. */
 export const FRAUD_HOLD_REMIND_HOURS = 24;
@@ -245,8 +257,30 @@ export const adminFraudSettingsResponseSchema = z.object({
     strong: z.number().int().min(0),
     checked: z.number().int().min(0),
   }),
+  /** The same 30 days per sign. Only decisions of staff count, not the buyer or the time limit. */
+  signs: z.array(
+    z.object({
+      code: fraudSignCodeSchema,
+      found: z.number().int().min(0),
+      approved: z.number().int().min(0),
+      cancelled: z.number().int().min(0),
+    }),
+  ),
 });
 export type AdminFraudSettingsResponse = z.infer<typeof adminFraudSettingsResponseSchema>;
+
+export const adminFraudSalesJumpSchema = z.object({
+  sellerId: z.string().uuid(),
+  name: z.string(),
+  weekMinor: z.number().int().min(0),
+  /** Average week of the 4 weeks before; 0 for a new shop. */
+  averageWeekMinor: z.number().int().min(0),
+});
+export type AdminFraudSalesJump = z.infer<typeof adminFraudSalesJumpSchema>;
+export const adminFraudSalesJumpsResponseSchema = z.object({
+  shops: z.array(adminFraudSalesJumpSchema),
+});
+export type AdminFraudSalesJumpsResponse = z.infer<typeof adminFraudSalesJumpsResponseSchema>;
 
 export const adminFraudSettingUpdateBodySchema = z.object({
   enabled: z.boolean(),

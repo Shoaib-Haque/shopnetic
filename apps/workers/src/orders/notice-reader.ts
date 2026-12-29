@@ -1,6 +1,6 @@
 import { Permission } from '@shopnetic/auth';
 import type { Prisma, PrismaClient } from '@shopnetic/db';
-import { isOrderHeld } from '@shopnetic/payments';
+import { isLateHold, isOrderHeld } from '@shopnetic/payments';
 import type { NoticeParcel, NoticeReader } from './order-notices.js';
 
 const include = {
@@ -13,6 +13,12 @@ const include = {
       placedAt: true,
       heldAt: true,
       holdReleasedAt: true,
+      events: {
+        where: { type: 'payment_check_started' },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+        select: { payload: true },
+      },
     },
   },
   lines: { select: { titleSnapshot: true, qty: true }, orderBy: { id: 'asc' } },
@@ -142,7 +148,7 @@ export function createNoticeReader(
       // plan/55 FR-T9: an order that waited is accepted at the moment it is approved.
       autoAccepted:
         r.confirmedAt !== null && r.confirmedAt <= (r.order.holdReleasedAt ?? r.order.placedAt),
-      isHeld: isOrderHeld(r.order),
+      isHeld: isOrderHeld(r.order) && !isLateHold(r.order.events[0]),
       cancelledBy: r.cancelledBy,
       cancelReason: r.cancelReason,
       items: r.lines.map((l) => ({ title: title(l.titleSnapshot), qty: l.qty })),

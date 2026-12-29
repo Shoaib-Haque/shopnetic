@@ -87,6 +87,12 @@ export class AdminFraudController {
     return ok(req, await this.fraud.cancel(actor, orderId, body, requestMeta(req)));
   }
 
+  @Get('sales-jumps')
+  @RequirePermission(Permission.FRAUD_REVIEW)
+  async salesJumps(@Req() req: Request) {
+    return ok(req, await this.fraud.salesJumps());
+  }
+
   @Get('settings')
   @RequirePermission(Permission.FRAUD_MANAGE)
   async settings(@Req() req: Request) {

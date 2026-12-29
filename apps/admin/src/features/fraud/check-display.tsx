@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import {
   FRAUD_SETTINGS,
   formatMoney,
+  isFraudSignSetting,
   isStrongFraudSign,
   type FraudCheckState,
   type FraudSign,
@@ -33,7 +34,7 @@ export function SignList({ signs, short = false }: { signs: FraudSign[]; short?:
     (a, b) => Number(isStrongFraudSign(b.code)) - Number(isStrongFraudSign(a.code)),
   );
   const show = (code: FraudSign['code'], n: number): string =>
-    code !== 'check_failed' && FRAUD_SETTINGS[code].unit === 'money'
+    isFraudSignSetting(code) && FRAUD_SETTINGS[code].unit === 'money'
       ? formatMoney(n, 'USD', locale)
       : String(n);
   return (

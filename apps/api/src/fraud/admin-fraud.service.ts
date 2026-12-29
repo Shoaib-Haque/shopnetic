@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { can, Permission, type Actor } from '@shopnetic/auth';
 import {
   FRAUD_CHECKS_PAGE_SIZE,
+  FRAUD_JUMP_FACTOR,
+  FRAUD_JUMP_MIN_MINOR,
   FRAUD_SETTINGS,
   FRAUD_SETTING_KEYS,
   fraudSignSchema,
@@ -12,11 +14,13 @@ import {
   type AdminFraudCheckListQuery,
   type AdminFraudCheckListResponse,
   type AdminFraudDecisionResponse,
+  type AdminFraudSalesJumpsResponse,
   type AdminFraudSetting,
   type AdminFraudSettingsResponse,
   type AdminFraudSettingUpdateBody,
   type FraudCheckTab,
   type FraudSettingKey,
+  type FraudSignCode,
 } from '@shopnetic/contracts';
 import { Prisma } from '@shopnetic/db';
 import { AuditService } from '../audit/audit.service.js';
@@ -31,6 +35,7 @@ import { fraudLimits } from './fraud-rules.js';
 
 const DAY_MS = 86_400_000;
 const CARD_TRIES_SHOWN = 20;
+const JUMPS_SHOWN = 20;
 
 const TAB_FILTER: Record<FraudCheckTab, Prisma.Sql> = {
   waiting: Prisma.sql`c.state = 'held'`,
@@ -213,10 +218,21 @@ export class AdminFraudService {
 
   async settings(): Promise<AdminFraudSettingsResponse> {
     const since = new Date(Date.now() - 30 * DAY_MS);
-    const [rows, strong, checked] = await Promise.all([
+    const [rows, strong, checked, signs] = await Promise.all([
       this.prisma.fraudSetting.findMany(),
       this.prisma.fraudOrderCheck.count({ where: { createdAt: { gte: since }, wouldHold: true } }),
       this.prisma.fraudOrderCheck.count({ where: { createdAt: { gte: since } } }),
+      this.prisma.$queryRaw<
+        { code: FraudSignCode; found: number; approved: number; cancelled: number }[]
+      >`
+        SELECT x->>'code' AS code, COUNT(*)::int AS found,
+          COUNT(*) FILTER (WHERE c.state = 'approved' AND a.id IS NOT NULL)::int AS approved,
+          COUNT(*) FILTER (WHERE c.state = 'cancelled' AND a.id IS NOT NULL)::int AS cancelled
+        FROM fraud.order_check c
+        CROSS JOIN LATERAL jsonb_array_elements(c.signs) x
+        LEFT JOIN identity.account a ON a.id = c.decided_by AND a.plane = 'staff'
+        WHERE c.created_at >= ${since}
+        GROUP BY 1 ORDER BY 1`,
     ]);
     const names = await this.staffEmails(rows.map((r) => r.updatedBy));
     const limits = fraudLimits(rows);
@@ -231,6 +247,38 @@ export class AdminFraudService {
         };
       }),
       last30Days: { strong, checked },
+      signs,
+    };
+  }
+
+  /** FR-Q1, from the daily rollup: the last 7 days with today against the 28 days before. */
+  async salesJumps(): Promise<AdminFraudSalesJumpsResponse> {
+    const rows = await this.prisma.$queryRaw<
+      { sellerId: string; name: string; week: bigint; before: bigint }[]
+    >`
+      WITH today AS (SELECT (now() AT TIME ZONE 'UTC')::date AS d), sales AS (
+        SELECT r.seller_id,
+          COALESCE(SUM(r.gross_sales_minor) FILTER (WHERE r.day > today.d - 7), 0)::bigint AS week,
+          COALESCE(SUM(r.gross_sales_minor) FILTER (WHERE r.day <= today.d - 7), 0)::bigint AS before
+        FROM report.daily_seller r, today
+        WHERE r.day > today.d - 35 AND r.day <= today.d
+        GROUP BY r.seller_id
+      )
+      SELECT s.seller_id AS "sellerId", COALESCE(h.display_name, l.legal_name) AS name,
+        s.week, s.before
+      FROM sales s
+      JOIN seller.seller l ON l.id = s.seller_id
+      LEFT JOIN seller.shop h ON h.seller_id = s.seller_id
+      WHERE s.week > ${FRAUD_JUMP_MIN_MINOR} AND s.week * 4 >= s.before * ${FRAUD_JUMP_FACTOR}
+      ORDER BY s.week DESC
+      LIMIT ${JUMPS_SHOWN}`;
+    return {
+      shops: rows.map((r) => ({
+        sellerId: r.sellerId,
+        name: r.name,
+        weekMinor: Number(r.week),
+        averageWeekMinor: Math.round(Number(r.before) / 4),
+      })),
     };
   }
 

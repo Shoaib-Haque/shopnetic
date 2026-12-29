@@ -205,6 +205,7 @@ import {
   sendOverdueDailyMail,
   sweepOrderDeadlines,
 } from './orders/order-deadline-sweeper.js';
+import { deleteOldCardTries } from './fraud/card-try-cleanup.js';
 import { sweepOrderHolds } from './orders/order-hold-sweeper.js';
 import { processNotificationDispatchJob } from './notifications/notification-dispatch-processor.js';
 import { SandboxSmsProvider } from './notifications/sms-provider.js';
@@ -960,6 +961,8 @@ function main(): void {
         logger: log,
         startAt: deadlineStartAt,
       });
+      const tries = await deleteOldCardTries(prisma, new Date());
+      if (tries > 0) log.info({ tries }, 'old card tries deleted');
     },
     { connection, concurrency: 1 },
   );

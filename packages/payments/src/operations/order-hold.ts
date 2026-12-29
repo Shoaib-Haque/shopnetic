@@ -1,4 +1,5 @@
 import type { Prisma } from '@shopnetic/db';
+import { FRAUD_HOLD_MAX_HOURS, HOLD_EXPIRY_CANCEL_HOURS } from '@shopnetic/contracts';
 import type { LedgerTx } from '../ledger/ledger.js';
 import { PaymentError } from './types.js';
 
@@ -44,4 +45,28 @@ export async function closeHoldIfAllCancelled(
     where: { orderId, state: 'held' },
     data: { state: 'cancelled', decidedAt: now, decidedBy },
   });
+}
+
+/** FR-T8: 48 hours, but before the job that cancels orders whose card hold runs out. */
+export function holdDeadline(now: Date, cardHoldEndsAt: Date | null): Date {
+  const latest = now.getTime() + FRAUD_HOLD_MAX_HOURS * 3_600_000;
+  if (cardHoldEndsAt === null) return new Date(latest);
+  return new Date(
+    Math.min(latest, cardHoldEndsAt.getTime() - HOLD_EXPIRY_CANCEL_HOURS * 3_600_000),
+  );
+}
+
+/**
+ * FR-T30: `true` when the hold began after the sellers had heard of the order (a bank warning), so
+ * they get no second "new order" notice, but do hear of a cancellation. Pass the newest
+ * `payment_check_started` event.
+ */
+export function isLateHold(started: { payload: Prisma.JsonValue } | null | undefined): boolean {
+  const payload = started?.payload;
+  return (
+    typeof payload === 'object' &&
+    payload !== null &&
+    !Array.isArray(payload) &&
+    payload['late'] === true
+  );
 }

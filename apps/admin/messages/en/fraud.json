@@ -40,6 +40,7 @@
       "many_cards": "Paid after several declined cards",
       "shared_card": "The same card on several accounts",
       "past_fraud": "Earlier fraud case on this account or card",
+      "bank_warning": "The bank reported this payment as fraud",
       "check_failed": "The check did not work, please look yourself",
       "first_order": "First order",
       "postcode_mismatch": "The billing postcode does not match the card",
@@ -94,6 +95,12 @@
     "cancelledToast": "Order {number} is cancelled.",
     "cancelledSuspendedToast": "Order {number} is cancelled and the buyer is suspended.",
     "notSuspended": "The order is cancelled, but the buyer could not be suspended. Please do it on the buyer page.",
+    "jumps": {
+      "title": "Sudden jump in sales",
+      "intro": "Paid sales of 7 days are at least {factor} times the shop's usual week and over {min}. Nothing is stopped. If it looks wrong, hold the payouts of the shop.",
+      "numbers": "{week} in 7 days, usual week {average}",
+      "failed": "The sales note could not be loaded."
+    },
     "limits": {
       "title": "Fraud limits",
       "intro": "What makes an order wait. A change counts for the next order; old checks keep their numbers.",
@@ -144,6 +151,7 @@
         "card_tries_account": "Tries before card payment closes for this account.",
         "card_tries_network": "Tries before card payment closes for this address. Offices share one, so keep it higher."
       },
+      "counts": "Last 30 days: {found, plural, one {# order} other {# orders}}. Staff approved {approved}, cancelled {cancelled}.",
       "range": "Enter a number from {min} to {max}.",
       "save": "Save",
       "saveNamed": "Save {name}",

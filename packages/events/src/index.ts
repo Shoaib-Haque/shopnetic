@@ -68,6 +68,8 @@ export const DomainEvent = {
   /** plan/55: the order waits for the payment check, is still waiting after a day, may go on. */
   ORDER_HELD: 'order.held',
   ORDER_HOLD_REMINDER: 'order.hold_reminder',
+  /** The bank reported a payment of this order as fraud (FR-T17); staff only. */
+  ORDER_FRAUD_WARNING: 'order.fraud_warning',
   ORDER_HOLD_RELEASED: 'order.hold_released',
   SUBORDER_CONFIRMED: 'suborder.confirmed',
   SUBORDER_PACKED: 'suborder.packed',

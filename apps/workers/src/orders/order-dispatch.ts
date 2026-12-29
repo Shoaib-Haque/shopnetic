@@ -30,6 +30,8 @@ const orderPayload = z.object({
   orderId: z.string().uuid(),
   /** plan/55 FR-T13: sellers hear of it on `order.hold_released`. */
   onHold: z.boolean().optional(),
+  /** FR-T30: the hold began later, the sellers had their notice. */
+  sellersKnow: z.boolean().optional(),
 });
 const attemptPayload = subOrderPayload.extend({
   attemptNo: z.number().int(),
@@ -357,13 +359,14 @@ export async function buildOrderDispatchJobs(
     job.eventType === DomainEvent.ORDER_PLACED ||
     job.eventType === DomainEvent.ORDER_HOLD_RELEASED
   ) {
-    const { orderId, onHold } = orderPayload.parse(job.payload);
+    const { orderId, onHold, sellersKnow } = orderPayload.parse(job.payload);
     if (onHold) return out;
     const parcels = await reader.parcelsOfOrder(orderId);
     const [first] = parcels;
     if (job.eventType === DomainEvent.ORDER_HOLD_RELEASED && first?.buyerAccountId) {
       out.push(checkDoneJob(job.id, orderId, first, first.buyerAccountId, links, correlationId));
     }
+    if (sellersKnow) return out;
     for (const p of parcels) {
       // One that was cancelled while the order waited is nobody's work.
       if (job.eventType === DomainEvent.ORDER_HOLD_RELEASED && p.cancelledBy !== null) continue;

@@ -87,6 +87,9 @@ export function AdminNotificationBell({ root = '' }: { root?: string }) {
           if (kind === 'order.held') {
             return t('shell.alertLabels.orderHeld');
           }
+          if (kind === 'order.fraud_warning') {
+            return t('shell.alertLabels.orderFraudWarning');
+          }
           if (kind === 'order.hold_reminder') {
             return t('shell.alertLabels.orderHoldReminder');
           }

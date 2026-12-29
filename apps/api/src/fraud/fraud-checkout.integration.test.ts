@@ -32,7 +32,8 @@ import { TaxService } from '../tax/tax.service.js';
 import { AdminBuyersService } from '../buyers/admin-buyers.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { AdminFraudService } from './admin-fraud.service.js';
-import { FraudService, holdDeadline } from './fraud.service.js';
+import { holdDeadline } from '@shopnetic/payments';
+import { FraudService } from './fraud.service.js';
 
 const url = process.env['DATABASE_URL'] ?? '';
 
@@ -351,6 +352,23 @@ describe.skipIf(!url)('Fraud checks at checkout (integration)', () => {
     expect(await ask(other.id, s('another-card'))).not.toContain('past_fraud');
     await prisma.chargeback.update({ where: { id: cb.id }, data: { outcome: 'won' } });
     expect(await ask(b.id, null)).not.toContain('past_fraud');
+
+    // A bank warning counts the same way, until we win a chargeback for it (FR3).
+    const warned = await buyer();
+    const second = await place(warned);
+    const part = await prisma.subOrder.findFirstOrThrow({ where: { orderId: second.order.id } });
+    await prisma.fraudEarlyWarning.create({
+      data: {
+        warningRef: s('issfr'),
+        orderId: second.order.id,
+        subOrderId: part.id,
+        accountId: warned.id,
+        fraudType: 'misc',
+      },
+    });
+    expect(await ask(warned.id, null)).toContain('past_fraud');
+    await prisma.chargeback.update({ where: { id: cb.id }, data: { subOrderId: part.id } });
+    expect(await ask(warned.id, null)).not.toContain('past_fraud');
   });
 
   it('a cheap fresh download does not make a buyer known', async () => {
@@ -709,6 +727,24 @@ describe.skipIf(!url)('Fraud checks at checkout (integration)', () => {
       });
     });
 
+    it('approve after a late hold: packed stays packed, new days, no second notice (FR-T30)', async () => {
+      const { order, partId } = await held();
+      const old = new Date(Date.now() - 2 * 86_400_000);
+      await prisma.subOrder.update({
+        where: { id: partId },
+        data: { status: 'packed', shipBy: old },
+      });
+      await prisma.orderEvent.create({
+        data: { orderId: order.id, type: 'payment_check_started', payload: { late: true } },
+      });
+      await holds.approve(decide(order.id), {});
+      const row = await part(partId);
+      expect(row.status).toBe('packed');
+      expect(row.shipBy!.getTime()).toBeGreaterThan(Date.now());
+      const [event] = await events(order.id, 'order.hold_released');
+      expect(event?.payload).toEqual({ orderId: order.id, sellersKnow: true });
+    });
+
     it('approve charges a digital part', async () => {
       const { order, partId } = await held();
       await prisma.subOrder.update({ where: { id: partId }, data: { kind: 'digital' } });
@@ -930,6 +966,56 @@ describe.skipIf(!url)('Fraud checks at checkout (integration)', () => {
         );
         expect(plain.buyerSuspended).toBeNull();
         expect(plain.check.buyer.status).toBe('active');
+      });
+
+      it('counts per sign what staff decided, not what a buyer cancelled (FR3)', async () => {
+        const count = async () =>
+          (await admin.settings()).signs.find((x) => x.code === 'new_buyer_high_value') ?? {
+            found: 0,
+            approved: 0,
+            cancelled: 0,
+          };
+        const before = await count();
+        const [a, b, c] = [await held(), await held(), await held()];
+        await holds.approve(decide(a.order.id), {});
+        await holds.cancel(decide(b.order.id), {});
+        await prisma.fraudOrderCheck.update({
+          where: { orderId: c.order.id },
+          data: { state: 'cancelled', decidedBy: c.b.id },
+        });
+        expect(await count()).toMatchObject({
+          found: before.found + 3,
+          approved: before.approved + 1,
+          cancelled: before.cancelled + 1,
+        });
+      });
+
+      it('notes a shop that sells five times its usual week and over $5,000 (FR-Q1)', async () => {
+        const today = new Date(new Date().toISOString().slice(0, 10));
+        const day = (n: number) => new Date(today.getTime() - n * 86_400_000);
+        const { sellerId } = await part((await held()).partId);
+        const jump = async (rows: [number, bigint][]) => {
+          await prisma.dailySellerReport.deleteMany({ where: { sellerId } });
+          await prisma.dailySellerReport.createMany({
+            data: rows.map(([n, grossSalesMinor]) => ({ day: day(n), sellerId, grossSalesMinor })),
+          });
+          return (await admin.salesJumps()).shops.find((x) => x.sellerId === sellerId);
+        };
+        // Usual week $2,000: day 7 is the first of the four weeks before, day 35 is too old.
+        const usual: [number, bigint][] = [
+          [7, 400_000n],
+          [34, 400_000n],
+          [35, 9_000_000n],
+        ];
+        expect(await jump([[0, 600_000n], [6, 400_000n], ...usual])).toMatchObject({
+          weekMinor: 1_000_000,
+          averageWeekMinor: 200_000,
+        });
+        expect(await jump([[0, 599_999n], [6, 400_000n], ...usual])).toBeUndefined();
+        // A new shop has no usual week.
+        expect(await jump([[1, 500_001n]])).toMatchObject({ averageWeekMinor: 0 });
+        expect(await jump([[1, 500_000n]])).toBeUndefined();
+        await prisma.dailySellerReport.deleteMany({ where: { sellerId } });
       });
 
       it('a limit: range, version, audit, and old checks keep their number (FR-U26)', async () => {
