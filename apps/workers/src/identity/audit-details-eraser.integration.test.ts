@@ -197,6 +197,53 @@ describe.skipIf(!scratch)('Audit details of erased buyers (integration, RV-31)',
     ).toMatchObject({ after: { rows: 3, failedSignIns: 2, ipAddresses: 3 } });
   });
 
+  it('also on the staff sign-in page, unless a staff account has or had that address', async () => {
+    const erasedAt = '2026-12-20T00:45:00Z';
+    const buyers = {
+      buyer: await erasedBuyer(erasedAt),
+      nowStaff: await erasedBuyer(erasedAt),
+      onceStaff: await erasedBuyer(erasedAt),
+    };
+    const staff = await prisma.account.create({
+      data: { email: emailOf(buyers.nowStaff), plane: 'staff' },
+    });
+    const role = await prisma.role.findFirstOrThrow();
+    await prisma.staffInvite.create({
+      data: {
+        email: emailOf(buyers.onceStaff),
+        roleId: role.id,
+        invitedByAccountId: staff.id,
+        tokenHash: randomUUID(),
+        expiresAt: new Date('2025-01-02T00:00:00Z'),
+        acceptedAt: new Date('2025-01-01T00:00:00Z'),
+      },
+    });
+    const attempt = (id: string, createdAt: string, actorAccountId: string | null = null) =>
+      prisma.auditEvent.create({
+        data: {
+          action: 'identity.staff_login_failed',
+          targetType: 'email',
+          targetId: emailOf(id),
+          actorAccountId,
+          ip: '10.1.2.3',
+          createdAt: new Date(createdAt),
+        },
+      });
+    const gone = await attempt(buyers.buyer, '2026-03-01T00:00:00Z');
+    const stay = [
+      await attempt(buyers.buyer, '2026-12-21T00:00:00Z'),
+      await attempt(buyers.buyer, '2026-03-01T00:00:00Z', staff.id),
+      await attempt(buyers.nowStaff, '2026-03-01T00:00:00Z'),
+      await attempt(buyers.onceStaff, '2026-03-01T00:00:00Z'),
+    ];
+
+    expect((await eraseOldAuditDetails({ prisma, logger, now })).failed).toBe(0);
+
+    const read = (id: string) => prisma.auditEvent.findUnique({ where: { id } });
+    expect(await read(gone.id)).toEqual({ ...gone, targetId: 'erased', ip: null });
+    for (const row of stay) expect(await read(row.id)).toEqual(row);
+  });
+
   it('two runs at the same moment write one audit row', async () => {
     const id = await erasedBuyer('2026-12-01T00:45:00Z');
     await Promise.all([1, 2].map(() => eraseOldAuditDetails({ prisma, logger, now })));

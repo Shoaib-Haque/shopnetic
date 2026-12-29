@@ -8,6 +8,7 @@ import type { PaymentLogger } from '@shopnetic/payments';
 export const ERASED_BUYER_AUDIT_MONTHS = 12;
 
 const LOGIN_FAILED = 'identity.login_failed';
+const STAFF_LOGIN_FAILED = 'identity.staff_login_failed';
 const AUDIT_ANONYMIZED = 'buyer.anonymized';
 export const AUDIT_DETAILS_ERASED = 'buyer.audit_details_erased';
 
@@ -134,7 +135,9 @@ async function eraseOne(tx: Prisma.TransactionClient, accountId: string): Promis
 
 /**
  * The failed sign-ins of this buyer: with their account as actor, or without one but with their
- * address. Only from before the erasure: afterwards somebody else may have the address.
+ * address, also typed on the staff sign-in page. Only from before the erasure: afterwards somebody
+ * else may have the address. A row on the staff page stays when a staff account has or had that
+ * address, because it is then about the staff member.
  */
 async function eraseFailedSignIns(
   tx: Prisma.TransactionClient,
@@ -149,12 +152,19 @@ async function eraseFailedSignIns(
   const emails = signUps.flatMap(({ after }) =>
     isObject(after) && typeof after['email'] === 'string' ? [after['email'].toLowerCase()] : [],
   );
+  const staff = await tx.account.count({ where: { plane: 'staff', email: { in: emails } } });
+  const formerStaff = await tx.staffInvite.count({
+    where: { email: { in: emails }, acceptedAt: { not: null } },
+  });
+  const byAddress = staff + formerStaff > 0 ? [LOGIN_FAILED] : [LOGIN_FAILED, STAFF_LOGIN_FAILED];
   const { count } = await tx.auditEvent.updateMany({
     where: {
-      action: LOGIN_FAILED,
       targetType: 'email',
       createdAt: { lt: erasedAt },
-      OR: [{ actorAccountId: accountId }, { actorAccountId: null, targetId: { in: emails } }],
+      OR: [
+        { action: LOGIN_FAILED, actorAccountId: accountId },
+        { action: { in: byAddress }, actorAccountId: null, targetId: { in: emails } },
+      ],
     },
     data: { targetId: ERASED, ip: null },
   });
