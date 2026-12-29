@@ -350,7 +350,7 @@ When modifying or writing code, **strictly adhere** to the locked rules in `plan
 
 #### Phase 2: Transactional MVP (Public Launch Gate, current phase)
 
-Order from `plan/21` (MVP cut line):
+**Current order of work: `plan/21`, section "Order of work to launch" (owner, 2026-12-29).** Older order from `plan/21` (MVP cut line):
 
 - [x] **Payouts (`plan/45`):** Stripe Connect transfers to every Stripe-Ready seller in a weekly run, admin-set reserves, owed-money recovery, payout terms, monthly PDF + CSV statements. All batches P0–P5 built and checked on review; Shipped 2026-12-08 (live mode not switched on).
 - [x] **Tax (`plan/33`):** Stripe Tax behind the existing tax interface, US only, platform as marketplace facilitator. TX0–TX3 built and passed on review; Shipped 2026-12-08 (test mode; live mode not switched on).

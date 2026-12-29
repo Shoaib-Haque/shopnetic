@@ -33,8 +33,9 @@ Left out of the generic blueprint on purpose:
 
 Launch waits for all of these (`21` Phase 2b, owner 2026-12-10):
 
-- Seller depth `53`: SD1-fix check on review, then SD2–SD6.
-- Fraud rules engine (`21` Phase 2b #8): no plan doc yet.
+- Seller depth `53`: SD0–SD6 built and checked on review 2026-12-25, a few rows open (weekly email, T661).
+- Fraud rules engine `55`: FR0 and FR1 checked on review, FR2 and FR3 built 2026-12-29, review check open.
+- The order of all remaining work is in `21`, "Order of work to launch".
 - Sweep fixes from `tmp/claude_review_2026_12_23/` (owner 2026-12-24: after all features):
   F-001, F-002, F-009, LV-08, PAY-01/02, F-006, CAT-01/02, then the medium and low rows.
 - Open by-hand rows in `Manual_UI_tests.txt` (for example T593 digital goods E2, section 31
@@ -70,7 +71,8 @@ Launch waits for all of these (`21` Phase 2b, owner 2026-12-10):
 ### 3.3 Performance and load
 
 - k6 scripts for the mix and scenarios in `19` section 7 (browse/search, cart, checkout,
-  flash sale on a few SKUs, soak). **No scripts exist yet.**
+  flash sale on a few SKUs, soak). Scripts exist since 2026-12-24 in
+  `Review_Test_2026-12-24/scripts/claude/k6/`; they ran on a copy of review, not on staging yet.
 - The code-specific targets in `19` section 7: inline audit writes, Buy Box advisory lock on a
   hot variant, bulk CSV import queue depth.
 - Volume: search and listing with a production-sized catalog in Meilisearch and Postgres.
@@ -127,7 +129,7 @@ Launch waits for all of these (`21` Phase 2b, owner 2026-12-10):
 | Need | Today | Add |
 | --- | --- | --- |
 | E2E | none | Playwright: checkout suite (`19` section 2.1), then the `19` section 2 journeys |
-| Load | none | k6 scripts in the repo, run on staging |
+| Load | k6 scripts (`Review_Test_2026-12-24/scripts/`), run on a copy of review | the same runs on staging |
 | Errors | logs only | Sentry (or similar) for API, workers, three Next apps |
 | CI | format, lint, typecheck, build, unit, integration, commitlint | gitleaks, dependency scan, ZAP baseline (nightly), Lighthouse CI and axe on key pages |
 | Monitoring | none | dashboards and alerts from `18` (payment success, queue depth, job failures, p95) |
@@ -163,9 +165,9 @@ Status values: **Open**, **In progress**, **Done** (proof linked), **Waived** (r
 
 | Row | Item | Section | Owner | Status | Proof |
 | --- | --- | --- | --- | --- | --- |
-| LR-1 | Seller depth SD1-fix checked, SD2–SD6 built and checked | 2 | | Open | |
-| LR-2 | Fraud engine planned, built and checked | 2 | | Open | |
-| LR-3 | Sweep fixes (2026-12-23) done and checked | 2 | | Open | |
+| LR-1 | Seller depth SD1-fix checked, SD2–SD6 built and checked | 2 | | In progress | |
+| LR-2 | Fraud engine planned, built and checked | 2 | | In progress | |
+| LR-3 | Sweep fixes (2026-12-23) done and checked | 2 | | In progress | |
 | LR-4 | Open by-hand rows in `Manual_UI_tests.txt` closed | 2 | | Open | |
 | LR-5 | Wide seller regression after SD5 | 2, 3.1 | | Open | |
 | LR-6 | Playwright checkout suite in CI and green | 3.1, 4 | | Open | |
@@ -201,3 +203,4 @@ Status values: **Open**, **In progress**, **Done** (proof linked), **Waived** (r
   rows LR-1 to LR-29.
 - 2026-12-24 — Renamed from `54-launch-readiness.md` to `LAUNCH-READINESS.md` (a cross-cutting list like `FEATURE-INDEX.md`, not a numbered feature doc); the generic blueprint file removed.
 - 2026-12-24 — Section 3.4 and LR-15: private uploads served without sign-in in development (sweep LV-09).
+- 2026-12-29 — Out-of-date statements corrected (seller depth, fraud plan `55`, load scripts); LR-1 to LR-3 In progress. No row is Done.

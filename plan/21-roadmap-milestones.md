@@ -141,6 +141,72 @@ most regression risk and need the widest re-tests.
 
 ---
 
+## Order of work to launch (agreed with the owner, 2026-12-29)
+
+All launch features are built or almost built, so this order replaces "next feature". It covers the open findings, the
+checks on review, the storefront design and the launch work.
+
+Shorthand in this section: **RV-n** = a finding in `Review_Test_2026-12-24/FINDINGS.md` (its table "Fixed" is always the
+newest state; the lists below are the open rows of 2026-12-29). **HIGH**, **MED**, **LOW** = its severity. **FR0** to
+**FR3** = batches of the fraud plan (`55`). **Q36**, **Q41** = decisions in `22`. **Review** = the copy of the shop used
+for live checks. **Soak** = the 8-hour load test.
+
+| Step | What | What is in it |
+| --- | --- | --- |
+| 1 | Serious problems (HIGH), in main | Storefront memory (RV-12), limit of database connections (RV-13), search speed at 100k products (RV-16) and the full rebuild (RV-15), forgot / change password for buyers and sellers (RV-4). Also waiting jobs lost when Redis loses its data (RV-151; MED, but orders and emails depend on it) |
+| 2 | Check on review, after the soak | Soak result, all test suites, FR2 and FR3 and what is left of FR1, the fixes of 2026-12-29, the rush of 100 and 200 buyers again (RV-14), what is left of seller depth (`53`: weekly email, test T661 by the owner) |
+| 3 | Medium problems (MED) | In this order: money and orders, security and privacy, search, admin and seller pages. Includes the rule for incomplete products (Q36). Rows below |
+| 4 | Storefront design (`54`) | Pale department tint, equal tiles, "On sale" filter, quick price buttons (SR-D20), before/after pictures for the owner, then speed and accessibility, then switch it on in review and show it to 5 to 8 people |
+| 5 | Small problems (LOW) | Those a visitor or seller would notice, after removing duplicates; also about 50 small notes from earlier phases (`tmp/claude.txt`, "Open items") |
+| 6 | Final testing | Automatic buying test (Playwright, not written yet); features not fully checked on review (writing reviews, questions and answers, disputes, browser push, quiet hours); tests by hand (`41` and `Manual_UI_tests.txt`, about 540 open); browsers, real phones, screen reader; load tests again |
+| 7 | Test server like the real one | Hosting, monitoring and error alerts, backup restore, going back one release, outside security test |
+| 8 | Launch | Live keys (also the Stripe event `radar.early_fraud_warning.created`), one real order, refund and payout, then open (`LAUNCH-READINESS.md` section 5) |
+
+**Why this order.** Crashes and lost data come first, because every later test on review would trip over them. Among the
+medium problems money and safety come first. The design comes before the tests by hand, because many of those describe
+the old look and would have to be done twice.
+
+**How we work.** One group at a time. Each fix gets its own test and commit. Each group is checked on review before the
+next one starts. A new idea goes to the after-launch list unless it blocks the launch.
+
+### Open findings per step
+
+| Step | Group | Findings |
+| --- | --- | --- |
+| 1 | HIGH | RV-4, 12, 13, 15, 16 (and RV-151, MED) |
+| 3 | Money and orders | RV-23, 29, 30, 33, 38, 52, 56, 57, 61, 62, 63, 65, 66, 138, 141 |
+| 3 | Security and privacy | RV-22, 25, 27, 31, 34, 35, 37, 42, 43, 47 |
+| 3 | Search | RV-20, 21, 53, 146, 147 |
+| 3 | Admin and seller pages | RV-24, 26, 28, 32, 36, 39, 40, 48, 49, 50, 51, 64, 140, 153, and Q36 |
+| 4 | Storefront speed and accessibility | RV-44, 54, 55, 60 |
+| 5 | LOW | RV-67 to 135, 139, 143, 144, 148, 149, 150, 154 |
+| 7 | Server setup and tests | RV-41, 58, 59, 142 (MED), and Redis with saving switched on (RV-11, 151) |
+
+RV-19, 41, 136, 137 and 155 are notes about how we test, not faults of the shop.
+
+### The owner's own list (start now, it takes time)
+
+- Legal texts: terms, privacy (the footer still says "coming soon"), seller agreement with the dropshipping rules (Q41),
+  returns policy.
+- Sales tax registration, and one question for a tax adviser: orders sent from several warehouses (`50`).
+- Hosting, domain and business email address.
+- Somebody from outside for the security test.
+
+### Decisions taken on 2026-12-29
+
+- **Q36, incomplete products.** A product goes live only with at least one photo and at least one seller offer with a
+  price. Stock may be 0 (shown as out of stock). The seller sees what is missing. Built in step 3, admin and seller
+  pages. **Not decided:** products that are already live without these. Proposal: they stay live and staff get a list.
+- **Q41, dropshipping** (a supplier sends the item straight to the buyer). Allowed with rules: the seller is fully
+  responsible for delivery time, returns and quality, and no other shop's name or invoice is in the box. The rules go
+  into the seller agreement and the shop rules. No new code was decided.
+
+### After launch
+
+Support tickets, custom staff roles, sign-in with Google or Apple, following a seller, more currencies, AI features.
+
+---
+
 ## Phase 3 — Marketplace depth (~P0+16w → P0+28w)
 
 **Goal:** make it competitive and operable at scale.

@@ -517,7 +517,8 @@ practice today.
   schema/implementation detail, not a product-policy question anymore.
 - Whether sellers can ever create a brand directly once "trusted" (fast-track),
   or always via request (leaning: always request, faster SLA for trusted).
-- **Product activation readiness gate** (Q36, flagged 2026-10-28): only
+- **Product activation readiness gate** (Q36, flagged 2026-10-28; **decided 2026-12-29**: at least one
+  photo and one seller offer with a price, stock may be 0; not built yet, see `22`): only
   category-required option axes are currently checked before a product can go
   `active` (`assertRequiredCategoryOptionsConfigured`); nothing checks for
   image/media presence, price presence, stock/offer presence, or that Variants

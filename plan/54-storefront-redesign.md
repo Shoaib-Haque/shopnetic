@@ -82,6 +82,7 @@ figures, delivery dates and "free returns for 30 days" in it are made up.
 | SR-D17 | **Apple Pay and Google Pay: test first, then decide** (SR-T23). Until then cards only (`44` SP-D4). |
 | SR-D18 | **Margins: choice B (2026-12-25).** Big colour areas full width; product grids and rows with side margins, small gaps and round corners. |
 | SR-D19 | **Bring back what the redesign dropped (2026-12-25).** The 15 points in section 7 return in the new style, first in the mockup, then in code. |
+| SR-D20 | **Direction for the last design step (2026-12-29), not built yet.** The product sits on a pale tint of its department colour; the strong colour stays on the banner, the department tiles and the page headings (changes SR-P2). Equal tiles on department and search pages. An "On sale" filter. Quick price buttons next to the min and max boxes. **Not taken:** eight colours, brighter labels, large lead panels, a second design key. **Why:** a strong colour behind a photo tints it (a steel pot looks gold, a white mixer yellow), and tiles of different sizes are hard to compare. The owner still wants to see before/after pictures with the same products before it is final. |
 
 ## 4. Open questions for the owner
 
@@ -776,3 +777,5 @@ Batch SRL (L1 to L23 in section 7) is built and checked on review in Chrome.
 - 2026-12-28 — The quick-add sheet opens on the variant whose price the tile shows (SR-T4). `/departments` and
   `/wishlist` answer "not found" while the redesign is off (SR-P8), and the departments page takes its text from the
   messages. E23 passes on review: a department's colour reached search about 2 s after the change.
+- 2026-12-29 — SR-D20 added: pale tint, equal tiles, "On sale" filter, quick price buttons. Order of work: `21`,
+  "Order of work to launch", step 4.

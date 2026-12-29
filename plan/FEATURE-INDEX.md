@@ -321,8 +321,8 @@ what's actually in each phase. One structural note:
 | Payment provider choice | Decided | `22` Q2 | Stripe Connect; integration planned in `44`. |
 | Guest checkout policy | Decided | `22` Q4 | No true guest checkout: guests build a cart, sign-in or sign-up at checkout. |
 | Variant count cap per product | Open decision | `22` Q27 | Leaning: warn at 100, block at 500. |
-| Product activation completeness gate (image/price/stock required before `active`) | Open decision | `22` Q36 | No lean yet; today a product can go live with zero photos/price/stock. |
-| Dropshipping policy (undisclosed 3rd-party fulfilment) | Open decision | `22` Q41 | Added this session. Needed before Phase 2 launch. |
+| Product activation completeness gate (photo and priced offer required before `active`) | Decided | `22` Q36 | 2026-12-29: at least one photo and one seller offer with a price; stock may be 0. Not built yet (`21` order of work, step 3). Open: products already live without these. |
+| Dropshipping policy (supplier ships straight to the buyer) | Decided | `22` Q41 | 2026-12-29: allowed with rules, the seller is fully responsible. Goes into the seller agreement; no new code. |
 | Platform-operated physical logistics (pickup points, cross-docking hubs) | Open decision (HOLD) | `22` Q37 | Contradicts "sellers self-fulfil" launch assumption; needs an explicit business-line decision, not a roadmap slot. |
 | "Customs Clearance Guarantee" liability model | Open decision (HOLD) | `22` Q38 | Unbounded insurance-style commitment, no actuarial backing specced. |
 | Instant AI trade-in simultaneous courier swap | Open decision (HOLD) | `22` Q39 | Mail-in model may still be viable; the instant-swap mechanic specifically is held. |
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-29 — Q36 (incomplete products) and Q41 (dropshipping) Open decision → Decided. Decision rows are not counted; Done unchanged at 136/245.
 - 2026-12-28 — `54` SRL (23 points of the old storefront brought back) built behind the redesign switch, checked on review in Chrome. No status changes; Done unchanged at 136/245.
 - 2026-12-28 — `54` SR-P12 seller tile preview built, review check open. No status changes; Done unchanged at 136/245.
 - 2026-12-28 — `54` SR-T3 staff field for the department colour built, review check open. No status changes; Done unchanged at 136/245.
