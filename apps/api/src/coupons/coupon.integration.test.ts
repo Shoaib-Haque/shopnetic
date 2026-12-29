@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Permission, Role, type Actor } from '@shopnetic/auth';
+import { acceptCoFundedCouponInputSchema } from '@shopnetic/contracts';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import {
   accountBalance,
@@ -674,7 +675,9 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
     ).rejects.toMatchObject({ code: 'COUPON_NOT_ACCEPTED' });
 
     // Seller accepts
-    await couponService.acceptCoFundedCoupon(seller1Actor, co.id);
+    await couponService.acceptCoFundedCoupon(seller1Actor, co.id, {
+      expectedUpdatedAt: co.updatedAt,
+    });
     const applied = await checkoutService.applyCoupon(b1.accountId, sess.id, { code: coCode });
     // $100 - $10 (400 platform, 600 seller) = $90 + $5 ship = $95; tax 10% = $9.50 -> total = $104.50 (10450)
     expect(applied.discountTotalMinor).toBe(1000);
@@ -763,6 +766,40 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
     ).rejects.toMatchObject({ code: 'COUPON_ENDED' });
   });
 
+  it('a seller accepts only the terms they read; a changed offer is refused (RV-29)', async () => {
+    const offer = await couponService.createAdminCoupon(adminActor, {
+      ownerType: 'co_funded',
+      sellerId: seller1Id,
+      platformSharePct: 60,
+      name: 'Read first',
+      kind: 'percent',
+      code: code('READ'),
+      percentBps: 1000,
+      minSpendMinor: 0,
+      appliesToSaleItems: false,
+      isPublic: false,
+      maxPerBuyer: 1,
+      startsAt: new Date(Date.now() - 60_000).toISOString(),
+      endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+    const changed = await couponService.updateAdminCoupon(adminActor, offer.id, {
+      expectedUpdatedAt: offer.updatedAt,
+      percentBps: 5000,
+      platformSharePct: 10,
+    });
+    const accept = (seen: string) =>
+      couponService.acceptCoFundedCoupon(seller1Actor, offer.id, { expectedUpdatedAt: seen });
+    await expect(accept(offer.updatedAt)).rejects.toMatchObject({ code: 'CONFLICT', status: 409 });
+    const row = await prisma.coupon.findUniqueOrThrow({ where: { id: offer.id } });
+    expect(row.sellerAcceptedAt).toBeNull();
+    expect((await accept(changed.updatedAt)).sellerAcceptedAt).not.toBeNull();
+  });
+
+  it('an accept without a version is refused (RV-29)', () => {
+    expect(acceptCoFundedCouponInputSchema.safeParse({}).success).toBe(false);
+    expect(acceptCoFundedCouponInputSchema.safeParse(undefined).success).toBe(false);
+  });
+
   it('no coupon change without its audit row (RV-61)', async () => {
     const input = (own: string) => ({
       ownerType: 'platform' as const,
@@ -793,7 +830,11 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
         fails,
       );
       await expect(couponService.pauseAdminCoupon(adminActor, co.id, {})).rejects.toThrow(fails);
-      await expect(couponService.acceptCoFundedCoupon(seller1Actor, co.id)).rejects.toThrow(fails);
+      await expect(
+        couponService.acceptCoFundedCoupon(seller1Actor, co.id, {
+          expectedUpdatedAt: co.updatedAt,
+        }),
+      ).rejects.toThrow(fails);
       await expect(couponService.stopCoFundedCoupon(seller1Actor, co.id)).rejects.toThrow(fails);
     } finally {
       record.mockRestore();
@@ -992,7 +1033,9 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
     expect(resumed.status).toBe('active');
 
     // M6: Co-funded accepted locks terms
-    await couponService.acceptCoFundedCoupon(seller1Actor, cof.id);
+    await couponService.acceptCoFundedCoupon(seller1Actor, cof.id, {
+      expectedUpdatedAt: cof.updatedAt,
+    });
     const cofAccepted = await couponService.getAdminCoupon(adminActor, cof.id);
     await expect(
       couponService.updateAdminCoupon(adminActor, cof.id, {

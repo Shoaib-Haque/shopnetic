@@ -5,7 +5,8 @@ import { renderSeller } from '@/test/render';
 import { SellerCouponsView } from './seller-coupons-view';
 import * as api from './api';
 
-vi.mock('./api', () => ({
+vi.mock('./api', async (original) => ({
+  SellerCouponError: (await original<typeof import('./api')>()).SellerCouponError,
   listSellerCoupons: vi.fn(),
   listSellerCoFundedCoupons: vi.fn(),
   createSellerCoupon: vi.fn(),
@@ -108,6 +109,60 @@ describe('SellerCouponsView', () => {
     await waitFor(() => {
       expect(screen.getByText('Stopped')).toBeInTheDocument();
     });
+  });
+
+  it('a changed offer shows its new terms and asks again instead of accepting (RV-29)', async () => {
+    const page = (data: CouponView[]) => ({ data, meta: { nextCursor: null, count: data.length } });
+    const read = makeCoupon({ ownerType: 'co_funded', platformSharePct: 60, code: 'CHANGED' });
+    const now = {
+      ...read,
+      platformSharePct: 10,
+      minSpendMinor: 2500,
+      updatedAt: '2026-11-02T00:00:00.000Z',
+    };
+    vi.mocked(api.listSellerCoupons).mockResolvedValue(page([]));
+    vi.mocked(api.listSellerCoFundedCoupons)
+      .mockResolvedValueOnce(page([read]))
+      .mockResolvedValue(page([now]));
+    vi.mocked(api.acceptCoFundedCoupon)
+      .mockRejectedValueOnce(new api.SellerCouponError('CONFLICT', 409))
+      .mockResolvedValueOnce({ ...now, sellerAcceptedAt: '2026-11-03T00:00:00.000Z' });
+
+    renderSeller(<SellerCouponsView locale="en" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept offer' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Shopnetic changed this offer');
+    expect(screen.getByText('Shopnetic pays 10%, you pay 90%')).toBeInTheDocument();
+    expect(screen.getByText(/Minimum spend \$25\.00/)).toBeInTheDocument();
+    expect(api.acceptCoFundedCoupon).toHaveBeenLastCalledWith(read.id, {
+      expectedUpdatedAt: read.updatedAt,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Accept offer' }));
+    expect(await screen.findByText('Active — you accepted')).toBeInTheDocument();
+    expect(api.acceptCoFundedCoupon).toHaveBeenLastCalledWith(read.id, {
+      expectedUpdatedAt: now.updatedAt,
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('a failed accept says so and keeps the offer (RV-29)', async () => {
+    const offer = makeCoupon({ ownerType: 'co_funded', platformSharePct: 60 });
+    vi.mocked(api.listSellerCoupons).mockResolvedValue({
+      data: [],
+      meta: { nextCursor: null, count: 0 },
+    });
+    vi.mocked(api.listSellerCoFundedCoupons).mockResolvedValue({
+      data: [offer],
+      meta: { nextCursor: null, count: 1 },
+    });
+    vi.mocked(api.acceptCoFundedCoupon).mockRejectedValue(
+      new api.SellerCouponError('INTERNAL', 500),
+    );
+    renderSeller(<SellerCouponsView locale="en" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept offer' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The offer was not accepted');
+    expect(screen.getByRole('button', { name: 'Accept offer' })).toBeEnabled();
   });
 
   it('shows No active coupons on Active tab when empty (L4)', async () => {

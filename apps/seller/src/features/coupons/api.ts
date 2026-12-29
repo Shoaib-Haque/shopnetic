@@ -1,6 +1,7 @@
 'use client';
 
 import type {
+  AcceptCoFundedCouponInput,
   CouponListQuery,
   CouponListResponse,
   CouponView,
@@ -111,9 +112,13 @@ export async function resumeSellerCoupon(
   return res.data;
 }
 
-export async function acceptCoFundedCoupon(id: string): Promise<CouponView> {
+export async function acceptCoFundedCoupon(
+  id: string,
+  input: AcceptCoFundedCouponInput,
+): Promise<CouponView> {
   const res = await requestSellerCoupon<{ data: CouponView }>(`/co-funded/${id}/accept`, {
     method: 'POST',
+    body: JSON.stringify(input),
   });
   return res.data;
 }

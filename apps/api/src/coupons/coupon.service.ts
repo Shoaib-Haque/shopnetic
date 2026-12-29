@@ -15,6 +15,7 @@ import {
   type PauseResumeCouponInput,
   type PublicCouponView,
   type SellerCreateCouponInput,
+  type AcceptCoFundedCouponInput,
   type UpdateCouponInput,
 } from '@shopnetic/contracts';
 import type { CheckoutLine, Coupon, Prisma } from '@shopnetic/db';
@@ -1046,6 +1047,7 @@ export class CouponService {
   async acceptCoFundedCoupon(
     actor: Actor,
     couponId: string,
+    input: AcceptCoFundedCouponInput,
     meta: RequestMeta = {},
   ): Promise<CouponView> {
     const seller = await this.sellerOf(actor);
@@ -1059,6 +1061,10 @@ export class CouponService {
       }
       if (coupon.sellerAcceptedAt) {
         throw new AppError('VALIDATION_ERROR', 422, { detail: 'Coupon already accepted' });
+      }
+      // The seller agrees to pay a share: only to the terms they read, not to a later edit.
+      if (coupon.updatedAt.toISOString() !== input.expectedUpdatedAt) {
+        throw AppError.conflict('CONFLICT', 'The offer changed, read the new terms first');
       }
       const updated = await tx.coupon.update({
         where: { id: couponId },

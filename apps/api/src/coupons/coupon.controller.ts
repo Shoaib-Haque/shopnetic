@@ -15,12 +15,14 @@ import {
 import type { Request } from 'express';
 import { Permission, type Actor } from '@shopnetic/auth';
 import {
+  acceptCoFundedCouponInputSchema,
   adminCreateCouponInputSchema,
   couponListQuerySchema,
   pauseResumeCouponInputSchema,
   publicCouponQuerySchema,
   sellerCreateCouponInputSchema,
   updateCouponInputSchema,
+  type AcceptCoFundedCouponInput,
   type AdminCreateCouponInput,
   type CouponListQuery,
   type CouponView,
@@ -46,6 +48,7 @@ const publicCouponQuery = new ZodBodyPipe(publicCouponQuerySchema);
 const adminCreateBody = new ZodBodyPipe(adminCreateCouponInputSchema);
 const sellerCreateBody = new ZodBodyPipe(sellerCreateCouponInputSchema);
 const updateBody = new ZodBodyPipe(updateCouponInputSchema);
+const acceptBody = new ZodBodyPipe(acceptCoFundedCouponInputSchema);
 const pauseResumeBody = new ZodBodyPipe(pauseResumeCouponInputSchema);
 const couponIdPipe = new ParseUUIDPipe({
   exceptionFactory: () => new AppError('COUPON_NOT_FOUND', 404, { detail: 'Coupon not found' }),
@@ -163,8 +166,9 @@ export class SellerCouponsController {
     @Req() req: Request,
     @CurrentActor() actor: Actor,
     @Param('id', couponIdPipe) id: string,
+    @Body(acceptBody) input: AcceptCoFundedCouponInput,
   ): Promise<{ data: CouponView; meta: { requestId: string } }> {
-    const data = await this.coupons.acceptCoFundedCoupon(actor, id, requestMeta(req));
+    const data = await this.coupons.acceptCoFundedCoupon(actor, id, input, requestMeta(req));
     return ok(req, data);
   }
 

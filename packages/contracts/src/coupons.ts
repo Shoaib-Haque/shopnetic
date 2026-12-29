@@ -187,6 +187,12 @@ export const updateCouponInputSchema = z.object({
 });
 export type UpdateCouponInput = z.infer<typeof updateCouponInputSchema>;
 
+/** A seller accepts exactly the terms on the screen: `updatedAt` of the offer they read (RV-29). */
+export const acceptCoFundedCouponInputSchema = z
+  .object({ expectedUpdatedAt: z.string().datetime() })
+  .strict();
+export type AcceptCoFundedCouponInput = z.infer<typeof acceptCoFundedCouponInputSchema>;
+
 export const pauseResumeCouponInputSchema = z
   .object({
     note: z.string().trim().max(500).optional(),

@@ -14,6 +14,7 @@ import {
   StatusBadge,
 } from '@shopnetic/ui';
 import {
+  SellerCouponError,
   acceptCoFundedCoupon,
   listSellerCoFundedCoupons,
   listSellerCoupons,
@@ -48,6 +49,11 @@ export function SellerCouponsView({ locale }: { locale: string }) {
   const [note, setNote] = useState('');
   const [stopTarget, setStopTarget] = useState<CouponView | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  /** Offer whose accept did not go through: its terms changed meanwhile, or the call failed. */
+  const [acceptIssue, setAcceptIssue] = useState<{
+    id: string;
+    kind: 'changed' | 'failed' | 'offline';
+  } | null>(null);
 
   const reqNo = useRef(0);
 
@@ -130,9 +136,23 @@ export function SellerCouponsView({ locale }: { locale: string }) {
   const handleAccept = async (c: CouponView) => {
     if (actionBusy) return;
     setActionBusy(true);
+    setAcceptIssue(null);
     try {
-      const updated = await acceptCoFundedCoupon(c.id);
+      const updated = await acceptCoFundedCoupon(c.id, { expectedUpdatedAt: c.updatedAt });
       setCoFunded((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (err) {
+      const offline = !navigator.onLine;
+      let kind: 'changed' | 'failed' | 'offline' = offline ? 'offline' : 'failed';
+      if (err instanceof SellerCouponError && err.status === 409) {
+        // Say "changed" only once the new terms are on the screen.
+        try {
+          setCoFunded((await listSellerCoFundedCoupons({ limit: 50 })).data);
+          kind = 'changed';
+        } catch {
+          // The old terms stay; the next click is refused again and loads them again.
+        }
+      }
+      setAcceptIssue({ id: c.id, kind });
     } finally {
       setActionBusy(false);
     }
@@ -158,6 +178,26 @@ export function SellerCouponsView({ locale }: { locale: string }) {
       : c.kind === 'percent' && c.percentBps !== null
         ? `${c.percentBps / 100}%`
         : formatMoney(c.amountMinor ?? 0, 'USD', locale);
+
+  const day = (iso: string) =>
+    new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
+  /** Everything Shopnetic can still change before the seller accepts. */
+  const offerTerms = (c: CouponView) =>
+    [
+      t('terms.dates', { from: day(c.startsAt), to: day(c.endsAt) }),
+      ...(c.kind === 'percent' && c.maxDiscountMinor !== null
+        ? [t('terms.cap', { amount: formatMoney(c.maxDiscountMinor, 'USD', locale) })]
+        : []),
+      c.minSpendMinor > 0
+        ? t('terms.minSpend', { amount: formatMoney(c.minSpendMinor, 'USD', locale) })
+        : t('terms.noMinSpend'),
+      c.budgetMinor !== null
+        ? t('terms.budget', { amount: formatMoney(c.budgetMinor, 'USD', locale) })
+        : t('terms.noBudget'),
+      ...(c.maxRedemptions !== null ? [t('terms.maxUses', { count: c.maxRedemptions })] : []),
+      t('terms.perBuyer', { count: c.maxPerBuyer }),
+      t(c.appliesToSaleItems ? 'terms.saleItems' : 'terms.noSaleItems'),
+    ].join(' · ');
 
   return (
     <div className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
@@ -337,6 +377,21 @@ export function SellerCouponsView({ locale }: { locale: string }) {
                     <p className="text-xs text-muted-foreground">
                       {t('coFundedSplit', { platformPct, sellerPct })}
                     </p>
+                    <p className="text-xs text-muted-foreground">{offerTerms(c)}</p>
+                    {acceptIssue?.id === c.id && (
+                      <p
+                        role="alert"
+                        className={
+                          acceptIssue.kind === 'changed'
+                            ? 'text-sm font-medium text-warning'
+                            : 'text-sm text-destructive'
+                        }
+                      >
+                        {acceptIssue.kind === 'offline'
+                          ? t('errors.offline')
+                          : t(acceptIssue.kind === 'changed' ? 'offerChanged' : 'errors.accept')}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2">
