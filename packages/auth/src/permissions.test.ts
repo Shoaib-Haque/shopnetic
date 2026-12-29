@@ -121,6 +121,16 @@ describe('permission catalog', () => {
     }
   });
 
+  it('fraud permissions: Service Admin decides, only Admin up changes limits (plan/55 FR-D4)', () => {
+    for (const role of SYSTEM_ROLES) {
+      const admin = role === Role.ADMIN || role === Role.SUPER_ADMIN;
+      expect(ROLE_PERMISSIONS[role].includes(Permission.FRAUD_REVIEW)).toBe(
+        admin || role === Role.SERVICE_ADMIN,
+      );
+      expect(ROLE_PERMISSIONS[role].includes(Permission.FRAUD_MANAGE)).toBe(admin);
+    }
+  });
+
   it('shipping permissions match SH0 bundles (plan/50)', () => {
     for (const role of SYSTEM_ROLES) {
       const admin = role === Role.ADMIN || role === Role.SUPER_ADMIN;

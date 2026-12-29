@@ -92,7 +92,16 @@ async function writeOrderEvent(
   orderId: string,
   eventType: DomainEvent,
 ): Promise<void> {
+  const { orderNumber } = await tx.order.findUniqueOrThrow({
+    where: { id: orderId },
+    select: { orderNumber: true },
+  });
   await tx.orderOutbox.create({
-    data: { aggregateType: 'order', aggregateId: orderId, eventType, payload: { orderId } },
+    data: {
+      aggregateType: 'order',
+      aggregateId: orderId,
+      eventType,
+      payload: { orderId, orderNumber },
+    },
   });
 }

@@ -268,6 +268,26 @@ export function createLiveEventPublisher(
           return;
         }
 
+        // 3c. An order waits for staff, or still waits after a day -> /admin queue:fraud (plan/55 FR2)
+        if (
+          job.eventType === DomainEvent.ORDER_HELD ||
+          job.eventType === DomainEvent.ORDER_HOLD_REMINDER
+        ) {
+          const orderId =
+            typeof payload['orderId'] === 'string' ? payload['orderId'] : job.aggregateId;
+          await emitValidated({
+            namespace: '/admin',
+            room: 'queue:fraud',
+            event: 'system.alert',
+            data: {
+              kind: job.eventType,
+              title: typeof payload['orderNumber'] === 'string' ? payload['orderNumber'] : '',
+              link: `/order-checks?target=${orderId}`,
+            },
+          });
+          return;
+        }
+
         // 4. Order sub-order status events -> /buyer user:{buyerAccountId}
         if (job.eventType in SUBORDER_STATUS_EVENTS) {
           const subOrderId =

@@ -98,6 +98,10 @@ export const Permission = {
   RECO_MANAGE: 'reco:manage',
   /** plan/52 RC-T39: read the "Suggestions" page ("Why is this suggested?", job runs). Service Admin up. */
   RECO_READ: 'reco:read',
+  /** plan/55 FR-T14: see the "Order checks" page, let a waiting order go on or cancel it. Service Admin up. */
+  FRAUD_REVIEW: 'fraud:review',
+  /** plan/55 FR-T14: change the limits and switch order holds on or off. Admin, Super Admin. */
+  FRAUD_MANAGE: 'fraud:manage',
   /** plan/53 SD-P10: read the "Seller health" and "Appeals" pages. Service Admin up. */
   SELLER_HEALTH_READ: 'seller:health:read',
   /** plan/53 SD-P10: suspend from the queue, keep watching, restore offers, answer appeals. Admin, Super Admin. */
@@ -238,6 +242,7 @@ const SERVICE_ADMIN_PERMS: Permission[] = [
   P.RETURN_READ,
   P.RECO_READ,
   P.SELLER_HEALTH_READ,
+  P.FRAUD_REVIEW,
 ];
 
 const ADMIN_PERMS: Permission[] = [
@@ -271,6 +276,7 @@ const ADMIN_PERMS: Permission[] = [
   P.REPORT_FINANCE_READ,
   P.RECO_MANAGE,
   P.SELLER_HEALTH_MANAGE,
+  P.FRAUD_MANAGE,
   P.RETURN_MANAGE,
   P.WALLET_MANAGE,
   P.MESSAGE_INVESTIGATE,

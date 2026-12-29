@@ -207,6 +207,8 @@ export const REALTIME_ADMIN_QUEUES = [
   'payouts',
   'wallet',
   'campaigns',
+  /** plan/55: orders that wait for the payment check. */
+  'fraud',
 ] as const;
 export const realtimeAdminQueueSchema = z.enum(REALTIME_ADMIN_QUEUES);
 export type RealtimeAdminQueue = z.infer<typeof realtimeAdminQueueSchema>;

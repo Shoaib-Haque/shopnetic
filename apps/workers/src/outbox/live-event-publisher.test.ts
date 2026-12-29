@@ -225,6 +225,28 @@ describe('createLiveEventPublisher', () => {
     });
   });
 
+  it.each([DomainEvent.ORDER_HELD, DomainEvent.ORDER_HOLD_REMINDER])(
+    '%s rings the staff who decide, with a link to the order (plan/55 FR2)',
+    async (type) => {
+      const publish = vi.fn().mockResolvedValue(1);
+      const publisher = createLiveEventPublisher(
+        {} as LiveEventDb,
+        { publish, set: vi.fn().mockResolvedValue('OK') },
+        { warn: vi.fn() },
+      );
+      await publisher.publish(makeJob(type, { orderId: 'order-1', orderNumber: 'SN-1' }));
+      expect(publish).toHaveBeenCalledTimes(1);
+      expect(
+        realtimeGatewayEventSchema.parse(JSON.parse(publish.mock.calls[0]![1] as string)),
+      ).toEqual({
+        namespace: '/admin',
+        room: 'queue:fraud',
+        event: 'system.alert',
+        data: { kind: type, title: 'SN-1', link: '/order-checks?target=order-1' },
+      });
+    },
+  );
+
   it('maps every suborder status event to /buyer user:{buyerAccountId}', async () => {
     const publish = vi.fn().mockResolvedValue(1);
     const prisma: LiveEventDb = {

@@ -59,6 +59,7 @@ export function AdminNotificationBell({ root = '' }: { root?: string }) {
           socket?.emit('queue:subscribe', 'payouts');
           socket?.emit('queue:subscribe', 'wallet');
           socket?.emit('queue:subscribe', 'campaigns');
+          socket?.emit('queue:subscribe', 'fraud');
         });
 
         const labelForEvent = (event: string, kind?: string) => {
@@ -82,6 +83,12 @@ export function AdminNotificationBell({ root = '' }: { root?: string }) {
           }
           if (kind === 'campaign.budget_used_up') {
             return t('shell.alertLabels.campaignBudgetUsedUp');
+          }
+          if (kind === 'order.held') {
+            return t('shell.alertLabels.orderHeld');
+          }
+          if (kind === 'order.hold_reminder') {
+            return t('shell.alertLabels.orderHoldReminder');
           }
           switch (event) {
             case 'dispute.updated':

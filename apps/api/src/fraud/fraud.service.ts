@@ -236,7 +236,11 @@ export class FraudService {
       });
     }
     if (isHeld) {
-      await tx.order.update({ where: { id: orderId }, data: { heldAt: now } });
+      const { orderNumber } = await tx.order.update({
+        where: { id: orderId },
+        data: { heldAt: now },
+        select: { orderNumber: true },
+      });
       await tx.orderEvent.create({
         data: { orderId, type: 'payment_check_started', payload: {}, actorType: 'system' },
       });
@@ -245,7 +249,7 @@ export class FraudService {
           aggregateType: 'order',
           aggregateId: orderId,
           eventType: DomainEvent.ORDER_HELD,
-          payload: { orderId },
+          payload: { orderId, orderNumber },
         },
       });
     }
