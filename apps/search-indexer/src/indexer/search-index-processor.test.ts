@@ -6,6 +6,11 @@ import type { SearchIndexJob } from '@shopnetic/events';
 import { createSearchIndexProcessor } from './search-index-processor.js';
 import type { SearchIndexerEnv } from '../config/env.js';
 
+/** What the client returns: accepted at once, finished later. */
+const task = (status = 'succeeded') => ({
+  waitTask: vi.fn().mockResolvedValue({ status, error: null }),
+});
+
 describe('search-index-processor', () => {
   const env: SearchIndexerEnv = {
     NODE_ENV: 'test',
@@ -20,7 +25,6 @@ describe('search-index-processor', () => {
 
   let mockIndex: {
     addDocuments: ReturnType<typeof vi.fn>;
-    deleteDocument: ReturnType<typeof vi.fn>;
     deleteDocuments: ReturnType<typeof vi.fn>;
   };
 
@@ -29,9 +33,8 @@ describe('search-index-processor', () => {
 
   beforeEach(() => {
     mockIndex = {
-      addDocuments: vi.fn().mockResolvedValue({ taskUid: 1 }),
-      deleteDocument: vi.fn().mockResolvedValue({ taskUid: 2 }),
-      deleteDocuments: vi.fn().mockResolvedValue({ taskUid: 3 }),
+      addDocuments: vi.fn(() => task()),
+      deleteDocuments: vi.fn(() => task()),
     };
 
     mockMeilisearch = {
@@ -85,7 +88,9 @@ describe('search-index-processor', () => {
 
     await processor(job);
 
-    expect(mockIndex.deleteDocument).toHaveBeenCalledWith('018f0000-0000-7000-8000-000000000001');
+    expect(mockIndex.deleteDocuments).toHaveBeenCalledWith([
+      '018f0000-0000-7000-8000-000000000001',
+    ]);
     expect(mockIndex.addDocuments).not.toHaveBeenCalled();
   });
 
@@ -110,7 +115,9 @@ describe('search-index-processor', () => {
       where: { id: '018f0000-0000-7000-8000-0000000000aa' },
       select: { variantId: true },
     });
-    expect(mockIndex.deleteDocument).toHaveBeenCalledWith('018f0000-0000-7000-8000-000000000009');
+    expect(mockIndex.deleteDocuments).toHaveBeenCalledWith([
+      '018f0000-0000-7000-8000-000000000009',
+    ]);
   });
 
   it('indexes document when variant and product are active', async () => {
@@ -164,6 +171,21 @@ describe('search-index-processor', () => {
     expect(addedDocs[0]?.title).toBe('Cool T-Shirt');
   });
 
+  it('fails the job when the search engine could not finish the task', async () => {
+    (mockPrisma.variant!.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+    mockIndex.deleteDocuments.mockReturnValue(task('failed'));
+    const processor = createSearchIndexProcessor({
+      prisma: mockPrisma as PrismaClient,
+      meilisearch: mockMeilisearch as Meilisearch,
+      env,
+    });
+    const run = processor({
+      id: 'f',
+      data: { action: 'upsert', variantId: 'v' },
+    } as Job<SearchIndexJob>);
+    await expect(run).rejects.toThrow('task failed');
+  });
+
   it('handles delete action for variantId', async () => {
     const processor = createSearchIndexProcessor({
       prisma: mockPrisma as PrismaClient,
@@ -178,7 +200,9 @@ describe('search-index-processor', () => {
 
     await processor(job);
 
-    expect(mockIndex.deleteDocument).toHaveBeenCalledWith('018f0000-0000-7000-8000-000000000001');
+    expect(mockIndex.deleteDocuments).toHaveBeenCalledWith([
+      '018f0000-0000-7000-8000-000000000001',
+    ]);
   });
 
   it('rewrites every product below a changed category, and drops one no longer sold', async () => {
@@ -193,7 +217,7 @@ describe('search-index-processor', () => {
     const run = (data: SearchIndexJob) => processor({ id: 'c', data } as Job<SearchIndexJob>);
 
     await run({ action: 'reindex_category', categoryId: 'cat-1' });
-    expect(mockIndex.deleteDocument.mock.calls.map((c) => c[0])).toEqual(['v-gone-1', 'v-gone-2']);
+    expect(mockIndex.deleteDocuments).toHaveBeenCalledWith(['v-gone-1', 'v-gone-2']);
 
     await run({ action: 'reindex_category' });
     expect(queryRaw).toHaveBeenCalledTimes(1);
@@ -284,7 +308,9 @@ describe('search-index-processor', () => {
     const addedDocs = mockIndex.addDocuments.mock.calls[0]?.[0] as Array<{ id: string }>;
     expect(addedDocs[0]?.id).toBe('018f0000-0000-7000-8000-000000000001');
 
-    // Variant 2 returned null (inactive/deleted) so deleteDocument was called
-    expect(mockIndex.deleteDocument).toHaveBeenCalledWith('018f0000-0000-7000-8000-000000000002');
+    // Variant 2 returned null (inactive/deleted) so its document is deleted
+    expect(mockIndex.deleteDocuments).toHaveBeenCalledWith([
+      '018f0000-0000-7000-8000-000000000002',
+    ]);
   });
 });
