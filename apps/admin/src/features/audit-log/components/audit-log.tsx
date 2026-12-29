@@ -95,6 +95,7 @@ const TARGET_TYPES = [
   'shipping_zone',
   'platform_campaign',
   'reco_rail',
+  'fraud_setting',
 ];
 
 // Only these target types have any admin page to land on today (per
@@ -153,6 +154,12 @@ function targetHref(event: AuditEvent, locale: string, basePath: string): string
   }
   if (event.targetType === 'reco_rail') {
     return `/${locale}/${basePath}/suggestions`;
+  }
+  if (event.targetType === 'fraud_setting') {
+    return `/${locale}/${basePath}/order-checks/limits`;
+  }
+  if (event.targetType === 'order' && event.action.startsWith('fraud.')) {
+    return `/${locale}/${basePath}/order-checks?target=${encodeURIComponent(event.targetId)}`;
   }
   if (event.targetType === 'platform_shipping' || event.targetType === 'shipping_zone') {
     return `/${locale}/${basePath}/settings/shipping`;

@@ -37,6 +37,7 @@
       "returned": "Back at the shop",
       "cancelled": "Cancelled"
     },
+    "beingChecked": "Waiting for a check",
     "back": "All orders",
     "placed": "Placed",
     "buyer": "Buyer",

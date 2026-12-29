@@ -39,6 +39,7 @@ import {
   Send,
   Wallet,
   type LucideIcon,
+  ShieldAlert,
 } from 'lucide-react';
 
 /**
@@ -96,6 +97,12 @@ export const NAV_SECTIONS: NavSection[] = [
         path: '/orders',
         icon: ClipboardList,
         allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
+      },
+      {
+        key: 'orderChecks',
+        path: '/order-checks',
+        icon: ShieldAlert,
+        requiredPermission: 'fraud:review',
       },
       {
         key: 'returns',

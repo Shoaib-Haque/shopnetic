@@ -17,6 +17,7 @@ import buyers from '../../messages/en/buyers.json';
 import campaigns from '../../messages/en/campaigns.json';
 import slots from '../../messages/en/slots.json';
 import suggestions from '../../messages/en/suggestions.json';
+import fraud from '../../messages/en/fraud.json';
 import reports from '../../messages/en/reports.json';
 import shipping from '../../messages/en/shipping.json';
 
@@ -39,6 +40,7 @@ const messages = {
   ...campaigns,
   ...slots,
   ...suggestions,
+  ...fraud,
   ...shipping,
   ...reports,
 };

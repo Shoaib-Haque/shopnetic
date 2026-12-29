@@ -1,8 +1,8 @@
 # 55 — Fraud rules, order hold and staff review
 
 Status: **Accepted 2026-12-28.** Owner decisions FR-D1 to FR-D4, proposals FR-P1 to FR-P8 and FR-Q1
-accepted by the owner the same day. FR0 checked on review 2026-12-28; FR1 built the same day, review
-check open. Holds are switched off until FR2 has passed.
+accepted by the owner the same day. FR0 checked on review 2026-12-28; FR1 built the same day, FR2
+built 2026-12-29, review check of both open. Holds are switched off until FR2 has passed.
 Roadmap: `21` Phase 2b #8. Builds on `12` checkout, `42` order lifecycle, `43` buyer status, `44`
 Stripe, `50` boxes and labels, `51` digital goods; answers the threats in `16` and `13` section 10.
 
@@ -134,6 +134,9 @@ Mina signs up at 10:00 and at 10:20 orders a $900 laptop from shop A and a $30 l
 | FR-T24 | **Buyer cancels all parts** (or they end some other way): the check closes as `cancelled` by itself (`closeHoldIfAllCancelled`), so nothing stays on the staff list. |
 | FR-T25 | **Hold job:** `sweepOrderHolds` runs at the start of the hourly `order-deadline-sweeper`, before the card hold rule, so the reason reads "could not be confirmed". A part that could not be cancelled is tried again on the next run. The hold can last up to an hour longer than 48 hours. |
 | FR-T26 | **Delivery day:** none is promised while the order waits; after approval it is counted from the approval. |
+| FR-T27 | **Staff pages:** `/order-checks` (`fraud:review`) and `/order-checks/limits` (`fraud:manage`). API under `admin/v1/fraud`. Waiting orders are sorted by the time they cancel themselves, which is already the earlier of 48 hours and 12 hours before the card hold ends. |
+| FR-T28 | **Limits:** one row per changed limit, its range is checked by the same function on the page and in the API. A first change has no row to lock, so changes of one limit wait for each other on a database lock. |
+| FR-T29 | **Cancel and suspend** are two steps: the permission is checked first, then the order is cancelled, then the buyer is suspended. If only the second one fails, staff are told and do it on the buyer page. |
 
 **Known limit.** Time spent on hold comes out of the card hold. With a Visa hold of 4 days and 18
 hours, a full 48 hour wait leaves the seller about 2 days before the sweeper cancels. The staff page
@@ -209,3 +212,4 @@ and paid Stripe Radar rules. They can come later on the same tables.
 - 2026-12-28: first draft from the owner's four decisions and a read of the code.
 - 2026-12-28: accepted. FR0 built: tables, rules, card try limit, check written with every order. Holds do not exist yet. Added FR-T18 to FR-T21. Tests: 29 rule tests, 14 on the database, provider and checkout page tests. On review with Stripe test cards: signs for risk, postcode and earlier fraud, sixth card try refused, cash still works, message seen on desktop and phone (FR-U7; reopening after an hour only in the database test). Found there and fixed: a card refused at the first step was saved without its card code.
 - 2026-12-28: FR1 built: the hold, one guard in the money, label, pickup, seller and delivery steps, approve, cancel and expiry, buyer and seller wording, three emails. Added FR-T22 to FR-T26; the staff bell moved to FR2, where its page is. Tests on the scratch database: 11 for the hold, plus guards for card charge, labels and the delivery list, 4 for the jobs, 8 for the notices.
+- 2026-12-29: FR2 built: permissions, staff bell, order checks list and decision, limits page with the holds switch, badge on admin orders, audit links. Added FR-T27 to FR-T29. Tests: 6 over HTTP, 5 on the scratch database, 18 page tests. Not looked at in a browser yet (long load test running on review).

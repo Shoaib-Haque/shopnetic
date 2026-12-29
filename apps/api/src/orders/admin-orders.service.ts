@@ -23,7 +23,7 @@ import {
   type SubOrderStatus,
 } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
-import { boxOfPart, type PartCancelCall, type RefundCall } from '@shopnetic/payments';
+import { boxOfPart, isOrderHeld, type PartCancelCall, type RefundCall } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { BogoDealService } from '../coupons/bogo-deal.service.js';
@@ -155,7 +155,8 @@ export class AdminOrdersService {
           paymentMethodType: o.paymentMethodType,
           grandTotalMinor: Number(o.grandTotalMinor),
           parcelCount: o.subOrders.length,
-          late: o.subOrders.some((s) => isLateForBuyer(s.status, s.shipBy, now)),
+          late: !isOrderHeld(o) && o.subOrders.some((s) => isLateForBuyer(s.status, s.shipBy, now)),
+          isBeingChecked: isOrderHeld(o) && o.status !== 'cancelled',
         };
       }),
       nextCursor: nextCursor ?? null,
@@ -262,6 +263,7 @@ export class AdminOrdersService {
       id: order.id,
       orderNumber: order.orderNumber,
       status: order.status,
+      isBeingChecked: isOrderHeld(order) && order.status !== 'cancelled',
       placedAt: order.placedAt.toISOString(),
       paymentMethodType: order.paymentMethodType,
       itemsSubtotalMinor: Number(order.itemsSubtotalMinor),

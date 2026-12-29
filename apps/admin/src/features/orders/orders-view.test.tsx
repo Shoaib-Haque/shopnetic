@@ -15,6 +15,7 @@ const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 function summary(n: number, o: Partial<AdminOrderSummary> = {}): AdminOrderSummary {
   return {
     id: id(n),
+    isBeingChecked: false,
     orderNumber: `SN-261126-AAAA${n}`,
     status: 'placed',
     placedAt: '2026-11-26T08:00:00.000Z',
@@ -90,6 +91,7 @@ function parcel(o: Partial<AdminOrderParcel> = {}): AdminOrderParcel {
 function detail(p: AdminOrderParcel = parcel()): AdminOrderDetail {
   return {
     id: id(1),
+    isBeingChecked: false,
     orderNumber: 'SN-261126-AAAA1',
     status: 'placed',
     placedAt: '2026-11-26T08:00:00.000Z',

@@ -53,6 +53,8 @@ export const adminOrderSummarySchema = z.object({
   parcelCount: z.number().int().min(0),
   /** A parcel is not picked up although ship-by has passed. */
   late: z.boolean(),
+  /** plan/55: waits for a decision on the "Order checks" page. */
+  isBeingChecked: z.boolean().default(false),
 });
 export type AdminOrderSummary = z.infer<typeof adminOrderSummarySchema>;
 
@@ -240,6 +242,7 @@ export const adminOrderDetailSchema = z.object({
   id: z.string().uuid(),
   orderNumber: z.string(),
   status: orderStatusSchema,
+  isBeingChecked: z.boolean().default(false),
   placedAt: z.string().datetime(),
   paymentMethodType: paymentMethodTypeSchema,
   itemsSubtotalMinor: z.number().int().min(0),

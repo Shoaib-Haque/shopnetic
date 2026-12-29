@@ -215,6 +215,9 @@ export function OrderDetailView({
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="break-all font-mono text-xl font-semibold">{order.orderNumber}</h1>
               <StatusBadge tone={toneOf(order.status)}>{t(`status.${order.status}`)}</StatusBadge>
+              {order.isBeingChecked ? (
+                <StatusBadge tone="warning">{t('beingChecked')}</StatusBadge>
+              ) : null}
               {order.paymentMethodType === 'cod' ? (
                 <StatusBadge tone="warning">{t('cod')}</StatusBadge>
               ) : null}

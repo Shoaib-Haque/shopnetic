@@ -58,6 +58,7 @@
       "kycQueue": "KYC Review Queue",
       "deliveries": "Deliveries",
       "orders": "Orders",
+      "orderChecks": "Order checks",
       "returns": "Returns",
       "cash": "Cash",
       "ledger": "Ledger",
