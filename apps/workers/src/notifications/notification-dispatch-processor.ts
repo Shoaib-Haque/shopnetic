@@ -16,6 +16,7 @@ import {
 } from '@shopnetic/contracts';
 import type { NotificationDispatchJob } from '@shopnetic/events';
 import type { Logger } from '@shopnetic/observability';
+import { isPermanentRefusal, sendErrorText } from '../mail/send-failure.js';
 import { noticeMembers } from '../sellers/notice-members.js';
 import type { SmsProvider } from './sms-provider.js';
 
@@ -207,8 +208,49 @@ async function memberStillGetsIt(
   return (await noticeMembers(deps.prisma, { sellerId, memberAccountId }, permission)).length > 0;
 }
 
+/**
+ * A message that says something wrong by now. The day before and day of reminders speak of "today"
+ * and "tomorrow"; "inspect within 24 hours" is wrong some hours later. The bell keeps them all.
+ */
+export function isTooLate(eventKey: string, dueAt: Date, now: Date): boolean {
+  if (eventKey.startsWith('seller.ship_by_reminder')) {
+    return dueAt.toISOString().slice(0, 10) !== now.toISOString().slice(0, 10);
+  }
+  if (eventKey === 'seller.return_inspect_reminder') {
+    return now.getTime() - dueAt.getTime() > 4 * 3_600_000;
+  }
+  return false;
+}
+
 function isUniqueViolation(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
+}
+
+/**
+ * The message is out: a database error here must not send it again, so it is tried a few times and
+ * then only logged. A crash in between sends it twice, as before.
+ */
+async function markSent(
+  deps: NotificationDispatchDeps,
+  delivery: { id: string; eventId: string; channel: NotificationChannelType },
+  providerMessageId: string | null,
+  sentAt: Date,
+): Promise<void> {
+  for (let tryNo = 1; tryNo <= 3; tryNo++) {
+    try {
+      await deps.prisma.notificationDelivery.update({
+        where: { id: delivery.id },
+        data: { status: 'sent', providerMessageId, sentAt, lastError: null },
+      });
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, tryNo * 200));
+    }
+  }
+  deps.logger.error(
+    { eventId: delivery.eventId, channel: delivery.channel },
+    'message sent but not marked as sent',
+  );
 }
 
 export function processNotificationDispatchJob(
@@ -222,6 +264,10 @@ export function processNotificationDispatchJob(
     const now = deps.now ? deps.now() : new Date();
     const { eventId, eventKey, accountIds, payload, correlationId, emailTo, memberOfSellerId } =
       job.data;
+    // When it was meant to go out: a message held back by quiet hours is not late.
+    const dueAt = new Date((job.timestamp ?? now.getTime()) + (job.opts?.delay ?? 0));
+    /** One channel that fails does not hold up the others; the job is tried again at the end. */
+    let failure: unknown = null;
     const def = findNotificationEventDef(eventKey);
     const prefEventKey = def?.eventKey ?? parentEventKey(eventKey);
     const channelsToEvaluate: readonly NotificationChannelType[] = def?.channels ?? [
@@ -304,6 +350,33 @@ export function processNotificationDispatchJob(
           where: { eventId_accountId_channel: { eventId, accountId, channel } },
         });
         if (existingDelivery?.status === 'sent') continue;
+        // Refused for good on an earlier try.
+        if (existingDelivery?.status === 'dead_letter') continue;
+        // A later job of its own sends this one; a second try of this job must not add another.
+        if (
+          existingDelivery?.status === 'deferred' &&
+          existingDelivery.scheduledFor !== null &&
+          existingDelivery.scheduledFor > now &&
+          job.name !== 'dispatch-deferred'
+        ) {
+          continue;
+        }
+        if ((channel === 'email' || channel === 'push') && isTooLate(eventKey, dueAt, now)) {
+          await deps.prisma.notificationDelivery.upsert({
+            where: { eventId_accountId_channel: { eventId, accountId, channel } },
+            update: { status: 'dead_letter', lastError: 'too late to send' },
+            create: {
+              eventId,
+              accountId,
+              eventKey,
+              channel,
+              status: 'dead_letter',
+              lastError: 'too late to send',
+            },
+          });
+          deps.logger.warn({ jobId: job.id, eventId, eventKey, channel }, 'too late to send');
+          continue;
+        }
 
         // Digest rate-limit check (1 hour window for digestEligible events)
         if (def?.digestEligible) {
@@ -341,18 +414,7 @@ export function processNotificationDispatchJob(
             quietPref.timezone,
           );
           const scheduledFor = new Date(now.getTime() + delayMs);
-          await deps.prisma.notificationDelivery.upsert({
-            where: { eventId_accountId_channel: { eventId, accountId, channel } },
-            update: { status: 'deferred', scheduledFor },
-            create: {
-              eventId,
-              accountId,
-              eventKey,
-              channel,
-              status: 'deferred',
-              scheduledFor,
-            },
-          });
+          // First the job, then the row: a row without its job would never be sent.
           if (deps.dispatchQueue) {
             await deps.dispatchQueue.add(
               'dispatch-deferred',
@@ -373,6 +435,18 @@ export function processNotificationDispatchJob(
               },
             );
           }
+          await deps.prisma.notificationDelivery.upsert({
+            where: { eventId_accountId_channel: { eventId, accountId, channel } },
+            update: { status: 'deferred', scheduledFor },
+            create: {
+              eventId,
+              accountId,
+              eventKey,
+              channel,
+              status: 'deferred',
+              scheduledFor,
+            },
+          });
           continue;
         }
 
@@ -439,18 +513,6 @@ export function processNotificationDispatchJob(
               const waitedMs = Math.max(0, now.getTime() - waitSinceMs);
               if (waitedMs < DOC_WAIT_LIMIT_MS) {
                 const scheduledFor = new Date(now.getTime() + DOC_WAIT_DELAY_MS);
-                await deps.prisma.notificationDelivery.upsert({
-                  where: { eventId_accountId_channel: { eventId, accountId, channel } },
-                  update: { status: 'deferred', scheduledFor },
-                  create: {
-                    eventId,
-                    accountId,
-                    eventKey,
-                    channel,
-                    status: 'deferred',
-                    scheduledFor,
-                  },
-                });
                 if (deps.dispatchQueue) {
                   const n = Math.floor(waitedMs / DOC_WAIT_DELAY_MS);
                   const waitSinceIso = new Date(waitSinceMs).toISOString();
@@ -476,6 +538,18 @@ export function processNotificationDispatchJob(
                     },
                   );
                 }
+                await deps.prisma.notificationDelivery.upsert({
+                  where: { eventId_accountId_channel: { eventId, accountId, channel } },
+                  update: { status: 'deferred', scheduledFor },
+                  create: {
+                    eventId,
+                    accountId,
+                    eventKey,
+                    channel,
+                    status: 'deferred',
+                    scheduledFor,
+                  },
+                });
                 continue;
               }
               deps.logger.warn(
@@ -728,31 +802,30 @@ export function processNotificationDispatchJob(
             providerMessageId = res.messageId;
           }
 
-          await deps.prisma.notificationDelivery.update({
-            where: { id: delivery.id },
-            data: {
-              status: 'sent',
-              providerMessageId,
-              sentAt: now,
-              lastError: null,
-            },
-          });
+          await markSent(deps, { id: delivery.id, eventId, channel }, providerMessageId, now);
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
+          // An address or message the mail server refuses for good is not tried again.
+          const isFinal = channel === 'email' && isPermanentRefusal(err);
+          const reason =
+            channel === 'email'
+              ? sendErrorText(err)
+              : err instanceof Error
+                ? err.message
+                : String(err);
           await deps.prisma.notificationDelivery.update({
             where: { id: delivery.id },
             data: {
-              status: delivery.attemptCount >= 4 ? 'dead_letter' : 'failed',
-              lastError: msg.slice(0, 500),
+              status: isFinal ? 'dead_letter' : 'failed',
+              lastError: reason.slice(0, 500),
             },
           });
-          deps.logger.warn(
-            { eventId, accountId, channel, err: msg },
-            'notification channel failed',
-          );
-          throw err;
+          const line = { jobId: job.id, eventId, eventKey, channel, err: reason };
+          if (isFinal) deps.logger.error(line, 'notification refused for good');
+          else deps.logger.warn(line, 'notification channel failed');
+          if (!isFinal) failure ??= err;
         }
       }
     }
+    if (failure !== null) throw failure;
   };
 }

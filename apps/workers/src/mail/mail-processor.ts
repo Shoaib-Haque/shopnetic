@@ -1,8 +1,9 @@
 import { createTransport, type Transporter } from 'nodemailer';
-import type { Job } from 'bullmq';
+import { UnrecoverableError, type Job } from 'bullmq';
 import type { MailSendJob } from '@shopnetic/events';
 import type { WorkersEnv } from '../config/env.js';
 import type { EmailRenderer } from './email-renderer.js';
+import { isPermanentRefusal, sendErrorText } from './send-failure.js';
 
 export function createMailTransport(env: Pick<WorkersEnv, 'SMTP_URL'>): Transporter {
   return createTransport(env.SMTP_URL);
@@ -10,14 +11,19 @@ export function createMailTransport(env: Pick<WorkersEnv, 'SMTP_URL'>): Transpor
 
 /** The actual SMTP delivery — the text is already rendered (`plan/31-background-jobs-and-queues.md`
  * section 3); the HTML part is made here from that text. BullMQ retries/backs off a thrown error
- * itself; nothing to catch here. */
+ * itself; a refusal that will not change ends the tries. An email whose link has ended is dropped. */
 export function processMailJob(
   transporter: Transporter,
   env: Pick<WorkersEnv, 'MAIL_FROM' | 'APP_WEB_URL'>,
   renderHtml?: EmailRenderer,
+  log?: { warn(obj: object, msg: string): void },
 ): (job: Job<MailSendJob>) => Promise<void> {
   return async (job) => {
-    const { to, subject, key, order } = job.data;
+    const { to, subject, key, order, expiresAt } = job.data;
+    if (expiresAt && Date.parse(expiresAt) <= Date.now()) {
+      log?.warn({ jobId: job.id, type: key }, 'email dropped: its link has ended');
+      return;
+    }
     const text = order
       ? withOrderLink(
           job.data.text,
@@ -30,13 +36,19 @@ export function processMailJob(
       key,
       ...(order ? { orderId: order.id, vars: { orderNumber: order.number } } : {}),
     });
-    await transporter.sendMail({
+    const mail = {
       from: env.MAIL_FROM,
       to,
       subject,
       text,
       ...(html ? { html } : {}),
-    });
+    };
+    try {
+      await transporter.sendMail(mail);
+    } catch (err) {
+      if (isPermanentRefusal(err)) throw new UnrecoverableError(sendErrorText(err));
+      throw err;
+    }
   };
 }
 

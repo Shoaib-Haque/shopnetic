@@ -12,7 +12,7 @@ import {
   canTransition,
   type SystemCancelReason,
 } from '@shopnetic/contracts';
-import { DomainEvent, type MailSendJob } from '@shopnetic/events';
+import { DomainEvent, SEND_RETRY, type MailSendJob } from '@shopnetic/events';
 import {
   beginPartCancel,
   cancelBox,
@@ -713,8 +713,7 @@ export async function sendOverdueDailyMail({
       { to: admin.email, subject, text, key: 'staff.overdue' },
       {
         jobId: `overdue_daily_${dateKey}_${admin.accountId}`,
-        attempts: 5,
-        backoff: { type: 'exponential', delay: 2000 },
+        ...SEND_RETRY,
         removeOnComplete: { age: 7 * 24 * 3600 },
         removeOnFail: { age: 30 * 24 * 3600 },
       },

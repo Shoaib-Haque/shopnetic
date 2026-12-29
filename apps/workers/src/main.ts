@@ -29,6 +29,7 @@ import {
 import { loadWorkersEnv } from './config/env.js';
 import { createEmailRenderer } from './mail/email-renderer.js';
 import { createMailTransport, processMailJob } from './mail/mail-processor.js';
+import { SEND_JOB_DEFAULTS, logSendFailure } from './mail/send-failure.js';
 import { createStorageCleaner, processMediaCleanupJob } from './media/media-cleanup-processor.js';
 import {
   createStorageValidator,
@@ -311,14 +312,13 @@ function main(): void {
   const prisma = getPrismaClient(DB_POOL_SIZE.workers);
   const renderEmail = createEmailRenderer({ prisma, env, logger: log });
 
-  const mailWorker = new Worker(QueueName.MAIL, processMailJob(transporter, env, renderEmail), {
-    connection,
-    concurrency: 5,
-  });
-  mailWorker.on('completed', (job) => log.info({ jobId: job.id }, 'mail job sent'));
-  mailWorker.on('failed', (job, err) =>
-    log.warn({ jobId: job?.id, err: err.message }, 'mail job failed'),
+  const mailWorker = new Worker(
+    QueueName.MAIL,
+    processMailJob(transporter, env, renderEmail, log),
+    { connection, concurrency: 5 },
   );
+  mailWorker.on('completed', (job) => log.info({ jobId: job.id }, 'mail job sent'));
+  mailWorker.on('failed', (job, err) => logSendFailure(log, QueueName.MAIL, job, err));
 
   const storageCleaner = createStorageCleaner(env);
 
@@ -465,10 +465,13 @@ function main(): void {
     connection,
   });
 
-  const mailQueue = new Queue<MailSendJob>(QueueName.MAIL, { connection });
+  const mailQueue = new Queue<MailSendJob>(QueueName.MAIL, {
+    connection,
+    defaultJobOptions: SEND_JOB_DEFAULTS,
+  });
   const notificationDispatchQueue = new Queue<NotificationDispatchJob>(
     QueueName.NOTIFICATION_DISPATCH,
-    { connection },
+    { connection, defaultJobOptions: SEND_JOB_DEFAULTS },
   );
 
   const noticeReader = createNoticeReader(prisma);
@@ -1814,7 +1817,7 @@ function main(): void {
     { connection, concurrency: 5 },
   );
   notificationDispatchWorker.on('failed', (job, err) =>
-    log.warn({ jobId: job?.id, err: err.message }, 'notification dispatch job failed'),
+    logSendFailure(log, QueueName.NOTIFICATION_DISPATCH, job, err),
   );
 
   schedules.start();

@@ -3,7 +3,7 @@ import type { ApiEnv } from '../config/env.js';
 
 const add = vi.fn().mockResolvedValue(undefined);
 const close = vi.fn().mockResolvedValue(undefined);
-const env = { REDIS_URL: 'redis://localhost:6380' } as ApiEnv;
+const env = { REDIS_URL: 'redis://localhost:6380', PASSWORD_RESET_TTL_HOURS: 1 } as ApiEnv;
 
 vi.mock('bullmq', () => ({
   Queue: vi.fn().mockImplementation(() => ({ add, close })),
@@ -26,11 +26,25 @@ describe('MailQueueService', () => {
       'send',
       { to: 'a@b.com', subject: 'Hi', text: 'Body' },
       expect.objectContaining({
-        attempts: 5,
-        backoff: { type: 'exponential', delay: 2000 },
+        attempts: 11,
+        backoff: { type: 'exponential', delay: 30_000 },
       }),
     );
   });
+
+  it.each(['account.password_reset', 'account.staff_password_reset'])(
+    '%s is not sent after its link has ended (RV-52)',
+    async (key) => {
+      vi.useFakeTimers({ now: new Date('2026-12-29T10:00:00.000Z') });
+      await new MailQueueService(env).enqueue({ to: 'a@b.com', subject: 'Hi', text: 'Body', key });
+      vi.useRealTimers();
+      expect(add).toHaveBeenLastCalledWith(
+        'send',
+        expect.objectContaining({ expiresAt: '2026-12-29T11:00:00.000Z' }),
+        expect.anything(),
+      );
+    },
+  );
 
   it('closes the queue and disconnects on module destroy', async () => {
     const service = new MailQueueService(env);

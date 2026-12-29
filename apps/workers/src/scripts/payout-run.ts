@@ -11,6 +11,7 @@ import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { QueueName, type NotificationDispatchJob } from '@shopnetic/events';
 import { runWeeklyPayouts } from '../payouts/payout-run.js';
+import { SEND_JOB_DEFAULTS } from '../mail/send-failure.js';
 
 const log = createLogger({ service: 'payout-run-cli' });
 
@@ -59,6 +60,7 @@ async function main(): Promise<void> {
   const dispatchQueue = queueRedis
     ? new Queue<NotificationDispatchJob>(QueueName.NOTIFICATION_DISPATCH, {
         connection: queueRedis,
+        defaultJobOptions: SEND_JOB_DEFAULTS,
       })
     : undefined;
   const gateway = new StripePaymentProvider(createStripeClient(secretKey));

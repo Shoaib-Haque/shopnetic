@@ -5,6 +5,7 @@ import {
   type MailSendJob,
   type NotificationDispatchJob,
   DomainEvent,
+  SEND_RETRY,
 } from '@shopnetic/events';
 import type { PrismaClient } from '@shopnetic/db';
 import type { Notice } from '../orders/order-notices.js';
@@ -180,8 +181,7 @@ export interface NotificationDispatchQueueClient {
 function sendOnce(key: string): JobsOptions {
   return {
     jobId: `order_${key}`,
-    attempts: 5,
-    backoff: { type: 'exponential', delay: 2000 },
+    ...SEND_RETRY,
     removeOnComplete: { age: 7 * 24 * 3600 },
     removeOnFail: { age: 30 * 24 * 3600 },
   };

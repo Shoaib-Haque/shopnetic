@@ -198,6 +198,16 @@ export const QueueName = {
   CARRIER_TRACKING: 'carrier-tracking',
 } as const;
 
+/**
+ * Tries of the `mail` and `notification-dispatch` jobs (RV-52): after 30 s, 1, 2, 4 … 256 minutes,
+ * 8.5 hours in total, so a mail server that is away for a night loses nothing. What has no
+ * value that late has its own end (`MailSendJob.expiresAt`, `isTooLate` in the workers).
+ */
+export const SEND_RETRY = {
+  attempts: 11,
+  backoff: { type: 'exponential', delay: 30_000 },
+} as const;
+
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
 
 export type OutboxSourceSchema =
@@ -270,6 +280,8 @@ export const IMAGE_BACKGROUND_JOB_OPTIONS = {
  * section 3: `apps/api` renders, `apps/workers` sends). */
 export interface MailSendJob {
   to: string;
+  /** ISO time after which the email is dropped, not sent: the link in it no longer works. */
+  expiresAt?: string;
   subject: string;
   text: string;
   /** Event key, e.g. `account.verify_email`: colour and heading of the HTML part (plan/54 SR-P14). */

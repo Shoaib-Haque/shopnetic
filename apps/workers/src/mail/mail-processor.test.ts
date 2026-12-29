@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Transporter } from 'nodemailer';
-import type { Job } from 'bullmq';
+import { UnrecoverableError, type Job } from 'bullmq';
 import type { MailSendJob } from '@shopnetic/events';
 import { processMailJob } from './mail-processor.js';
 
@@ -34,6 +34,32 @@ describe('processMailJob', () => {
     await expect(process(fakeJob({ to: 'a@b.com', subject: 'Hi', text: 'Body' }))).rejects.toThrow(
       'smtp down',
     );
+  });
+
+  it('does not try again when the server refuses the address for good, and names no address (RV-52)', async () => {
+    const refused = Object.assign(new Error('550 5.1.1 <a@b.com> unknown'), {
+      code: 'EENVELOPE',
+      responseCode: 550,
+      command: 'RCPT TO',
+      response: '550 5.1.1 <a@b.com> unknown',
+    });
+    const sendMail = vi.fn().mockRejectedValue(refused);
+    const process = processMailJob({ sendMail } as object as Transporter, ENV);
+    const err: unknown = await process(
+      fakeJob({ to: 'a@b.com', subject: 'Hi', text: 'Body' }),
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UnrecoverableError);
+    expect(String(err)).not.toContain('a@b.com');
+  });
+
+  it('drops an email whose link has ended (RV-52)', async () => {
+    const sendMail = vi.fn();
+    const process = processMailJob({ sendMail } as object as Transporter, ENV);
+    const mail = { to: 'a@b.com', subject: 'Hi', text: 'Body' };
+    await process(fakeJob({ ...mail, expiresAt: new Date(Date.now() - 1000).toISOString() }));
+    expect(sendMail).not.toHaveBeenCalled();
+    await process(fakeJob({ ...mail, expiresAt: new Date(Date.now() + 60_000).toISOString() }));
+    expect(sendMail).toHaveBeenCalledTimes(1);
   });
 
   it('adds the HTML part, and the order link to both parts of an order email', async () => {

@@ -1015,3 +1015,125 @@ describe('invoice and credit note email attachments (plan/46 INV2b)', () => {
     expect(warnRead).toHaveBeenCalled();
   });
 });
+
+describe('tries of one notice (RV-52)', () => {
+  type Row = { status: string; scheduledFor: Date | null; attemptCount: number };
+  /** Delivery rows in memory, as the database keeps them between two tries. */
+  function setup(over: { failMark?: boolean } = {}) {
+    const rows = new Map<string, Row>();
+    let current = '';
+    const prisma = makeBasePrisma({
+      notificationDelivery: {
+        findUnique: vi.fn((a: { where: { eventId_accountId_channel: { channel: string } } }) => {
+          current = a.where.eventId_accountId_channel.channel;
+          return Promise.resolve(rows.get(current) ?? null);
+        }),
+        findFirst: vi.fn().mockResolvedValue(null),
+        upsert: vi.fn((a: { create: Partial<Row> & { channel: string } }) => {
+          const row = {
+            scheduledFor: a.create.scheduledFor ?? null,
+            status: a.create.status ?? 'pending',
+            attemptCount: 1,
+          };
+          rows.set(a.create.channel, row);
+          return Promise.resolve({ id: a.create.channel, ...row });
+        }),
+        update: vi.fn((a: { where: { id: string }; data: Partial<Row> }) => {
+          if (over.failMark && a.data.status === 'sent' && a.where.id === 'email') {
+            return Promise.reject(new Error('db away'));
+          }
+          const row = rows.get(a.where.id);
+          if (row && a.data.status) row.status = a.data.status;
+          return Promise.resolve({});
+        }),
+      },
+      pushSubscription: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([{ id: 's', endpoint: 'https://push.test', p256dh: 'k', auth: 'a' }]),
+      },
+    });
+    const sendMail = vi.fn().mockResolvedValue({ messageId: 'm' });
+    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const handler = processNotificationDispatchJob({
+      prisma,
+      transporter: { sendMail } as object as Transporter,
+      mailFrom: 'no-reply@shopnetic.test',
+      smsProvider: { send: vi.fn() } as object as SmsProvider,
+      logger: logger as object as Logger,
+      vapid: { publicKey: 'p', privateKey: 'k', subject: 'mailto:x@shopnetic.local' },
+    });
+    const run = (eventKey = 'buyer.parcel_picked_up', job: object = {}) =>
+      handler({
+        id: 'j1',
+        name: 'dispatch',
+        data: { eventId: 'e', eventKey, accountIds: ['acc-1'], payload: { orderNumber: 'SN-1' } },
+        ...job,
+      } as object as Job<NotificationDispatchJob>);
+    return { rows, sendMail, logger, run };
+  }
+
+  it('push failed, email went out: the next try sends only the push', async () => {
+    sendNotificationMock.mockReset();
+    sendNotificationMock
+      .mockRejectedValueOnce(Object.assign(new Error('500'), { statusCode: 500 }))
+      .mockResolvedValue({ statusCode: 201 });
+    const { rows, sendMail, run } = setup();
+    await expect(run()).rejects.toThrow();
+    expect(rows.get('email')?.status).toBe('sent');
+    await run();
+    await run();
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendNotificationMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('email failed: the push still goes out, and the next try sends only the email', async () => {
+    sendNotificationMock.mockReset();
+    sendNotificationMock.mockResolvedValue({ statusCode: 201 });
+    const { sendMail, run } = setup();
+    sendMail.mockRejectedValueOnce(new Error('smtp down'));
+    await expect(run()).rejects.toThrow('smtp down');
+    expect(sendNotificationMock).toHaveBeenCalledTimes(1);
+    await run();
+    expect(sendMail).toHaveBeenCalledTimes(2);
+    expect(sendNotificationMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('sent but not marked as sent: the job ends, so the email does not go out again', async () => {
+    sendNotificationMock.mockReset();
+    sendNotificationMock.mockResolvedValue({ statusCode: 201 });
+    const { sendMail, logger, run } = setup({ failMark: true });
+    await run();
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('an address refused for good ends the email, not the job, and is not logged', async () => {
+    sendNotificationMock.mockReset();
+    sendNotificationMock.mockResolvedValue({ statusCode: 201 });
+    const { rows, sendMail, logger, run } = setup();
+    sendMail.mockRejectedValue(
+      Object.assign(new Error('550 <buyer@shopnetic.test> unknown'), {
+        responseCode: 550,
+        command: 'RCPT TO',
+        response: '550 5.1.1 <buyer@shopnetic.test> unknown',
+      }),
+    );
+    await run();
+    await run();
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(rows.get('email')?.status).toBe('dead_letter');
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain('buyer@');
+  });
+
+  it('a "today" reminder is not sent on the next day; other notices are', async () => {
+    const timestamp = Date.now() - 26 * 3_600_000;
+    const late = setup();
+    await late.run('seller.ship_by_reminder.overdue', { timestamp });
+    expect(late.sendMail).not.toHaveBeenCalled();
+    expect(late.rows.get('in_app')?.status).toBe('sent');
+    const order = setup();
+    await order.run('seller.order_new.manual', { timestamp });
+    expect(order.sendMail).toHaveBeenCalledTimes(1);
+  });
+});
