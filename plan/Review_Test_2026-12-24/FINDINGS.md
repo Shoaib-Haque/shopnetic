@@ -53,6 +53,7 @@ Fixes started 2026-12-29. "Tests" = proven by automated tests; "review" = also c
 | RV-46  | 2026-12-29 | Sign-in routes of all three sites refuse a write started by another website                                        | Tests |
 | RV-45  | 2026-12-29 | Ten wrong tries for one email close its sign-in for 15 minutes, from any address (owner, 2026-12-29). Buyer/seller and staff count apart, wrong app codes count too, an unknown email closes the same way, the right password starts the count again; a staff password reset opens it at once | Tests |
 | RV-152 | 2026-12-29 | All sign-in and password forms post, so nothing lands in the page address without scripts                          | Code  |
+| RV-12  | 2026-12-29 | Cause: React ends every page render by aborting a signal with an Error; the Error's unread stack kept that request and, through Node's timer list, the requests next to it, so nothing was freed (known upstream: react/react#37289, nodejs/node#66129). The storefront now reads the stack at the abort (`apps/storefront/src/lib/release-abort-reason.ts`). To be removed when React or Node has the fix. The long mixed load of the finding must be run again | Small load on a production build, 20 visitors at once, memory after a forced cleanup: before 64 → 208 MB in 880 requests, after 64 → 65 MB in 2,393 |
 
 Also fixed: the seller login accepted `//host` as return address (found 2026-12-25, not in the tables below). The CSV import set the stock of a known offer to 0 when the file had no stock cell (found 2026-12-29).
 
