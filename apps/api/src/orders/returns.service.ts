@@ -1433,15 +1433,17 @@ export class ReturnsService {
     if (refund?.status !== 'failed') {
       throw AppError.conflict('CONFLICT', `the refund is ${refund?.status ?? 'missing'}`);
     }
-    await this.prisma.auditEvent.create({
-      data: {
-        actorAccountId: actor.accountId,
-        action: 'returns.refund_retried',
-        targetType: 'return_request',
-        targetId: row.id,
-      },
+    const by = { type: 'staff', accountId: actor.accountId } as const;
+    await this.payments.returnRefund(row.id, by, async (tx) => {
+      await tx.auditEvent.create({
+        data: {
+          actorAccountId: actor.accountId,
+          action: 'returns.refund_retried',
+          targetType: 'return_request',
+          targetId: row.id,
+        },
+      });
     });
-    await this.payments.returnRefund(row.id, { type: 'staff', accountId: actor.accountId });
     return this.getAdminReturn(returnNumber);
   }
 

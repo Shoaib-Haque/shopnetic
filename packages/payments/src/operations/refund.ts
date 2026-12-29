@@ -31,6 +31,7 @@ import { failReplacementParcel } from './return-replacement.js';
 import {
   PaymentError,
   SYSTEM_ACTOR,
+  type OnRefundTry,
   type PaymentActor,
   type PaymentContext,
   type PaymentOutcome,
@@ -51,6 +52,7 @@ export async function requestRefund(
   subOrderId: string,
   kind: RefundKind,
   actor: PaymentActor,
+  onNewTry?: OnRefundTry,
 ): Promise<PaymentOutcome> {
   const step1 = await inTransaction(ctx.prisma, async (tx) => {
     const locked = await lockParcel(tx, subOrderId);
@@ -62,9 +64,12 @@ export async function requestRefund(
     // plan/51 DG-T16: a digital part ends its access and may have had units refunded before.
     if (locked.isDigital) {
       const call = await beginRefund(tx, subOrderId, kind);
+      if (call) await onNewTry?.(tx);
       return call ? { call } : { outcome: { status: 'succeeded' } as const };
     }
-    return prepare(tx, subOrderId, kind);
+    const started = await prepare(tx, subOrderId, kind);
+    if ('call' in started) await onNewTry?.(tx);
+    return started;
   });
   if ('outcome' in step1) {
     if ('refund' in step1 && step1.refund) await runReturnRefund(ctx, step1.refund, actor);

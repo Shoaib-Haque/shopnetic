@@ -1,4 +1,5 @@
 import type { ActorType, PrismaClient } from '@shopnetic/db';
+import type { LedgerTx } from '../ledger/ledger.js';
 import type { PaymentProvider, PaymentProviderRegistry } from '../provider/provider.js';
 
 /** Who asked. The sweeper finishes as `system`. */
@@ -6,6 +7,12 @@ export interface PaymentActor {
   type: ActorType;
   accountId: string | null;
 }
+
+/**
+ * Runs in the transaction that starts a new refund try, under its locks: the audit row of a staff
+ * retry is written there, so it exists exactly when the retry does.
+ */
+export type OnRefundTry = (tx: LedgerTx) => Promise<void>;
 
 export const SYSTEM_ACTOR: PaymentActor = { type: 'system', accountId: null };
 

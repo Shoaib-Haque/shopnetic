@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { adminParcelListQuerySchema } from '@shopnetic/contracts';
 import {
   DEFAULT_PLATFORM_LEGAL,
@@ -410,11 +410,45 @@ describe.skipIf(!hasDb)('Boxes, plan/50 SH3 (integration)', () => {
     const box = (await kit.adminOrders.get(o.order.id)).parcels[0]?.boxes[1];
     expect(box?.refundFailed).toBe(true);
     const { idempotencyKey } = await row();
+    // A retry that never starts leaves no audit row (RV-63).
+    const retried = (targetId: string, action: string) =>
+      kit.prisma.auditEvent.count({ where: { targetId, action } });
+    vi.spyOn(kit.payments, 'boxRefund').mockRejectedValueOnce(new Error('refund is pending'));
+    await expect(kit.adminDeliveries.retryRefund(kit.staff, second, meta)).rejects.toThrow();
+    expect(await retried(o.partId, 'orders.refund_retried')).toBe(0);
     await kit.adminDeliveries.retryRefund(kit.staff, second, meta);
     const again = await row();
     expect(again.tryNo).toBe(2);
     expect(again.idempotencyKey).not.toBe(idempotencyKey);
     expect(again.amountMinor).toBe(2165n);
+    expect(await retried(o.partId, 'orders.refund_retried')).toBe(1);
+
+    // The same for the refund of a return.
+    await kit.deliver(o, first);
+    const [line] = (await kit.boxesOf(o.partId))[0]?.lines ?? [];
+    const ret = await kit.returns.createBuyerReturn(o.buyerId, o.order.orderNumber, o.partId, {
+      subOrderId: o.partId,
+      resolution: 'refund',
+      lines: [
+        { orderLineId: line?.orderLineId ?? '', qty: 1, reason: 'no_longer_needed', photos: [] },
+      ],
+    });
+    await kit.prisma.paymentRefund.update({ where: { id: again.id }, data: { status: 'failed' } });
+    await kit.prisma.returnRequest.update({
+      where: { id: ret.id },
+      data: { refundId: again.id },
+    });
+    const start = vi.spyOn(kit.payments, 'returnRefund');
+    start.mockRejectedValueOnce(new Error('refund is pending'));
+    const ask = () => kit.returns.retryAdminReturnRefund(kit.staff, ret.returnNumber);
+    await expect(ask()).rejects.toThrow();
+    expect(await retried(ret.id, 'returns.refund_retried')).toBe(0);
+    start.mockImplementationOnce(async (_id, _by, onNewTry) => {
+      await kit.prisma.$transaction(async (tx) => onNewTry?.(tx));
+      return { status: 'pending' };
+    });
+    await ask();
+    expect(await retried(ret.id, 'returns.refund_retried')).toBe(1);
   });
 
   it('C6: an item of the box that arrived can go back while the other one is on its way', async () => {

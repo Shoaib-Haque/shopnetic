@@ -19,6 +19,7 @@ import {
   boxOfPart,
   cashDueMinor,
   isStaffBox,
+  type OnRefundTry,
 } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { paginate } from '../common/pagination.js';
@@ -421,20 +422,23 @@ export class AdminDeliveriesService {
     if (refund.status !== 'failed' || (!isBox && kind !== 'full' && kind !== 'buyer_refused')) {
       throw AppError.conflict('CONFLICT', `the refund is ${refund.status}`);
     }
-    await this.prisma.auditEvent.create({
-      data: {
-        actorAccountId: actor.accountId,
-        action: 'orders.refund_retried',
-        targetType: 'sub_order',
-        targetId: subOrderId,
-        ...(isBox ? { after: { boxNo: box.boxNo } } : {}),
-        ip: meta.ip ?? null,
-        correlationId: meta.correlationId ?? null,
-      },
-    });
+    const audit: OnRefundTry = async (tx) => {
+      await tx.auditEvent.create({
+        data: {
+          actorAccountId: actor.accountId,
+          action: 'orders.refund_retried',
+          targetType: 'sub_order',
+          targetId: subOrderId,
+          ...(isBox ? { after: { boxNo: box.boxNo } } : {}),
+          ip: meta.ip ?? null,
+          correlationId: meta.correlationId ?? null,
+        },
+      });
+    };
     const by = { type: 'staff', accountId: actor.accountId } as const;
-    if (isBox) await this.payments.boxRefund(refund.id, by);
-    else await this.payments.refund(subOrderId, kind === 'full' ? 'full' : 'buyer_refused', by);
+    if (isBox) await this.payments.boxRefund(refund.id, by, audit);
+    else
+      await this.payments.refund(subOrderId, kind === 'full' ? 'full' : 'buyer_refused', by, audit);
     return this.get(id);
   }
 

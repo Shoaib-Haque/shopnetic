@@ -25,6 +25,7 @@ import {
   type EscalationDecision,
   type CashHandinRequest,
   type PartCancelCall,
+  type OnRefundTry,
   type PaymentActor,
   type PaymentContext,
   type PaymentOutcome,
@@ -127,8 +128,13 @@ export class PaymentOperationsService {
     }
   }
 
-  refund(subOrderId: string, kind: RefundKind, actor: PaymentActor): Promise<PaymentOutcome> {
-    return this.mapped(() => requestRefund(this.ctx, subOrderId, kind, actor));
+  refund(
+    subOrderId: string,
+    kind: RefundKind,
+    actor: PaymentActor,
+    onNewTry?: OnRefundTry,
+  ): Promise<PaymentOutcome> {
+    return this.mapped(() => requestRefund(this.ctx, subOrderId, kind, actor, onNewTry));
   }
 
   /** plan/51 DG-T15: the buyer's refund of unused digital items, at once. */
@@ -166,8 +172,12 @@ export class PaymentOperationsService {
   }
 
   /** Admin "Retry refund" of one box whose refund was refused for good. */
-  boxRefund(refundId: string, actor: PaymentActor): Promise<PaymentOutcome> {
-    return this.mapped(() => retryBoxRefund(this.ctx, refundId, actor));
+  boxRefund(
+    refundId: string,
+    actor: PaymentActor,
+    onNewTry?: OnRefundTry,
+  ): Promise<PaymentOutcome> {
+    return this.mapped(() => retryBoxRefund(this.ctx, refundId, actor, onNewTry));
   }
 
   /** After that transaction. Never throws: what is left open the settle job finishes. */
@@ -205,8 +215,12 @@ export class PaymentOperationsService {
   }
 
   /** Admin "Retry refund" of a return whose refund was refused for good. */
-  returnRefund(returnId: string, actor: PaymentActor): Promise<PaymentOutcome> {
-    return this.mapped(() => requestReturnRefund(this.ctx, returnId, actor));
+  returnRefund(
+    returnId: string,
+    actor: PaymentActor,
+    onNewTry?: OnRefundTry,
+  ): Promise<PaymentOutcome> {
+    return this.mapped(() => requestReturnRefund(this.ctx, returnId, actor, onNewTry));
   }
 
   /** The exact cash of a parcel, in the transaction that delivers it. */

@@ -20,6 +20,7 @@ import {
 import {
   PaymentError,
   SYSTEM_ACTOR,
+  type OnRefundTry,
   type PaymentActor,
   type PaymentContext,
   type PaymentOutcome,
@@ -213,6 +214,7 @@ export async function retryBoxRefund(
   ctx: PaymentContext,
   refundId: string,
   actor: PaymentActor,
+  onNewTry?: OnRefundTry,
 ): Promise<PaymentOutcome> {
   const call = await inTransaction(ctx.prisma, async (tx): Promise<RefundCall> => {
     const found = await tx.paymentRefund.findUniqueOrThrow({ where: { id: refundId } });
@@ -247,6 +249,7 @@ export async function retryBoxRefund(
         nextAttemptAt: await dbTimeIn(tx, backoffSeconds(1)),
       },
     });
+    await onNewTry?.(tx);
     return { refundId: refund.id, subOrderId: refund.subOrderId, idempotencyKey };
   });
   return runReturnRefund(ctx, call, actor);

@@ -44,6 +44,7 @@ import type { RefundCall } from './refund.js';
 import {
   PaymentError,
   SYSTEM_ACTOR,
+  type OnRefundTry,
   type PaymentActor,
   type PaymentContext,
   type PaymentOutcome,
@@ -80,8 +81,11 @@ export async function requestReturnRefund(
   ctx: PaymentContext,
   returnId: string,
   actor: PaymentActor,
+  onNewTry?: OnRefundTry,
 ): Promise<PaymentOutcome> {
-  const step1 = await inTransaction(ctx.prisma, (tx) => prepareReturnRefund(tx, returnId, actor));
+  const step1 = await inTransaction(ctx.prisma, (tx) =>
+    prepareReturnRefund(tx, returnId, actor, onNewTry),
+  );
   return 'outcome' in step1 ? step1.outcome : runReturnRefund(ctx, step1.call, actor);
 }
 
@@ -95,6 +99,7 @@ async function prepareReturnRefund(
   tx: LedgerTx,
   returnId: string,
   actor: PaymentActor,
+  onNewTry?: OnRefundTry,
 ): Promise<{ outcome: PaymentOutcome } | { call: RefundCall }> {
   // Lock order: return, then parcel and authorization (lockParcel).
   await lockReturn(tx, returnId);
@@ -162,6 +167,7 @@ async function prepareReturnRefund(
         nextAttemptAt: await dbTimeIn(tx, backoffSeconds(1)),
       },
     });
+    await onNewTry?.(tx);
     return { call: { refundId: existing.id, subOrderId: money.subOrderId, idempotencyKey } };
   }
 

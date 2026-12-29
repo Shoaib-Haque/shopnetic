@@ -446,8 +446,17 @@ describe.skipIf(!hasDb)('Return refunds (plan/47 RT3, integration)', () => {
       }),
     ).toBe(0);
 
-    const again = await requestReturnRefund(ctx, ret.id, { type: 'staff', accountId: null });
-    expect(again).toEqual({ status: 'succeeded' });
+    // The hook of a retry runs once, in its transaction; asking again starts no new try (RV-63).
+    let tries = 0;
+    const retry = () =>
+      requestReturnRefund(ctx, ret.id, { type: 'staff', accountId: null }, async (tx) => {
+        const row = await tx.paymentRefund.findFirstOrThrow({ where: { returnId: ret.id } });
+        expect(row).toMatchObject({ status: 'pending', tryNo: 2 });
+        tries += 1;
+      });
+    expect(await retry()).toEqual({ status: 'succeeded' });
+    expect(await retry()).toEqual({ status: 'succeeded' });
+    expect(tries).toBe(1);
     expect(provider.refunds.map((r) => [r.key, r.amountMinor])).toEqual([
       [`refund:return:${ret.id}:1`, 581n],
       [`refund:return:${ret.id}:2`, 581n],
