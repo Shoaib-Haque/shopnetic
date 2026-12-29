@@ -847,6 +847,7 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
     const endCoupon = await prisma.coupon.findUniqueOrThrow({ where: { id: c.id } });
     expect(endCoupon.redemptionCount).toBe(0);
     expect(endCoupon.spentMinor).toBe(0n);
+    expect(endCoupon.updatedAt.toISOString()).toBe(editedBefore.updatedAt);
 
     const red = await prisma.couponRedemption.findUniqueOrThrow({
       where: { couponId_orderId: { couponId: c.id, orderId: placed.order.id } },
@@ -1135,9 +1136,9 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
       paymentMethodRef: 'pm_test',
       expectedGrandTotalMinor: applied.grandTotalMinor,
     });
-    const afterPlace = await couponService.getAdminCoupon(adminActor, n1Coupon.id);
+    // RV-30: an order is not an edit, a form opened before it still saves.
     const raisedBudget = await couponService.updateAdminCoupon(adminActor, n1Coupon.id, {
-      expectedUpdatedAt: afterPlace.updatedAt,
+      expectedUpdatedAt: n1Coupon.updatedAt,
       budgetMinor: 2500,
     });
     expect(raisedBudget.budgetMinor).toBe(2500);

@@ -689,7 +689,8 @@ describe.skipIf(!hasDb)('Automatic Spend Tiers (C3 integration)', () => {
 
     // A raise below one step ($15) keeps it ended; a raise that pays a step reopens it.
     const small = await spendTierService.updateAdminTier(adminActor, pTier.id, {
-      expectedUpdatedAt: tierAfter.updatedAt.toISOString(),
+      // RV-30: opened before the order; an order is not an edit.
+      expectedUpdatedAt: pTier.updatedAt,
       budgetMinor: 2000,
     });
     expect(small.status).toBe('ended');

@@ -878,7 +878,8 @@ describe.skipIf(!hasDb)('Buy X get Y deals (C4 integration)', () => {
 
     // A raise that still cannot pay one more set ($20.00) keeps it ended.
     const small = await dealService.updateAdminDeal(adminActor, deal.id, {
-      expectedUpdatedAt: after.updatedAt.toISOString(),
+      // RV-30: opened before the order; an order is not an edit.
+      expectedUpdatedAt: deal.updatedAt,
       budgetMinor: 3000,
     });
     expect(small.status).toBe('ended');

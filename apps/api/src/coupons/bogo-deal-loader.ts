@@ -1,4 +1,4 @@
-import type { BogoDeal, BogoDealProduct } from '@shopnetic/db';
+import type { BogoDeal, BogoDealProduct, Prisma } from '@shopnetic/db';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { BogoDealForEval, DealProductForEval } from './bogo-eval.js';
 
@@ -6,7 +6,7 @@ type DealWithProducts = BogoDeal & { products: BogoDealProduct[] };
 
 /** Product titles and slugs for a set of product ids (deal lists keep their own order). */
 export async function loadDealProductInfo(
-  prisma: PrismaService,
+  prisma: Prisma.TransactionClient,
   productIds: readonly string[],
 ): Promise<Map<string, DealProductForEval>> {
   const ids = [...new Set(productIds)];

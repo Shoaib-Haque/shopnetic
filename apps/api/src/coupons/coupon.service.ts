@@ -244,19 +244,25 @@ export class CouponService {
     return { id: seller.id, shopName: seller.shop?.displayName ?? seller.id };
   }
 
-  async sellerNamesOf(sellerIds: readonly (string | null)[]): Promise<Map<string, string>> {
+  async sellerNamesOf(
+    sellerIds: readonly (string | null)[],
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<Map<string, string>> {
     const ids = [...new Set(sellerIds.filter((x): x is string => x !== null))];
     if (ids.length === 0) return new Map();
-    const shops = await this.prisma.shop.findMany({
+    const shops = await db.shop.findMany({
       where: { sellerId: { in: ids } },
       select: { sellerId: true, displayName: true },
     });
     return new Map(shops.map((s) => [s.sellerId, s.displayName]));
   }
 
-  async sellerNameOf(sellerId: string | null): Promise<string | null> {
+  async sellerNameOf(
+    sellerId: string | null,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<string | null> {
     if (!sellerId) return null;
-    const map = await this.sellerNamesOf([sellerId]);
+    const map = await this.sellerNamesOf([sellerId], db);
     return map.get(sellerId) ?? null;
   }
 
@@ -743,8 +749,7 @@ export class CouponService {
       await tx.$executeRaw`
         UPDATE "promotion"."coupon"
         SET "redemption_count" = "redemption_count" + 1,
-            "spent_minor"      = "spent_minor" + ${discountMinor},
-            "updated_at"       = ${now}
+            "spent_minor"      = "spent_minor" + ${discountMinor}
         WHERE "id" = ${coupon.id}::uuid
       `;
     }
@@ -1263,257 +1268,267 @@ export class CouponService {
     input: UpdateCouponInput,
     meta: RequestMeta,
   ): Promise<CouponView> {
-    const coupon = await this.prisma.coupon.findUnique({ where: { id: couponId } });
-    if (!coupon) throw new AppError('COUPON_NOT_FOUND', 404, { detail: 'Coupon not found' });
+    return this.prisma.$transaction(async (tx) => {
+      // Orders count up on this row without changing its version: read it under the lock.
+      await tx.$queryRaw`SELECT "id" FROM "promotion"."coupon" WHERE "id" = ${couponId}::uuid FOR UPDATE`;
+      const coupon = await tx.coupon.findUnique({ where: { id: couponId } });
+      if (!coupon) throw new AppError('COUPON_NOT_FOUND', 404, { detail: 'Coupon not found' });
 
-    if (requiredSellerId !== null) {
-      if (coupon.sellerId !== requiredSellerId || coupon.ownerType !== 'seller') {
-        throw new AppError('FORBIDDEN', 403, {
-          detail: 'You can only update your own seller coupons',
-        });
-      }
-    }
-
-    if (coupon.updatedAt.toISOString() !== input.expectedUpdatedAt) {
-      throw AppError.conflict('CONFLICT', 'Coupon was modified by another request');
-    }
-
-    const hasActivity =
-      coupon.redemptionCount > 0 ||
-      (await this.prisma.couponClaim.count({ where: { couponId: coupon.id } })) > 0 ||
-      (await this.prisma.couponRedemption.count({ where: { couponId: coupon.id } })) > 0;
-    const isAcceptedCoFunded = coupon.ownerType === 'co_funded' && coupon.sellerAcceptedAt !== null;
-
-    if (hasActivity || isAcceptedCoFunded) {
-      const restrictedFields: (keyof UpdateCouponInput)[] = [
-        'code',
-        'kind',
-        'percentBps',
-        'maxDiscountMinor',
-        'amountMinor',
-        'minSpendMinor',
-        'appliesToSaleItems',
-        'startsAt',
-        'platformSharePct',
-      ];
-      for (const field of restrictedFields) {
-        if (input[field] !== undefined) {
-          throw new AppError('VALIDATION_ERROR', 422, {
-            detail: `Field '${field}' cannot be changed after coupon is used or accepted`,
-            extra: { field },
+      if (requiredSellerId !== null) {
+        if (coupon.sellerId !== requiredSellerId || coupon.ownerType !== 'seller') {
+          throw new AppError('FORBIDDEN', 403, {
+            detail: 'You can only update your own seller coupons',
           });
         }
       }
-      if (input.endsAt !== undefined && new Date(input.endsAt) < coupon.endsAt) {
+
+      if (coupon.updatedAt.toISOString() !== input.expectedUpdatedAt) {
+        throw AppError.conflict('CONFLICT', 'Coupon was modified by another request');
+      }
+
+      const hasActivity =
+        coupon.redemptionCount > 0 ||
+        (await tx.couponClaim.count({ where: { couponId: coupon.id } })) > 0 ||
+        (await tx.couponRedemption.count({ where: { couponId: coupon.id } })) > 0;
+      const isAcceptedCoFunded =
+        coupon.ownerType === 'co_funded' && coupon.sellerAcceptedAt !== null;
+
+      if (hasActivity || isAcceptedCoFunded) {
+        const restrictedFields: (keyof UpdateCouponInput)[] = [
+          'code',
+          'kind',
+          'percentBps',
+          'maxDiscountMinor',
+          'amountMinor',
+          'minSpendMinor',
+          'appliesToSaleItems',
+          'startsAt',
+          'platformSharePct',
+        ];
+        for (const field of restrictedFields) {
+          if (input[field] !== undefined) {
+            throw new AppError('VALIDATION_ERROR', 422, {
+              detail: `Field '${field}' cannot be changed after coupon is used or accepted`,
+              extra: { field },
+            });
+          }
+        }
+        if (input.endsAt !== undefined && new Date(input.endsAt) < coupon.endsAt) {
+          throw new AppError('VALIDATION_ERROR', 422, {
+            detail: 'endsAt can only be moved later',
+            extra: { field: 'endsAt' },
+          });
+        }
+        if (input.maxPerBuyer !== undefined && input.maxPerBuyer < coupon.maxPerBuyer) {
+          throw new AppError('VALIDATION_ERROR', 422, {
+            detail: 'maxPerBuyer can only be raised',
+            extra: { field: 'maxPerBuyer' },
+          });
+        }
+        if (
+          input.maxRedemptions !== undefined &&
+          input.maxRedemptions !== null &&
+          (coupon.maxRedemptions === null || input.maxRedemptions < coupon.maxRedemptions)
+        ) {
+          throw new AppError('VALIDATION_ERROR', 422, {
+            detail: 'maxRedemptions can only be raised',
+            extra: { field: 'maxRedemptions' },
+          });
+        }
+        if (
+          input.budgetMinor !== undefined &&
+          input.budgetMinor !== null &&
+          (coupon.budgetMinor === null || BigInt(input.budgetMinor) < coupon.budgetMinor)
+        ) {
+          throw new AppError('VALIDATION_ERROR', 422, {
+            detail: 'budgetMinor can only be raised',
+            extra: { field: 'budgetMinor' },
+          });
+        }
+      }
+
+      if (input.platformSharePct !== undefined && coupon.ownerType !== 'co_funded') {
         throw new AppError('VALIDATION_ERROR', 422, {
-          detail: 'endsAt can only be moved later',
+          detail: 'platformSharePct only applies to co_funded coupons',
+          extra: { field: 'platformSharePct' },
+        });
+      }
+
+      const nextKind = input.kind ?? coupon.kind;
+      if (nextKind === 'free_shipping' && coupon.ownerType === 'co_funded') {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: 'co_funded coupons cannot have free_shipping kind',
+          extra: { field: 'kind' },
+        });
+      }
+      const nextPercentBps =
+        nextKind === 'percent'
+          ? input.percentBps !== undefined
+            ? input.percentBps
+            : coupon.percentBps
+          : null;
+      const nextMaxDiscountMinor =
+        nextKind === 'fixed'
+          ? null
+          : input.maxDiscountMinor !== undefined
+            ? input.maxDiscountMinor === null
+              ? null
+              : BigInt(input.maxDiscountMinor)
+            : coupon.maxDiscountMinor;
+      const nextAmountMinor =
+        nextKind === 'fixed'
+          ? input.amountMinor !== undefined
+            ? input.amountMinor === null
+              ? null
+              : BigInt(input.amountMinor)
+            : coupon.amountMinor
+          : null;
+
+      if (nextKind === 'percent') {
+        if (input.amountMinor !== undefined && input.amountMinor !== null) {
+          throw new AppError('VALIDATION_ERROR', 422, {
+            detail: 'amountMinor cannot be set on a percent coupon',
+            extra: { field: 'amountMinor' },
+          });
+        }
+        if (nextPercentBps === null) {
+          throw new AppError('VALIDATION_ERROR', 422, {
+            detail: 'percentBps is required for percent coupon',
+            extra: { field: 'percentBps' },
+          });
+        }
+      } else if (nextKind === 'fixed') {
+        if (input.percentBps !== undefined && input.percentBps !== null) {
+          throw new AppError('VALIDATION_ERROR', 422, {
+            detail: 'percentBps cannot be set on a fixed coupon',
+            extra: { field: 'percentBps' },
+          });
+        }
+        if (input.maxDiscountMinor !== undefined && input.maxDiscountMinor !== null) {
+          throw new AppError('VALIDATION_ERROR', 422, {
+            detail: 'maxDiscountMinor cannot be set on a fixed coupon',
+            extra: { field: 'maxDiscountMinor' },
+          });
+        }
+        if (nextAmountMinor === null) {
+          throw new AppError('VALIDATION_ERROR', 422, {
+            detail: 'amountMinor is required for fixed coupon',
+            extra: { field: 'amountMinor' },
+          });
+        }
+      } else {
+        if (input.percentBps !== undefined && input.percentBps !== null) {
+          throw new AppError('VALIDATION_ERROR', 422, {
+            detail: 'percentBps cannot be set on a free_shipping coupon',
+            extra: { field: 'percentBps' },
+          });
+        }
+        if (input.amountMinor !== undefined && input.amountMinor !== null) {
+          throw new AppError('VALIDATION_ERROR', 422, {
+            detail: 'amountMinor cannot be set on a free_shipping coupon',
+            extra: { field: 'amountMinor' },
+          });
+        }
+      }
+
+      let codeUpdate: { code: string; codeNormalized: string } | undefined;
+      if (input.code !== undefined) {
+        const normalized = normalizeCode(input.code);
+        if (!COUPON_CODE_REGEX.test(normalized)) {
+          throw new AppError('VALIDATION_ERROR', 422, {
+            detail: 'Code must match ^[A-Z0-9-]{4,32}$ after upper-casing',
+            extra: { field: 'code' },
+          });
+        }
+        if (normalized !== coupon.codeNormalized) {
+          const conflict = await tx.coupon.findUnique({
+            where: { codeNormalized: normalized },
+          });
+          if (conflict) {
+            throw new AppError('COUPON_CODE_CONFLICT', 409, {
+              detail: 'Coupon code already exists',
+            });
+          }
+        }
+        codeUpdate = { code: input.code.trim(), codeNormalized: normalized };
+      }
+
+      const nextStartsAt = input.startsAt ? new Date(input.startsAt) : coupon.startsAt;
+      const nextEndsAt = input.endsAt ? new Date(input.endsAt) : coupon.endsAt;
+      if (nextEndsAt <= nextStartsAt) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: 'endsAt must be after startsAt',
           extra: { field: 'endsAt' },
         });
       }
-      if (input.maxPerBuyer !== undefined && input.maxPerBuyer < coupon.maxPerBuyer) {
-        throw new AppError('VALIDATION_ERROR', 422, {
-          detail: 'maxPerBuyer can only be raised',
-          extra: { field: 'maxPerBuyer' },
-        });
-      }
-      if (
-        input.maxRedemptions !== undefined &&
-        input.maxRedemptions !== null &&
-        (coupon.maxRedemptions === null || input.maxRedemptions < coupon.maxRedemptions)
-      ) {
-        throw new AppError('VALIDATION_ERROR', 422, {
-          detail: 'maxRedemptions can only be raised',
-          extra: { field: 'maxRedemptions' },
-        });
-      }
-      if (
-        input.budgetMinor !== undefined &&
-        input.budgetMinor !== null &&
-        (coupon.budgetMinor === null || BigInt(input.budgetMinor) < coupon.budgetMinor)
-      ) {
-        throw new AppError('VALIDATION_ERROR', 422, {
-          detail: 'budgetMinor can only be raised',
-          extra: { field: 'budgetMinor' },
-        });
-      }
-    }
 
-    if (input.platformSharePct !== undefined && coupon.ownerType !== 'co_funded') {
-      throw new AppError('VALIDATION_ERROR', 422, {
-        detail: 'platformSharePct only applies to co_funded coupons',
-        extra: { field: 'platformSharePct' },
+      const unlocked = !(hasActivity || isAcceptedCoFunded);
+      const updatedCount = await tx.coupon.updateMany({
+        where: { id: couponId, updatedAt: coupon.updatedAt },
+        data: {
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.endsAt !== undefined ? { endsAt: nextEndsAt } : {}),
+          ...(input.maxRedemptions !== undefined ? { maxRedemptions: input.maxRedemptions } : {}),
+          ...(input.maxPerBuyer !== undefined ? { maxPerBuyer: input.maxPerBuyer } : {}),
+          ...(input.budgetMinor !== undefined
+            ? { budgetMinor: input.budgetMinor === null ? null : BigInt(input.budgetMinor) }
+            : {}),
+          ...(input.isPublic !== undefined ? { isPublic: input.isPublic } : {}),
+          ...(unlocked
+            ? {
+                ...(codeUpdate ?? {}),
+                ...(input.kind !== undefined ? { kind: input.kind } : {}),
+                percentBps: nextPercentBps,
+                maxDiscountMinor: nextMaxDiscountMinor,
+                amountMinor: nextAmountMinor,
+                ...(input.minSpendMinor !== undefined
+                  ? { minSpendMinor: BigInt(input.minSpendMinor) }
+                  : {}),
+                ...(input.appliesToSaleItems !== undefined
+                  ? { appliesToSaleItems: input.appliesToSaleItems }
+                  : {}),
+                ...(input.startsAt !== undefined ? { startsAt: nextStartsAt } : {}),
+                ...(input.platformSharePct !== undefined
+                  ? { platformSharePct: input.platformSharePct }
+                  : {}),
+              }
+            : {}),
+        },
       });
-    }
+      if (updatedCount.count === 0) {
+        throw AppError.conflict('CONFLICT', 'Coupon was modified by another request');
+      }
+      const updated = await tx.coupon.findUniqueOrThrow({ where: { id: couponId } });
 
-    const nextKind = input.kind ?? coupon.kind;
-    if (nextKind === 'free_shipping' && coupon.ownerType === 'co_funded') {
-      throw new AppError('VALIDATION_ERROR', 422, {
-        detail: 'co_funded coupons cannot have free_shipping kind',
-        extra: { field: 'kind' },
-      });
-    }
-    const nextPercentBps =
-      nextKind === 'percent'
-        ? input.percentBps !== undefined
-          ? input.percentBps
-          : coupon.percentBps
-        : null;
-    const nextMaxDiscountMinor =
-      nextKind === 'fixed'
-        ? null
-        : input.maxDiscountMinor !== undefined
-          ? input.maxDiscountMinor === null
-            ? null
-            : BigInt(input.maxDiscountMinor)
-          : coupon.maxDiscountMinor;
-    const nextAmountMinor =
-      nextKind === 'fixed'
-        ? input.amountMinor !== undefined
-          ? input.amountMinor === null
-            ? null
-            : BigInt(input.amountMinor)
-          : coupon.amountMinor
-        : null;
+      const sellerName = await this.sellerNameOf(coupon.sellerId, tx);
+      await this.audit.record(
+        {
+          actorAccountId,
+          action: 'coupons.coupon_updated',
+          targetType: 'coupon',
+          targetId: couponId,
+          before: {
+            name: coupon.name,
+            code: coupon.codeNormalized,
+            ...(sellerName ? { sellerName } : {}),
+            endsAt: coupon.endsAt.toISOString(),
+            isPublic: coupon.isPublic,
+          },
+          after: {
+            name: updated.name,
+            code: updated.codeNormalized,
+            ...(sellerName ? { sellerName } : {}),
+            endsAt: updated.endsAt.toISOString(),
+            isPublic: updated.isPublic,
+          },
+          ...(meta.ip ? { ip: meta.ip } : {}),
+          ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
+        },
+        tx,
+      );
 
-    if (nextKind === 'percent') {
-      if (input.amountMinor !== undefined && input.amountMinor !== null) {
-        throw new AppError('VALIDATION_ERROR', 422, {
-          detail: 'amountMinor cannot be set on a percent coupon',
-          extra: { field: 'amountMinor' },
-        });
-      }
-      if (nextPercentBps === null) {
-        throw new AppError('VALIDATION_ERROR', 422, {
-          detail: 'percentBps is required for percent coupon',
-          extra: { field: 'percentBps' },
-        });
-      }
-    } else if (nextKind === 'fixed') {
-      if (input.percentBps !== undefined && input.percentBps !== null) {
-        throw new AppError('VALIDATION_ERROR', 422, {
-          detail: 'percentBps cannot be set on a fixed coupon',
-          extra: { field: 'percentBps' },
-        });
-      }
-      if (input.maxDiscountMinor !== undefined && input.maxDiscountMinor !== null) {
-        throw new AppError('VALIDATION_ERROR', 422, {
-          detail: 'maxDiscountMinor cannot be set on a fixed coupon',
-          extra: { field: 'maxDiscountMinor' },
-        });
-      }
-      if (nextAmountMinor === null) {
-        throw new AppError('VALIDATION_ERROR', 422, {
-          detail: 'amountMinor is required for fixed coupon',
-          extra: { field: 'amountMinor' },
-        });
-      }
-    } else {
-      if (input.percentBps !== undefined && input.percentBps !== null) {
-        throw new AppError('VALIDATION_ERROR', 422, {
-          detail: 'percentBps cannot be set on a free_shipping coupon',
-          extra: { field: 'percentBps' },
-        });
-      }
-      if (input.amountMinor !== undefined && input.amountMinor !== null) {
-        throw new AppError('VALIDATION_ERROR', 422, {
-          detail: 'amountMinor cannot be set on a free_shipping coupon',
-          extra: { field: 'amountMinor' },
-        });
-      }
-    }
-
-    let codeUpdate: { code: string; codeNormalized: string } | undefined;
-    if (input.code !== undefined) {
-      const normalized = normalizeCode(input.code);
-      if (!COUPON_CODE_REGEX.test(normalized)) {
-        throw new AppError('VALIDATION_ERROR', 422, {
-          detail: 'Code must match ^[A-Z0-9-]{4,32}$ after upper-casing',
-          extra: { field: 'code' },
-        });
-      }
-      if (normalized !== coupon.codeNormalized) {
-        const conflict = await this.prisma.coupon.findUnique({
-          where: { codeNormalized: normalized },
-        });
-        if (conflict) {
-          throw new AppError('COUPON_CODE_CONFLICT', 409, { detail: 'Coupon code already exists' });
-        }
-      }
-      codeUpdate = { code: input.code.trim(), codeNormalized: normalized };
-    }
-
-    const nextStartsAt = input.startsAt ? new Date(input.startsAt) : coupon.startsAt;
-    const nextEndsAt = input.endsAt ? new Date(input.endsAt) : coupon.endsAt;
-    if (nextEndsAt <= nextStartsAt) {
-      throw new AppError('VALIDATION_ERROR', 422, {
-        detail: 'endsAt must be after startsAt',
-        extra: { field: 'endsAt' },
-      });
-    }
-
-    const unlocked = !(hasActivity || isAcceptedCoFunded);
-    const updatedCount = await this.prisma.coupon.updateMany({
-      where: { id: couponId, updatedAt: coupon.updatedAt },
-      data: {
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.endsAt !== undefined ? { endsAt: nextEndsAt } : {}),
-        ...(input.maxRedemptions !== undefined ? { maxRedemptions: input.maxRedemptions } : {}),
-        ...(input.maxPerBuyer !== undefined ? { maxPerBuyer: input.maxPerBuyer } : {}),
-        ...(input.budgetMinor !== undefined
-          ? { budgetMinor: input.budgetMinor === null ? null : BigInt(input.budgetMinor) }
-          : {}),
-        ...(input.isPublic !== undefined ? { isPublic: input.isPublic } : {}),
-        ...(unlocked
-          ? {
-              ...(codeUpdate ?? {}),
-              ...(input.kind !== undefined ? { kind: input.kind } : {}),
-              percentBps: nextPercentBps,
-              maxDiscountMinor: nextMaxDiscountMinor,
-              amountMinor: nextAmountMinor,
-              ...(input.minSpendMinor !== undefined
-                ? { minSpendMinor: BigInt(input.minSpendMinor) }
-                : {}),
-              ...(input.appliesToSaleItems !== undefined
-                ? { appliesToSaleItems: input.appliesToSaleItems }
-                : {}),
-              ...(input.startsAt !== undefined ? { startsAt: nextStartsAt } : {}),
-              ...(input.platformSharePct !== undefined
-                ? { platformSharePct: input.platformSharePct }
-                : {}),
-            }
-          : {}),
-      },
+      return toCouponView(updated, sellerName);
     });
-    if (updatedCount.count === 0) {
-      throw AppError.conflict('CONFLICT', 'Coupon was modified by another request');
-    }
-    const updated = await this.prisma.coupon.findUniqueOrThrow({ where: { id: couponId } });
-
-    const sellerName = await this.sellerNameOf(coupon.sellerId);
-    await this.audit.record({
-      actorAccountId,
-      action: 'coupons.coupon_updated',
-      targetType: 'coupon',
-      targetId: couponId,
-      before: {
-        name: coupon.name,
-        code: coupon.codeNormalized,
-        ...(sellerName ? { sellerName } : {}),
-        endsAt: coupon.endsAt.toISOString(),
-        isPublic: coupon.isPublic,
-      },
-      after: {
-        name: updated.name,
-        code: updated.codeNormalized,
-        ...(sellerName ? { sellerName } : {}),
-        endsAt: updated.endsAt.toISOString(),
-        isPublic: updated.isPublic,
-      },
-      ...(meta.ip ? { ip: meta.ip } : {}),
-      ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
-    });
-
-    return toCouponView(updated, sellerName);
   }
 
   /**

@@ -147,8 +147,7 @@ export class SpendTierService {
       await tx.$executeRaw`
         UPDATE "promotion"."spend_tier"
         SET "spent_minor" = ${nextSpent},
-            "status"      = ${noStepFits ? 'ended' : 'active'}::"promotion"."CouponStatus",
-            "updated_at"  = ${now}
+            "status"      = ${noStepFits ? 'ended' : 'active'}::"promotion"."CouponStatus"
         WHERE "id" = ${tier.id}::uuid
       `;
     }
@@ -500,76 +499,78 @@ export class SpendTierService {
     input: UpdateSpendTierInput,
     meta: RequestMeta,
   ): Promise<SpendTierView> {
-    const tier = await this.prisma.spendTier.findUnique({
-      where: { id: tierId },
-      include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
-    });
-    if (!tier) throw new AppError('NOT_FOUND', 404, { detail: 'Spend tier not found' });
+    return this.prisma.$transaction(async (tx) => {
+      // Orders count up on this row without changing its version: read it under the lock.
+      await tx.$queryRaw`SELECT "id" FROM "promotion"."spend_tier" WHERE "id" = ${tierId}::uuid FOR UPDATE`;
+      const tier = await tx.spendTier.findUnique({
+        where: { id: tierId },
+        include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
+      });
+      if (!tier) throw new AppError('NOT_FOUND', 404, { detail: 'Spend tier not found' });
 
-    if (requiredSellerId !== null) {
-      if (tier.sellerId !== requiredSellerId || tier.ownerType !== 'seller') {
-        throw new AppError('FORBIDDEN', 403, {
-          detail: 'You can only update your own seller spend tiers',
-        });
-      }
-    }
-
-    if (tier.updatedAt.toISOString() !== input.expectedUpdatedAt) {
-      throw AppError.conflict('CONFLICT', 'Spend tier was modified by another request');
-    }
-
-    const hasUses = (tier._count?.uses ?? 0) > 0;
-    if (hasUses) {
-      const restrictedFields: (keyof UpdateSpendTierInput)[] = [
-        'appliesToSaleItems',
-        'startsAt',
-        'steps',
-      ];
-      for (const field of restrictedFields) {
-        if (input[field] !== undefined) {
-          throw new AppError('VALIDATION_ERROR', 422, {
-            detail: `Field '${field}' cannot be changed after spend tier has been used`,
-            extra: { field },
+      if (requiredSellerId !== null) {
+        if (tier.sellerId !== requiredSellerId || tier.ownerType !== 'seller') {
+          throw new AppError('FORBIDDEN', 403, {
+            detail: 'You can only update your own seller spend tiers',
           });
         }
       }
-    }
 
-    if (
-      input.budgetMinor !== undefined &&
-      input.budgetMinor !== null &&
-      BigInt(input.budgetMinor) < tier.spentMinor
-    ) {
-      throw new AppError('VALIDATION_ERROR', 422, {
-        detail: 'budgetMinor cannot be less than spentMinor',
-        extra: { field: 'budgetMinor' },
-      });
-    }
+      if (tier.updatedAt.toISOString() !== input.expectedUpdatedAt) {
+        throw AppError.conflict('CONFLICT', 'Spend tier was modified by another request');
+      }
 
-    const nextStartsAt = input.startsAt ? new Date(input.startsAt) : tier.startsAt;
-    const nextEndsAt = input.endsAt ? new Date(input.endsAt) : tier.endsAt;
-    if (nextEndsAt <= nextStartsAt) {
-      throw new AppError('VALIDATION_ERROR', 422, {
-        detail: 'endsAt must be after startsAt',
-        extra: { field: 'endsAt' },
-      });
-    }
+      const hasUses = (tier._count?.uses ?? 0) > 0;
+      if (hasUses) {
+        const restrictedFields: (keyof UpdateSpendTierInput)[] = [
+          'appliesToSaleItems',
+          'startsAt',
+          'steps',
+        ];
+        for (const field of restrictedFields) {
+          if (input[field] !== undefined) {
+            throw new AppError('VALIDATION_ERROR', 422, {
+              detail: `Field '${field}' cannot be changed after spend tier has been used`,
+              extra: { field },
+            });
+          }
+        }
+      }
 
-    const unlocked = !hasUses;
-    const now = new Date();
-    // Only a used-up budget sets a tier to `ended` (ST8). Raising or removing the budget reopens it
-    // inside its dates when the budget left pays at least one step, the cancel rule (ST9).
-    const nextSteps =
-      unlocked && input.steps !== undefined
-        ? input.steps.map((x) => BigInt(x.saveMinor))
-        : tier.steps.map((x) => x.saveMinor);
-    const reopen =
-      tier.status === 'ended' &&
-      input.budgetMinor !== undefined &&
-      nextEndsAt > now &&
-      (input.budgetMinor === null ||
-        nextSteps.some((save) => save <= BigInt(input.budgetMinor ?? 0) - tier.spentMinor));
-    const updated = await this.prisma.$transaction(async (tx) => {
+      if (
+        input.budgetMinor !== undefined &&
+        input.budgetMinor !== null &&
+        BigInt(input.budgetMinor) < tier.spentMinor
+      ) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: 'budgetMinor cannot be less than spentMinor',
+          extra: { field: 'budgetMinor' },
+        });
+      }
+
+      const nextStartsAt = input.startsAt ? new Date(input.startsAt) : tier.startsAt;
+      const nextEndsAt = input.endsAt ? new Date(input.endsAt) : tier.endsAt;
+      if (nextEndsAt <= nextStartsAt) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: 'endsAt must be after startsAt',
+          extra: { field: 'endsAt' },
+        });
+      }
+
+      const unlocked = !hasUses;
+      const now = new Date();
+      // Only a used-up budget sets a tier to `ended` (ST8). Raising or removing the budget reopens it
+      // inside its dates when the budget left pays at least one step, the cancel rule (ST9).
+      const nextSteps =
+        unlocked && input.steps !== undefined
+          ? input.steps.map((x) => BigInt(x.saveMinor))
+          : tier.steps.map((x) => x.saveMinor);
+      const reopen =
+        tier.status === 'ended' &&
+        input.budgetMinor !== undefined &&
+        nextEndsAt > now &&
+        (input.budgetMinor === null ||
+          nextSteps.some((save) => save <= BigInt(input.budgetMinor ?? 0) - tier.spentMinor));
       const res = await tx.spendTier.updateMany({
         where: { id: tierId, updatedAt: tier.updatedAt },
         data: {
@@ -603,25 +604,28 @@ export class SpendTierService {
           })),
         });
       }
-      return tx.spendTier.findUniqueOrThrow({
+      const updated = await tx.spendTier.findUniqueOrThrow({
         where: { id: tierId },
         include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
       });
-    });
 
-    const sellerName = await this.coupons.sellerNameOf(tier.sellerId);
-    await this.audit.record({
-      actorAccountId,
-      action: 'coupons.spend_tier_updated',
-      targetType: 'spend_tier',
-      targetId: tierId,
-      before: { name: tier.name, endsAt: tier.endsAt.toISOString() },
-      after: { name: updated.name, endsAt: updated.endsAt.toISOString() },
-      ...(meta.ip ? { ip: meta.ip } : {}),
-      ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
-    });
+      const sellerName = await this.coupons.sellerNameOf(tier.sellerId, tx);
+      await this.audit.record(
+        {
+          actorAccountId,
+          action: 'coupons.spend_tier_updated',
+          targetType: 'spend_tier',
+          targetId: tierId,
+          before: { name: tier.name, endsAt: tier.endsAt.toISOString() },
+          after: { name: updated.name, endsAt: updated.endsAt.toISOString() },
+          ...(meta.ip ? { ip: meta.ip } : {}),
+          ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
+        },
+        tx,
+      );
 
-    return toSpendTierView(updated, sellerName);
+      return toSpendTierView(updated, sellerName);
+    });
   }
 
   private async setPausedInternal(

@@ -203,8 +203,7 @@ export class BogoDealService {
       await tx.$executeRaw`
         UPDATE "promotion"."bogo_deal"
         SET "spent_minor" = ${nextSpent},
-            "status"      = ${ended ? 'ended' : 'active'}::"promotion"."CouponStatus",
-            "updated_at"  = ${now}
+            "status"      = ${ended ? 'ended' : 'active'}::"promotion"."CouponStatus"
         WHERE "id" = ${deal.id}::uuid
       `;
     }
@@ -435,8 +434,11 @@ export class BogoDealService {
 
   // ─── Internals ───────────────────────────────────────────────────────────
 
-  private async rowOrThrow(id: string): Promise<DealRow> {
-    const row = await this.prisma.bogoDeal.findUnique({
+  private async rowOrThrow(
+    id: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<DealRow> {
+    const row = await db.bogoDeal.findUnique({
       where: { id },
       include: { products: true },
     });
@@ -444,18 +446,24 @@ export class BogoDealService {
     return row;
   }
 
-  private async activeUseCount(dealId: string): Promise<number> {
-    return this.prisma.bogoDealUse.count({ where: { dealId, reversedAt: null } });
+  private async activeUseCount(
+    dealId: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<number> {
+    return db.bogoDealUse.count({ where: { dealId, reversedAt: null } });
   }
 
-  private async viewOf(row: DealRow): Promise<BogoDealView> {
+  private async viewOf(
+    row: DealRow,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<BogoDealView> {
     const [info, sellerName, uses] = await Promise.all([
       loadDealProductInfo(
-        this.prisma,
+        db,
         row.products.map((p) => p.productId),
       ),
-      this.coupons.sellerNameOf(row.sellerId),
-      this.activeUseCount(row.id),
+      this.coupons.sellerNameOf(row.sellerId, db),
+      this.activeUseCount(row.id, db),
     ]);
     return toView(row, info, sellerName, uses);
   }
@@ -500,9 +508,10 @@ export class BogoDealService {
   private async assertSellerProducts(
     sellerId: string,
     productIds: readonly string[],
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<void> {
     const ids = [...new Set(productIds)];
-    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+    const rows = await db.$queryRaw<{ id: string }[]>`
       SELECT DISTINCT p."id"
       FROM "inventory"."offer" o
       JOIN "catalog"."variant" v ON v."id" = o."variant_id" AND v."deleted_at" IS NULL
@@ -581,92 +590,94 @@ export class BogoDealService {
     input: UpdateBogoDealInput,
     meta: RequestMeta,
   ): Promise<BogoDealView> {
-    const deal = await this.rowOrThrow(dealId);
-    if (
-      requiredSellerId !== null &&
-      (deal.sellerId !== requiredSellerId || deal.ownerType !== 'seller')
-    ) {
-      throw new AppError('FORBIDDEN', 403, { detail: 'You can only update your own deals' });
-    }
-    const beforeView = await this.viewOf(deal);
-    if (deal.updatedAt.toISOString() !== input.expectedUpdatedAt) {
-      throw AppError.conflict('CONFLICT', 'Deal was modified by another request');
-    }
+    return this.prisma.$transaction(async (tx) => {
+      // Orders count up on this row without changing its version: read it under the lock.
+      await tx.$queryRaw`SELECT "id" FROM "promotion"."bogo_deal" WHERE "id" = ${dealId}::uuid FOR UPDATE`;
+      const deal = await this.rowOrThrow(dealId, tx);
+      if (
+        requiredSellerId !== null &&
+        (deal.sellerId !== requiredSellerId || deal.ownerType !== 'seller')
+      ) {
+        throw new AppError('FORBIDDEN', 403, { detail: 'You can only update your own deals' });
+      }
+      const beforeView = await this.viewOf(deal, tx);
+      if (deal.updatedAt.toISOString() !== input.expectedUpdatedAt) {
+        throw AppError.conflict('CONFLICT', 'Deal was modified by another request');
+      }
 
-    // BG10 / BG14b: only an active (non-reversed) use locks the deal's terms.
-    const locked = (await this.activeUseCount(dealId)) > 0;
-    if (locked) {
-      for (const field of BOGO_LOCKED_FIELDS) {
-        if (input[field] !== undefined) {
-          throw new AppError('VALIDATION_ERROR', 422, {
-            detail: `Field '${field}' cannot be changed after the deal has been used`,
-            extra: { field },
-          });
+      // BG10 / BG14b: only an active (non-reversed) use locks the deal's terms.
+      const locked = (await this.activeUseCount(dealId, tx)) > 0;
+      if (locked) {
+        for (const field of BOGO_LOCKED_FIELDS) {
+          if (input[field] !== undefined) {
+            throw new AppError('VALIDATION_ERROR', 422, {
+              detail: `Field '${field}' cannot be changed after the deal has been used`,
+              extra: { field },
+            });
+          }
         }
       }
-    }
 
-    if (input.budgetMinor != null && BigInt(input.budgetMinor) < deal.spentMinor) {
-      throw new AppError('VALIDATION_ERROR', 422, {
-        detail: 'budgetMinor cannot be less than spentMinor',
-        extra: { field: 'budgetMinor' },
-      });
-    }
-    const nextStartsAt = input.startsAt ? new Date(input.startsAt) : deal.startsAt;
-    const nextEndsAt = input.endsAt ? new Date(input.endsAt) : deal.endsAt;
-    if (nextEndsAt <= nextStartsAt) {
-      throw new AppError('VALIDATION_ERROR', 422, {
-        detail: 'endsAt must be after startsAt',
-        extra: { field: 'endsAt' },
-      });
-    }
+      if (input.budgetMinor != null && BigInt(input.budgetMinor) < deal.spentMinor) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: 'budgetMinor cannot be less than spentMinor',
+          extra: { field: 'budgetMinor' },
+        });
+      }
+      const nextStartsAt = input.startsAt ? new Date(input.startsAt) : deal.startsAt;
+      const nextEndsAt = input.endsAt ? new Date(input.endsAt) : deal.endsAt;
+      if (nextEndsAt <= nextStartsAt) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: 'endsAt must be after startsAt',
+          extra: { field: 'endsAt' },
+        });
+      }
 
-    // The reward fields are checked together, as the DB CHECK does.
-    const nextKind = input.rewardKind ?? deal.rewardKind;
-    const nextPercent =
-      nextKind === 'percent'
-        ? input.percentBps !== undefined
-          ? input.percentBps
-          : deal.percentBps
-        : null;
-    const nextAmount =
-      nextKind === 'fixed'
-        ? input.amountMinor !== undefined
-          ? input.amountMinor === null
-            ? null
-            : BigInt(input.amountMinor)
-          : deal.amountMinor
-        : null;
-    if (
-      (nextKind === 'percent' && nextPercent === null) ||
-      (nextKind === 'fixed' && nextAmount === null)
-    ) {
-      throw new AppError('VALIDATION_ERROR', 422, {
-        detail: 'The reward needs its % or $ amount',
-        extra: { field: nextKind === 'percent' ? 'percentBps' : 'amountMinor' },
-      });
-    }
+      // The reward fields are checked together, as the DB CHECK does.
+      const nextKind = input.rewardKind ?? deal.rewardKind;
+      const nextPercent =
+        nextKind === 'percent'
+          ? input.percentBps !== undefined
+            ? input.percentBps
+            : deal.percentBps
+          : null;
+      const nextAmount =
+        nextKind === 'fixed'
+          ? input.amountMinor !== undefined
+            ? input.amountMinor === null
+              ? null
+              : BigInt(input.amountMinor)
+            : deal.amountMinor
+          : null;
+      if (
+        (nextKind === 'percent' && nextPercent === null) ||
+        (nextKind === 'fixed' && nextAmount === null)
+      ) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: 'The reward needs its % or $ amount',
+          extra: { field: nextKind === 'percent' ? 'percentBps' : 'amountMinor' },
+        });
+      }
 
-    const nextSellerId = input.sellerId ?? deal.sellerId;
-    const lists = {
-      buy:
-        input.buyProductIds ??
-        deal.products.filter((p) => p.role === 'buy').map((p) => p.productId),
-      get:
-        input.getProductIds ??
-        deal.products.filter((p) => p.role === 'get').map((p) => p.productId),
-    };
-    if (
-      input.sellerId !== undefined ||
-      input.buyProductIds !== undefined ||
-      input.getProductIds !== undefined
-    ) {
-      await this.assertSellerProducts(nextSellerId, [...lists.buy, ...lists.get]);
-    }
+      const nextSellerId = input.sellerId ?? deal.sellerId;
+      const lists = {
+        buy:
+          input.buyProductIds ??
+          deal.products.filter((p) => p.role === 'buy').map((p) => p.productId),
+        get:
+          input.getProductIds ??
+          deal.products.filter((p) => p.role === 'get').map((p) => p.productId),
+      };
+      if (
+        input.sellerId !== undefined ||
+        input.buyProductIds !== undefined ||
+        input.getProductIds !== undefined
+      ) {
+        await this.assertSellerProducts(nextSellerId, [...lists.buy, ...lists.get], tx);
+      }
 
-    const now = new Date();
-    const reopen = await this.reopensOnBudget(deal, input, nextEndsAt, now);
-    const updated = await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const reopen = await this.reopensOnBudget(tx, deal, input, nextEndsAt, now);
       const res = await tx.bogoDeal.updateMany({
         where: { id: dealId, updatedAt: deal.updatedAt },
         data: {
@@ -708,21 +719,24 @@ export class BogoDealService {
           ],
         });
       }
-      return tx.bogoDeal.findUniqueOrThrow({ where: { id: dealId }, include: { products: true } });
-    });
+      const updated = await this.rowOrThrow(dealId, tx);
 
-    const view = await this.viewOf(updated);
-    const diff = auditDiff(dealAuditFields(beforeView), dealAuditFields(view));
-    await this.audit.record({
-      actorAccountId,
-      action: 'coupons.bogo_deal_updated',
-      targetType: 'bogo_deal',
-      targetId: dealId,
-      before: { name: deal.name, ...diff.before },
-      after: { name: updated.name, ...diff.after },
-      ...auditMeta(meta),
+      const view = await this.viewOf(updated, tx);
+      const diff = auditDiff(dealAuditFields(beforeView), dealAuditFields(view));
+      await this.audit.record(
+        {
+          actorAccountId,
+          action: 'coupons.bogo_deal_updated',
+          targetType: 'bogo_deal',
+          targetId: dealId,
+          before: { name: deal.name, ...diff.before },
+          after: { name: updated.name, ...diff.after },
+          ...auditMeta(meta),
+        },
+        tx,
+      );
+      return view;
     });
-    return view;
   }
 
   /**
@@ -731,6 +745,7 @@ export class BogoDealService {
    * latest use, the same measure placement and cancel use (BG9).
    */
   private async reopensOnBudget(
+    tx: Prisma.TransactionClient,
     deal: DealRow,
     input: UpdateBogoDealInput,
     nextEndsAt: Date,
@@ -740,7 +755,7 @@ export class BogoDealService {
       return false;
     }
     if (input.budgetMinor === null) return true;
-    const last = await this.prisma.bogoDealUse.findFirst({
+    const last = await tx.bogoDealUse.findFirst({
       where: { dealId: deal.id },
       orderBy: { createdAt: 'desc' },
     });
