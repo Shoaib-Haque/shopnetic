@@ -1,4 +1,10 @@
-import { Global, Logger, Module, type OnApplicationBootstrap } from '@nestjs/common';
+import {
+  Global,
+  Logger,
+  Module,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
+} from '@nestjs/common';
 import { MailQueueService } from './mail-queue.service.js';
 import { MediaCleanupQueueService } from './media-cleanup-queue.service.js';
 import { MediaValidationQueueService } from './media-validation-queue.service.js';
@@ -45,8 +51,10 @@ import { CarrierTrackingQueueService } from './carrier-tracking-queue.service.js
     CarrierTrackingQueueService,
   ],
 })
-export class QueueModule implements OnApplicationBootstrap {
+export class QueueModule implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(QueueModule.name);
+
+  private scheduleCheck: NodeJS.Timeout | null = null;
 
   constructor(private readonly mediaCleanupQueue: MediaCleanupQueueService) {}
 
@@ -54,5 +62,14 @@ export class QueueModule implements OnApplicationBootstrap {
     await this.mediaCleanupQueue.scheduleRecurringSweep(3_600_000).catch((err: unknown) => {
       this.logger.error('Failed to schedule recurring media cleanup sweep at bootstrap', err);
     });
+    this.scheduleCheck = setInterval(() => {
+      this.mediaCleanupQueue.ensureRecurringSweep().catch((err: unknown) => {
+        this.logger.warn(`media cleanup schedule not checked: ${String(err)}`);
+      });
+    }, 5 * 60_000);
+  }
+
+  onModuleDestroy(): void {
+    if (this.scheduleCheck) clearInterval(this.scheduleCheck);
   }
 }

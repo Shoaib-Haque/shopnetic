@@ -287,6 +287,7 @@ import {
   sweepCarrierLabelsDaily,
 } from './shipping/carrier-label-sweeper.js';
 import { processCarrierTrackingJob } from './shipping/carrier-tracking-processor.js';
+import { ScheduleKeeper } from './schedule-keeper.js';
 
 /**
  * Background job processors (BullMQ) — payouts, emails, exports, reindex,
@@ -304,6 +305,7 @@ function main(): void {
   // A Worker's connection must set `maxRetriesPerRequest: null` for BullMQ's
   // blocking commands — a dedicated connection, not shared with anything else.
   const connection = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null });
+  const schedules = new ScheduleKeeper(log);
   const transporter = createMailTransport(env);
 
   const prisma = getPrismaClient();
@@ -568,7 +570,8 @@ function main(): void {
     log.warn({ jobId: job?.id, err: err.message }, 'sale window sweep worker failed'),
   );
 
-  void saleWindowSweepQueue.upsertJobScheduler(
+  schedules.keep(
+    saleWindowSweepQueue,
     SALE_WINDOW_SCHEDULER_ID,
     { every: env.SALE_WINDOW_SWEEP_MS },
     {
@@ -600,7 +603,8 @@ function main(): void {
     log.warn({ jobId: job?.id, err: err.message }, 'cart purge sweeper worker failed'),
   );
 
-  void cartPurgeQueue.upsertJobScheduler(
+  schedules.keep(
+    cartPurgeQueue,
     CART_PURGE_SCHEDULER_ID,
     { pattern: '0 3 * * *' },
     {
@@ -638,7 +642,8 @@ function main(): void {
     log.warn({ jobId: job?.id, err: err.message }, 'checkout hold sweeper worker failed'),
   );
 
-  void checkoutHoldSweepQueue.upsertJobScheduler(
+  schedules.keep(
+    checkoutHoldSweepQueue,
     CHECKOUT_HOLD_SCHEDULER_ID,
     { every: 60_000 },
     {
@@ -675,7 +680,8 @@ function main(): void {
   digitalScanWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'digital file scan failed'),
   );
-  void digitalScanQueue.upsertJobScheduler(
+  schedules.keep(
+    digitalScanQueue,
     DIGITAL_SCAN_SCHEDULER_ID,
     { every: 60_000 },
     { name: 'scan', opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } } },
@@ -697,7 +703,8 @@ function main(): void {
   digitalChargeWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'digital charge sweep failed'),
   );
-  void digitalChargeQueue.upsertJobScheduler(
+  schedules.keep(
+    digitalChargeQueue,
     DIGITAL_CHARGE_SCHEDULER_ID,
     { every: 60_000 },
     { name: 'sweep', opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } } },
@@ -714,7 +721,8 @@ function main(): void {
   digitalAccessWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'digital access sweep failed'),
   );
-  void digitalAccessQueue.upsertJobScheduler(
+  schedules.keep(
+    digitalAccessQueue,
     DIGITAL_ACCESS_SCHEDULER_ID,
     { every: 3_600_000 },
     { name: 'sweep', opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } } },
@@ -743,7 +751,8 @@ function main(): void {
     log.warn({ jobId: job?.id, err: err.message }, 'payment settle sweeper worker failed'),
   );
 
-  void paymentSettleQueue.upsertJobScheduler(
+  schedules.keep(
+    paymentSettleQueue,
     PAYMENT_SETTLE_SCHEDULER_ID,
     { every: 60_000 },
     {
@@ -788,7 +797,8 @@ function main(): void {
   carrierLabelWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'carrier label sweeper worker failed'),
   );
-  void carrierLabelQueue.upsertJobScheduler(
+  schedules.keep(
+    carrierLabelQueue,
     CARRIER_LABEL_SCHEDULER_ID,
     { every: 60_000 },
     {
@@ -834,7 +844,8 @@ function main(): void {
   carrierLabelDailyWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'carrier label daily worker failed'),
   );
-  void carrierLabelDailyQueue.upsertJobScheduler(
+  schedules.keep(
+    carrierLabelDailyQueue,
     CARRIER_LABEL_DAILY_SCHEDULER_ID,
     { pattern: '40 3 * * *', tz: 'UTC' },
     {
@@ -856,7 +867,8 @@ function main(): void {
   recoRetentionWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'reco retention worker failed'),
   );
-  void recoRetentionQueue.upsertJobScheduler(
+  schedules.keep(
+    recoRetentionQueue,
     RECO_RETENTION_SCHEDULER_ID,
     { pattern: '50 3 * * *', tz: 'UTC' },
     {
@@ -889,7 +901,8 @@ function main(): void {
   recoHourlyWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'reco hourly worker failed'),
   );
-  void recoHourlyQueue.upsertJobScheduler(
+  schedules.keep(
+    recoHourlyQueue,
     RECO_HOURLY_SCHEDULER_ID,
     { pattern: RECO_HOURLY_PATTERN, tz: 'UTC' },
     {
@@ -932,7 +945,8 @@ function main(): void {
   recoNightlyWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'reco nightly worker failed'),
   );
-  void recoNightlyQueue.upsertJobScheduler(
+  schedules.keep(
+    recoNightlyQueue,
     RECO_NIGHTLY_SCHEDULER_ID,
     { pattern: RECO_NIGHTLY_PATTERN, tz: 'UTC' },
     {
@@ -969,7 +983,8 @@ function main(): void {
   orderDeadlineWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'order deadline sweeper worker failed'),
   );
-  void orderDeadlineQueue.upsertJobScheduler(
+  schedules.keep(
+    orderDeadlineQueue,
     ORDER_DEADLINE_SCHEDULER_ID,
     { every: 3_600_000 },
     {
@@ -993,7 +1008,8 @@ function main(): void {
   returnSweeperWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'return sweeper worker failed'),
   );
-  void returnSweeperQueue.upsertJobScheduler(
+  schedules.keep(
+    returnSweeperQueue,
     RETURN_SWEEPER_SCHEDULER_ID,
     { every: 900_000 },
     {
@@ -1024,7 +1040,8 @@ function main(): void {
   orderOverdueWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'order overdue daily mail worker failed'),
   );
-  void orderOverdueQueue.upsertJobScheduler(
+  schedules.keep(
+    orderOverdueQueue,
     ORDER_OVERDUE_SCHEDULER_ID,
     { pattern: '0 9 * * *', tz: 'UTC' },
     {
@@ -1049,7 +1066,8 @@ function main(): void {
   escrowReleaseWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'escrow release worker failed'),
   );
-  void escrowReleaseQueue.upsertJobScheduler(
+  schedules.keep(
+    escrowReleaseQueue,
     ESCROW_RELEASE_SCHEDULER_ID,
     { pattern: '0 * * * *' },
     {
@@ -1069,7 +1087,8 @@ function main(): void {
   reserveReleaseWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'reserve release worker failed'),
   );
-  void reserveReleaseQueue.upsertJobScheduler(
+  schedules.keep(
+    reserveReleaseQueue,
     RESERVE_RELEASE_SCHEDULER_ID,
     { pattern: '15 * * * *' },
     {
@@ -1093,7 +1112,8 @@ function main(): void {
   disputeSlaWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'dispute SLA worker failed'),
   );
-  void disputeSlaQueue.upsertJobScheduler(
+  schedules.keep(
+    disputeSlaQueue,
     DISPUTE_SLA_SCHEDULER_ID,
     { pattern: '0 * * * *' },
     {
@@ -1123,7 +1143,8 @@ function main(): void {
   pointsExpiryWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'points expiry worker failed'),
   );
-  void pointsExpiryQueue.upsertJobScheduler(
+  schedules.keep(
+    pointsExpiryQueue,
     POINTS_EXPIRY_SCHEDULER_ID,
     { pattern: '15 0 * * *', tz: 'UTC' },
     {
@@ -1148,7 +1169,8 @@ function main(): void {
   stripeCustomerCleanupWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'stripe customer cleanup worker failed'),
   );
-  void stripeCustomerCleanupQueue.upsertJobScheduler(
+  schedules.keep(
+    stripeCustomerCleanupQueue,
     STRIPE_CUSTOMER_CLEANUP_SCHEDULER_ID,
     { pattern: '*/15 * * * *' },
     {
@@ -1194,14 +1216,16 @@ function main(): void {
   taxRecordSweepWorker?.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'tax record sweep failed'),
   );
-  void taxRecordSweepQueue?.upsertJobScheduler(
-    TAX_RECORD_SWEEP_SCHEDULER_ID,
-    { every: TAX_RECORD_SWEEP_MS },
-    {
-      name: 'sweep',
-      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
-    },
-  );
+  if (taxRecordSweepQueue)
+    schedules.keep(
+      taxRecordSweepQueue,
+      TAX_RECORD_SWEEP_SCHEDULER_ID,
+      { every: TAX_RECORD_SWEEP_MS },
+      {
+        name: 'sweep',
+        opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+      },
+    );
 
   // plan/46 INV-T7, INV-T8, INV-T9: issue invoices at paid moment and credit notes on succeeded refunds.
   const documentIssueQueue = new Queue<DocumentIssueJob>(DOCUMENT_ISSUE_QUEUE_NAME, { connection });
@@ -1237,25 +1261,15 @@ function main(): void {
   documentIssueSweepWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'document issue sweep failed'),
   );
-  void documentIssueSweepQueue
-    .upsertJobScheduler(
-      DOCUMENT_ISSUE_SWEEP_SCHEDULER_ID,
-      { every: DOCUMENT_ISSUE_SWEEP_MS },
-      {
-        name: 'sweep',
-        opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
-      },
-    )
-    .then(() => {
-      log.info(
-        {
-          queue: DOCUMENT_ISSUE_QUEUE_NAME,
-          sweepQueue: DOCUMENT_ISSUE_SWEEP_QUEUE_NAME,
-          schedulerId: DOCUMENT_ISSUE_SWEEP_SCHEDULER_ID,
-        },
-        'document issue scheduler registered',
-      );
-    });
+  schedules.keep(
+    documentIssueSweepQueue,
+    DOCUMENT_ISSUE_SWEEP_SCHEDULER_ID,
+    { every: DOCUMENT_ISSUE_SWEEP_MS },
+    {
+      name: 'sweep',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
 
   // plan/44 SP-T21: consume Stripe webhook events enqueued by apps/api.
   const stripeEventsQueue = new Queue<StripeEventJob>(QueueName.STRIPE_EVENTS, { connection });
@@ -1295,7 +1309,8 @@ function main(): void {
   stripeEventsRedriveWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'stripe events redrive worker failed'),
   );
-  void stripeEventsRedriveQueue.upsertJobScheduler(
+  schedules.keep(
+    stripeEventsRedriveQueue,
     STRIPE_EVENTS_REDRIVE_SCHEDULER_ID,
     { pattern: '*/5 * * * *' },
     {
@@ -1330,7 +1345,8 @@ function main(): void {
     stripeReconcileWorker.on('failed', (job, err) =>
       log.warn({ jobId: job?.id, err: err.message }, 'stripe reconcile worker failed'),
     );
-    void stripeReconcileQueue.upsertJobScheduler(
+    schedules.keep(
+      stripeReconcileQueue,
       STRIPE_RECONCILE_SCHEDULER_ID,
       { pattern: '30 2 * * *', tz: 'UTC' },
       {
@@ -1399,7 +1415,8 @@ function main(): void {
     payoutRunWorker.on('failed', (job, err) =>
       log.warn({ jobId: job?.id, err: err.message }, 'payout run worker failed'),
     );
-    void payoutRunQueue.upsertJobScheduler(
+    schedules.keep(
+      payoutRunQueue,
       PAYOUT_RUN_SCHEDULER_ID,
       { pattern: PAYOUT_RUN_PATTERN, tz: 'UTC' },
       {
@@ -1444,7 +1461,8 @@ function main(): void {
   statementsWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'seller statements worker failed'),
   );
-  void statementsQueue.upsertJobScheduler(
+  schedules.keep(
+    statementsQueue,
     SELLER_STATEMENTS_SCHEDULER_ID,
     { pattern: SELLER_STATEMENTS_PATTERN, tz: 'UTC' },
     {
@@ -1481,7 +1499,8 @@ function main(): void {
   buyerDeletionWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'buyer deletion worker failed'),
   );
-  void buyerDeletionQueue.upsertJobScheduler(
+  schedules.keep(
+    buyerDeletionQueue,
     BUYER_DELETION_SCHEDULER_ID,
     { pattern: '45 0 * * *', tz: 'UTC' },
     {
@@ -1503,7 +1522,8 @@ function main(): void {
   sellerRatingWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'seller rating worker failed'),
   );
-  void sellerRatingQueue.upsertJobScheduler(
+  schedules.keep(
+    sellerRatingQueue,
     SELLER_RATING_SCHEDULER_ID,
     { pattern: '15 1 * * *', tz: 'UTC' },
     {
@@ -1530,7 +1550,8 @@ function main(): void {
   sellerHealthWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'seller health worker failed'),
   );
-  void sellerHealthQueue.upsertJobScheduler(
+  schedules.keep(
+    sellerHealthQueue,
     SELLER_HEALTH_SCHEDULER_ID,
     { pattern: SELLER_HEALTH_PATTERN, tz: 'UTC' },
     {
@@ -1552,7 +1573,8 @@ function main(): void {
   sellerTrafficWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'seller traffic worker failed'),
   );
-  void sellerTrafficQueue.upsertJobScheduler(
+  schedules.keep(
+    sellerTrafficQueue,
     SELLER_TRAFFIC_SCHEDULER_ID,
     { pattern: SELLER_TRAFFIC_PATTERN, tz: 'UTC' },
     {
@@ -1582,7 +1604,8 @@ function main(): void {
   sellerDigestWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'seller weekly digest worker failed'),
   );
-  void sellerDigestQueue.upsertJobScheduler(
+  schedules.keep(
+    sellerDigestQueue,
     SELLER_DIGEST_SCHEDULER_ID,
     { pattern: SELLER_DIGEST_PATTERN, tz: SELLER_DIGEST_TZ },
     {
@@ -1609,7 +1632,8 @@ function main(): void {
   reportRollupWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'report-rollup worker failed'),
   );
-  void reportRollupQueue.upsertJobScheduler(
+  schedules.keep(
+    reportRollupQueue,
     REPORT_ROLLUP_SCHEDULER_ID,
     { every: REPORT_ROLLUP_INTERVAL_MS },
     {
@@ -1631,7 +1655,8 @@ function main(): void {
   messagingReplyStatsWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'messaging-reply-stats worker failed'),
   );
-  void messagingReplyStatsQueue.upsertJobScheduler(
+  schedules.keep(
+    messagingReplyStatsQueue,
     MESSAGING_REPLY_STATS_SCHEDULER_ID,
     { pattern: MESSAGING_REPLY_STATS_PATTERN },
     {
@@ -1664,7 +1689,8 @@ function main(): void {
   campaignSweepWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'campaign sweep worker failed'),
   );
-  void campaignSweepQueue.upsertJobScheduler(
+  schedules.keep(
+    campaignSweepQueue,
     CAMPAIGN_SWEEP_SCHEDULER_ID,
     { pattern: '* * * * *' },
     {
@@ -1686,7 +1712,8 @@ function main(): void {
   campaignBellWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'campaign applications bell worker failed'),
   );
-  void campaignBellQueue.upsertJobScheduler(
+  schedules.keep(
+    campaignBellQueue,
     CAMPAIGN_BELL_SCHEDULER_ID,
     { pattern: CAMPAIGN_BELL_PATTERN },
     {
@@ -1708,7 +1735,8 @@ function main(): void {
   messagingUnansweredWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'messaging-unanswered worker failed'),
   );
-  void messagingUnansweredQueue.upsertJobScheduler(
+  schedules.keep(
+    messagingUnansweredQueue,
     MESSAGING_UNANSWERED_SCHEDULER_ID,
     { pattern: MESSAGING_UNANSWERED_PATTERN },
     {
@@ -1738,7 +1766,8 @@ function main(): void {
   messagingRetentionWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'messaging-retention worker failed'),
   );
-  void messagingRetentionQueue.upsertJobScheduler(
+  schedules.keep(
+    messagingRetentionQueue,
     MESSAGING_RETENTION_SCHEDULER_ID,
     { pattern: MESSAGING_RETENTION_PATTERN },
     {
@@ -1776,7 +1805,10 @@ function main(): void {
     log.warn({ jobId: job?.id, err: err.message }, 'notification dispatch job failed'),
   );
 
+  schedules.start();
+
   const shutdown = async () => {
+    schedules.stop();
     log.info('shutting down workers process...');
     await outboxRelay.stop();
     await Promise.all([

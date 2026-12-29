@@ -40,6 +40,12 @@ export class MediaCleanupQueueService implements OnModuleDestroy {
     );
   }
 
+  /** Puts the schedule back when Redis lost its data (RV-11); an existing one is left alone. */
+  async ensureRecurringSweep(everyMs = 3_600_000): Promise<void> {
+    if (await this.queue.getJobScheduler('media-orphan-sweep')) return;
+    await this.scheduleRecurringSweep(everyMs);
+  }
+
   async onModuleDestroy(): Promise<void> {
     await this.queue.close();
     this.connection.disconnect();
