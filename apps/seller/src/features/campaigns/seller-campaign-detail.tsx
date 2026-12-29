@@ -56,6 +56,8 @@ export function SellerCampaignDetail({
   const [goesOn, setGoesOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const requestNo = useRef(0);
+  const shown = useRef(0);
+  shown.current = entries.length;
 
   const load = useCallback(
     async (background = false): Promise<void> => {
@@ -65,11 +67,19 @@ export function SellerCampaignDetail({
         setCampaign(null);
       }
       try {
-        const [c, page] = await Promise.all([getCampaign(campaignId), listEntries(campaignId)]);
+        const [c, first] = await Promise.all([getCampaign(campaignId), listEntries(campaignId)]);
+        const rows = [...first.data];
+        let next = first.meta.nextCursor;
+        // After an action: as many rows as were on the screen, so nobody is thrown back to page 1.
+        while (background && next && rows.length < shown.current) {
+          const page = await listEntries(campaignId, next);
+          rows.push(...page.data);
+          next = page.meta.nextCursor;
+        }
         if (no !== requestNo.current) return;
         setCampaign(c);
-        setEntries(page.data);
-        setNextCursor(page.meta.nextCursor);
+        setEntries(rows);
+        setNextCursor(next);
       } catch (err) {
         if (no !== requestNo.current || background) return;
         const missing = err instanceof SellerCampaignError && err.code === 'NOT_FOUND';

@@ -89,6 +89,29 @@ describe('SellerCampaignDetail', () => {
     expect(JSON.parse(String(posts()[0]?.[1]?.body))).toMatchObject({ sellerContinue: true });
   });
 
+  it('keeps every row on the screen after an action, also those of a later page (RV-40)', async () => {
+    const second = entry({ id: ID.replace('c1', 'e2'), productTitle: 'Teapot', status: 'pending' });
+    fetchMock.mockImplementation(async (url, init) => {
+      if (init?.method === 'POST') return json({ data: {}, meta: {} });
+      if (String(url).includes('cursor='))
+        return json({ data: [second], meta: { nextCursor: null } });
+      if (String(url).includes('/entries'))
+        return json({ data: [entry()], meta: { nextCursor: 'n' } });
+      return json({ data: campaign(), meta: {} });
+    });
+    renderSeller(<SellerCampaignDetail campaignId={ID} locale="en" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    await screen.findByText('Teapot (Red)');
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const reads = fetchMock.mock.calls.length;
+    fireEvent.click(dialog.getByRole('button', { name: 'Accept' }));
+    await screen.findByText('The offer is in the campaign.');
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBe(reads + 4));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull());
+    expect(screen.getByText('Teapot (Red)')).toBeTruthy();
+  });
+
   it('after applications close only withdrawing is left; after the start nothing is', async () => {
     const approved = entry({ status: 'approved' });
     serve(campaign({ status: 'scheduled', applicationsCloseAt: from(-1) }), [approved], () =>
