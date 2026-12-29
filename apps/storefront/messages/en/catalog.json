@@ -48,6 +48,8 @@
       "availability": "Availability",
       "inStock": "In stock only",
       "digitalOnly": "Digital only",
+      "onSale": "On sale",
+      "quickPrices": "Quick price ranges",
       "brands": "Brands",
       "seeMore": "See {count} more",
       "seeLess": "See less",
@@ -283,7 +285,8 @@
       "licenceKey": "Licence key",
       "dealSoldOut": "Sold out at deal price",
       "dealClaimed": "{pct}% claimed",
-      "colours": "Available colours"
+      "colours": "Available colours",
+      "onlyLeft": "Only {count} left"
     },
     "listing": {
       "allProducts": "All products",

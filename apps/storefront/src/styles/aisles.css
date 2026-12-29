@@ -5,6 +5,7 @@
  *
  * Colour contrast verified against WCAG 2.1 AA (SR-T9):
  *   - Ink #0d1f2b on every aisle colour: 6.57–11.42:1 (PASS)
+ *   - Tile text --ink, --soft and --few on --card, light and dark: 5.5:1 or more (PASS)
  *   - Old price ink @ 0.82 alpha: 4.99–7.40:1 even on Sport dark (PASS)
  */
 
@@ -26,6 +27,13 @@ html[data-redesign='aisles'] {
   --ok: #17683f;
   --gut: clamp(16px, 2.6vw, 40px);
   --on: #0d1f2b;
+  /* Behind product photos: a pale tint of the department colour (SR-D20). */
+  --tint-base: var(--paper);
+  --tint-a: 30%;
+  --tint-b: 12%;
+  --card: var(--paper);
+  --dot: rgb(13 31 43 / 0.25);
+  --few: #a3400d;
   /* Height of the sticky header: top row plus department row. */
   --aisle-top-h: 68px;
   --aisle-hh: 121px;
@@ -59,6 +67,13 @@ html[data-redesign='aisles'].dark {
   --tech: #86bfe5;
   --sport: #f3835a;
   --style: #e9a3ba;
+  /* Not deeper: a black product must still be seen on it. */
+  --tint-base: #98a7b0;
+  --tint-a: 30%;
+  --tint-b: 10%;
+  --card: #11232f;
+  --dot: rgb(238 245 248 / 0.4);
+  --few: #ffb489;
   color-scheme: dark;
 }
 
@@ -157,7 +172,6 @@ html[data-redesign='aisles'] .aisle-line-dept {
   color: var(--soft);
 }
 html[data-redesign='aisles'] .aisle-line-pic {
-  background: var(--a, var(--mist));
   border-color: transparent;
 }
 html[data-redesign='aisles'] .aisle-line-pic img {
@@ -774,60 +788,66 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
 .aisle-quilt {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
-  grid-auto-rows: minmax(410px, auto);
   grid-auto-flow: dense;
 }
+.aisle-tint,
+.aisle-tile .aisle-tile-im,
+.aisle-shop .trio a,
+.aisle-stage,
+html[data-redesign='aisles'] .aisle-line-pic {
+  --t: var(--a, var(--soft));
+  background: linear-gradient(
+    165deg,
+    color-mix(in oklab, var(--t) var(--tint-b), var(--tint-base)),
+    color-mix(in oklab, var(--t) var(--tint-a), var(--tint-base))
+  );
+}
+/* A white (dark) card, the photo on a pale tint (SR-D20, SR-D21 M1). */
 .aisle-tile {
-  background: var(--a);
-  color: var(--on);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: 20px;
+  padding: 8px;
   min-width: 0;
   isolation: isolate;
+  transition: box-shadow var(--aisle-fast);
 }
-.aisle-tile.photo-style {
-  padding: 0;
+.aisle-tile:hover {
+  box-shadow: inset 0 0 0 1px var(--soft);
 }
-.aisle-tile.photo-style .aisle-tile-body {
-  padding: 16px 20px 20px;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
+.aisle-tile .aisle-tile-body {
+  padding: 14px 10px 8px;
 }
 .aisle-tile .aisle-tile-im {
-  flex: 1;
-  min-height: 220px;
+  flex: none;
+  height: 230px;
   display: grid;
   place-items: center;
   position: relative;
   overflow: hidden;
-}
-.aisle-tile.photo-style .aisle-tile-im {
-  flex: none;
-  height: 240px;
-  background: #edf1f3;
+  border-radius: calc(var(--aisle-rad) - 6px);
 }
 .aisle-tile .aisle-tile-im img {
   position: absolute;
-  inset: 6% 8%;
+  inset: 7% 8%;
   width: 84%;
-  height: 88%;
+  height: 86%;
   object-fit: contain;
   transition:
     transform 0.55s var(--aisle-ease),
     opacity 0.3s;
   mix-blend-mode: multiply;
 }
+/* A photo with its own background fills the picture box. */
 .aisle-tile.photo-style .aisle-tile-im img {
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: none;
-  /* On the light grey above, a white frame around a photo still ends at the tile. */
-  mix-blend-mode: multiply;
+  mix-blend-mode: normal;
 }
 .aisle-tile .aisle-tile-im img.alt-img {
   opacity: 0;
@@ -882,8 +902,8 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   padding: 4px 10px;
   border-radius: 10px;
 }
-/* Digital product ticket-shaped edge (SR-P19) */
-.aisle-tile.is-digital {
+/* Digital product ticket-shaped edge (SR-P19), on the picture so that the card keeps its line. */
+.aisle-tile.is-digital .aisle-tile-im {
   clip-path: polygon(
     0 0,
     100% 0,
@@ -914,13 +934,17 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   z-index: 1;
 }
 .aisle-tile:has(.aisle-tile-tt a:focus-visible) {
-  outline: 3px solid var(--on);
-  outline-offset: -6px;
+  outline: 3px solid var(--link);
+  outline-offset: -3px;
 }
 .aisle-tile .aisle-tile-meta {
   font-size: 0.88rem;
   margin-top: 4px;
-  opacity: 0.85;
+  color: var(--soft);
+}
+.aisle-few {
+  color: var(--few);
+  font-weight: 640;
 }
 .aisle-tile .aisle-tile-row {
   display: flex;
@@ -930,19 +954,17 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   margin-top: auto;
   padding-top: 14px;
   min-height: 52px;
-  /* A long price moves the plus button below it instead of running under it. */
-  flex-wrap: wrap;
 }
 .aisle-tile .aisle-price {
-  font-size: 2.4rem;
+  font-size: 1.9rem;
 }
 .aisle-tile .aisle-off {
   position: absolute;
-  left: 16px;
-  top: 16px;
+  left: 18px;
+  top: 18px;
   z-index: 2;
-  background: var(--on);
-  color: #fff;
+  background: var(--ink);
+  color: var(--paper);
   font-weight: 680;
   font-size: 0.85rem;
   padding: 4px 11px;
@@ -954,8 +976,8 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
 /* Two badges next to each other, under each other when they do not fit. */
 .aisle-tile .aisle-offs {
   position: absolute;
-  left: 16px;
-  top: 16px;
+  left: 18px;
+  top: 18px;
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
@@ -991,11 +1013,11 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
 .aisle-add {
   z-index: 2;
   position: relative;
-  width: 50px;
-  height: 50px;
-  border-radius: 25px;
-  background: var(--on);
-  color: #fff;
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  background: var(--btn);
+  color: var(--btn-t);
   display: grid;
   place-items: center;
   flex: none;
@@ -1007,8 +1029,8 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   font-weight: 700;
 }
 .aisle-add:hover {
-  background: #fff;
-  color: var(--on);
+  background: var(--link);
+  color: var(--paper);
 }
 .aisle-add:active {
   transform: scale(0.92);
@@ -1026,11 +1048,17 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   .aisle-quilt-gap > li.tall {
     grid-row: span 2;
   }
+  .aisle-tile:is(.wide, .tall) .aisle-tile-im {
+    flex: 1 0 auto;
+  }
   .aisle-tile.wide .aisle-price {
-    font-size: 3.9rem;
+    font-size: 2.9rem;
   }
   .aisle-tile.tall .aisle-price {
     font-size: 2.9rem;
+  }
+  .aisle-tile:is(.wide, .tall) .aisle-tile-body {
+    flex: none;
   }
   .aisle-tile.wide .aisle-tile-tt,
   .aisle-tile.tall .aisle-tile-tt {
@@ -1053,7 +1081,6 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   scrollbar-width: thin;
 }
 .aisle-rail .aisle-tile {
-  min-height: 410px;
   scroll-snap-align: start;
 }
 
@@ -1078,7 +1105,6 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   scroll-behavior: smooth;
 }
 .aisle-rail-gap .aisle-tile {
-  min-height: 350px;
 }
 .aisle-rail-gap:focus-visible {
   outline: 3px solid var(--link);
@@ -1287,7 +1313,6 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   grid-template-columns: repeat(3, 1fr);
 }
 .aisle-shop .trio a {
-  background: var(--a);
   aspect-ratio: 4 / 5;
   display: grid;
   place-items: center;
@@ -1395,7 +1420,6 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   grid-template-columns: minmax(0, 1.28fr) minmax(380px, 1fr);
 }
 .aisle-stage {
-  background: var(--a);
   position: sticky;
   top: var(--aisle-hh);
   transition: top 0.3s var(--aisle-ease);
@@ -1494,27 +1518,19 @@ html[data-aisle-nav='hidden'] .aisle-top-inner {
   }
   .aisle-quilt-gap {
     grid-template-columns: 1fr 1fr;
-    grid-auto-rows: minmax(310px, auto);
   }
-  .aisle-quilt-gap .aisle-tile,
-  .aisle-rail-gap .aisle-tile {
-    padding: 14px;
+  .aisle-tile {
+    padding: 6px;
   }
-  .aisle-quilt-gap .aisle-tile-im {
-    min-height: 150px;
+  .aisle-tile .aisle-tile-body {
+    padding: 10px 8px 8px;
+  }
+  .aisle-tile .aisle-tile-im {
+    height: 160px;
   }
   .aisle-quilt-gap .aisle-price,
   .aisle-rail-gap .aisle-price {
-    font-size: 1.9rem;
-  }
-  .aisle-tile.photo-style.photo-style {
-    padding: 0;
-  }
-  .aisle-tile.photo-style .aisle-tile-body {
-    padding: 14px;
-  }
-  .aisle-tile.photo-style.photo-style .aisle-tile-im {
-    height: 180px;
+    font-size: 1.6rem;
   }
   .aisle-quilt-gap .aisle-off {
     left: 10px;

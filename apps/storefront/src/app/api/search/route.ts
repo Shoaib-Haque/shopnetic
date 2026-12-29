@@ -54,6 +54,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (query.minRating != null) upstreamQs.set('minRating', String(query.minRating));
   if (query.inStockOnly !== undefined) upstreamQs.set('inStockOnly', String(query.inStockOnly));
   if (query.digitalOnly) upstreamQs.set('digitalOnly', 'true');
+  if (query.onSaleOnly) upstreamQs.set('onSaleOnly', 'true');
   if (query.sortBy) upstreamQs.set('sortBy', query.sortBy);
   if (query.page) upstreamQs.set('page', String(query.page));
   if (query.limit) upstreamQs.set('limit', String(query.limit));

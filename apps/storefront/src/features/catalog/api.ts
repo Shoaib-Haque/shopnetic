@@ -158,6 +158,7 @@ export async function searchProducts(
     if (params.minRating != null) qs.set('minRating', String(params.minRating));
     if (params.inStockOnly !== undefined) qs.set('inStockOnly', String(params.inStockOnly));
     if (params.digitalOnly) qs.set('digitalOnly', 'true');
+    if (params.onSaleOnly) qs.set('onSaleOnly', 'true');
     if (params.sortBy) qs.set('sortBy', params.sortBy);
     if (params.page) qs.set('page', String(params.page));
     if (params.limit) qs.set('limit', String(params.limit));

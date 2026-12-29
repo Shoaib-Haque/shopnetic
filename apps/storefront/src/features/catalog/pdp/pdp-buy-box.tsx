@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { Check, LockKeyhole, ShieldCheck, ShoppingCart, Store, Truck } from 'lucide-react';
 import {
   DIGITAL_REFUND_DAYS,
+  LOW_STOCK_LIMIT,
   formatMoney,
   cartEnvelopeSchema,
   qtyReducedAlertPayloadSchema,
@@ -32,7 +33,6 @@ import {
 } from './variant-model';
 
 /** Stock at or below this shows "Only N left" (urgency, plan/04). */
-const LOW_STOCK = 5;
 
 const CONDITION_KEYS = [
   'new',
@@ -390,7 +390,7 @@ export function PdpBuyBox() {
               )}
               {offer.inStock ? (
                 <p className="text-body-sm font-semibold text-success">
-                  {offer.availableQuantity > 0 && offer.availableQuantity <= LOW_STOCK
+                  {offer.availableQuantity > 0 && offer.availableQuantity <= LOW_STOCK_LIMIT
                     ? t('lowStock', { count: offer.availableQuantity })
                     : t('inStock')}
                 </p>

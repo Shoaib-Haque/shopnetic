@@ -154,7 +154,8 @@ function Stage({
                   inert={!active}
                   // A click on the picture opens the viewer; keyboards use the button below.
                   className={cn(
-                    'grid h-full min-w-0 shrink-0 grow-0 basis-full place-items-center overflow-hidden p-10',
+                    // The tint again: the moving row is a layer of its own, a photo only blends with what is in it.
+                    'aisle-tint grid h-full min-w-0 shrink-0 grow-0 basis-full place-items-center overflow-hidden p-10',
                     active && canOpen && 'cursor-zoom-in',
                   )}
                   onClick={() => active && canOpen && setOpen(true)}

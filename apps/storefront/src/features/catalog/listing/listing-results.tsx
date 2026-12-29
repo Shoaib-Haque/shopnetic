@@ -123,6 +123,7 @@ export async function ListingResults({
       minRating: params.minRating,
       inStockOnly: params.inStockOnly || undefined,
       digitalOnly: params.digitalOnly || undefined,
+      onSaleOnly: params.onSaleOnly || undefined,
       sortBy: params.sortBy,
       page: params.page,
       limit: LISTING_PAGE_SIZE,
@@ -176,7 +177,7 @@ export async function ListingResults({
       currencySymbol={currencySymbol}
       showPrice={scope.kind !== 'shop'}
       showBrands={scope.kind !== 'brand'}
-      showRating={aisles}
+      aisles={aisles}
       idPrefix={idPrefix}
     />
   );
@@ -273,17 +274,7 @@ export async function ListingResults({
             locale={locale}
             basePath={basePath}
             params={params}
-            {...(aisles
-              ? {
-                  aisles: {
-                    token,
-                    mixed:
-                      scope.kind === 'category' &&
-                      showsFeaturedRow(params) &&
-                      result.hits.length > 8,
-                  },
-                }
-              : {})}
+            {...(aisles ? { aisles: { token } } : {})}
             {...(leaf ? { categorySlug: leaf.slug } : {})}
             {...(scope.kind === 'shop' ? { shopSlug: scope.sellerSlug } : {})}
             {...(scope.kind === 'brand' ? { brandSlug: scope.brandSlug } : {})}

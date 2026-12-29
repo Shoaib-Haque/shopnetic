@@ -9,6 +9,7 @@ const labels = {
   rating: (min: number) => `${min}+`,
   inStock: 'In stock only',
   digital: 'Digital only',
+  onSale: 'On sale',
 };
 const open = { categoryFixed: false, brandFixed: false };
 
@@ -77,6 +78,19 @@ describe('plan/51 DG-T57: "Digital only" filter', () => {
 
   it('a malformed value is off', () => {
     expect(parseListingParams({ digitalOnly: 'yes' }).digitalOnly).toBe(false);
+  });
+});
+
+describe('plan/54 SR-D20: "On sale" filter', () => {
+  it('chip and count agree with the address, removing it keeps the brand (A72)', () => {
+    const params = parseListingParams({ brand: 'acme', onSaleOnly: 'true' });
+    expect(buildFilterChips('/en/search', params, open, labels)).toEqual([
+      { key: 'brand:acme', label: 'brand:acme', href: '/en/search?onSaleOnly=true' },
+      { key: 'sale', label: 'On sale', href: '/en/search?brand=acme' },
+    ]);
+    expect(countActiveChips(params, open)).toBe(2);
+    expect(clearAllHref('/en/search', params)).toBe('/en/search');
+    expect(parseListingParams({ onSaleOnly: '1' }).onSaleOnly).toBe(false);
   });
 });
 

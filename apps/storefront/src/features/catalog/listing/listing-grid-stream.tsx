@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { AlertCircle, ChevronLeft, ChevronRight, Loader2, WifiOff } from 'lucide-react';
 import { getCurrencyFactor, type SearchDocument } from '@shopnetic/contracts';
-import { Button, cn } from '@shopnetic/ui';
+import { Button } from '@shopnetic/ui';
 import type { AisleColorToken } from '@/features/redesign/aisle-palette';
 import { AisleProductTile } from '@/features/redesign/components/aisle-product-tile';
 import { ProductCard } from '../components/product-card';
@@ -33,12 +33,9 @@ interface ListingGridStreamProps {
   children?: ReactNode;
   /** Shown after the first `INSET_AFTER` cards, e.g. a suggestion rail (plan/52 RC-T34). */
   inset?: ReactNode;
-  /** The redesign (plan/54): colour tiles in place of cards. `mixed` = a few larger tiles. */
-  aisles?: { token?: AisleColorToken | undefined; mixed?: boolean } | undefined;
+  /** The redesign (plan/54): colour tiles in place of cards, all of one size (SR-D20). */
+  aisles?: { token?: AisleColorToken | undefined } | undefined;
 }
-
-/** The larger tiles of an unfiltered department, as in the mockup. */
-const MIXED_SPANS: Readonly<Record<number, 'tall' | 'wide'>> = { 0: 'tall', 5: 'wide' };
 
 /** plan/52 RC-T34: "under the first 12 results". */
 const INSET_AFTER = 12;
@@ -161,6 +158,7 @@ export function ListingGridStream({
     if (params.minRating !== undefined) sp.set('minRating', String(params.minRating));
     if (params.inStockOnly) sp.set('inStockOnly', 'true');
     if (params.digitalOnly) sp.set('digitalOnly', 'true');
+    if (params.onSaleOnly) sp.set('onSaleOnly', 'true');
     if (params.sortBy) sp.set('sortBy', params.sortBy);
     sp.set('page', String(nextPage));
     sp.set('limit', String(LISTING_PAGE_SIZE));
@@ -230,14 +228,13 @@ export function ListingGridStream({
 
   const card = (product: SearchDocument, i: number) =>
     aisles ? (
-      <li key={product.id} className={cn(aisles.mixed && MIXED_SPANS[i])}>
+      <li key={product.id}>
         <AisleProductTile
           product={product}
           locale={locale}
           priority={i < 4}
           aisle={aisles.token}
           morph
-          span={aisles.mixed ? MIXED_SPANS[i] : undefined}
           {...(shopSlug ? { shopSlug } : {})}
         />
       </li>

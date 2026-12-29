@@ -270,6 +270,7 @@ describe('searchProducts', () => {
       minRating: 4,
       inStockOnly: true,
       digitalOnly: true,
+      onSaleOnly: true,
       sortBy: 'rating_desc',
       page: 2,
       limit: 24,
@@ -277,7 +278,7 @@ describe('searchProducts', () => {
     const url = new URL(String(fetchMock.mock.calls[0]?.[0]));
     expect(url.search).toBe(
       '?q=lamp&brandSlugs=nike&brandSlugs=bose&minPrice=1000&maxPrice=5000&minRating=4' +
-        '&inStockOnly=true&digitalOnly=true&sortBy=rating_desc&page=2&limit=24',
+        '&inStockOnly=true&digitalOnly=true&onSaleOnly=true&sortBy=rating_desc&page=2&limit=24',
     );
   });
 });

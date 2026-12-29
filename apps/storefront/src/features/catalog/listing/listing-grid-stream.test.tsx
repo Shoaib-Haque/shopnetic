@@ -68,6 +68,7 @@ const defaultParams: ListingParams = {
   brands: [],
   inStockOnly: false,
   digitalOnly: false,
+  onSaleOnly: false,
   sortBy: 'relevance',
   page: 1,
 };
@@ -243,7 +244,7 @@ describe('ListingGridStream (in the browser)', () => {
   });
 
   it('keeps the products and offers a retry when loading more fails (plan/54 E9)', async () => {
-    mount(1, { aisles: { token: 'tech', mixed: true } });
+    mount(1, { aisles: { token: 'tech' } });
     vi.mocked(fetch).mockResolvedValueOnce(new Response('', { status: 500 }));
     await act(async () => {
       screen.getByRole('button', { name: 'Load more products' }).click();

@@ -14,6 +14,7 @@ describe('parseListingParams', () => {
       brands: [],
       inStockOnly: false,
       digitalOnly: false,
+      onSaleOnly: false,
       sortBy: 'relevance',
       page: 1,
     });
@@ -38,6 +39,7 @@ describe('parseListingParams', () => {
       maxPrice: 50.5,
       inStockOnly: true,
       digitalOnly: false,
+      onSaleOnly: false,
       sortBy: 'price_asc',
       page: 3,
     });
@@ -56,6 +58,7 @@ describe('parseListingParams', () => {
       brands: ['ok-brand'],
       inStockOnly: false,
       digitalOnly: false,
+      onSaleOnly: false,
       sortBy: 'relevance',
       page: 1,
     });

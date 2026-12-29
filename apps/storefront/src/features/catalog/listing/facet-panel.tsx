@@ -33,14 +33,22 @@ interface FacetPanelProps {
   showPrice?: boolean;
   /** Off on a brand page: products are already scoped to one brand. */
   showBrands?: boolean;
-  /** "4 stars and up" (plan/54 SR-T21); the redesign only. */
-  showRating?: boolean;
+  /** The redesign: rating, "On sale" and quick prices (plan/54 SR-T21, SR-D20). */
+  aisles?: boolean;
   /** Unique per render (desktop aside vs mobile drawer) so input ids don't collide. */
   idPrefix: string;
 }
 
 const BRANDS_VISIBLE = 8;
 const RATING_FILTER = 4;
+/** Quick prices in whole units of the shop's currency; the last one is open. */
+const QUICK_PRICES: readonly (readonly [min: number, max: number | undefined])[] = [
+  [0, 25],
+  [25, 50],
+  [50, 100],
+  [100, 200],
+  [200, undefined],
+];
 
 /**
  * Listing filters as plain links + a GET form (server component). Every
@@ -56,7 +64,7 @@ export async function FacetPanel({
   currencySymbol,
   showPrice = true,
   showBrands = true,
-  showRating = false,
+  aisles = false,
   idPrefix,
 }: FacetPanelProps) {
   const t = await getTranslations('catalog.filter');
@@ -140,9 +148,17 @@ export async function FacetPanel({
           label={t('digitalOnly')}
           selectedLabel={t('selected')}
         />
+        {aisles && (
+          <FacetCheckLink
+            href={listingHref(basePath, params, { onSaleOnly: !params.onSaleOnly })}
+            checked={params.onSaleOnly}
+            label={t('onSale')}
+            selectedLabel={t('selected')}
+          />
+        )}
       </FacetSection>
 
-      {showRating && (
+      {aisles && (
         <FacetSection title={t('rating')}>
           <FacetCheckLink
             href={listingHref(basePath, params, {
@@ -188,6 +204,7 @@ export async function FacetPanel({
             )}
             {params.inStockOnly && <input type="hidden" name="inStockOnly" value="true" />}
             {params.digitalOnly && <input type="hidden" name="digitalOnly" value="true" />}
+            {params.onSaleOnly && <input type="hidden" name="onSaleOnly" value="true" />}
             {params.sortBy !== 'relevance' && (
               <input type="hidden" name="sortBy" value={params.sortBy} />
             )}
@@ -211,6 +228,43 @@ export async function FacetPanel({
               </Button>
             </div>
           </Form>
+          {aisles && (
+            <ul aria-label={t('quickPrices')} className="mt-3 flex flex-wrap gap-2">
+              {QUICK_PRICES.map(([min, max]) => {
+                const checked = params.minPrice === min && params.maxPrice === max;
+                return (
+                  <li key={min}>
+                    <Link
+                      href={listingHref(
+                        basePath,
+                        params,
+                        checked
+                          ? { minPrice: undefined, maxPrice: undefined }
+                          : { minPrice: min, maxPrice: max },
+                      )}
+                      rel="nofollow"
+                      className={cn(
+                        'inline-flex h-9 items-center whitespace-nowrap rounded-full border px-3 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        checked
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-input text-foreground hover:border-primary hover:text-primary',
+                      )}
+                    >
+                      {max === undefined
+                        ? t('priceOver', { min: `${currencySymbol}${min}` })
+                        : min === 0
+                          ? t('priceUnder', { max: `${currencySymbol}${max}` })
+                          : t('priceBetween', {
+                              min: `${currencySymbol}${min}`,
+                              max: `${currencySymbol}${max}`,
+                            })}
+                      {checked && <span className="sr-only">{t('selected')}</span>}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </FacetSection>
       )}
     </div>

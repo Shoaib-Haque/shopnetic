@@ -36,8 +36,8 @@ export interface AisleTileProps {
 }
 
 /**
- * Edge-to-edge "aisles" product tile (plan/54 sections 1, 5 SR-P2, SR-P4, SR-P19, SR-T14).
- * Zero cards, borders, or drop-shadow boxes — the product sits directly on its department colour.
+ * The product tile (plan/54 SR-D20, SR-D21 M1): a white card, the photo on a pale tint of its department
+ * colour, price and "+" on one line at the bottom.
  */
 export function AisleProductTile({
   product,
@@ -78,7 +78,7 @@ export function AisleProductTile({
     (product.priceRangeMinor.min > 0 ? product.priceRangeMinor.min : null);
   const listPriceMinor = shopOffer
     ? shopOffer.listPriceMinor
-    : (product.buyBoxListPriceMinor ?? null);
+    : (product.buyBoxRegularPriceMinor ?? product.buyBoxListPriceMinor ?? null);
   const currency = shopOffer?.currency ?? (product.buyBoxCurrency || 'USD');
   const inStock = shopOffer ? shopOffer.inStock : product.inStock;
   const campaign = shopOffer
@@ -107,6 +107,8 @@ export function AisleProductTile({
     product.isDigital ||
     product.productKind === 'digital_file' ||
     product.productKind === 'digital_key';
+  // On a shop page this number could be another shop's.
+  const unitsLeft = !shopSlug && inStock && !isDigital ? (product.buyBoxLowStock ?? null) : null;
   // The shop page already says whose offer it is.
   const sellerLine = shopSlug
     ? null
@@ -225,7 +227,7 @@ export function AisleProductTile({
             {visibleSwatches.map((hex, i) => (
               <span
                 key={`${hex}-${i}`}
-                className="inline-block size-3.5 rounded-full border border-[rgb(13_31_43/0.25)]"
+                className="inline-block size-3.5 rounded-full border border-[var(--dot)]"
                 style={{ backgroundColor: hex }}
               />
             ))}
@@ -243,13 +245,16 @@ export function AisleProductTile({
           {hasVolumePrice ? (
             <span className="block text-[0.8rem] font-semibold">{t('volumeDiscount')}</span>
           ) : null}
+          {unitsLeft !== null ? (
+            <span className="aisle-few block">{t('onlyLeft', { count: unitsLeft })}</span>
+          ) : null}
         </div>
 
         {campaign.name && campaign.soldOut ? (
           <p className="mt-2 text-[0.78rem] font-semibold">{t('dealSoldOut')}</p>
         ) : campaign.name ? (
           <div className="mt-2">
-            <span className="inline-block rounded-full bg-[rgb(13_31_43/0.12)] px-2.5 py-0.5 text-[0.72rem] font-semibold">
+            <span className="inline-block rounded-full bg-[var(--mist)] px-2.5 py-0.5 text-[0.72rem] font-semibold">
               {campaign.name}
             </span>
             {campaign.endsAt && campaign.type ? (

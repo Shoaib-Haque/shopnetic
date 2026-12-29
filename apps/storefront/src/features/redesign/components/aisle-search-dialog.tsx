@@ -380,14 +380,14 @@ export function AisleSearchDialog({ locale, scopes }: AisleSearchDialogProps) {
                 {t('seeAllShort')}
               </Link>
             </div>
-            <ul className="grid grid-cols-2 lg:grid-cols-4">
+            <ul className="grid grid-cols-2 px-[calc(var(--gut)-16px)] pb-2 lg:grid-cols-4">
               {data.products.map((p) => (
                 <li
                   key={p.productId}
                   className={
                     p.categoryPath.length > 0
-                      ? `${aisleClassName(resolveAisleColor({ colorToken: p.colorToken, categoryPath: p.categoryPath }))} bg-[var(--a)] text-[var(--on)]`
-                      : 'bg-[var(--mist)]'
+                      ? `${aisleClassName(resolveAisleColor({ colorToken: p.colorToken, categoryPath: p.categoryPath }))}`
+                      : undefined
                   }
                 >
                   <Link
@@ -396,7 +396,7 @@ export function AisleSearchDialog({ locale, scopes }: AisleSearchDialogProps) {
                     onClick={remember}
                     className="flex h-full flex-col gap-2 p-4 outline-offset-[-4px] hover:brightness-95"
                   >
-                    <span className="block h-32">
+                    <span className="aisle-tint block h-32 rounded-xl p-2">
                       <img
                         src={p.imageUrl ?? DUMMY_MEDIA_PLACEHOLDER}
                         alt=""

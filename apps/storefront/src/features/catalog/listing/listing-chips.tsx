@@ -57,7 +57,7 @@ export async function ListingChips({
     },
     brandName: (slug) => names.get(slug) ?? slug,
     price: (min, max) =>
-      min !== undefined && max !== undefined
+      min && max !== undefined
         ? t('priceBetween', { min: money(min), max: money(max) })
         : max !== undefined
           ? t('priceUnder', { max: money(max) })
@@ -65,6 +65,7 @@ export async function ListingChips({
     rating: (min) => t('ratingAndUp', { count: min }),
     inStock: t('inStock'),
     digital: t('digitalOnly'),
+    onSale: t('onSale'),
   });
 
   return (

@@ -188,6 +188,27 @@ describe('AisleProductTile (plan/54 SR-T3, SR-T4, SR-T20, SR-P19)', () => {
     expect(screen.getByText('Licence key')).toBeTruthy();
   });
 
+  it('strikes the regular price of a seller sale, and says how few are left (SR-D20, M4)', () => {
+    const show = (over: Partial<SearchDocument>) => {
+      const { container, unmount } = render(
+        <AisleProductTile
+          locale="en"
+          product={{ ...baseProduct, buyBoxListPriceMinor: null, buyBoxLowStock: 3, ...over }}
+        />,
+      );
+      const text = container.textContent ?? '';
+      unmount();
+      return text;
+    };
+    const sale = show({ buyBoxPriceMinor: 7000, buyBoxRegularPriceMinor: 10000 });
+    expect(sale).toContain('$100.00');
+    expect(sale).toContain('−30%');
+    expect(sale).toContain('Only 3 left');
+    expect(show({ buyBoxLowStock: null })).not.toContain('left');
+    expect(show({ inStock: false })).not.toContain('left');
+    expect(show({ isDigital: true })).not.toContain('left');
+  });
+
   describe('on a shop page', () => {
     const offer: SearchDocument['sellerOffers'][number] = {
       sellerSlug: 'second-shop',

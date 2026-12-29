@@ -110,9 +110,9 @@ export function AisleCampaignTile({
         ) : null}
         {showClaimed && !product.campaignSoldOut && product.dealClaimedPct !== null ? (
           <div className="mt-2 text-[0.78rem] font-semibold">
-            <div className="mb-1 h-1.5 overflow-hidden rounded-full bg-[rgb(13_31_43/0.18)]">
+            <div className="mb-1 h-1.5 overflow-hidden rounded-full bg-[var(--line)]">
               <div
-                className="h-full bg-[#0d1f2b]"
+                className="h-full bg-[var(--ink)]"
                 style={{ width: `${product.dealClaimedPct}%` }}
               />
             </div>

@@ -107,7 +107,7 @@ export function AisleWishlistView({ locale }: AisleWishlistViewProps) {
         </button>
       </div>
 
-      <div className="aisle-quilt">
+      <div className="aisle-quilt aisle-quilt-gap px-[var(--gut)]">
         {items.map((item) => {
           const token = resolveAisleColor({ colorToken: item.aisle });
           const isRemoved = item.removed || !item.slug;

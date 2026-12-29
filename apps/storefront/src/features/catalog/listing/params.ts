@@ -28,6 +28,8 @@ export interface ListingParams {
   inStockOnly: boolean;
   /** plan/51 DG-T57: downloads and licence keys only. */
   digitalOnly: boolean;
+  /** plan/54 SR-D20: only products on sale. */
+  onSaleOnly: boolean;
   sortBy: SearchSortBy;
   page: number;
 }
@@ -76,6 +78,7 @@ export function parseListingParams(raw: RawSearchParams): ListingParams {
     brands,
     inStockOnly: first(raw['inStockOnly']) === 'true',
     digitalOnly: first(raw['digitalOnly']) === 'true',
+    onSaleOnly: first(raw['onSaleOnly']) === 'true',
     sortBy: sort.success ? sort.data : 'relevance',
     page: page.success ? page.data : 1,
   };
@@ -96,6 +99,7 @@ export function hasActiveFilters(p: ListingParams): boolean {
     p.minRating !== undefined ||
     p.inStockOnly ||
     p.digitalOnly ||
+    p.onSaleOnly ||
     p.categoryPath !== undefined
   );
 }
@@ -126,6 +130,7 @@ export function listingHref(
   if (next.minRating !== undefined) qs.set('minRating', String(next.minRating));
   if (next.inStockOnly) qs.set('inStockOnly', 'true');
   if (next.digitalOnly) qs.set('digitalOnly', 'true');
+  if (next.onSaleOnly) qs.set('onSaleOnly', 'true');
   if (next.sortBy && next.sortBy !== 'relevance') qs.set('sortBy', next.sortBy);
   if (next.page && next.page > 1) qs.set('page', String(next.page));
   const s = qs.toString();
@@ -135,7 +140,14 @@ export function listingHref(
 /** Remove one key (or one brand) from the current state — used by filter chips. */
 export function withoutFilter(
   current: ListingParams,
-  key: 'categoryPath' | 'brand' | 'price' | 'minRating' | 'inStockOnly' | 'digitalOnly',
+  key:
+    | 'categoryPath'
+    | 'brand'
+    | 'price'
+    | 'minRating'
+    | 'inStockOnly'
+    | 'digitalOnly'
+    | 'onSaleOnly',
   brand?: string,
 ): ListingPatch {
   switch (key) {
@@ -151,6 +163,8 @@ export function withoutFilter(
       return { inStockOnly: false };
     case 'digitalOnly':
       return { digitalOnly: false };
+    case 'onSaleOnly':
+      return { onSaleOnly: false };
   }
 }
 
