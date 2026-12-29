@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { SearchQueryRequest } from '@shopnetic/contracts';
 import { SearchService, buildSearchFilter, quoteFilterValue } from './search.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AppError } from '../common/app-error.js';
@@ -164,15 +165,12 @@ describe('SearchService', () => {
         categoryPath: { apparel: 1 },
         brandSlug: { nike: 1 },
       },
-      facetStats: {
-        buyBoxPriceMinor: { min: 1000, max: 1000 },
-      },
     });
 
     // @ts-expect-error accessing private property for mock
     service.client.index = vi.fn().mockReturnValue({ search: mockSearch });
 
-    const result = await service.search({
+    const request: SearchQueryRequest = {
       q: 'test',
       categoryId: '018f0000-0000-7000-8000-000000000001',
       categoryPath: 'apparel',
@@ -182,7 +180,8 @@ describe('SearchService', () => {
       sortBy: 'price_asc',
       page: 1,
       limit: 12,
-    });
+    };
+    const result = await service.search(request);
 
     expect(mockSearch).toHaveBeenCalledTimes(1);
     const searchArgs = mockSearch.mock.calls[0];
@@ -208,8 +207,14 @@ describe('SearchService', () => {
     // Exhaustive mode so distinct totals/facets are per product, not per variant.
     expect(searchArgs[1]).toMatchObject({ page: 1, hitsPerPage: 12 });
     expect(searchArgs[1]).not.toHaveProperty('offset');
-    expect(searchArgs[1].facets).toContain('buyBoxPriceMinor');
-    expect(result.facets.priceStats).toEqual({ min: 1000, max: 1000 });
+    // RV-16: the price facet has a value per price and made each query several times dearer.
+    expect(searchArgs[1].facets).toEqual(['brandSlug', 'categoryPath']);
+
+    // The same search in any order of its parts is answered without the engine or the database.
+    const { q, ...rest } = request;
+    await service.search({ ...rest, q });
+    expect(mockSearch).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.brand.findMany).toHaveBeenCalledTimes(1);
   });
 
   it('throws SEARCH_UNAVAILABLE (503) instead of returning empty results when the engine fails', async () => {

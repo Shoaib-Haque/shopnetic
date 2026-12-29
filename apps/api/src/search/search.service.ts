@@ -18,13 +18,29 @@ import { SearchIndexQueueService } from '../queue/search-index-queue.service.js'
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AppError } from '../common/app-error.js';
 import { createLogger } from '@shopnetic/observability';
+import { TtlCache } from './ttl-cache.js';
 
 const log = createLogger({ service: 'search-service' });
+
+/** The same listing is asked for again and again; stock and price may be this much behind. */
+const RESULT_TTL_MS = 15_000;
+const NAMES_TTL_MS = 60_000;
+
+/**
+ * Without the contract's `priceStats`: no page shows the price range, and asking the search engine for it
+ * made a query on 100,000 products four times dearer (RV-16). Readers get the contract's default.
+ */
+export type SearchResult = Omit<SearchQueryResponse, 'facets'> & {
+  facets: Omit<SearchQueryResponse['facets'], 'priceStats'>;
+};
 
 @Injectable()
 export class SearchService {
   private readonly client: Meilisearch;
   private readonly indexUid: string;
+  private readonly results = new TtlCache<SearchResult>(RESULT_TTL_MS, 500);
+  private readonly brandCounts = new TtlCache<Record<string, number>>(NAMES_TTL_MS, 1);
+  private readonly brandNames = new TtlCache<Map<string, string>>(NAMES_TTL_MS, 1);
 
   constructor(
     @Inject(API_ENV) env: ApiEnv,
@@ -55,7 +71,13 @@ export class SearchService {
     return res.hits;
   }
 
-  async search(request: SearchQueryRequest): Promise<SearchQueryResponse> {
+  /** Same answer for every visitor, so it is kept for a few seconds. */
+  search(request: SearchQueryRequest): Promise<SearchResult> {
+    const key = JSON.stringify(Object.entries(request).sort(([a], [b]) => a.localeCompare(b)));
+    return this.results.get(key, () => this.runSearch(request));
+  }
+
+  private async runSearch(request: SearchQueryRequest): Promise<SearchResult> {
     const page = request.page ?? 1;
     const limit = request.limit ?? 24;
 
@@ -96,8 +118,8 @@ export class SearchService {
       // Documents are per-variant; a listing shows each product once — the
       // best-ranked variant under the current sort/filter represents it.
       distinct: 'productId',
-      // `buyBoxPriceMinor` is requested for its facetStats (price range), not its distribution.
-      facets: ['brandSlug', 'categoryPath', 'inStock', 'buyBoxPriceMinor'],
+      // Only facets that a page shows. Never the price: it has as many values as there are prices.
+      facets: ['brandSlug', 'categoryPath'],
     };
     const brandFiltered = Boolean(request.brandIds?.length || request.brandSlugs?.length);
 
@@ -164,17 +186,12 @@ export class SearchService {
       if (!entries.some(([s]) => s === slug)) entries.push([slug, 0]);
     }
     if (entries.length > 0) {
-      const names = await this.brandNamesBySlug(entries.map(([slug]) => slug));
+      const names = await this.brandNamesBySlug();
       for (const [slug, count] of entries) {
         brandFacets.push({ id: slug, slug, name: names.get(slug) ?? slug, count });
       }
       brandFacets.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
     }
-
-    const priceStats = {
-      min: searchRes.facetStats?.['buyBoxPriceMinor']?.min ?? 0,
-      max: searchRes.facetStats?.['buyBoxPriceMinor']?.max ?? 0,
-    };
 
     return {
       hits: searchRes.hits,
@@ -186,7 +203,6 @@ export class SearchService {
         categories: categoryFacets,
         brands: brandFacets,
         attributes: attributeFacets,
-        priceStats,
       },
       zeroResults: totalHits === 0,
       suggestion: null,
@@ -198,7 +214,11 @@ export class SearchService {
    * Single Meilisearch query without retrieving document bodies (hitsPerPage: 0).
    * Filtered by `isActive = true` (B10). Throws 503 if engine is unavailable (B5).
    */
-  async getBrandProductCounts(): Promise<Record<string, number>> {
+  getBrandProductCounts(): Promise<Record<string, number>> {
+    return this.brandCounts.get('all', () => this.loadBrandProductCounts());
+  }
+
+  private async loadBrandProductCounts(): Promise<Record<string, number>> {
     try {
       const res = await this.client.index<SearchDocument>(this.indexUid).search('', {
         filter: 'isActive = true',
@@ -288,14 +308,12 @@ export class SearchService {
   }
 
   /** Display names for brand facet slugs (the index only facets on slug). Best-effort. */
-  private async brandNamesBySlug(slugs: string[]): Promise<Map<string, string>> {
-    if (slugs.length === 0) return new Map();
+  private async brandNamesBySlug(): Promise<Map<string, string>> {
     try {
-      const rows = await this.prisma.brand.findMany({
-        where: { slug: { in: slugs } },
-        select: { slug: true, name: true },
+      return await this.brandNames.get('all', async () => {
+        const rows = await this.prisma.brand.findMany({ select: { slug: true, name: true } });
+        return new Map(rows.map((r) => [r.slug, r.name]));
       });
-      return new Map(rows.map((r) => [r.slug, r.name]));
     } catch (err) {
       log.warn({ err }, 'brand facet name lookup failed; falling back to slugs');
       return new Map();

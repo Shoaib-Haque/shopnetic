@@ -3,7 +3,6 @@ import type { Request } from 'express';
 import {
   searchQueryRequestSchema,
   searchSuggestRequestSchema,
-  type SearchQueryResponse,
   type SearchSuggestRequest,
   type SearchSuggestResponse,
 } from '@shopnetic/contracts';
@@ -11,7 +10,7 @@ import { ok } from '../common/envelope.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { RateLimit } from '../common/rate-limit.decorator.js';
 import { RateLimitGuard } from '../common/rate-limit.guard.js';
-import { SearchService } from './search.service.js';
+import { SearchService, type SearchResult } from './search.service.js';
 
 const queryPipe = new ZodBodyPipe(searchQueryRequestSchema);
 const suggestPipe = new ZodBodyPipe(searchSuggestRequestSchema);
@@ -24,7 +23,7 @@ export class SearchController {
   async search(
     @Req() req: Request,
     @Query(queryPipe) query: ReturnType<typeof searchQueryRequestSchema.parse>,
-  ): Promise<{ data: SearchQueryResponse; meta: { requestId: string } }> {
+  ): Promise<{ data: SearchResult; meta: { requestId: string } }> {
     const result = await this.searchService.search(query);
     return ok(req, result);
   }
