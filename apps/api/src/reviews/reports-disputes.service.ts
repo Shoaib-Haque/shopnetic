@@ -145,6 +145,33 @@ export class ReportsDisputesService {
     }
 
     const report = await this.prisma.$transaction(async (tx) => {
+      // Lock the target row so concurrent duplicate reports from the same reporter return one open report (RV-95).
+      if (input.targetType === 'product') {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "catalog"."product" WHERE "id" = ${input.targetId}::uuid FOR UPDATE`,
+        );
+      } else if (input.targetType === 'seller') {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "seller"."seller" WHERE "id" = ${input.targetId}::uuid FOR UPDATE`,
+        );
+      } else if (input.targetType === 'review') {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "review"."product_review" WHERE "id" = ${input.targetId}::uuid FOR UPDATE`,
+        );
+      }
+
+      const open = await tx.misinformationReport.findFirst({
+        where: {
+          reporterAccountId,
+          targetType: input.targetType,
+          targetId: input.targetId,
+          offerId: resolvedOfferId,
+          sellerId: resolvedSellerId,
+          status: { in: ['pending', 'investigating'] },
+        },
+      });
+      if (open) return open;
+
       const created = await tx.misinformationReport.create({
         data: {
           reporterAccountId,

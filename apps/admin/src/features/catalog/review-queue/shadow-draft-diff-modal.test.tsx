@@ -440,4 +440,89 @@ describe('ShadowDraftDiffModal', () => {
       expect(screen.getByText(/Misleading description/)).toBeInTheDocument();
     });
   });
+
+  it('replaces raw UUIDs for missing brand/category values with a deleted/not-found fallback (RV-85)', async () => {
+    const missingBrandId = '11111111-2222-3333-4444-555555555555';
+    const missingCatId = '66666666-7777-8888-9999-000000000000';
+    mockedGetShadowDraftDiff.mockResolvedValueOnce({
+      ...mockDiff,
+      diffs: [
+        {
+          fieldPath: 'brandId',
+          labelKey: 'products.reviewQueue.fields.brand',
+          liveValue: missingBrandId,
+          proposedValue: 'Acme',
+          tier: 3,
+          decision: 'pending',
+        },
+        {
+          fieldPath: 'categoryId',
+          labelKey: 'products.reviewQueue.fields.category',
+          liveValue: 'Shoes',
+          proposedValue: missingCatId,
+          tier: 3,
+          decision: 'pending',
+        },
+      ],
+    });
+
+    renderAdmin(
+      <ShadowDraftDiffModal
+        draft={mockDraft}
+        open={true}
+        onOpenChange={vi.fn()}
+        onReviewed={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Acme').length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByText(missingBrandId)).toBeNull();
+    expect(screen.queryByText(missingCatId)).toBeNull();
+    expect(screen.getAllByText('(deleted or not found)').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('appends (deleted) tag when API marks a resolved brand or category as soft-deleted (RV-85)', async () => {
+    mockedGetShadowDraftDiff.mockResolvedValueOnce({
+      ...mockDiff,
+      diffs: [
+        {
+          fieldPath: 'brandId',
+          labelKey: 'products.reviewQueue.fields.brand',
+          liveValue: 'Old Nike',
+          liveValueDeleted: true,
+          proposedValue: 'New Adidas',
+          proposedValueDeleted: false,
+          tier: 3,
+          decision: 'pending',
+        },
+        {
+          fieldPath: 'categoryId',
+          labelKey: 'products.reviewQueue.fields.category',
+          liveValue: 'Shoes',
+          liveValueDeleted: false,
+          proposedValue: null,
+          proposedValueDeleted: true,
+          tier: 3,
+          decision: 'pending',
+        },
+      ],
+    });
+
+    renderAdmin(
+      <ShadowDraftDiffModal
+        draft={mockDraft}
+        open={true}
+        onOpenChange={vi.fn()}
+        onReviewed={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Old Nike (deleted)').length).toBeGreaterThan(0);
+    });
+    expect(screen.getAllByText('New Adidas').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('(deleted or not found)').length).toBeGreaterThan(0);
+  });
 });

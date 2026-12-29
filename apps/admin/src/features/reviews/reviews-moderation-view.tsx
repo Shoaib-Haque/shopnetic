@@ -12,9 +12,11 @@ interface AdminReviewRow {
   id: string;
   productId: string;
   productTitle: string;
+  productDeleted?: boolean;
   productSlug: string;
   accountId: string;
   authorLabel: string;
+  authorDeleted?: boolean;
   rating: number;
   title: string;
   body: string;
@@ -26,6 +28,12 @@ interface AdminReviewRow {
 }
 
 const TABS = ['under_review', 'published', 'hidden', 'held_qa'] as const;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function safeLabel(value: string, fallback: string): string {
+  return !value.trim() || UUID_RE.test(value.trim()) ? fallback : value;
+}
 
 export function ReviewsModerationView({ locale }: { locale: string }) {
   const t = useTranslations('adminReviews');
@@ -177,7 +185,23 @@ export function ReviewsModerationView({ locale }: { locale: string }) {
                     ) : null}
                   </div>
                   <p className="text-caption text-muted-foreground">
-                    {review.productTitle} · {review.authorLabel} · {formatDate(review.createdAt)}
+                    {(() => {
+                      const productText = safeLabel(review.productTitle, t('unknownProduct'));
+                      const authorText = safeLabel(review.authorLabel, t('unknownBuyer'));
+                      const productDisplay =
+                        review.productDeleted && productText !== t('unknownProduct')
+                          ? t('deletedValue', { name: productText })
+                          : productText;
+                      const authorDisplay =
+                        review.authorDeleted && authorText !== t('unknownBuyer')
+                          ? t('deletedValue', { name: authorText })
+                          : authorText;
+                      return (
+                        <>
+                          {productDisplay} · {authorDisplay} · {formatDate(review.createdAt)}
+                        </>
+                      );
+                    })()}
                   </p>
                 </div>
               </div>

@@ -1604,6 +1604,35 @@
     "emptyReviewsBody": "Published buyer reviews on your products will appear here.",
     "emptyQuestionsTitle": "No customer questions yet",
     "emptyQuestionsBody": "Buyer questions on your products will appear here.",
+    "unknownProduct": "Unknown product",
+    "deletedValue": "{name} (deleted)",
+    "authorTypes": {
+      "buyer": "Buyer",
+      "seller": "Seller",
+      "staff": "Staff"
+    },
+    "senderRoles": {
+      "buyer": "Buyer",
+      "seller": "Seller",
+      "admin": "Support",
+      "staff": "Support",
+      "system": "System"
+    },
+    "disputeStatuses": {
+      "opened": "Opened",
+      "under_review": "Under review",
+      "seller_response_pending": "Waiting for seller",
+      "resolved_refund": "Refunded",
+      "resolved_denied": "Denied",
+      "withdrawn": "Withdrawn"
+    },
+    "claimReasons": {
+      "not_received": "Item not received",
+      "damaged": "Damaged",
+      "materially_different": "Not as described",
+      "unauthorized": "Unauthorized charge",
+      "return_rejected": "Return rejected"
+    },
     "loadError": "Could not load customer feedback.",
     "offline": "You are offline. Reconnect and try again.",
     "retry": "Try again"

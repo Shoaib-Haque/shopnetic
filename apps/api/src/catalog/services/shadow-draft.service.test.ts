@@ -1258,10 +1258,12 @@ describe('ShadowDraftService (plan/32 §6)', () => {
   });
 
   describe('getDiff', () => {
-    it('resolves brandId to display name for live and proposed values, falling back to UUID if not found', async () => {
+    it('resolves brandId and categoryId in one batched query per type with deleted flags and no raw UUID fallbacks (RV-85)', async () => {
       const liveBrandId = '01a1bf04-5f91-7511-ac2f-6ebb67b1fc7f';
-      const proposedBrandId = '01a1bf02-4934-72f3-9604-5ecf82459840';
-      const unknownBrandId = '01a1bf99-9999-9999-9999-999999999999';
+      const deletedBrandId = '01a1bf02-4934-72f3-9604-5ecf82459840';
+      const missingBrandId = '01a1bf99-9999-9999-9999-999999999999';
+      const liveCatId = '01a1bf05-1111-7511-ac2f-6ebb67b1fc7f';
+      const missingCatId = '01a1bf88-8888-8888-8888-888888888888';
 
       const draftRow = {
         id: 'draft-brand-diff',
@@ -1271,9 +1273,10 @@ describe('ShadowDraftService (plan/32 §6)', () => {
         product: { titleI18n: { en: 'Running Shoe' }, slug: 'running-shoe' },
         status: 'pending_review',
         snapshot: {
-          brandId: proposedBrandId,
+          brandId: deletedBrandId,
+          categoryId: missingCatId,
         },
-        changedFields: ['brandId'],
+        changedFields: ['brandId', 'categoryId'],
         proposedBy: 'seller-1',
         createdAt: new Date('2026-11-10T10:00:00.000Z'),
         updatedAt: new Date('2026-11-10T10:00:00.000Z'),
@@ -1282,12 +1285,30 @@ describe('ShadowDraftService (plan/32 §6)', () => {
       const liveProduct = {
         id: 'prod-brand-1',
         brandId: liveBrandId,
-        brand: { id: liveBrandId, name: 'Nike' },
-        categoryId: null,
-        category: null,
+        brand: { id: liveBrandId, name: 'Nike', deletedAt: null },
+        categoryId: liveCatId,
+        category: {
+          id: liveCatId,
+          nameI18n: { en: 'Running' },
+          slug: 'running',
+          deletedAt: new Date('2026-11-01T00:00:00.000Z'),
+        },
         titleI18n: { en: 'Running Shoe' },
         slug: 'running-shoe',
       };
+
+      const brandFindMany = vi
+        .fn()
+        .mockImplementation(async ({ where }: { where: { id: { in: string[] } } }) =>
+          where.id.in
+            .filter((id) => id === deletedBrandId)
+            .map((id) => ({
+              id,
+              name: 'Old Adidas',
+              deletedAt: new Date('2026-11-02T00:00:00.000Z'),
+            })),
+        );
+      const categoryFindMany = vi.fn().mockResolvedValue([]);
 
       const prismaMock = {
         productShadowDraft: {
@@ -1296,32 +1317,49 @@ describe('ShadowDraftService (plan/32 §6)', () => {
         product: {
           findUnique: vi.fn().mockResolvedValue(liveProduct),
         },
-        brand: {
-          findUnique: vi.fn().mockImplementation(({ where }: { where: { id: string } }) => {
-            if (where.id === proposedBrandId) return Promise.resolve({ name: 'Adidas' });
-            return Promise.resolve(null);
-          }),
-        },
+        brand: { findMany: brandFindMany },
+        category: { findMany: categoryFindMany },
       };
 
       const service = makeService(prismaMock);
       const res = await service.getDiff('draft-brand-diff');
 
-      expect(res.diffs).toHaveLength(1);
+      expect(brandFindMany).toHaveBeenCalledTimes(1);
+      expect(categoryFindMany).toHaveBeenCalledTimes(1);
+      expect(res.diffs).toHaveLength(2);
       expect(res.diffs[0]).toEqual(
         expect.objectContaining({
           fieldPath: 'brandId',
           labelKey: 'products.reviewQueue.fields.brand',
           liveValue: 'Nike',
-          proposedValue: 'Adidas',
+          liveValueDeleted: false,
+          proposedValue: 'Old Adidas',
+          proposedValueDeleted: true,
+          tier: 3,
+        }),
+      );
+      expect(res.diffs[1]).toEqual(
+        expect.objectContaining({
+          fieldPath: 'categoryId',
+          labelKey: 'products.reviewQueue.fields.category',
+          liveValue: 'Running',
+          liveValueDeleted: true,
+          proposedValue: null,
+          proposedValueDeleted: true,
           tier: 3,
         }),
       );
 
-      // Verify fallback when proposed brand cannot be found
-      draftRow.snapshot.brandId = unknownBrandId;
+      // Missing brand must return null + proposedValueDeleted: true, never the raw UUID.
+      draftRow.snapshot.brandId = missingBrandId;
       const resFallback = await service.getDiff('draft-brand-diff');
-      expect(resFallback.diffs[0]?.proposedValue).toBe(unknownBrandId);
+      expect(resFallback.diffs[0]).toEqual(
+        expect.objectContaining({
+          fieldPath: 'brandId',
+          proposedValue: null,
+          proposedValueDeleted: true,
+        }),
+      );
     });
   });
 });

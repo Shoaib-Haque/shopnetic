@@ -229,6 +229,7 @@
       "inviteAlreadyAccepted": "This invite was already accepted.",
       "passwordBreached": "This password has appeared in a data breach. Choose a different one.",
       "forbidden": "Only a Super Admin can do that.",
+      "noAccess": "You don't have access to this page.",
       "cannotModifySelf": "You can't do that to your own account."
     }
   }

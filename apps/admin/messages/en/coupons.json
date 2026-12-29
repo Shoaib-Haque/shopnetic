@@ -182,6 +182,7 @@
         "lockedHint": "This deal has been used in an order, so the products, quantities, reward, sale-item rule and start date are locked.",
         "name": "Name",
         "seller": "Seller",
+        "unknownSeller": "Unknown seller",
         "sellerPlaceholder": "Select seller…",
         "sellerHint": "Both lists must be this seller's products with an active offer. Shopnetic pays for the deal.",
         "pickSellerFirst": "Choose the seller first, then the products.",

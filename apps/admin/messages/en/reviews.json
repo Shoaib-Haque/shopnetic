@@ -14,6 +14,9 @@
       "prohibited_language": "Prohibited language"
     },
     "notePlaceholder": "Optional moderation note...",
+    "unknownProduct": "Unknown product",
+    "unknownBuyer": "Unknown buyer",
+    "deletedValue": "{name} (deleted)",
     "actions": {
       "publish": "Publish",
       "hide": "Hide",
@@ -46,6 +49,9 @@
       "staff": "Staff"
     },
     "answerTo": "Answer to: {question}",
+    "unknownProduct": "Unknown product",
+    "unknownBuyer": "Unknown buyer",
+    "deletedValue": "{name} (deleted)",
     "noteLabel": "Note for the audit log (optional)",
     "publish": "Publish",
     "hide": "Hide",
@@ -154,6 +160,13 @@
       "resolved_refund": "Refunded",
       "resolved_denied": "Denied",
       "withdrawn": "Withdrawn"
+    },
+    "senderRoles": {
+      "buyer": "Buyer",
+      "seller": "Seller",
+      "admin": "Support",
+      "staff": "Support",
+      "system": "System"
     }
   }
 }

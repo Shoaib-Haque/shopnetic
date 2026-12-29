@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { Permission, type Actor } from '@shopnetic/auth';
 import { AppError } from '../common/app-error.js';
 import { QaService } from './qa.service.js';
 
@@ -83,5 +84,173 @@ describe('QaService', () => {
         response: 'Visit https://offsite.example.com for warranty.',
       }),
     ).rejects.toThrow(AppError);
+  });
+
+  it('listHeld resolves product and author deleted flags in one batched query per table without leaking email (RV-86)', async () => {
+    const missingProd = '01936a1e-7c00-7000-8000-000000000099';
+    const deletedProd = '01936a1e-7c00-7000-8000-000000000088';
+    const deletedAcct = '01936a1e-7c00-7000-8000-000000000077';
+    const missingAcct = '01936a1e-7c00-7000-8000-000000000066';
+    const { service, prisma } = makeService();
+    const productFindMany = vi.fn().mockResolvedValue([
+      {
+        id: deletedProd,
+        titleI18n: { en: 'Old Jacket' },
+        slug: 'old-jacket',
+        deletedAt: new Date('2026-12-01T00:00:00Z'),
+      },
+    ]);
+    const accountFindMany = vi.fn().mockResolvedValue([
+      {
+        id: deletedAcct,
+        email: 'deleted-buyer@example.test',
+        deletedAt: new Date('2026-12-02T00:00:00Z'),
+      },
+    ]);
+    Object.assign(prisma, {
+      $queryRaw: vi.fn().mockResolvedValue([
+        {
+          id: Q_ID,
+          kind: 'question',
+          text: 'Call me?',
+          questionText: null,
+          authorType: 'buyer',
+          accountId: deletedAcct,
+          productId: deletedProd,
+          createdAt: new Date('2026-12-10T00:00:00Z'),
+        },
+        {
+          id: REV_ID,
+          kind: 'answer',
+          text: 'Check example.com',
+          questionText: 'Where?',
+          authorType: 'buyer',
+          accountId: missingAcct,
+          productId: missingProd,
+          createdAt: new Date('2026-12-11T00:00:00Z'),
+        },
+      ]),
+      product: { ...prisma.product, findMany: productFindMany },
+      account: { ...prisma.account, findMany: accountFindMany },
+    });
+
+    const res = await service.listHeld({});
+    expect(productFindMany).toHaveBeenCalledTimes(1);
+    expect(accountFindMany).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(res.items)).not.toContain('deleted-buyer@example.test');
+    expect(res.items[0]).toEqual(
+      expect.objectContaining({
+        productTitle: 'Old Jacket',
+        productDeleted: true,
+        authorLabel: 'd***',
+        authorDeleted: true,
+      }),
+    );
+    expect(res.items[1]).toEqual(
+      expect.objectContaining({
+        productTitle: '',
+        productDeleted: true,
+        authorLabel: '',
+        authorDeleted: true,
+      }),
+    );
+  });
+
+  it('listSellerReviews and listSellerQuestions return productDeleted and never raw UUIDs (RV-86)', async () => {
+    const missingProd = '01936a1e-7c00-7000-8000-000000000099';
+    const deletedProd = '01936a1e-7c00-7000-8000-000000000088';
+    const { service, prisma } = makeService();
+    const productFindMany = vi.fn().mockResolvedValue([
+      {
+        id: deletedProd,
+        titleI18n: { en: 'Retired Tee' },
+        slug: 'retired-tee',
+        deletedAt: new Date('2026-12-01T00:00:00Z'),
+      },
+    ]);
+    Object.assign(prisma, {
+      $queryRaw: vi.fn().mockResolvedValue([{ id: REV_ID }, { id: Q_ID }]),
+      productReview: {
+        ...prisma.productReview,
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: REV_ID,
+            productId: deletedProd,
+            rating: 5,
+            title: 'Great',
+            body: 'Loved it',
+            sellerResponse: null,
+            sellerRespondedAt: null,
+            createdAt: new Date('2026-12-10T00:00:00Z'),
+          },
+          {
+            id: Q_ID,
+            productId: missingProd,
+            rating: 4,
+            title: 'Good',
+            body: 'Works well',
+            sellerResponse: null,
+            sellerRespondedAt: null,
+            createdAt: new Date('2026-12-11T00:00:00Z'),
+          },
+        ]),
+      },
+      productQuestion: {
+        ...prisma.productQuestion,
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: Q_ID,
+            productId: missingProd,
+            questionText: 'Size?',
+            createdAt: new Date('2026-12-10T00:00:00Z'),
+            answers: [],
+          },
+        ]),
+      },
+      offer: { ...prisma.offer, findMany: vi.fn().mockResolvedValue([{ variantId: 'var-1' }]) },
+      variant: {
+        ...prisma.variant,
+        findMany: vi.fn().mockResolvedValue([{ productId: missingProd }]),
+      },
+      product: { ...prisma.product, findMany: productFindMany },
+    });
+
+    const sellerActor: Actor = {
+      accountId: ACCT_ID,
+      plane: 'marketplace',
+      grants: [
+        {
+          role: 'SELLER_OWNER',
+          scopeType: 'seller',
+          scopeId: 'seller-1',
+          permissions: [Permission.SELLER_MESSAGES_REPLY],
+        },
+      ],
+    };
+
+    const reviewsRes = await service.listSellerReviews(sellerActor, {});
+    expect(productFindMany).toHaveBeenCalledTimes(1);
+    expect(reviewsRes.items[0]).toEqual(
+      expect.objectContaining({
+        productTitle: 'Retired Tee',
+        productDeleted: true,
+      }),
+    );
+    expect(reviewsRes.items[1]).toEqual(
+      expect.objectContaining({
+        productTitle: '',
+        productDeleted: true,
+      }),
+    );
+    expect(JSON.stringify(reviewsRes.items[1]?.productTitle)).not.toContain(missingProd);
+
+    const questionsRes = await service.listSellerQuestions(sellerActor, {});
+    expect(productFindMany).toHaveBeenCalledTimes(2);
+    expect(questionsRes.items[0]).toEqual(
+      expect.objectContaining({
+        productTitle: '',
+        productDeleted: true,
+      }),
+    );
   });
 });

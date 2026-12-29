@@ -136,4 +136,121 @@ describe('SellerReviewsView', () => {
     expect(document.getElementById('question-q2')?.className).toContain('ring-2');
     expect(document.getElementById('question-q1')?.className).not.toContain('ring-2');
   });
+
+  it('translates dispute status, sender role, shows claim reason and amount (RV-96)', async () => {
+    const dispute = {
+      id: 'd1',
+      caseNumber: 'DSP-1001',
+      subOrderId: 'so1',
+      claimReason: 'not_received',
+      disputedAmountMinor: 4999,
+      status: 'seller_response_pending',
+      sellerDeadlineAt: '2026-12-30T10:00:00.000Z',
+      resolutionSummary: null,
+      createdAt: '2026-12-20T10:00:00.000Z',
+      messages: [
+        {
+          id: 'm1',
+          senderRole: 'buyer',
+          body: 'Package never arrived.',
+          createdAt: '2026-12-20T10:05:00.000Z',
+        },
+      ],
+    };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: [dispute] }), { status: 200 }),
+    );
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={commonMessages}>
+        <SellerReviewsView locale="en" openTab="disputes" />
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByText('DSP-1001')).toBeTruthy();
+    expect(screen.getByText('Waiting for seller')).toBeTruthy();
+    expect(screen.getByText('Item not received')).toBeTruthy();
+    expect(screen.getByText('$49.99')).toBeTruthy();
+    expect(screen.getByText('Buyer:')).toBeTruthy();
+    expect(screen.queryByText('seller_response_pending')).toBeNull();
+    expect(screen.queryByText('buyer:')).toBeNull();
+  });
+
+  it('translates question answer authorType and replaces raw UUID product titles (RV-96, RV-86)', async () => {
+    const rawUuid = '11111111-2222-3333-4444-555555555555';
+    const question = {
+      id: 'q1',
+      productId: rawUuid,
+      productTitle: rawUuid,
+      questionText: 'Does it fit?',
+      createdAt: '2026-12-20T10:00:00.000Z',
+      answers: [
+        {
+          id: 'a1',
+          authorType: 'seller',
+          answerText: 'Yes, true to size.',
+          createdAt: '2026-12-20T11:00:00.000Z',
+        },
+      ],
+    };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: [question] }), { status: 200 }),
+    );
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={commonMessages}>
+        <SellerReviewsView locale="en" openTab="questions" />
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByText('Does it fit?')).toBeTruthy();
+    expect(screen.getByText('Seller')).toBeTruthy();
+    expect(screen.queryByText('seller')).toBeNull();
+    expect(screen.queryByText(new RegExp(rawUuid))).toBeNull();
+    expect(screen.getByText(/Unknown product/)).toBeTruthy();
+  });
+
+  it('shows load error instead of crashing on malformed JSON payloads (RV-96)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: [{ bad: 'shape' }] }), { status: 200 }),
+    );
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={commonMessages}>
+        <SellerReviewsView locale="en" />
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByText('Could not load customer feedback.')).toBeTruthy();
+  });
+
+  it('shows (deleted) tag when API marks productDeleted on reviews and questions (RV-86)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: 'r-del',
+              productId: 'p-del',
+              productTitle: 'Retired Tee',
+              productDeleted: true,
+              rating: 5,
+              title: 'Loved it',
+              body: 'Best shirt.',
+              sellerResponse: null,
+              sellerRespondedAt: null,
+              createdAt: '2026-12-20T10:00:00.000Z',
+            },
+          ],
+          meta: { nextCursor: null },
+        }),
+        { status: 200 },
+      ),
+    );
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={commonMessages}>
+        <SellerReviewsView locale="en" />
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByText('Loved it')).toBeTruthy();
+    expect(screen.getByText(/Retired Tee \(deleted\)/)).toBeTruthy();
+  });
 });

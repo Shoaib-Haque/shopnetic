@@ -297,7 +297,7 @@ export function WalletCashoutsView({ locale, root }: { locale: string; root: str
                     href={`${root}/buyers/${encodeURIComponent(row.buyerAccountId)}`}
                     className="underline underline-offset-2 hover:text-foreground"
                   >
-                    {row.buyerEmail ?? row.buyerAccountId}
+                    {row.buyerEmail ?? t('unknownBuyer')}
                   </Link>
                 </p>
                 <p className="text-xs text-muted-foreground">

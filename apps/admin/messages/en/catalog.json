@@ -1506,6 +1506,8 @@
         "loadingDiff": "Loading diff comparison…",
         "productFallback": "Product",
         "sellerFallback": "Seller",
+        "missingReference": "(deleted or not found)",
+        "deletedValue": "{name} (deleted)",
         "proposedBy": "Proposed by {name} • {date}",
         "rejectionReasonTitle": "Rejection Reason:",
         "reviewNoteTitle": "Review Note:",

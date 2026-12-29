@@ -181,4 +181,13 @@ describe('Wallet cash-outs (plan/47 RT4, admin)', () => {
     page();
     expect((await screen.findByRole('alert')).textContent).toContain('You are offline.');
   });
+
+  it('shows a localized label instead of the raw buyer UUID when buyerEmail is null (RV-86)', async () => {
+    const buyerAccountId = '01a2725f-622c-7f72-ae37-85b3dfefc770';
+    api.mockResolvedValueOnce(list([row({ buyerEmail: null })]));
+    page();
+    expect(await screen.findByText('$15.00')).toBeTruthy();
+    expect(screen.queryByText(buyerAccountId)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Unknown buyer (deleted)' })).toBeTruthy();
+  });
 });

@@ -259,8 +259,9 @@
         "allReasons": "All reasons",
         "sellerFault": "Seller fault",
         "changedMind": "Changed mind",
-        "sellerId": "Seller ID",
-        "sellerIdPlaceholder": "Filter by seller UUID...",
+        "seller": "Seller",
+        "allSellers": "All sellers",
+        "clearSeller": "Clear seller",
         "from": "From",
         "to": "To"
       },

@@ -111,4 +111,31 @@ describe('Held questions and answers (RV-26)', () => {
     expect(screen.getByText('Held text 1')).toBeInTheDocument();
     expect(answers.mock.calls[1]?.[0]).toBe(`/api/admin/reviews/held-qa?cursor=${held(1).id}`);
   });
+
+  it('shows deleted and missing labels from API productDeleted and authorDeleted flags (RV-86)', async () => {
+    answers.mockResolvedValueOnce(
+      list([
+        {
+          ...held(3),
+          productTitle: 'Old Shoe',
+          productDeleted: true,
+          authorLabel: 'm***',
+          authorDeleted: true,
+        },
+        {
+          ...held(4),
+          productTitle: '',
+          productDeleted: true,
+          authorLabel: '',
+          authorDeleted: true,
+        },
+      ]),
+    );
+    openQa();
+    expect(await screen.findByText('Held text 3')).toBeInTheDocument();
+    expect(screen.getByText(/Old Shoe \(deleted\)/)).toBeInTheDocument();
+    expect(screen.getByText(/m\*\*\* \(deleted\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Unknown product/)).toBeInTheDocument();
+    expect(screen.getByText(/Unknown buyer/)).toBeInTheDocument();
+  });
 });

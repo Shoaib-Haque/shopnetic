@@ -169,6 +169,10 @@ export const heldQaItemSchema = z.object({
   authorType: qaAuthorTypeSchema,
   authorLabel: z.string(),
   productTitle: z.string(),
+  /** True when the referenced product is soft-deleted or missing (RV-86, G12). */
+  productDeleted: z.boolean().optional(),
+  /** True when the referenced author account is soft-deleted, anonymized, or missing (RV-86, G12). */
+  authorDeleted: z.boolean().optional(),
   flagReason: z.enum(['external_url', 'contact_info', 'prohibited_language']).nullable(),
   createdAt: z.string(),
 });

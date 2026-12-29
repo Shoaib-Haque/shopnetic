@@ -1357,6 +1357,9 @@ export const shadowDraftDiffItemSchema = z.object({
   labelKey: z.string(),
   liveValue: z.unknown(),
   proposedValue: z.unknown(),
+  /** True when the referenced entity (brand/category) is soft-deleted or missing (RV-85, G12). */
+  liveValueDeleted: z.boolean().optional(),
+  proposedValueDeleted: z.boolean().optional(),
   tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   decision: z.enum(['approve', 'reject', 'pending']).optional(),
 });

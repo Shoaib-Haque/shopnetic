@@ -5,6 +5,7 @@ import { recalculateSellerRatings, sellerIdForOrderLine } from '@shopnetic/payme
 import {
   MAX_REVIEW_MEDIA,
   createReviewInputSchema,
+  isAnonymizedEmail,
   moderateReviewInputSchema,
   reviewFitVoteSchema,
   reviewSortSchema,
@@ -40,9 +41,11 @@ export interface AdminReviewItem {
   id: string;
   productId: string;
   productTitle: string;
+  productDeleted: boolean;
   productSlug: string;
   accountId: string;
   authorLabel: string;
+  authorDeleted: boolean;
   rating: number;
   title: string;
   body: string;
@@ -443,37 +446,45 @@ export class ReviewsService {
     const screening = screenUserText(`${input.title}\n${input.body}`, { context: 'review' });
     const status: ReviewStatus = screening.flagged ? 'under_review' : 'published';
 
-    const created = await this.prisma.$transaction(async (tx) => {
-      const review = await tx.productReview.create({
-        data: {
-          productId: input.productId,
-          variantId: input.variantId ?? deliveredLine.variantId,
-          accountId,
-          orderLineId: deliveredLine.id,
-          isVerifiedPurchase: true,
-          rating: input.rating,
-          title: input.title,
-          body: input.body,
-          ...fit,
-          status,
-          flagReason: screening.reason,
-          media: {
-            create: input.mediaKeys.map((storageKey, idx) => ({
-              mediaType: 'image',
-              storageKey,
-              sortOrder: idx,
-            })),
+    let created;
+    try {
+      created = await this.prisma.$transaction(async (tx) => {
+        const review = await tx.productReview.create({
+          data: {
+            productId: input.productId,
+            variantId: input.variantId ?? deliveredLine.variantId,
+            accountId,
+            orderLineId: deliveredLine.id,
+            isVerifiedPurchase: true,
+            rating: input.rating,
+            title: input.title,
+            body: input.body,
+            ...fit,
+            status,
+            flagReason: screening.reason,
+            media: {
+              create: input.mediaKeys.map((storageKey, idx) => ({
+                mediaType: 'image',
+                storageKey,
+                sortOrder: idx,
+              })),
+            },
           },
-        },
-        include: { media: { orderBy: { sortOrder: 'asc' } } },
-      });
+          include: { media: { orderBy: { sortOrder: 'asc' } } },
+        });
 
-      if (status === 'published') {
-        await this.recalculateProductRating(tx, input.productId, DomainEvent.REVIEW_PUBLISHED);
-        await this.recalculateSellerRatingForLine(tx, deliveredLine.id);
+        if (status === 'published') {
+          await this.recalculateProductRating(tx, input.productId, DomainEvent.REVIEW_PUBLISHED);
+          await this.recalculateSellerRatingForLine(tx, deliveredLine.id);
+        }
+        return review;
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw AppError.conflict('CONFLICT', 'You have already reviewed this product');
       }
-      return review;
-    });
+      throw err;
+    }
 
     if (status === 'published') {
       this.enqueueSearchSync(input.productId, DomainEvent.REVIEW_PUBLISHED);
@@ -574,65 +585,91 @@ export class ReviewsService {
     }
     const { helpful } = parsed.data;
 
-    return this.prisma.$transaction(async (tx) => {
-      const review = await tx.productReview.findUnique({
-        where: { id: reviewId },
-        select: { id: true, status: true, helpfulCount: true, unhelpfulCount: true },
-      });
-      if (!review || review.status !== 'published') {
-        throw new AppError('NOT_FOUND', 404, { detail: 'Review not found' });
-      }
-
-      const existing = await tx.reviewVote.findUnique({
-        where: { reviewId_accountId: { reviewId, accountId } },
-      });
-
-      let helpfulDelta = 0;
-      let unhelpfulDelta = 0;
-      let viewerVote: 'helpful' | 'unhelpful' | null = helpful ? 'helpful' : 'unhelpful';
-
-      if (!existing) {
-        await tx.reviewVote.create({
-          data: { reviewId, accountId, helpful },
-        });
-        if (helpful) helpfulDelta = 1;
-        else unhelpfulDelta = 1;
-      } else if (existing.helpful === helpful) {
-        await tx.reviewVote.delete({
-          where: { reviewId_accountId: { reviewId, accountId } },
-        });
-        if (helpful) helpfulDelta = -1;
-        else unhelpfulDelta = -1;
-        viewerVote = null;
-      } else {
-        await tx.reviewVote.update({
-          where: { reviewId_accountId: { reviewId, accountId } },
-          data: { helpful },
-        });
-        if (helpful) {
-          helpfulDelta = 1;
-          unhelpfulDelta = -1;
-        } else {
-          helpfulDelta = -1;
-          unhelpfulDelta = 1;
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        // Lock the review row so concurrent votes serialize cleanly without races or P2002.
+        const [locked] = await tx.$queryRaw<
+          { id: string; status: ReviewStatus; helpful_count: number; unhelpful_count: number }[]
+        >(
+          Prisma.sql`SELECT "id", "status", "helpful_count", "unhelpful_count" FROM "review"."product_review" WHERE "id" = ${reviewId}::uuid FOR UPDATE`,
+        );
+        if (!locked || locked.status !== 'published') {
+          throw new AppError('NOT_FOUND', 404, { detail: 'Review not found' });
         }
-      }
 
-      const updated = await tx.productReview.update({
-        where: { id: reviewId },
-        data: {
-          helpfulCount: { increment: helpfulDelta },
-          unhelpfulCount: { increment: unhelpfulDelta },
-        },
-        select: { helpfulCount: true, unhelpfulCount: true },
+        const existing = await tx.reviewVote.findUnique({
+          where: { reviewId_accountId: { reviewId, accountId } },
+        });
+
+        let helpfulDelta = 0;
+        let unhelpfulDelta = 0;
+        let viewerVote: 'helpful' | 'unhelpful' | null = helpful ? 'helpful' : 'unhelpful';
+
+        if (!existing) {
+          await tx.reviewVote.create({
+            data: { reviewId, accountId, helpful },
+          });
+          if (helpful) helpfulDelta = 1;
+          else unhelpfulDelta = 1;
+        } else if (existing.helpful === helpful) {
+          await tx.reviewVote.delete({
+            where: { reviewId_accountId: { reviewId, accountId } },
+          });
+          if (helpful) helpfulDelta = -1;
+          else unhelpfulDelta = -1;
+          viewerVote = null;
+        } else {
+          await tx.reviewVote.update({
+            where: { reviewId_accountId: { reviewId, accountId } },
+            data: { helpful },
+          });
+          if (helpful) {
+            helpfulDelta = 1;
+            unhelpfulDelta = -1;
+          } else {
+            helpfulDelta = -1;
+            unhelpfulDelta = 1;
+          }
+        }
+
+        const updated = await tx.productReview.update({
+          where: { id: reviewId },
+          data: {
+            helpfulCount: { increment: helpfulDelta },
+            unhelpfulCount: { increment: unhelpfulDelta },
+          },
+          select: { helpfulCount: true, unhelpfulCount: true },
+        });
+
+        return {
+          helpfulCount: Math.max(0, updated.helpfulCount),
+          unhelpfulCount: Math.max(0, updated.unhelpfulCount),
+          viewerVote,
+        };
       });
-
-      return {
-        helpfulCount: Math.max(0, updated.helpfulCount),
-        unhelpfulCount: Math.max(0, updated.unhelpfulCount),
-        viewerVote,
-      };
-    });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const [review, vote] = await Promise.all([
+          this.prisma.productReview.findUnique({
+            where: { id: reviewId },
+            select: { helpfulCount: true, unhelpfulCount: true },
+          }),
+          this.prisma.reviewVote.findUnique({
+            where: { reviewId_accountId: { reviewId, accountId } },
+            select: { helpful: true },
+          }),
+        ]);
+        if (!review) {
+          throw new AppError('NOT_FOUND', 404, { detail: 'Review not found' });
+        }
+        return {
+          helpfulCount: Math.max(0, review.helpfulCount),
+          unhelpfulCount: Math.max(0, review.unhelpfulCount),
+          viewerVote: vote ? (vote.helpful ? 'helpful' : 'unhelpful') : null,
+        };
+      }
+      throw err;
+    }
   }
 
   async listAdminReviews(params: {
@@ -663,30 +700,34 @@ export class ReviewsService {
       productIds.length > 0
         ? this.prisma.product.findMany({
             where: { id: { in: productIds } },
-            select: { id: true, titleI18n: true, slug: true },
+            select: { id: true, titleI18n: true, slug: true, deletedAt: true },
           })
         : Promise.resolve([]),
       accountIds.length > 0
         ? this.prisma.account.findMany({
             where: { id: { in: accountIds } },
-            select: { id: true, email: true },
+            select: { id: true, email: true, deletedAt: true },
           })
         : Promise.resolve([]),
     ]);
 
     const productMap = new Map(products.map((p) => [p.id, p]));
-    const emailMap = new Map(accounts.map((a) => [a.id, a.email]));
+    const accountMap = new Map(accounts.map((a) => [a.id, a]));
 
     return {
       items: pageRows.map((r) => {
         const product = productMap.get(r.productId);
+        const account = accountMap.get(r.accountId);
+        const anonymized = account ? isAnonymizedEmail(account.email) : false;
         return {
           id: r.id,
           productId: r.productId,
-          productTitle: product ? localizedTitle(product.titleI18n, product.slug) : r.productId,
+          productTitle: product ? localizedTitle(product.titleI18n, product.slug) : '',
+          productDeleted: !product || product.deletedAt !== null,
           productSlug: product?.slug ?? '',
           accountId: r.accountId,
-          authorLabel: emailMap.get(r.accountId) ?? r.accountId,
+          authorLabel: account && !anonymized ? account.email : '',
+          authorDeleted: !account || anonymized || account.deletedAt !== null,
           rating: r.rating,
           title: r.title,
           body: r.body,

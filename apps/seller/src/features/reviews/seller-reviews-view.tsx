@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { z } from 'zod';
+import { formatMoney } from '@shopnetic/contracts';
 import { AlertCircle, HelpCircle, MessageSquare, Star } from 'lucide-react';
 import {
   Button,
@@ -16,44 +18,103 @@ import {
 } from '@shopnetic/ui';
 import { useSellerCan } from '@/features/common/access/seller-access-provider';
 
-interface SellerReviewRow {
-  id: string;
-  productId: string;
-  productTitle: string;
-  rating: number;
-  title: string;
-  body: string;
-  sellerResponse: string | null;
-  sellerRespondedAt: string | null;
-  createdAt: string;
-}
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-interface SellerQuestionRow {
-  id: string;
-  productId: string;
-  productTitle: string;
-  questionText: string;
-  createdAt: string;
-  answers: Array<{
-    id: string;
-    authorType: string;
-    answerText: string;
-    createdAt: string;
-  }>;
-}
+// Temporary boundary schemas until seller review/Q&A/dispute DTOs move to @shopnetic/contracts (RV-96).
+const listMetaSchema = z.object({ nextCursor: z.string().nullable().optional() }).optional();
 
-interface SellerDisputeRow {
-  id: string;
-  caseNumber: string;
-  subOrderId: string;
-  claimReason: string;
-  disputedAmountMinor: number;
-  status: string;
-  sellerDeadlineAt: string;
-  resolutionSummary: string | null;
-  createdAt: string;
-  messages: Array<{ id: string; senderRole: string; body: string; createdAt: string }>;
-}
+const sellerReviewRowSchema = z.object({
+  id: z.string(),
+  productId: z.string(),
+  productTitle: z.string(),
+  productDeleted: z.boolean().optional(),
+  rating: z.number(),
+  title: z.string(),
+  body: z.string(),
+  sellerResponse: z.string().nullable(),
+  sellerRespondedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+type SellerReviewRow = z.infer<typeof sellerReviewRowSchema>;
+
+const sellerAnswerSchema = z.object({
+  id: z.string(),
+  authorType: z.string(),
+  answerText: z.string(),
+  createdAt: z.string(),
+});
+
+const sellerQuestionRowSchema = z.object({
+  id: z.string(),
+  productId: z.string(),
+  productTitle: z.string(),
+  productDeleted: z.boolean().optional(),
+  questionText: z.string(),
+  createdAt: z.string(),
+  answers: z.array(sellerAnswerSchema),
+});
+type SellerQuestionRow = z.infer<typeof sellerQuestionRowSchema>;
+
+const sellerDisputeRowSchema = z.object({
+  id: z.string(),
+  caseNumber: z.string(),
+  subOrderId: z.string(),
+  claimReason: z.string(),
+  disputedAmountMinor: z.number(),
+  status: z.string(),
+  sellerDeadlineAt: z.string(),
+  resolutionSummary: z.string().nullable(),
+  createdAt: z.string(),
+  messages: z.array(
+    z.object({
+      id: z.string(),
+      senderRole: z.string(),
+      body: z.string(),
+      createdAt: z.string(),
+    }),
+  ),
+});
+type SellerDisputeRow = z.infer<typeof sellerDisputeRowSchema>;
+
+const reviewListEnvelopeSchema = z.object({
+  data: z.array(sellerReviewRowSchema),
+  meta: listMetaSchema,
+});
+const questionListEnvelopeSchema = z.object({
+  data: z.array(sellerQuestionRowSchema),
+  meta: listMetaSchema,
+});
+const disputeListEnvelopeSchema = z.object({
+  data: z.array(sellerDisputeRowSchema),
+  meta: listMetaSchema,
+});
+
+const replyErrorEnvelopeSchema = z.object({
+  error: z
+    .object({
+      code: z.string().optional(),
+      fields: z
+        .array(z.object({ field: z.string().optional(), message: z.string().optional() }))
+        .optional(),
+      errors: z
+        .array(z.object({ field: z.string().optional(), message: z.string().optional() }))
+        .optional(),
+    })
+    .optional(),
+});
+
+const replySuccessEnvelopeSchema = z.object({
+  data: z
+    .object({
+      sellerResponse: z.string().nullable(),
+      sellerRespondedAt: z.string().nullable(),
+    })
+    .optional(),
+});
+
+const answerSuccessEnvelopeSchema = z.object({
+  data: sellerAnswerSchema.extend({ held: z.boolean().optional() }),
+});
 
 const LIST_URLS = {
   reviews: '/api/seller/reviews',
@@ -92,19 +153,25 @@ export function SellerReviewsView({
       const after = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
       const res = await fetch(`${LIST_URLS[tab]}${after}`, { cache: 'no-store' });
       if (!res.ok) throw new Error(`${tab} list failed`);
-      const json = (await res.json()) as {
-        data?: unknown[];
-        meta?: { nextCursor?: string | null };
-      };
-      const data = Array.isArray(json.data) ? json.data : [];
-      const add = <T,>(prev: T[]): T[] => (cursor ? [...prev, ...(data as T[])] : (data as T[]));
+      const body: unknown = await res.json();
+      if (tab === 'reviews') {
+        const parsed = reviewListEnvelopeSchema.parse(body);
+        return {
+          nextCursor: parsed.meta?.nextCursor ?? null,
+          show: () => setReviews((prev) => (cursor ? [...prev, ...parsed.data] : parsed.data)),
+        };
+      }
+      if (tab === 'questions') {
+        const parsed = questionListEnvelopeSchema.parse(body);
+        return {
+          nextCursor: parsed.meta?.nextCursor ?? null,
+          show: () => setQuestions((prev) => (cursor ? [...prev, ...parsed.data] : parsed.data)),
+        };
+      }
+      const parsed = disputeListEnvelopeSchema.parse(body);
       return {
-        nextCursor: json.meta?.nextCursor ?? null,
-        show: () => {
-          if (tab === 'reviews') setReviews(add);
-          else if (tab === 'questions') setQuestions(add);
-          else setDisputes(add);
-        },
+        nextCursor: parsed.meta?.nextCursor ?? null,
+        show: () => setDisputes((prev) => (cursor ? [...prev, ...parsed.data] : parsed.data)),
       };
     },
     [tab],
@@ -164,28 +231,23 @@ export function SellerReviewsView({
         body: JSON.stringify({ response }),
       });
       if (!res.ok) {
-        const errJson = (await res.json().catch(() => null)) as {
-          error?: {
-            code?: string;
-            fields?: Array<{ field?: string; message?: string }>;
-            errors?: Array<{ field?: string; message?: string }>;
-          };
-        } | null;
-        const fieldList = errJson?.error?.fields ?? errJson?.error?.errors;
+        const errBody: unknown = await res.json().catch(() => null);
+        const parsedErr = replyErrorEnvelopeSchema.safeParse(errBody);
+        const errObj = parsedErr.success ? parsedErr.data.error : undefined;
+        const fieldList = errObj?.fields ?? errObj?.errors;
         const prohibited = fieldList?.some((e) => e.message === 'errors.field.prohibited_content');
         notify.error(prohibited ? t('replyProhibited') : t('replyError'));
         return;
       }
-      const json = (await res.json()) as {
-        data?: { sellerResponse: string | null; sellerRespondedAt: string | null };
-      };
+      const parsed = replySuccessEnvelopeSchema.safeParse(await res.json());
+      const replyData = parsed.success ? parsed.data.data : undefined;
       setReviews((prev) =>
         prev.map((r) =>
           r.id === reviewId
             ? {
                 ...r,
-                sellerResponse: json.data?.sellerResponse ?? response,
-                sellerRespondedAt: json.data?.sellerRespondedAt ?? new Date().toISOString(),
+                sellerResponse: replyData?.sellerResponse ?? response,
+                sellerRespondedAt: replyData?.sellerRespondedAt ?? new Date().toISOString(),
               }
             : r,
         ),
@@ -221,9 +283,12 @@ export function SellerReviewsView({
         return;
       }
       setDrafts((prev) => ({ ...prev, [questionId]: '' }));
-      const { data: answer } = (await res.json()) as {
-        data: SellerQuestionRow['answers'][number] & { held?: boolean };
-      };
+      const parsed = answerSuccessEnvelopeSchema.safeParse(await res.json());
+      if (!parsed.success) {
+        notify.error(t('answerError'));
+        return;
+      }
+      const answer = parsed.data.data;
       // Held by the text check: buyers and this list see it only once staff published it.
       if (answer.held) {
         notify.info(t('answerHeld'));
@@ -289,6 +354,17 @@ export function SellerReviewsView({
   const formatDate = (iso: string) =>
     new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
 
+  const safeProductTitle = (title: string, deleted?: boolean) => {
+    const trimmed = title.trim();
+    if (!trimmed || UUID_RE.test(trimmed)) return t('unknownProduct');
+    return deleted ? t('deletedValue', { name: title }) : title;
+  };
+
+  const labelOr = (
+    group: 'authorTypes' | 'senderRoles' | 'disputeStatuses' | 'claimReasons',
+    key: string,
+  ) => (t.has(`${group}.${key}`) ? t(`${group}.${key}`) : key);
+
   return (
     <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
       <div>
@@ -345,7 +421,7 @@ export function SellerReviewsView({
                     <h2 className="font-semibold text-foreground">{r.title}</h2>
                   </div>
                   <span className="text-caption text-muted-foreground">
-                    {r.productTitle} · {formatDate(r.createdAt)}
+                    {safeProductTitle(r.productTitle, r.productDeleted)} · {formatDate(r.createdAt)}
                   </span>
                 </div>
                 <p className="text-body-sm text-foreground">{r.body}</p>
@@ -397,7 +473,7 @@ export function SellerReviewsView({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="font-semibold text-foreground">{q.questionText}</p>
                   <span className="text-caption text-muted-foreground">
-                    {q.productTitle} · {formatDate(q.createdAt)}
+                    {safeProductTitle(q.productTitle, q.productDeleted)} · {formatDate(q.createdAt)}
                   </span>
                 </div>
 
@@ -406,7 +482,7 @@ export function SellerReviewsView({
                     {q.answers.map((a) => (
                       <div key={a.id} className="space-y-0.5">
                         <StatusBadge tone={a.authorType === 'seller' ? 'success' : 'neutral'}>
-                          {a.authorType}
+                          {labelOr('authorTypes', a.authorType)}
                         </StatusBadge>
                         <p className="text-muted-foreground">{a.answerText}</p>
                       </div>
@@ -446,7 +522,7 @@ export function SellerReviewsView({
           {disputes.map((d) => (
             <Surface key={d.id} padding="md" className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-foreground">{d.caseNumber}</span>
                   <StatusBadge
                     tone={
@@ -457,19 +533,27 @@ export function SellerReviewsView({
                           : 'warning'
                     }
                   >
-                    {d.status}
+                    {labelOr('disputeStatuses', d.status)}
                   </StatusBadge>
+                  <StatusBadge tone="neutral">{labelOr('claimReasons', d.claimReason)}</StatusBadge>
                 </div>
-                <span className="text-caption text-muted-foreground">
-                  {t('deadlineLabel', { date: formatDate(d.sellerDeadlineAt) })}
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="font-semibold tabular-nums text-foreground">
+                    {formatMoney(d.disputedAmountMinor, 'USD', locale)}
+                  </span>
+                  <span className="text-caption text-muted-foreground">
+                    {t('deadlineLabel', { date: formatDate(d.sellerDeadlineAt) })}
+                  </span>
+                </div>
               </div>
 
               {d.messages.length > 0 ? (
                 <div className="space-y-1.5 border-l-2 border-border pl-3 text-body-sm">
                   {d.messages.map((m) => (
                     <p key={m.id} className="text-muted-foreground">
-                      <span className="font-medium text-foreground">{m.senderRole}: </span>
+                      <span className="font-medium text-foreground">
+                        {labelOr('senderRoles', m.senderRole)}:{' '}
+                      </span>
                       {m.body}
                     </p>
                   ))}

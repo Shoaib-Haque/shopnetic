@@ -129,4 +129,17 @@ describe('BogoDealFormModal (admin)', () => {
     renderAdmin(<BogoDealFormModal open deal={deal()} onClose={vi.fn()} onSaved={vi.fn()} />);
     expect(screen.getByText('Edit deal “Tee + volume pack”')).toBeInTheDocument();
   });
+
+  it('shows a localized label instead of the raw seller UUID when sellerName is missing (RV-86)', () => {
+    renderAdmin(
+      <BogoDealFormModal
+        open
+        deal={deal({ sellerName: null })}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText(SELLER)).not.toBeInTheDocument();
+    expect(screen.getByText('Unknown seller')).toBeInTheDocument();
+  });
 });

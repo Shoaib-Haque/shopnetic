@@ -14,6 +14,7 @@ import { catchUpOfferPrice, OfferCondition, Prisma, recordOfferPrice } from '@sh
 import type { ProductShadowDraft as ShadowDraftRow } from '@shopnetic/db';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AppError } from '../../common/app-error.js';
+import { isRecord } from '../../common/is-record.js';
 import { AuditService } from '../../audit/audit.service.js';
 import { auditRecordFor } from '../../audit/audit-record-for.js';
 import type { RequestMeta } from '../../identity/identity.service.js';
@@ -442,13 +443,99 @@ export class ShadowDraftService {
       const liveProduct = await this.prisma.product.findUnique({
         where: { id: draft.ownerId },
         include: {
-          brand: { select: { id: true, name: true } },
-          category: { select: { id: true, nameI18n: true } },
+          brand: { select: { id: true, name: true, deletedAt: true } },
+          category: { select: { id: true, nameI18n: true, slug: true, deletedAt: true } },
         },
       });
       if (!liveProduct) {
         throw new AppError('NOT_FOUND', 404, { detail: 'Live product not found' });
       }
+
+      // Batch-load any brand/category ids referenced by the diff that aren't already loaded (RV-85, G12).
+      const brandMap = new Map<string, { name: string; deleted: boolean }>();
+      if (liveProduct.brand) {
+        brandMap.set(liveProduct.brand.id, {
+          name: liveProduct.brand.name,
+          deleted: liveProduct.brand.deletedAt !== null,
+        });
+      }
+      const categoryMap = new Map<string, { name: string; deleted: boolean }>();
+      if (liveProduct.category) {
+        const catName = pickLocalizedName(liveProduct.category.nameI18n, liveProduct.category.slug);
+        if (catName !== null) {
+          categoryMap.set(liveProduct.category.id, {
+            name: catName,
+            deleted: liveProduct.category.deletedAt !== null,
+          });
+        }
+      }
+
+      const brandIdsToFetch = new Set<string>();
+      const categoryIdsToFetch = new Set<string>();
+      if ('brandId' in cleanSnapshot) {
+        if (liveProduct.brandId && !brandMap.has(liveProduct.brandId)) {
+          brandIdsToFetch.add(liveProduct.brandId);
+        }
+        const propBrandId = cleanSnapshot['brandId'];
+        if (
+          typeof propBrandId === 'string' &&
+          propBrandId.trim().length > 0 &&
+          !brandMap.has(propBrandId)
+        ) {
+          brandIdsToFetch.add(propBrandId);
+        }
+      }
+      if ('categoryId' in cleanSnapshot) {
+        if (liveProduct.categoryId && !categoryMap.has(liveProduct.categoryId)) {
+          categoryIdsToFetch.add(liveProduct.categoryId);
+        }
+        const propCatId = cleanSnapshot['categoryId'];
+        if (
+          typeof propCatId === 'string' &&
+          propCatId.trim().length > 0 &&
+          !categoryMap.has(propCatId)
+        ) {
+          categoryIdsToFetch.add(propCatId);
+        }
+      }
+
+      const [extraBrands, extraCategories] = await Promise.all([
+        brandIdsToFetch.size > 0
+          ? this.prisma.brand.findMany({
+              where: { id: { in: [...brandIdsToFetch] } },
+              select: { id: true, name: true, deletedAt: true },
+            })
+          : Promise.resolve([]),
+        categoryIdsToFetch.size > 0
+          ? this.prisma.category.findMany({
+              where: { id: { in: [...categoryIdsToFetch] } },
+              select: { id: true, nameI18n: true, slug: true, deletedAt: true },
+            })
+          : Promise.resolve([]),
+      ]);
+      for (const b of extraBrands) {
+        brandMap.set(b.id, { name: b.name, deleted: b.deletedAt !== null });
+      }
+      for (const c of extraCategories) {
+        const catName = pickLocalizedName(c.nameI18n, c.slug);
+        if (catName !== null) {
+          categoryMap.set(c.id, { name: catName, deleted: c.deletedAt !== null });
+        }
+      }
+
+      const resolveRef = (
+        id: unknown,
+        map: Map<string, { name: string; deleted: boolean }>,
+      ): { value: string | null; deleted: boolean } => {
+        if (typeof id !== 'string' || id.trim().length === 0) {
+          return { value: null, deleted: false };
+        }
+        const found = map.get(id);
+        if (!found) {
+          return { value: null, deleted: true };
+        }
+        return { value: found.name, deleted: found.deleted };
+      };
 
       for (const [key, proposedVal] of Object.entries(cleanSnapshot)) {
         if (key === 'title' || key === 'titleI18n') {
@@ -480,80 +567,30 @@ export class ShadowDraftService {
             decision: 'pending',
           });
         } else if (key === 'brandId') {
-          let liveBrandVal: string | null = null;
-          if (liveProduct.brand?.name) {
-            liveBrandVal = liveProduct.brand.name;
-          } else if (liveProduct.brandId) {
-            if (this.prisma.brand?.findUnique) {
-              const liveBrand = await this.prisma.brand.findUnique({
-                where: { id: liveProduct.brandId },
-                select: { name: true },
-              });
-              liveBrandVal = liveBrand?.name ?? liveProduct.brandId;
-            } else {
-              liveBrandVal = liveProduct.brandId;
-            }
-          }
-
-          let proposedBrandVal: unknown = proposedVal;
-          if (
-            typeof proposedVal === 'string' &&
-            proposedVal.trim().length > 0 &&
-            this.prisma.brand?.findUnique
-          ) {
-            const proposedBrand = await this.prisma.brand.findUnique({
-              where: { id: proposedVal },
-              select: { name: true },
-            });
-            proposedBrandVal = proposedBrand?.name ?? proposedVal;
-          }
+          const liveBrand = resolveRef(liveProduct.brandId, brandMap);
+          const proposedBrand = resolveRef(proposedVal, brandMap);
 
           diffs.push({
             fieldPath: 'brandId',
             labelKey: 'products.reviewQueue.fields.brand',
-            liveValue: liveBrandVal,
-            proposedValue: proposedBrandVal,
+            liveValue: liveBrand.value,
+            proposedValue: proposedBrand.value,
+            liveValueDeleted: liveBrand.deleted,
+            proposedValueDeleted: proposedBrand.deleted,
             tier: 3,
             decision: 'pending',
           });
         } else if (key === 'categoryId') {
-          let liveCategoryVal: string | null = null;
-          if (liveProduct.category?.nameI18n) {
-            liveCategoryVal =
-              (liveProduct.category.nameI18n as Record<string, string>)?.['en'] ??
-              liveProduct.categoryId;
-          } else if (liveProduct.categoryId) {
-            if (this.prisma.category?.findUnique) {
-              const liveCat = await this.prisma.category.findUnique({
-                where: { id: liveProduct.categoryId },
-                select: { nameI18n: true },
-              });
-              liveCategoryVal =
-                (liveCat?.nameI18n as Record<string, string>)?.['en'] ?? liveProduct.categoryId;
-            } else {
-              liveCategoryVal = liveProduct.categoryId;
-            }
-          }
-
-          let proposedCategoryVal: unknown = proposedVal;
-          if (
-            typeof proposedVal === 'string' &&
-            proposedVal.trim().length > 0 &&
-            this.prisma.category?.findUnique
-          ) {
-            const proposedCat = await this.prisma.category.findUnique({
-              where: { id: proposedVal },
-              select: { nameI18n: true },
-            });
-            proposedCategoryVal =
-              (proposedCat?.nameI18n as Record<string, string>)?.['en'] ?? proposedVal;
-          }
+          const liveCategory = resolveRef(liveProduct.categoryId, categoryMap);
+          const proposedCategory = resolveRef(proposedVal, categoryMap);
 
           diffs.push({
             fieldPath: 'categoryId',
             labelKey: 'products.reviewQueue.fields.category',
-            liveValue: liveCategoryVal,
-            proposedValue: proposedCategoryVal,
+            liveValue: liveCategory.value,
+            proposedValue: proposedCategory.value,
+            liveValueDeleted: liveCategory.deleted,
+            proposedValueDeleted: proposedCategory.deleted,
             tier: 3,
             decision: 'pending',
           });
@@ -1396,4 +1433,16 @@ export function humanizeFieldLabel(field: string): string {
   if (map[field]) return map[field];
   if (map[baseKey]) return map[baseKey];
   return field;
+}
+
+function pickLocalizedName(raw: unknown, fallback?: string | null): string | null {
+  if (isRecord(raw)) {
+    const en = raw['en'];
+    if (typeof en === 'string' && en.trim().length > 0) return en;
+    for (const value of Object.values(raw)) {
+      if (typeof value === 'string' && value.trim().length > 0) return value;
+    }
+  }
+  if (typeof fallback === 'string' && fallback.trim().length > 0) return fallback;
+  return null;
 }

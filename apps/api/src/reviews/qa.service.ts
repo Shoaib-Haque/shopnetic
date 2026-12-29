@@ -8,6 +8,7 @@ type QaStatus = 'published' | 'under_review' | 'hidden' | 'deleted';
 import {
   createAnswerInputSchema,
   createQuestionInputSchema,
+  isAnonymizedEmail,
   moderateReviewInputSchema,
   sellerReviewReplyInputSchema,
   type HeldQaItem,
@@ -67,31 +68,44 @@ export class QaService {
       ORDER BY "id" LIMIT ${take + 1}`);
     const page = rows.slice(0, take);
 
+    const productIds = [...new Set(page.map((r) => r.productId))];
+    const accountIds = [...new Set(page.map((r) => r.accountId))];
     const [products, accounts] = await Promise.all([
-      this.prisma.product.findMany({
-        where: { id: { in: [...new Set(page.map((r) => r.productId))] } },
-        select: { id: true, titleI18n: true, slug: true },
-      }),
-      this.prisma.account.findMany({
-        where: { id: { in: [...new Set(page.map((r) => r.accountId))] } },
-        select: { id: true, email: true },
-      }),
+      productIds.length > 0
+        ? this.prisma.product.findMany({
+            where: { id: { in: productIds } },
+            select: { id: true, titleI18n: true, slug: true, deletedAt: true },
+          })
+        : Promise.resolve([]),
+      accountIds.length > 0
+        ? this.prisma.account.findMany({
+            where: { id: { in: accountIds } },
+            select: { id: true, email: true, deletedAt: true },
+          })
+        : Promise.resolve([]),
     ]);
-    const titles = new Map(products.map((p) => [p.id, localizedTitle(p.titleI18n, p.slug)]));
-    const emails = new Map(accounts.map((a) => [a.id, a.email]));
+    const productMap = new Map(products.map((p) => [p.id, p]));
+    const accountMap = new Map(accounts.map((a) => [a.id, a]));
 
     return {
-      items: page.map((r) => ({
-        id: r.id,
-        kind: r.kind,
-        text: r.text,
-        questionText: r.questionText,
-        authorType: r.authorType,
-        authorLabel: maskEmail(emails.get(r.accountId), 'Customer'),
-        productTitle: titles.get(r.productId) ?? '',
-        flagReason: flagReasonOf(screenUserText(r.text, { context: 'qa' }).reason),
-        createdAt: r.createdAt.toISOString(),
-      })),
+      items: page.map((r) => {
+        const prod = productMap.get(r.productId);
+        const acct = accountMap.get(r.accountId);
+        const anonymized = acct ? isAnonymizedEmail(acct.email) : false;
+        return {
+          id: r.id,
+          kind: r.kind,
+          text: r.text,
+          questionText: r.questionText,
+          authorType: r.authorType,
+          authorLabel: acct ? maskEmail(acct.email, 'Customer') : '',
+          authorDeleted: !acct || anonymized || acct.deletedAt !== null,
+          productTitle: prod ? localizedTitle(prod.titleI18n, prod.slug) : '',
+          productDeleted: !prod || prod.deletedAt !== null,
+          flagReason: flagReasonOf(screenUserText(r.text, { context: 'qa' }).reason),
+          createdAt: r.createdAt.toISOString(),
+        };
+      }),
       nextCursor: rows.length > take ? (page.at(-1)?.id ?? null) : null,
     };
   }
@@ -455,10 +469,14 @@ export class QaService {
     const pageRows = hasMore ? rows.slice(0, take) : rows;
     const nextCursor = hasMore ? (pageRows[pageRows.length - 1]?.id ?? null) : null;
 
-    const products = await this.prisma.product.findMany({
-      where: { id: { in: [...new Set(pageRows.map((r) => r.productId))] } },
-      select: { id: true, titleI18n: true, slug: true },
-    });
+    const reviewProductIds = [...new Set(pageRows.map((r) => r.productId))];
+    const products =
+      reviewProductIds.length > 0
+        ? await this.prisma.product.findMany({
+            where: { id: { in: reviewProductIds } },
+            select: { id: true, titleI18n: true, slug: true, deletedAt: true },
+          })
+        : [];
     const productMap = new Map(products.map((p) => [p.id, p]));
 
     return {
@@ -467,7 +485,8 @@ export class QaService {
         return {
           id: r.id,
           productId: r.productId,
-          productTitle: prod ? localizedTitle(prod.titleI18n, prod.slug) : r.productId,
+          productTitle: prod ? localizedTitle(prod.titleI18n, prod.slug) : '',
+          productDeleted: !prod || prod.deletedAt !== null,
           rating: r.rating,
           title: r.title,
           body: r.body,
@@ -565,10 +584,14 @@ export class QaService {
     const pageRows = hasMore ? rows.slice(0, take) : rows;
     const nextCursor = hasMore ? (pageRows[pageRows.length - 1]?.id ?? null) : null;
 
-    const products = await this.prisma.product.findMany({
-      where: { id: { in: [...new Set(pageRows.map((q) => q.productId))] } },
-      select: { id: true, titleI18n: true, slug: true },
-    });
+    const questionProductIds = [...new Set(pageRows.map((q) => q.productId))];
+    const products =
+      questionProductIds.length > 0
+        ? await this.prisma.product.findMany({
+            where: { id: { in: questionProductIds } },
+            select: { id: true, titleI18n: true, slug: true, deletedAt: true },
+          })
+        : [];
     const productMap = new Map(products.map((p) => [p.id, p]));
 
     return {
@@ -577,7 +600,8 @@ export class QaService {
         return {
           id: q.id,
           productId: q.productId,
-          productTitle: prod ? localizedTitle(prod.titleI18n, prod.slug) : q.productId,
+          productTitle: prod ? localizedTitle(prod.titleI18n, prod.slug) : '',
+          productDeleted: !prod || prod.deletedAt !== null,
           questionText: q.questionText,
           createdAt: q.createdAt.toISOString(),
           answers: q.answers.map((a) => ({

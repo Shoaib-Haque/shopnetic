@@ -319,7 +319,9 @@ export function BogoDealFormModal({ open, deal, onClose, onSaved }: BogoDealForm
               {t('seller')}
             </label>
             {isEdit ? (
-              <p className="text-sm text-muted-foreground">{deal.sellerName ?? deal.sellerId}</p>
+              <p className="text-sm text-muted-foreground">
+                {deal.sellerName ?? t('unknownSeller')}
+              </p>
             ) : (
               <SellerCombobox
                 id="bogo-seller"

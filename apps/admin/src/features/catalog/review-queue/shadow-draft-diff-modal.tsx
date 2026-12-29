@@ -215,8 +215,28 @@ export function ShadowDraftDiffModal({
 
   const isPending = draft?.status === 'pending_review';
 
-  function formatValue(val: unknown): string {
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const REFERENCE_FIELDS = new Set(['brandId', 'categoryId']);
+
+  function formatValue(val: unknown, fieldPath?: string, deleted?: boolean): string {
+    const isRef = Boolean(fieldPath && REFERENCE_FIELDS.has(fieldPath));
+    if (isRef && deleted) {
+      if (
+        val === null ||
+        val === undefined ||
+        (typeof val === 'string' && (!val.trim() || UUID_RE.test(val.trim())))
+      ) {
+        return t('reviewQueue.diffModal.missingReference');
+      }
+      if (typeof val === 'string') {
+        return t('reviewQueue.diffModal.deletedValue', { name: val });
+      }
+    }
     if (val === null || val === undefined) return '—';
+    // Guard against unresolved foreign-key UUIDs returned by the API when a brand/category is missing (RV-85, G12).
+    if (isRef && typeof val === 'string' && UUID_RE.test(val.trim())) {
+      return t('reviewQueue.diffModal.missingReference');
+    }
     if (typeof val === 'object') {
       try {
         return JSON.stringify(val);
@@ -441,10 +461,14 @@ export function ShadowDraftDiffModal({
                           </td>
                           <td className="px-3 py-3 text-center">{getTierBadge(item.tier)}</td>
                           <td className="px-3 py-3 text-muted-foreground line-through decoration-muted-foreground/60 break-all font-mono text-xs">
-                            {formatValue(item.liveValue)}
+                            {formatValue(item.liveValue, item.fieldPath, item.liveValueDeleted)}
                           </td>
                           <td className="px-3 py-3 font-mono text-xs font-medium text-foreground bg-emerald-500/5 break-all">
-                            {formatValue(item.proposedValue)}
+                            {formatValue(
+                              item.proposedValue,
+                              item.fieldPath,
+                              item.proposedValueDeleted,
+                            )}
                           </td>
                         </tr>
                       );
@@ -526,7 +550,7 @@ export function ShadowDraftDiffModal({
                             {t('reviewQueue.diffModal.liveValue')}
                           </div>
                           <div className="font-mono text-xs text-muted-foreground line-through decoration-muted-foreground/60 break-all">
-                            {formatValue(item.liveValue)}
+                            {formatValue(item.liveValue, item.fieldPath, item.liveValueDeleted)}
                           </div>
                         </div>
                         <div>
@@ -534,7 +558,11 @@ export function ShadowDraftDiffModal({
                             {t('reviewQueue.diffModal.proposedValue')}
                           </div>
                           <div className="font-mono text-xs font-medium text-foreground bg-emerald-500/10 p-1.5 rounded break-all">
-                            {formatValue(item.proposedValue)}
+                            {formatValue(
+                              item.proposedValue,
+                              item.fieldPath,
+                              item.proposedValueDeleted,
+                            )}
                           </div>
                         </div>
                       </div>

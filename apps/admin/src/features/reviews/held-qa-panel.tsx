@@ -27,6 +27,19 @@ async function fetchHeld(cursor?: string) {
   return { rows: page.data, nextCursor: page.meta.nextCursor };
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function formatRefLabel(
+  value: string,
+  deleted: boolean | undefined,
+  fallback: string,
+  formatDeleted: (name: string) => string,
+): string {
+  const trimmed = value.trim();
+  if (!trimmed || UUID_RE.test(trimmed)) return fallback;
+  return deleted ? formatDeleted(value) : value;
+}
+
 /** Questions and answers the text check held back: staff publish or hide each one (RV-26). */
 export function HeldQaPanel({ locale }: { locale: string }) {
   const t = useTranslations('adminHeldQa');
@@ -148,8 +161,14 @@ export function HeldQaPanel({ locale }: { locale: string }) {
               <StatusBadge tone="danger">{tFlags(item.flagReason)}</StatusBadge>
             ) : null}
             <span className="text-caption text-muted-foreground">
-              {item.productTitle} · {t(`authors.${item.authorType}`)} {item.authorLabel} ·{' '}
-              {formatDate(item.createdAt)}
+              {formatRefLabel(item.productTitle, item.productDeleted, t('unknownProduct'), (name) =>
+                t('deletedValue', { name }),
+              )}{' '}
+              · {t(`authors.${item.authorType}`)}{' '}
+              {formatRefLabel(item.authorLabel, item.authorDeleted, t('unknownBuyer'), (name) =>
+                t('deletedValue', { name }),
+              )}{' '}
+              · {formatDate(item.createdAt)}
             </span>
           </div>
           {item.questionText ? (

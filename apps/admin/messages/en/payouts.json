@@ -223,6 +223,7 @@
       "cancelled": "Cancelled"
     },
     "requestedOn": "Asked on {date}",
+    "unknownBuyer": "Unknown buyer (deleted)",
     "balanceNow": "Wallet balance now {balance}",
     "paidInfo": "Paid on {date}, reference {reference}",
     "cancelInfo": "Cancelled: {reason}",

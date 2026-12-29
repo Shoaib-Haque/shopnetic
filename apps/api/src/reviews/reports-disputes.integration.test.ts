@@ -267,6 +267,7 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
       reasonCategory: 'counterfeit',
       evidenceText: 'Second report sends a seller that does not own the offer.',
     });
+    expect(mismatched.id).toBe(report.id);
     const mismatchedRow = await prisma.misinformationReport.findUniqueOrThrow({
       where: { id: mismatched.id },
     });
@@ -303,7 +304,7 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     });
     expect(strangerRow.sellerId).toBeNull();
     await prisma.misinformationReport.deleteMany({
-      where: { id: { in: [mismatched.id, stranger.id] } },
+      where: { id: { in: [stranger.id] } },
     });
 
     const resolved = await service.resolveReport(
@@ -359,6 +360,74 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
       prisma.auditEvent.count({ where: { targetId: report.id, action: 'report.resolved' } }),
     ]);
     expect([events, audits]).toEqual([2, 2]);
+  });
+
+  it('de-duplicates concurrent open product, seller, and review reports per reporter (RV-95)', async () => {
+    const productInput = {
+      targetType: 'product' as const,
+      targetId: ids.productId,
+      reasonCategory: 'misleading_specs' as const,
+      evidenceText: 'Concurrent duplicate product report should return one open report.',
+    };
+    const [p1, p2] = await Promise.all([
+      service.createReport(ids.buyerId, productInput),
+      service.createReport(ids.buyerId, productInput),
+    ]);
+    expect(p2.id).toBe(p1.id);
+
+    const sellerInput = {
+      targetType: 'seller' as const,
+      targetId: ids.sellerId,
+      reasonCategory: 'counterfeit' as const,
+      evidenceText: 'Concurrent duplicate seller report should return one open report.',
+    };
+    const [s1, s2] = await Promise.all([
+      service.createReport(ids.buyerId, sellerInput),
+      service.createReport(ids.buyerId, sellerInput),
+    ]);
+    expect(s2.id).toBe(s1.id);
+
+    const orderLine = await prisma.orderLine.findFirstOrThrow({
+      where: { subOrderId: ids.subOrderId },
+      select: { id: true },
+    });
+    const reviewRow = await prisma.productReview.create({
+      data: {
+        productId: ids.productId,
+        accountId: ids.buyerId,
+        orderLineId: orderLine.id,
+        isVerifiedPurchase: true,
+        rating: 4,
+        title: 'Solid item',
+        body: 'Review used to verify duplicate report de-duplication.',
+        status: 'published',
+      },
+      select: { id: true },
+    });
+    const reviewInput = {
+      targetType: 'review' as const,
+      targetId: reviewRow.id,
+      reasonCategory: 'offensive' as const,
+      evidenceText: 'Concurrent duplicate review report should return one open report.',
+    };
+    const [r1, r2] = await Promise.all([
+      service.createReport(ids.buyerId, reviewInput),
+      service.createReport(ids.buyerId, reviewInput),
+    ]);
+    expect(r2.id).toBe(r1.id);
+
+    const openCount = await prisma.misinformationReport.count({
+      where: {
+        reporterAccountId: ids.buyerId,
+        status: { in: ['pending', 'investigating'] },
+        id: { in: [p1.id, p2.id, s1.id, s2.id, r1.id, r2.id] },
+      },
+    });
+    expect(openCount).toBe(3);
+    await prisma.misinformationReport.deleteMany({
+      where: { id: { in: [p1.id, p2.id, s1.id, s2.id, r1.id, r2.id] } },
+    });
+    await prisma.productReview.delete({ where: { id: reviewRow.id } });
   });
 
   it('returns 422 VALIDATION_ERROR with field errors on invalid report payload', async () => {

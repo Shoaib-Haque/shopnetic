@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { Prisma } from '@shopnetic/db';
 import { AppError } from '../common/app-error.js';
 import { ReviewsService } from './reviews.service.js';
 
@@ -19,6 +20,11 @@ function makeService(overrides: Record<string, unknown> = {}) {
     reviewVote: { findUnique: vi.fn(), create: vi.fn(), delete: vi.fn(), update: vi.fn() },
     product: { update: vi.fn() },
     reviewOutbox: { create: vi.fn() },
+    $queryRaw: vi
+      .fn()
+      .mockResolvedValue([
+        { id: REV_ID, status: 'published', helpful_count: 1, unhelpful_count: 0 },
+      ]),
   };
   const prisma = {
     orderLine: { findFirst: vi.fn().mockResolvedValue(null) },
@@ -27,12 +33,15 @@ function makeService(overrides: Record<string, unknown> = {}) {
       findMany: vi.fn().mockResolvedValue([]),
       groupBy: vi.fn().mockResolvedValue([]),
     },
-    product: { findUnique: vi.fn() },
+    product: {
+      findUnique: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     account: {
       findUnique: vi.fn().mockResolvedValue({ email: 'buyer@shopnetic.test' }),
       findMany: vi.fn().mockResolvedValue([]),
     },
-    reviewVote: { findMany: vi.fn().mockResolvedValue([]) },
+    reviewVote: { findMany: vi.fn().mockResolvedValue([]), findUnique: vi.fn() },
     $transaction: vi.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
     ...overrides,
   };
@@ -115,5 +124,140 @@ describe('ReviewsService', () => {
     const res = await service.voteReview(ACCT_ID, REV_ID, { helpful: true });
     expect(tx.reviewVote.delete).toHaveBeenCalled();
     expect(res).toEqual({ helpfulCount: 0, unhelpfulCount: 0, viewerVote: null });
+  });
+
+  it('maps concurrent createReview P2002 to 409 CONFLICT (RV-93)', async () => {
+    const { service, prisma, tx } = makeService();
+    prisma.orderLine.findFirst.mockResolvedValueOnce({ id: LINE_ID, variantId: null });
+    prisma.productReview.findUnique.mockResolvedValueOnce(null);
+    tx.productReview.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '6',
+      }),
+    );
+
+    await expect(
+      service.createReview(ACCT_ID, {
+        productId: PROD_ID,
+        rating: 5,
+        title: 'Great item',
+        body: 'Really liked this product from day one.',
+      }),
+    ).rejects.toMatchObject({ code: 'CONFLICT', status: 409 });
+  });
+
+  it('handles concurrent voteReview P2002 by returning current state instead of 500 (RV-93)', async () => {
+    const { service, prisma, tx } = makeService();
+    const lockQuery = vi.fn().mockResolvedValue([
+      {
+        id: REV_ID,
+        status: 'published',
+        helpful_count: 1,
+        unhelpful_count: 0,
+      },
+    ]);
+    Reflect.set(tx, '$queryRaw', lockQuery);
+    prisma.productReview.findUnique.mockResolvedValueOnce({
+      id: REV_ID,
+      status: 'published',
+      helpfulCount: 1,
+      unhelpfulCount: 0,
+    });
+    prisma.reviewVote.findUnique.mockResolvedValueOnce({
+      reviewId: REV_ID,
+      accountId: ACCT_ID,
+      helpful: true,
+    });
+    tx.reviewVote.findUnique.mockResolvedValueOnce(null);
+    tx.reviewVote.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '6',
+      }),
+    );
+
+    const res = await service.voteReview(ACCT_ID, REV_ID, { helpful: true });
+    expect(lockQuery).toHaveBeenCalledTimes(1);
+    expect(res).toEqual({ helpfulCount: 1, unhelpfulCount: 0, viewerVote: 'helpful' });
+  });
+
+  it('listAdminReviews returns deleted flags in one batched query per table without raw UUID fallbacks (RV-86)', async () => {
+    const missingProd = '01936a1e-7c00-7000-8000-000000000099';
+    const deletedProd = '01936a1e-7c00-7000-8000-000000000088';
+    const deletedAcct = '01936a1e-7c00-7000-8000-000000000077';
+    const anonAcct = '01936a1e-7c00-7000-8000-000000000066';
+    const { service, prisma } = makeService();
+
+    prisma.productReview.findMany.mockResolvedValueOnce([
+      {
+        id: REV_ID,
+        productId: deletedProd,
+        accountId: deletedAcct,
+        rating: 4,
+        title: 'Nice',
+        body: 'Solid build quality.',
+        status: 'under_review',
+        flagReason: null,
+        moderationNote: null,
+        media: [],
+        createdAt: new Date('2026-12-10T00:00:00Z'),
+      },
+      {
+        id: '01936a1e-7c00-7000-8000-000000000010',
+        productId: missingProd,
+        accountId: anonAcct,
+        rating: 2,
+        title: 'Meh',
+        body: 'Not what I expected.',
+        status: 'under_review',
+        flagReason: null,
+        moderationNote: null,
+        media: [],
+        createdAt: new Date('2026-12-09T00:00:00Z'),
+      },
+    ]);
+    prisma.product.findMany.mockResolvedValueOnce([
+      {
+        id: deletedProd,
+        titleI18n: { en: 'Old Boots' },
+        slug: 'old-boots',
+        deletedAt: new Date('2026-12-01T00:00:00Z'),
+      },
+    ]);
+    prisma.account.findMany.mockResolvedValueOnce([
+      {
+        id: deletedAcct,
+        email: 'ana@example.test',
+        deletedAt: new Date('2026-12-02T00:00:00Z'),
+      },
+      {
+        id: anonAcct,
+        email: 'deleted-01936a1e@anonymized.invalid',
+        deletedAt: new Date('2026-12-03T00:00:00Z'),
+      },
+    ]);
+
+    const res = await service.listAdminReviews({ status: 'under_review' });
+    expect(prisma.product.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.account.findMany).toHaveBeenCalledTimes(1);
+    expect(res.items[0]).toEqual(
+      expect.objectContaining({
+        productTitle: 'Old Boots',
+        productDeleted: true,
+        authorLabel: 'ana@example.test',
+        authorDeleted: true,
+      }),
+    );
+    expect(res.items[1]).toEqual(
+      expect.objectContaining({
+        productTitle: '',
+        productDeleted: true,
+        authorLabel: '',
+        authorDeleted: true,
+      }),
+    );
+    expect(res.items[1]?.productTitle).not.toContain(missingProd);
+    expect(res.items[1]?.authorLabel).not.toContain(anonAcct);
   });
 });
