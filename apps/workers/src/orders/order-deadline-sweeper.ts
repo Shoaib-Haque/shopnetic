@@ -6,6 +6,7 @@ import {
   HOLD_EXPIRY_CANCEL_HOURS,
   HOLD_EXPIRY_REMIND_HOURS,
   OPEN_LABEL_STATUSES,
+  WALLET_UNPICKED_CANCEL_DAYS,
   canCancelBox,
   cancelStatusOf,
   canTransition,
@@ -262,8 +263,8 @@ export async function sweepOrderDeadlines({
   }
 
   // 4a) Auto-cancel card parcels 12h before hold expiry or when Stripe already cancelled (`expired`).
-  // A part paid wholly with the wallet has no hold: the 7 days of a COD parcel.
-  const unpickedCutoff = new Date(now.getTime() - COD_UNPICKED_CANCEL_DAYS * 86_400_000);
+  // A part paid wholly with the wallet has no hold: it goes by the days since placement.
+  const walletCutoff = new Date(now.getTime() - WALLET_UNPICKED_CANCEL_DAYS * 86_400_000);
   const cardSubs = await prisma.$queryRaw<Array<{ id: string; wallet_only: boolean }>>`
     SELECT s.id, pa.id IS NULL AS wallet_only
     FROM orders.sub_order s
@@ -281,7 +282,7 @@ export async function sweepOrderDeadlines({
           AND s.kind::text = 'physical'
           AND s.wallet_paid_minor > 0
           AND s.wallet_paid_minor = s.total_minor
-          AND o.placed_at <= ${unpickedCutoff}
+          AND o.placed_at <= ${walletCutoff}
         )
       )
     ORDER BY s.id ASC
@@ -299,13 +300,14 @@ export async function sweepOrderDeadlines({
   }
 
   // 4b) Auto-cancel COD parcels 7 days after placement.
+  const codCutoff = new Date(now.getTime() - COD_UNPICKED_CANCEL_DAYS * 86_400_000);
   const codSubs = await prisma.subOrder.findMany({
     where: {
       commissionMinor: { not: null },
       status: { in: [...OPEN_PRE_PICKUP] },
       order: {
         paymentMethodType: 'cod',
-        placedAt: { lte: unpickedCutoff, ...(startAt ? { gte: startAt } : {}) },
+        placedAt: { lte: codCutoff, ...(startAt ? { gte: startAt } : {}) },
       },
     },
     select: { id: true },

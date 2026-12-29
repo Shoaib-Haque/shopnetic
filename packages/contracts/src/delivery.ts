@@ -202,6 +202,8 @@ export const HOLD_EXPIRY_URGENT_HOURS = 48;
 export const HOLD_EXPIRY_CANCEL_HOURS = 12;
 export const DELIVERY_OVERDUE_DAYS = 5;
 export const COD_UNPICKED_CANCEL_DAYS = 7;
+/** A card parcel paid wholly with the wallet has no card hold that runs out (RV-66). */
+export const WALLET_UNPICKED_CANCEL_DAYS = 7;
 
 /** "All parcels" of staff with `order:manage`. No buyer name, address or phone. */
 export const ADMIN_PARCEL_VIEWS = ['active', 'attention', 'waiting_pickup', 'overdue'] as const;
