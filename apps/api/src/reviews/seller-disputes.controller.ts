@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import type { Actor } from '@shopnetic/auth';
 import { postDisputeMessageInputSchema, type PostDisputeMessageInput } from '@shopnetic/contracts';
@@ -18,8 +18,9 @@ export class SellerDisputesController {
   constructor(private readonly service: ReportsDisputesService) {}
 
   @Get()
-  async list(@Req() req: Request, @CurrentActor() actor: Actor) {
-    return ok(req, await this.service.listSellerDisputes(actor));
+  async list(@Req() req: Request, @CurrentActor() actor: Actor, @Query('cursor') cursor?: string) {
+    const res = await this.service.listSellerDisputes(actor, { ...(cursor ? { cursor } : {}) });
+    return ok(req, res.items, { nextCursor: res.nextCursor });
   }
 
   @Post(':id/respond')

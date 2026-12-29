@@ -31,6 +31,7 @@ import { loadSizeCharts } from '../catalog/size-chart-lookup.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SearchIndexQueueService } from '../queue/search-index-queue.service.js';
 import { StorageService } from '../storage/storage.service.js';
+import { afterCursor } from './after-cursor.js';
 import { localizedTitle, maskEmail } from './author-label.js';
 import { screenUserText } from '../common/text-screening.js';
 import { throwZodValidation } from './validation-helper.js';
@@ -644,11 +645,11 @@ export class ReviewsService {
     const take = Math.min(Math.max(Number(params.limit ?? 20) || 20, 1), 50);
 
     const rows = await this.prisma.productReview.findMany({
-      where: { status },
+      where: { status, ...afterCursor(params.cursor).where },
       include: { media: { orderBy: { sortOrder: 'asc' } } },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: take + 1,
-      ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
+      ...afterCursor(params.cursor).page,
     });
 
     const hasMore = rows.length > take;

@@ -32,6 +32,7 @@ import { disputeRefusals } from '../orders/dispute-window.js';
 import { lineTitle } from '../orders/line-title.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { afterCursor } from './after-cursor.js';
 import { ReviewsService } from './reviews.service.js';
 import { makeCaseNumber } from './case-number.js';
 import { throwZodValidation } from './validation-helper.js';
@@ -188,10 +189,10 @@ export class ReportsDisputesService {
     const take = 20;
 
     const rows = await this.prisma.misinformationReport.findMany({
-      where: { status },
-      orderBy: { createdAt: 'desc' },
+      where: { status, ...afterCursor(params.cursor).where },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: take + 1,
-      ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
+      ...afterCursor(params.cursor).page,
     });
 
     const hasMore = rows.length > take;
@@ -686,7 +687,7 @@ export class ReportsDisputesService {
     return { id: updated.id, status: updated.status };
   }
 
-  async listSellerDisputes(actor: Actor) {
+  async listSellerDisputes(actor: Actor, params: { cursor?: string } = {}) {
     const seller = await this.prisma.seller.findUnique({
       where: ownSellerWhere(actor),
       select: { id: true, status: true },
@@ -696,13 +697,16 @@ export class ReportsDisputesService {
     }
     assertMemberCan(actor, seller.id, Permission.SELLER_RETURNS_MANAGE);
 
+    const take = 20;
     const rows = await this.prisma.disputeCase.findMany({
-      where: { sellerId: seller.id },
+      where: { sellerId: seller.id, ...afterCursor(params.cursor).where },
       include: { messages: { orderBy: { createdAt: 'asc' } } },
-      orderBy: { createdAt: 'desc' },
-      take: 30,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: take + 1,
+      ...afterCursor(params.cursor).page,
     });
-    return rows.map((d) => ({
+    const pageRows = rows.slice(0, take);
+    const items = pageRows.map((d) => ({
       id: d.id,
       caseNumber: d.caseNumber,
       subOrderId: d.subOrderId,
@@ -719,6 +723,7 @@ export class ReportsDisputesService {
         createdAt: m.createdAt.toISOString(),
       })),
     }));
+    return { items, nextCursor: rows.length > take ? (pageRows.at(-1)?.id ?? null) : null };
   }
 
   async respondToDispute(actor: Actor, disputeId: string, rawInput: unknown) {
@@ -785,13 +790,16 @@ export class ReportsDisputesService {
     const parsedStatus = disputeStatusSchema.safeParse(params.status);
     const take = 20;
     const rows = await this.prisma.disputeCase.findMany({
-      where: parsedStatus.success
-        ? { status: parsedStatus.data }
-        : { status: { in: ['opened', 'seller_response_pending', 'under_review'] } },
+      where: {
+        status: parsedStatus.success
+          ? parsedStatus.data
+          : { in: ['opened', 'seller_response_pending', 'under_review'] },
+        ...afterCursor(params.cursor).where,
+      },
       include: { messages: { orderBy: { createdAt: 'asc' } } },
-      orderBy: { sellerDeadlineAt: 'asc' },
+      orderBy: [{ sellerDeadlineAt: 'asc' }, { id: 'asc' }],
       take: take + 1,
-      ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
+      ...afterCursor(params.cursor).page,
     });
 
     const hasMore = rows.length > take;

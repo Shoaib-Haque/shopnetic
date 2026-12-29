@@ -652,4 +652,63 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     });
     return subOrderId;
   }
+
+  it('pages through all reports, also when the last row shown was closed meanwhile', async () => {
+    const at = Date.now() + 86_400_000; // newest first: these are the first pages
+    await prisma.misinformationReport.createMany({
+      data: Array.from({ length: 25 }, (_, i) => ({
+        reporterAccountId: ids.buyerId,
+        targetType: 'product' as const,
+        targetId: ids.productId,
+        reasonCategory: 'counterfeit' as const,
+        evidenceText: `paging ${i}`,
+        // Pairs of the same moment, so the order inside a pair must be fixed too.
+        createdAt: new Date(at - Math.floor(i / 2) * 1000),
+      })),
+    });
+    const isMine = (r: { evidenceText: string | null }) => r.evidenceText?.startsWith('paging ');
+
+    const first = await service.listAdminReports({ status: 'pending' });
+    expect(first.items).toHaveLength(20);
+    const last = first.items.at(-1);
+    await service.resolveReport(
+      ids.staffId,
+      last?.id ?? '',
+      { status: 'dismissed', actionTaken: 'none', resolutionNote: 'Nothing wrong here.' },
+      {},
+    );
+    const second = await service.listAdminReports({
+      status: 'pending',
+      cursor: first.nextCursor ?? '',
+    });
+    const seen = [...first.items, ...second.items].filter(isMine).map((r) => r.evidenceText);
+    expect(new Set(seen).size).toBe(25);
+    expect(seen).toHaveLength(25);
+    await prisma.misinformationReport.deleteMany({
+      where: { targetId: ids.productId, evidenceText: { startsWith: 'paging ' } },
+    });
+  });
+
+  it('a shop can page through all its disputes', async () => {
+    await prisma.disputeCase.createMany({
+      data: Array.from({ length: 23 }, (_, i) => ({
+        caseNumber: `PG-${ids.sellerId.slice(0, 8)}-${i}`,
+        orderId: ids.orderId,
+        subOrderId: ids.subOrderId,
+        buyerAccountId: ids.buyerId,
+        sellerId: ids.sellerId,
+        claimReason: 'damaged' as const,
+        disputedAmountMinor: 100n,
+        status: 'resolved_denied' as const,
+        sellerDeadlineAt: new Date(),
+      })),
+    });
+    const total = await prisma.disputeCase.count({ where: { sellerId: ids.sellerId } });
+    const actor = asActor(ids.sellerAccountId);
+    const first = await service.listSellerDisputes(actor);
+    const second = await service.listSellerDisputes(actor, { cursor: first.nextCursor ?? '' });
+    expect(first.items).toHaveLength(20);
+    expect(new Set([...first.items, ...second.items].map((d) => d.id)).size).toBe(total);
+    expect(second.nextCursor).toBeNull();
+  });
 });
