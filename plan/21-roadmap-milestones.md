@@ -205,6 +205,9 @@ RV-19, 41, 136, 137 and 155 are notes about how we test, not faults of the shop.
 - **Shop logo and banner (RV-27).** Sellers upload a picture; pasted web addresses are no longer accepted. Shops that have
   one keep it until they change it.
 - **Orders paid wholly with the wallet (RV-66).** Cancelled after 7 days without pickup, with money and stock given back.
+- **Held questions and answers (RV-26).** Staff publish or hide them on the Customer Reviews page; staff do not answer.
+- **Notices for questions.** The seller gets a bell notice for a new question, the buyer for an answer. No emails. A held
+  text sends its notice only after staff publish it.
 - **Q41, dropshipping** (a supplier sends the item straight to the buyer). Allowed with rules: the seller is fully
   responsible for delivery time, returns and quality, and no other shop's name or invoice is in the box. The rules go
   into the seller agreement and the shop rules. No new code was decided.
