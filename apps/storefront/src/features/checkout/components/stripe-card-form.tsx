@@ -9,7 +9,10 @@ import { Button } from '@shopnetic/ui';
 
 export interface StripeCardHandle {
   submit(): Promise<{ ok: true } | { ok: false; message?: string }>;
-  createPaymentMethod(): Promise<{ paymentMethodRef: string } | { error: string }>;
+  /** `connection`: Stripe was not reached, also not on a second try; nothing is wrong with the card. */
+  createPaymentMethod(): Promise<
+    { paymentMethodRef: string } | { error: string; connection?: boolean }
+  >;
   handleNextAction(clientSecret: string): Promise<{ ok: true } | { ok: false; message: string }>;
 }
 
@@ -149,9 +152,16 @@ const InnerStripeCard = forwardRef<StripeCardHandle, InnerStripeCardProps>(funct
         if (submitRes.error) {
           return { error: submitRes.error.message ?? tErrors('paymentDeclined') };
         }
-        const created = await stripe.createPaymentMethod({ elements });
+        let created = await stripe.createPaymentMethod({ elements });
+        if (created.error?.type === 'api_connection_error') {
+          await new Promise((r) => setTimeout(r, 1000));
+          created = await stripe.createPaymentMethod({ elements });
+        }
         if (created.error || !created.paymentMethod) {
-          return { error: created.error?.message ?? tErrors('paymentDeclined') };
+          return {
+            error: created.error?.message ?? tErrors('paymentDeclined'),
+            connection: created.error?.type === 'api_connection_error',
+          };
         }
         return { paymentMethodRef: created.paymentMethod.id };
       },

@@ -627,6 +627,11 @@ export function CheckoutView({ locale }: { locale: string }) {
           resetIdempotencyKey();
         } else {
           const created = await stripeCardRef.current?.createPaymentMethod();
+          if (created && 'error' in created && created.connection) {
+            // Nothing was charged or placed and the card is fine: stay here, Place can be clicked again.
+            setPlaceErrorBanner({ type: 'generic', message: tErrors('place') });
+            return;
+          }
           if (!created || 'error' in created) {
             setActiveStep('payment');
             setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));

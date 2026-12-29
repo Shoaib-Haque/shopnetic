@@ -550,6 +550,77 @@ describe('Checkout Stripe Payment Element & 3DS loop', () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
+  it('a lost connection to Stripe is tried again, then the buyer stays on the review step (RV-33)', async () => {
+    const sess = makeStripeSession(false);
+    const lost = { error: { type: 'api_connection_error', message: 'Connection to Stripe lost' } };
+    mockCreatePaymentMethod.mockResolvedValueOnce(lost).mockResolvedValueOnce(lost);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: RequestInfo | URL) => {
+        const u = String(url);
+        if (u.endsWith('/api/checkout/sessions')) {
+          return new Response(JSON.stringify({ data: sess }), { status: 201 });
+        }
+        if (u.endsWith('/api/addresses')) {
+          return new Response(JSON.stringify({ data: [mockAddress] }), { status: 200 });
+        }
+        if (u.includes('/hold')) {
+          return new Response(JSON.stringify({ data: { holdExpiresAt: sess.holdExpiresAt } }), {
+            status: 200,
+          });
+        }
+        if (u.includes('/place')) {
+          return new Response(JSON.stringify({ data: { orderNumber: 'SN-261229-RETRY1' } }), {
+            status: 201,
+          });
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderCheckout();
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: 'Continue to payment' }).length).toBeGreaterThan(
+        0,
+      );
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Continue to payment' })[0]!);
+    await waitFor(() => {
+      const btn = screen.getAllByRole('button', { name: 'Continue to review' })[0]!;
+      expect((btn as HTMLButtonElement).disabled).toBe(false);
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Continue to review' })[0]!);
+
+    await waitFor(() => {
+      const btn = screen.getAllByRole('button', { name: 'Place your order' })[0]!;
+      expect((btn as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    const placeButton = () => screen.getAllByRole('button', { name: 'Place your order' })[0]!;
+    const firstClick = placeButton();
+    fireEvent.click(firstClick);
+    fireEvent.click(firstClick);
+    await waitFor(
+      () => {
+        expect(
+          screen.getByText('Something went wrong while placing your order. Please try again.'),
+        ).toBeTruthy();
+      },
+      { timeout: 3000 },
+    );
+    expect(mockCreatePaymentMethod).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('Connection to Stripe lost')).toBeNull();
+    expect(mockPush).not.toHaveBeenCalled();
+
+    // Still on the review step: the same button places the order.
+    fireEvent.click(placeButton());
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith('/en/orders/SN-261229-RETRY1/confirmation');
+    });
+  });
+
   it('H2: second Place click after a 500 sends a new idempotency-key header', async () => {
     const sess = makeStripeSession(false);
     const placeKeys: string[] = [];
