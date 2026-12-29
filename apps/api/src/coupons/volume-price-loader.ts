@@ -1,4 +1,4 @@
-import type { PrismaService } from '../prisma/prisma.service.js';
+import type { Prisma } from '@shopnetic/db';
 import type { VolumeRuleForEval } from './volume-eval.js';
 
 /**
@@ -6,7 +6,7 @@ import type { VolumeRuleForEval } from './volume-eval.js';
  * their optional dates. A standalone helper so cart and checkout share it without an import cycle.
  */
 export async function loadLiveVolumeRules(
-  prisma: PrismaService,
+  prisma: Pick<Prisma.TransactionClient, 'volumePrice'>,
   pairs: readonly { sellerId: string; productId: string | undefined }[],
   now: Date = new Date(),
 ): Promise<VolumeRuleForEval[]> {

@@ -1,6 +1,6 @@
 import Stripe from 'stripe';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
+import { getPrismaClient, PrismaClient } from '@shopnetic/db';
 import { FakePaymentProvider, type StripeClient } from '@shopnetic/payments';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -92,6 +92,7 @@ function fakeCalculation(
 describe.skipIf(!hasDb)('Checkout with Stripe Tax (plan/33 TX2, integration)', () => {
   let prisma: PrismaClient;
   let checkoutService: CheckoutService;
+  let makeService: (db: PrismaService) => CheckoutService;
   let addressService: AddressService;
   let redisService: RedisService;
   let create: ReturnType<typeof vi.fn>;
@@ -191,16 +192,18 @@ describe.skipIf(!hasDb)('Checkout with Stripe Tax (plan/33 TX2, integration)', (
     redisService = new RedisService(testEnv);
     await redisService.onModuleInit();
     addressService = new AddressService(pr, audit);
-    checkoutService = new CheckoutService(
-      pr,
-      new ShippingPriceService(pr),
-      new TaxService(testEnv, stripe),
-      paymentProvider,
-      audit,
-      testEnv,
-      redisService,
-      new CouponService(pr, audit),
-    );
+    makeService = (db) =>
+      new CheckoutService(
+        db,
+        new ShippingPriceService(db),
+        new TaxService(testEnv, stripe),
+        paymentProvider,
+        audit,
+        testEnv,
+        redisService,
+        new CouponService(db, audit),
+      );
+    checkoutService = makeService(pr);
 
     const sellerAccount = await prisma.account.create({
       data: { email: s('seller@test.local'), plane: 'marketplace' },
@@ -259,6 +262,21 @@ describe.skipIf(!hasDb)('Checkout with Stripe Tax (plan/33 TX2, integration)', (
   afterAll(async () => {
     await redisService.onModuleDestroy();
   });
+
+  it('a rush on few connections: every checkout opens (RV-14)', async () => {
+    const buyers: string[] = [];
+    for (let i = 0; i < 16; i += 1) buyers.push((await buyerWithCart(`rush${i}`)).buyerId);
+    const url = new URL(testEnv.DATABASE_URL);
+    url.searchParams.set('connection_limit', '3');
+    const small = new PrismaClient({ datasourceUrl: url.toString() });
+    try {
+      const service = makeService(small as PrismaService);
+      const opened = await Promise.allSettled(buyers.map((id) => service.createSession(id)));
+      expect(opened.filter((o) => o.status === 'rejected')).toEqual([]);
+    } finally {
+      await small.$disconnect();
+    }
+  }, 30_000);
 
   it('quotes with the address, tax code and ship-from, then reuses the calculation', async () => {
     const { buyerId, addressId, sessionId } = await buyerWithCart('quote');

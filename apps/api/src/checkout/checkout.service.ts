@@ -1655,8 +1655,10 @@ export class CheckoutService {
     opts: { accountId: string; excludeSessionId: string | null; now: Date },
   ): Promise<Map<string, PricedLine>> {
     const { now } = opts;
+    // `db`, never `this.prisma`: inside a transaction that takes a second connection, and in a rush
+    // every checkout then waits for one that never comes (RV-14).
     const withVolume = await priceWithVolume(
-      this.prisma,
+      db,
       lines.map((l) => {
         const offer = offerMap.get(l.offerId);
         return {

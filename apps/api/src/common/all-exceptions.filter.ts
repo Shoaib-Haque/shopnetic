@@ -11,6 +11,7 @@ import type { Request, Response } from 'express';
 import type { ApiError, ErrorCode } from '@shopnetic/contracts';
 import { AppError } from './app-error.js';
 import { AuthorizationError } from '@shopnetic/auth';
+import { Prisma } from '@shopnetic/db';
 
 export const ERROR_BASE = 'https://errors.shopnetic.com/';
 
@@ -111,8 +112,26 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return { status, code: codeForStatus(status), title: titleFor(status) };
     }
 
+    if (isDatabaseBusy(exception)) {
+      return {
+        status: 503,
+        code: 'INTERNAL',
+        title: titleFor(503),
+        detail: 'busy, try again',
+        headers: { 'Retry-After': '2' },
+      };
+    }
+
     return { status: 500, code: 'INTERNAL', title: 'Internal Server Error' };
   }
+}
+
+/** No free connection (P2024, P2037) or a transaction that waited or ran too long (P2028). */
+function isDatabaseBusy(err: unknown): boolean {
+  return (
+    err instanceof Prisma.PrismaClientKnownRequestError &&
+    ['P2024', 'P2028', 'P2037'].includes(err.code)
+  );
 }
 
 export function codeForStatus(status: number): ErrorCode {

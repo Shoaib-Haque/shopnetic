@@ -10,7 +10,12 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   private readonly logger = new Logger(PrismaService.name);
 
   constructor() {
-    super({ log: ['warn', 'error'] });
+    super({
+      log: ['warn', 'error'],
+      // Prisma waits 2 s for a free connection and gives a transaction 5 s. In a rush a short queue
+      // is better than failed orders (RV-14).
+      transactionOptions: { maxWait: 10_000, timeout: 15_000 },
+    });
   }
 
   async onModuleInit(): Promise<void> {
