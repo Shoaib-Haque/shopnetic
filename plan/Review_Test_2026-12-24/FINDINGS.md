@@ -121,6 +121,7 @@ Fixes started 2026-12-29. "Tests" = proven by automated tests; "review" = also c
 | RV-133 | 2026-12-29 | No stray error in the messaging test (ee7c8b3d) | test run |
 | RV-134 | 2026-12-29 | A bad row is skipped with a warning (5ed014ac) | unit test |
 | RV-154 | 2026-12-29 | More refunds is no longer shown green (18894e17) | unit test |
+| new    | 2026-12-29 | Seller Account health scrolled sideways on phone and tablet: the hidden chart table kept its width (ed821771) | component test; seen on review before the fix |
 
 Partly fixed: **RV-53**. The API no longer hangs when search is down (see RV-147). Category pages from the database when
 search is down are not built.
