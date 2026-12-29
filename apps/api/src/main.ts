@@ -14,6 +14,7 @@ import {
   responseDelayActive,
 } from './config/env.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
+import { serveDevStaticFiles } from './common/dev-static-files.js';
 import { devResponseDelay } from './common/dev-response-delay.middleware.js';
 import { devFaultInject } from './common/dev-fault-inject.middleware.js';
 
@@ -60,18 +61,9 @@ async function bootstrap(): Promise<void> {
   if (env.NODE_ENV === 'development') {
     app.use(devResponseDelay(env));
     app.use(devFaultInject(env));
-    // Dev/CI seed media only (`fixtures/seed-media.ts`) — there's no S3/MinIO
-    // upload pipeline yet, so seeded MediaAsset rows point here as a single
-    // origin every app (admin/storefront/seller) can render an <img> from
-    // without a BFF hop. Never wired outside development; the real pipeline
-    // replaces this file-for-file (`26-catalog-options-variants-brands.md`
-    // section 5). `setHeaders` overrides helmet's default
-    // `Cross-Origin-Resource-Policy: same-origin` for just these files —
-    // otherwise every app's <img> load of it is cross-origin (different
-    // port) and the browser blocks it despite the 200 response.
-    app.useStaticAssets(join(process.cwd(), 'public'), {
-      setHeaders: (res) => res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'),
-    });
+    // Production has no file server here: public files come from the bucket, private ones from
+    // signed links.
+    serveDevStaticFiles(app, join(process.cwd(), 'public'));
   }
   app.useGlobalFilters(new AllExceptionsFilter());
   app.enableShutdownHooks();

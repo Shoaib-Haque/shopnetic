@@ -41,6 +41,7 @@ import {
   isAllowedMessageExtensionForMime,
   validateAndProcessMessageAttachment,
 } from './message-attachment.js';
+import { isPublicUploadPrefix } from './upload-visibility.js';
 import { probeVideoDuration } from './video-probe.js';
 import { generatePosterCandidates } from './poster-generator.js';
 
@@ -113,7 +114,8 @@ export class StorageService {
     const fileKey = `${prefix}/${request.ownerId}/${uniqueSuffix}-${sanitizedBase}${ext}`;
 
     const baseUrl = this.env.STORAGE_PUBLIC_BASE_URL.replace(/\/$/, '');
-    const publicUrl = request.isPrivate ? '' : `${baseUrl}/${fileKey}`;
+    const isPublic = !request.isPrivate && isPublicUploadPrefix(prefix);
+    const publicUrl = isPublic ? `${baseUrl}/${fileKey}` : '';
 
     if (this.env.STORAGE_PROVIDER === 's3' && this.s3Client) {
       const command = new PutObjectCommand({
