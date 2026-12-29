@@ -1,0 +1,25 @@
+{
+  "name": "@shopnetic/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Playwright end-to-end journeys for Shopnetic (storefront, seller, admin). Uses installed Chrome with no browser download.",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "e2e": "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 playwright test",
+    "e2e:desktop": "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 playwright test --project=desktop",
+    "e2e:mobile": "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 playwright test --project=mobile",
+    "e2e:lockout": "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 playwright test --project=lockout",
+    "e2e:ui": "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 playwright test --ui",
+    "e2e:report": "playwright show-report ../../tmp/e2e/report",
+    "clean": "rm -rf ../../tmp/e2e .turbo *.tsbuildinfo"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@shopnetic/config": "workspace:*",
+    "@types/node": "22.10.5",
+    "eslint": "9.18.0",
+    "typescript": "5.7.3"
+  }
+}
