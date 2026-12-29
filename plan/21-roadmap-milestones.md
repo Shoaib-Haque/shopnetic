@@ -201,6 +201,10 @@ RV-19, 41, 136, 137 and 155 are notes about how we test, not faults of the shop.
 - **Q36, incomplete products.** A product goes live only with at least one photo and at least one seller offer with a
   price. Stock may be 0 (shown as out of stock). The seller sees what is missing. Built in step 3, admin and seller
   pages. **Not decided:** products that are already live without these. Proposal: they stay live and staff get a list.
+  **For proposals:** approving a seller's proposal creates the seller's offer from the proposed price with stock 0, so the
+  product is live and out of stock until the seller enters stock. The price is a required field of a proposal. **Digital
+  products** go live with a cover picture and a priced offer, and can be bought once staff approve the file. Undoing an
+  archive brings a product back as it was.
 - **Personal details in the audit log (RV-31).** They stay for 12 months after a buyer's account is erased, as proof, and
   are then erased; who did what and when stays. The same goes for the email in failed sign-ins and the device address (IP). The privacy text must say so (owner's list).
 - **Shop logo and banner (RV-27).** Sellers upload a picture; pasted web addresses are no longer accepted. Shops that have
