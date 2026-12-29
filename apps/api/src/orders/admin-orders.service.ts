@@ -116,11 +116,11 @@ export class AdminOrdersService {
     const q = query.q?.trim();
     if (q) {
       const pattern = escapeLike(q);
-      const buyers = await this.prisma.account.findMany({
-        where: { plane: 'marketplace', email: { contains: pattern, mode: 'insensitive' } },
-        select: { id: true },
-        take: EMAIL_MATCHES_MAX,
-      });
+      // Raw for `email::text`: on the citext column itself Postgres cannot use the search index.
+      const buyers = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+        SELECT "id" FROM "identity"."account"
+         WHERE "plane" = 'marketplace' AND "email"::text ILIKE ${`%${pattern}%`}
+         ORDER BY "id" LIMIT ${EMAIL_MATCHES_MAX}`);
       and.push({
         OR: [
           { orderNumber: { contains: pattern, mode: 'insensitive' } },
