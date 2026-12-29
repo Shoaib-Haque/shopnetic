@@ -361,23 +361,61 @@ export class SessionService {
     });
   }
 
-  /** A single named session, by id — the "log out this one device" action.
-   * `revokeByToken` above needs the raw refresh token; an admin (self or
-   * managing someone else) only ever has the opaque session id a list
-   * response handed back, never the token itself. `scopeAccountId` is
-   * required by every caller in this feature (never omitted) — without it, a
-   * session id that happens to belong to a *different* account than the one
-   * the caller is authorized for would still get revoked; scoping the
-   * `WHERE` to it makes a mismatched id a safe no-op instead. */
+  /**
+   * "Log out this one device", by the session id a list gave out. `scopeAccountId` is the account
+   * the caller may act on: another account's session answers 404, like an id that does not exist.
+   * Ends the whole family, because the device may have renewed its session since the list was
+   * loaded. Returns false when the device was signed out already.
+   */
   async revokeById(
     sessionId: string,
     scopeAccountId: string,
     reason: 'logout' | 'admin' = 'logout',
-  ): Promise<void> {
-    await this.prisma.session.updateMany({
-      where: { id: sessionId, accountId: scopeAccountId, revokedAt: null },
-      data: { revokedAt: new Date(), revokedReason: reason },
+  ): Promise<boolean> {
+    const session = await this.prisma.session.findFirst({
+      where: { id: sessionId, accountId: scopeAccountId },
+      select: { familyId: true },
     });
+    if (!session) throw new AppError('NOT_FOUND', 404, { detail: 'session not found' });
+    const ended = await this.endSessions(this.prisma, { familyId: session.familyId }, reason);
+    return ended > 0;
+  }
+
+  /**
+   * Is the device behind this session id still signed in? An access token names the session it was
+   * made from, which has been replaced by a newer one of the same family after a renewal.
+   */
+  async isSignedIn(sessionId: string, accountId: string): Promise<boolean> {
+    const session = await this.prisma.session.findFirst({
+      where: { id: sessionId, accountId },
+      select: { familyId: true },
+    });
+    if (!session) return false;
+    const live = await this.prisma.session.findFirst({
+      where: { familyId: session.familyId, revokedAt: null, expiresAt: { gt: new Date() } },
+      select: { id: true },
+    });
+    return live !== null;
+  }
+
+  /**
+   * Runs twice: a renewal at the same moment holds the old row, and its new row is only visible to
+   * the second statement.
+   */
+  private async endSessions(
+    db: Pick<Prisma.TransactionClient, 'session'>,
+    where: Prisma.SessionWhereInput,
+    reason: 'logout' | 'admin' | 'password_change',
+  ): Promise<number> {
+    let ended = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      const { count } = await db.session.updateMany({
+        where: { ...where, revokedAt: null },
+        data: { revokedAt: new Date(), revokedReason: reason },
+      });
+      ended += count;
+    }
+    return ended;
   }
 
   /** Every still-active session for an account — deprovisioning, a forced
@@ -407,9 +445,7 @@ export class SessionService {
 
   /**
    * After a password change: ends every sign-in of the account but `keepSessionId`'s device (the
-   * whole family, its token may have rotated meanwhile). Runs in the caller's transaction, twice: a
-   * rotation at the same moment holds the old row, and its new row is only visible to the second
-   * statement.
+   * whole family, its token may have rotated meanwhile). Runs in the caller's transaction.
    */
   async revokeForNewPassword(
     accountId: string,
@@ -422,16 +458,11 @@ export class SessionService {
           select: { familyId: true },
         })
       : null;
-    for (let pass = 0; pass < 2; pass++) {
-      await db.session.updateMany({
-        where: {
-          accountId,
-          revokedAt: null,
-          ...(kept ? { familyId: { not: kept.familyId } } : {}),
-        },
-        data: { revokedAt: new Date(), revokedReason: 'password_change' },
-      });
-    }
+    await this.endSessions(
+      db,
+      { accountId, ...(kept ? { familyId: { not: kept.familyId } } : {}) },
+      'password_change',
+    );
   }
 
   /** One account's still-valid sessions — the self-service "my devices" view,
@@ -491,7 +522,7 @@ export class SessionService {
     sessionId: string,
     meta: RequestMeta = {},
   ): Promise<void> {
-    await this.revokeById(sessionId, accountId, 'logout');
+    if (!(await this.revokeById(sessionId, accountId, 'logout'))) return;
     await this.audit.record({
       actorAccountId: accountId,
       action: 'identity.staff_session_revoked',

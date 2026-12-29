@@ -265,7 +265,7 @@ export class StaffAccountsService {
     );
     const account = await this.requireStaffAccount(accountId);
     this.assertNotAnonymized(account);
-    await this.sessions.revokeById(sessionId, accountId, 'admin');
+    if (!(await this.sessions.revokeById(sessionId, accountId, 'admin'))) return;
     await this.audit.record({
       actorAccountId,
       action: 'identity.staff_session_revoked',

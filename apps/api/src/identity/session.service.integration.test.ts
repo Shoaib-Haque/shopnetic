@@ -136,12 +136,14 @@ describe.skipIf(!hasDb)('SessionService (integration)', () => {
     expect(row?.deviceLabel).toBe('Unknown device');
   });
 
-  it('revokeById is scoped to the given account — a session id belonging to a different account is a safe no-op', async () => {
+  it('revokeById is scoped to the given account — another account answers 404 and stays signed in (RV-34)', async () => {
     const mine = await sessions.create(accountId, {});
     const theirs = await sessions.create(otherAccountId, {});
 
     // wrong scope on purpose — accountId, not otherAccountId
-    await sessions.revokeById(theirs.sessionId, accountId, 'admin');
+    await expect(sessions.revokeById(theirs.sessionId, accountId, 'admin')).rejects.toMatchObject({
+      status: 404,
+    });
     const theirsRow = await prisma.session.findUniqueOrThrow({ where: { id: theirs.sessionId } });
     expect(theirsRow.revokedAt).toBeNull();
 
@@ -179,6 +181,39 @@ describe.skipIf(!hasDb)('SessionService (integration)', () => {
       orderBy: { createdAt: 'desc' },
     });
     expect(event.after).toMatchObject({ sessionId: s.sessionId });
+  });
+
+  it('writes no audit row when nothing was signed out (RV-34)', async () => {
+    const rows = () =>
+      prisma.auditEvent.count({
+        where: { action: 'identity.staff_session_revoked', targetId: accountId },
+      });
+    const s = await sessions.create(accountId, {});
+    await sessions.revokeOwnSession(accountId, s.sessionId);
+    const before = await rows();
+
+    // The second click: signed out already.
+    await sessions.revokeOwnSession(accountId, s.sessionId);
+    await expect(sessions.revokeOwnSession(accountId, randomUUID())).rejects.toMatchObject({
+      status: 404,
+      code: 'NOT_FOUND',
+    });
+    expect(await rows()).toBe(before);
+  });
+
+  it('knows a renewed device as signed in, and signs it out by its older session id', async () => {
+    const first = await sessions.create(accountId, {});
+    const renewed = await sessions.rotate(first.refreshToken, {});
+    expect(await sessions.isSignedIn(first.sessionId, accountId)).toBe(true);
+    expect(await sessions.isSignedIn(first.sessionId, otherAccountId)).toBe(false);
+
+    await sessions.revokeOwnSession(accountId, first.sessionId);
+    const row = await prisma.session.findUniqueOrThrow({
+      where: { id: renewed.session.sessionId },
+    });
+    expect(row.revokedAt).not.toBeNull();
+    expect(await sessions.isSignedIn(first.sessionId, accountId)).toBe(false);
+    expect(await sessions.isSignedIn(renewed.session.sessionId, accountId)).toBe(false);
   });
 
   it('revokeOwnOtherSessions keeps only the current session and writes an audit event', async () => {

@@ -7,6 +7,7 @@ import { isRecord } from '../common/is-record.js';
 import { loadApiEnv } from '../config/env.js';
 import { JwksService } from '../crypto/jwks.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { SessionService } from '../identity/session.service.js';
 import { startHttpApp, type HttpApp } from '../test/http-app.js';
 import {
   AdminRealtimeTicketController,
@@ -33,6 +34,7 @@ function marketplace(role: typeof Role.BUYER | typeof Role.SELLER): Actor {
 const buyer = marketplace(Role.BUYER);
 const seller = marketplace(Role.SELLER);
 const admin = staff(Role.ADMIN);
+const signedOut = marketplace(Role.BUYER);
 const courier = staff(Role.DELIVERY_STAFF);
 
 let app: HttpApp;
@@ -47,7 +49,10 @@ beforeAll(async () => {
         where.accountId === seller.accountId ? { id: randomUUID() } : null,
     },
   } as object as PrismaService;
-  const tickets = new RealtimeTicketService(jwks, prisma);
+  const sessions = {
+    isSignedIn: async (_sessionId: string, accountId: string) => accountId !== signedOut.accountId,
+  } as object as SessionService;
+  const tickets = new RealtimeTicketService(jwks, prisma, sessions);
   app = await startHttpApp([
     {
       controller: RealtimeTicketController,
@@ -83,6 +88,15 @@ describe('realtime tickets', () => {
     });
     expect(res.status).toBe(200);
     expect(await claimsOf(res.body)).toEqual({ sub: buyer.accountId, ns: 'buyer', queues: [] });
+  });
+
+  it('gives no ticket once the device was signed out, though its access token still works (RV-25)', async () => {
+    const res = await app.request('POST', '/realtime/v1/ticket', {
+      actor: signedOut,
+      audience: 'storefront',
+      body: { namespace: 'buyer' },
+    });
+    expect(res.status).toBe(401);
   });
 
   it('gives a /seller ticket only to a seller account', async () => {

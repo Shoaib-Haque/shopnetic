@@ -10,6 +10,7 @@ import {
 } from '@shopnetic/contracts';
 import { AppError } from '../common/app-error.js';
 import { JwksService } from '../crypto/jwks.service.js';
+import { SessionService } from '../identity/session.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ownSellerWhere } from '../seller/acting-seller.js';
 
@@ -33,6 +34,7 @@ export class RealtimeTicketService {
   constructor(
     private readonly jwks: JwksService,
     private readonly prisma: PrismaService,
+    private readonly sessions: SessionService,
   ) {}
 
   async issue(actor: Actor, sessionId: string, ns: RealtimeNamespace): Promise<RealtimeTicket> {
@@ -41,6 +43,11 @@ export class RealtimeTicketService {
     }
     if (ns !== 'admin' && actor.plane !== 'marketplace') {
       throw AppError.forbidden('FORBIDDEN', 'marketplace accounts only');
+    }
+    // The access token lives on for some minutes after the device was signed out; without this a
+    // socket would stay open that long on top of its own 5 minutes (RV-25).
+    if (!(await this.sessions.isSignedIn(sessionId, actor.accountId))) {
+      throw AppError.unauthenticated('UNAUTHENTICATED', 'signed out');
     }
     if (ns === 'seller') {
       const seller = await this.prisma.seller.findUnique({

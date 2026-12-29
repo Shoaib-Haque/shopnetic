@@ -398,7 +398,8 @@ describe.skipIf(!scratch)('Shop team (integration, plan/53 SD5)', () => {
     expect(after.grants).toEqual([]);
     expect(await code(orders.sellerIdOf(after))).toBe('SELLER_NOT_FOUND');
     expect(await sellers.getForActor(after)).toBeNull();
-    const ticket = new RealtimeTicketService(vi.fn() as never, db);
+    const signedIn = { isSignedIn: async () => true } as never;
+    const ticket = new RealtimeTicketService(vi.fn() as never, db, signedIn);
     expect(await code(ticket.issue(after, randomUUID(), 'seller'))).toBe('FORBIDDEN');
     expect(await code(team.removeMember(shop.ownerActor, m.memberId, meta))).toBe(
       'TEAM_MEMBER_NOT_FOUND',
