@@ -57,7 +57,7 @@ describe.skipIf(!hasDb)(
             },
           ],
         }),
-      ).rejects.toMatchObject({ status: 400 });
+      ).rejects.toMatchObject({ status: 422 });
 
       const updated = await service.updatePreferences(
         buyerId,
