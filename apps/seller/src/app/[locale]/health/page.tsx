@@ -36,16 +36,24 @@ export default async function SellerHealthPage({
   let initial: SellerHealth | null = null;
   let standing: SellerHealthStanding | null = null;
   const token = (await cookies()).get(ACCESS_COOKIE)?.value ?? '';
+  // When the short-lived access cookie is missing or expired after an idle period (RV-130),
+  // let the client load through the BFF so it refreshes the token and updates cookies.
+  let needsHealthReload = !token;
+  let needsStandingReload = !token;
   if (token) {
     const [res, st] = await Promise.all([
       callSellerApi('/health', { method: 'GET', accessToken: token }),
       callSellerApi('/health/standing', { method: 'GET', accessToken: token }),
     ]);
-    if (res.status === 200) {
+    if (res.status === 401) {
+      needsHealthReload = true;
+    } else if (res.status === 200) {
       const env = sellerHealthEnvelopeSchema.safeParse(res.body);
       if (env.success) initial = env.data.data;
     }
-    if (st.status === 200) {
+    if (st.status === 401) {
+      needsStandingReload = true;
+    } else if (st.status === 200) {
       const env = sellerHealthStandingEnvelopeSchema.safeParse(st.body);
       if (env.success) standing = env.data.data;
     }
@@ -56,7 +64,8 @@ export default async function SellerHealthPage({
       <HealthView
         locale={locale}
         initial={initial}
-        standing={<StandingPanel initial={standing} />}
+        autoLoad={needsHealthReload}
+        standing={<StandingPanel initial={standing} autoLoad={needsStandingReload} />}
       />
     </div>
   );

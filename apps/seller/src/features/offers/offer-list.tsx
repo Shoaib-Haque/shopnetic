@@ -376,19 +376,19 @@ export function OfferList({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b pb-5">
-        <div>
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b pb-5">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <Tag className="h-6 w-6 text-primary" />
+            <Tag className="h-6 w-6 shrink-0 text-primary" />
             <span>{t('title')}</span>
           </h1>
           <p className="text-sm text-muted-foreground mt-1">{t('subtitle')}</p>
         </div>
 
         {canEdit ? (
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             {(['csv', 'xlsx'] as const).map((format) => (
               <Button
                 key={format}
@@ -446,8 +446,8 @@ export function OfferList({
       </div>
 
       {/* Controls: Tabs & Search */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto pb-1">
           {(['all', 'active', 'paused', 'out_of_stock'] as const).map((tab) => {
             const isSelected = statusFilter === tab;
             const label =
@@ -475,7 +475,7 @@ export function OfferList({
           })}
         </div>
 
-        <div className="w-full md:w-72">
+        <div className="w-full lg:w-72 lg:shrink-0">
           <SearchInput
             value={searchQuery}
             onValueChange={setSearchQuery}
@@ -528,7 +528,7 @@ export function OfferList({
           ) : null}
         </div>
       ) : (
-        <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+        <div className="min-w-0 rounded-xl border bg-card shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b bg-muted/40 text-muted-foreground uppercase tracking-wider text-[11px] font-semibold">

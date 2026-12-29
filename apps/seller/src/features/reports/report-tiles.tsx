@@ -7,12 +7,26 @@ import type { ReportTile } from '@shopnetic/contracts';
 import { cn } from '@shopnetic/ui';
 import { formatBps, formatCount, formatDeltaBps, formatMinorUsd } from './format';
 
-function DeltaBadge({ bps, label, locale }: { bps: number | null; label: string; locale: string }) {
+/** Tiles where a lower number is better, so a rise is bad (red) and a drop is good (green) (RV-154). */
+const LOWER_IS_BETTER_TILES = new Set(['refunds']);
+
+function DeltaBadge({
+  bps,
+  label,
+  locale,
+  upIsGood = true,
+}: {
+  bps: number | null;
+  label: string;
+  locale: string;
+  upIsGood?: boolean;
+}) {
   const text = formatDeltaBps(bps, locale);
+  const isGood = bps !== null && bps !== 0 ? (upIsGood ? bps > 0 : bps < 0) : null;
   const tone =
-    bps === null || bps === 0
+    isGood === null
       ? 'text-muted-foreground'
-      : bps > 0
+      : isGood
         ? 'text-emerald-700 dark:text-emerald-400'
         : 'text-destructive';
 
@@ -84,11 +98,13 @@ export function ReportTiles({
                 bps={tile.deltaPreviousBps}
                 label={t('deltas.vsPrevious')}
                 locale={locale}
+                upIsGood={!LOWER_IS_BETTER_TILES.has(tile.key)}
               />
               <DeltaBadge
                 bps={tile.deltaLastYearBps}
                 label={t('deltas.vsLastYear')}
                 locale={locale}
+                upIsGood={!LOWER_IS_BETTER_TILES.has(tile.key)}
               />
             </div>
           </div>

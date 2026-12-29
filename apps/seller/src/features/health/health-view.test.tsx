@@ -92,4 +92,25 @@ describe('HealthView (plan/53 SD0)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("You're offline");
     expect(screen.getByTestId('metric-odr')).toBeInTheDocument();
   });
+
+  it('autoLoad fetches via BFF on mount without flashing an error alert (RV-130)', async () => {
+    let release!: () => void;
+    fetchMock.mockImplementation(async () => {
+      await new Promise<void>((r) => (release = r));
+      return json({ data: HEALTH });
+    });
+    renderSeller(<HealthView locale="en" initial={null} autoLoad />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith('/api/seller/health', { cache: 'no-store' }),
+    );
+    release();
+    expect(await screen.findByTestId('metric-odr')).toBeInTheDocument();
+  });
+
+  it('autoLoad shows offline guidance if the BFF refresh fails offline (RV-130)', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    renderSeller(<HealthView locale="en" initial={null} autoLoad />);
+    expect(await screen.findByRole('alert')).toHaveTextContent("You're offline");
+  });
 });

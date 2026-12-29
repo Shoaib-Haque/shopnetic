@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 import {
   SELLER_APPEAL_CONTENT_TYPES,
@@ -12,7 +12,13 @@ import {
 } from '@shopnetic/contracts';
 import { Button, Field, Spinner, StatusBadge, type StatusTone } from '@shopnetic/ui';
 import { useSellerCan } from '@/features/common/access/seller-access-provider';
-import { HealthApiError, healthErrorOf, sendSellerAppeal, uploadAppealFile } from './health-api';
+import {
+  fetchSellerStanding,
+  HealthApiError,
+  healthErrorOf,
+  sendSellerAppeal,
+  uploadAppealFile,
+} from './health-api';
 
 const ACCEPT = SELLER_APPEAL_CONTENT_TYPES.join(',');
 const isAllowedType = (t: string): boolean =>
@@ -172,11 +178,34 @@ function AppealForm({
  * plan/53 SD1: where the seller stands on the ladder (SD-D2) and the one appeal per action
  * (SD-D9). Hidden when there is no case and no recent appeal.
  */
-export function StandingPanel({ initial }: { initial: SellerHealthStanding | null }) {
+export function StandingPanel({
+  initial,
+  autoLoad = false,
+}: {
+  initial: SellerHealthStanding | null;
+  /** True when the server render had a missing/expired access cookie; fetches via the BFF so it refreshes. */
+  autoLoad?: boolean;
+}) {
   const t = useTranslations('health');
   const canAppeal = useSellerCan()('shop:manage');
   const format = useFormatter();
   const [standing, setStanding] = useState<SellerHealthStanding | null>(initial);
+
+  useEffect(() => {
+    if (!autoLoad || initial) return;
+    let active = true;
+    fetchSellerStanding()
+      .then((next) => {
+        if (active) setStanding(next);
+      })
+      .catch(() => {
+        // Optional banner: HealthView already shows load/offline errors.
+      });
+    return () => {
+      active = false;
+    };
+  }, [autoLoad, initial]);
+
   if (!standing || (!standing.case && !standing.appeal)) return null;
   const { case: c, appeal, appealable } = standing;
   const metricNames = c

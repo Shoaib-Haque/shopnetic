@@ -536,4 +536,17 @@ describe('OfferList', () => {
       );
     });
   });
+
+  it('wraps header actions and keeps the filter row scrollable inside 768px (RV-116)', () => {
+    renderSeller(<OfferList initialOffers={baseOffers} warehouses={baseWarehouses} locale="en" />);
+    const addButton = screen.getByRole('button', { name: /add offer/i });
+    const actionsRow = addButton.parentElement;
+    expect(actionsRow).toHaveClass('flex-wrap');
+    expect(actionsRow).not.toHaveClass('shrink-0');
+
+    const allTab = screen.getByRole('button', { name: /all/i });
+    const tabsRow = allTab.parentElement;
+    expect(tabsRow).toHaveClass('min-w-0', 'overflow-x-auto');
+    expect(tabsRow?.parentElement).toHaveClass('lg:flex-row');
+  });
 });

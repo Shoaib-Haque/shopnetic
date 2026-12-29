@@ -11,8 +11,11 @@ import { SellerShell } from '@/features/common/shell/seller-shell';
 import { PublicHeader } from '@/features/common/shell/public-header';
 import { OfflineIndicator } from '@/features/common/offline-indicator';
 
-/** For a page without its own title, such as "not found". */
-export const metadata: Metadata = { title: 'Shopnetic Seller' };
+/** For a page without its own title, such as "not found". The seller portal is never indexed. */
+export const metadata: Metadata = {
+  title: 'Shopnetic Seller',
+  robots: { index: false, follow: false },
+};
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));

@@ -1,9 +1,9 @@
 'use client';
 
-import { useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import type { SellerHealth, SellerHealthLevel, SellerHealthMetric } from '@shopnetic/contracts';
-import { AreaChart, Button, Spinner, StatusBadge, type StatusTone } from '@shopnetic/ui';
+import { AreaChart, Button, Skeleton, Spinner, StatusBadge, type StatusTone } from '@shopnetic/ui';
 import { fetchSellerHealth, healthErrorOf, type HealthLoadError } from './health-api';
 
 export const HEALTH_LEVEL_TONE: Record<SellerHealthLevel, StatusTone> = {
@@ -49,19 +49,25 @@ export function HealthView({
   locale,
   initial,
   standing,
+  autoLoad = false,
 }: {
   locale: string;
   initial: SellerHealth | null;
   /** plan/53 SD1: the ladder banner and appeal, shown under the title. */
   standing?: ReactNode;
+  /** True when the server render had a missing/expired access cookie; fetches via the BFF so it refreshes. */
+  autoLoad?: boolean;
 }) {
   const t = useTranslations('health');
+  const shouldAutoLoad = autoLoad && !initial;
   const [data, setData] = useState<SellerHealth | null>(initial);
-  const [error, setError] = useState<HealthLoadError | null>(initial ? null : 'server');
-  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<HealthLoadError | null>(
+    initial || shouldAutoLoad ? null : 'server',
+  );
+  const [loading, setLoading] = useState(shouldAutoLoad);
   const busy = useRef(false);
 
-  const reload = async () => {
+  const reload = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
     setLoading(true);
@@ -74,7 +80,11 @@ export function HealthView({
       busy.current = false;
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (shouldAutoLoad) void reload();
+  }, [shouldAutoLoad, reload]);
 
   const header = (
     <div className="flex flex-col gap-1">
@@ -82,6 +92,22 @@ export function HealthView({
       <p className="text-sm text-muted-foreground">{t('subtitle')}</p>
     </div>
   );
+
+  if (!data && loading && !error) {
+    return (
+      <div className="flex flex-col gap-6">
+        {header}
+        {standing}
+        <Skeleton className="h-24 w-full" />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Skeleton className="h-32 w-full" />
+          <Skeleton className="h-32 w-full" />
+          <Skeleton className="h-32 w-full" />
+          <Skeleton className="h-32 w-full" />
+        </div>
+      </div>
+    );
+  }
 
   if (!data) {
     return (
