@@ -186,6 +186,7 @@ bounce rate, complaint rate, time-to-deliver.
 | `payout.sent` / `payout.failed` | seller | in-app, email |
 | `inventory.low_stock` | seller | in-app (digest), email (digest) |
 | `listing.moderation_result` | seller | in-app, email |
+| `seller.proposal_approved`, `seller.proposal_refused` (staff decided on a proposed product) | the shop that proposed it, and members with the catalog area | in-app |
 | `seller.question_new` (see `35`) | every approved shop with an offer on the product, and members with the messages area | in-app |
 | `buyer.question_answered` (see `35`) | the buyer who asked | in-app |
 | `seller.health_threshold` / `seller.suspended` | seller | in-app, email |

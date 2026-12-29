@@ -36,6 +36,8 @@ describe('noticeTarget', () => {
     expect(open('seller.health_warning')).toBe('/health');
     expect(open('seller.appeal_decided')).toBe('/health');
     expect(open('seller.message_new')).toBe('/messages');
+    expect(open('seller.proposal_approved', {})).toBe('/offers');
+    expect(open('seller.proposal_refused', {})).toBe('/proposals');
     expect(open('seller.question_new', { questionId: SUB })).toBe(
       `/reviews?tab=questions&question=${SUB}`,
     );

@@ -66,6 +66,9 @@ export const NOTIFICATION_TYPES = [
   // Product questions and answers (in-app only).
   'seller.question_new',
   'buyer.question_answered',
+  // Staff decided on a proposed product (in-app only).
+  'seller.proposal_approved',
+  'seller.proposal_refused',
   // Platform campaigns (plan/49 CM-T12; in-app only).
   'seller.campaign_update',
   // Digital goods (plan/51 DG-T21).
@@ -911,6 +914,26 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     lockedChannels: [],
     digestEligible: false,
     labelKey: 'events.sellerQuestionNew',
+  },
+  {
+    eventKey: 'seller.proposal_approved',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app'],
+    defaultChannels: ['in_app'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.sellerProposalApproved',
+  },
+  {
+    eventKey: 'seller.proposal_refused',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app'],
+    defaultChannels: ['in_app'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.sellerProposalRefused',
   },
   {
     eventKey: 'buyer.question_answered',
@@ -2832,6 +2855,20 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: null,
     bodyTemplate: 'New question about {{productTitle}}.',
+  },
+  {
+    eventKey: 'seller.proposal_approved',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Your product {{productTitle}} is approved. Add stock to start selling.',
+  },
+  {
+    eventKey: 'seller.proposal_refused',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Your product {{productTitle}} needs changes. See the note from our staff.',
   },
   {
     eventKey: 'buyer.question_answered',

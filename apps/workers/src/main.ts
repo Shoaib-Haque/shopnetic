@@ -233,6 +233,7 @@ import {
   buildCampaignDispatchJobs,
   isCampaignDispatchEvent,
 } from './promotions/campaign-dispatch.js';
+import { buildProposalDispatchJobs, isProposalDispatchEvent } from './catalog/proposal-dispatch.js';
 import { buildQuestionDispatchJobs, isQuestionDispatchEvent } from './reviews/question-dispatch.js';
 import { buildDigitalDispatchJobs, isDigitalDispatchEvent } from './digital/digital-dispatch.js';
 import { createClamdScanner } from './digital/clamd.js';
@@ -504,30 +505,33 @@ function main(): void {
           isMessagingDispatchEvent(eventType) ||
           isCampaignDispatchEvent(eventType) ||
           isDigitalDispatchEvent(eventType) ||
-          isQuestionDispatchEvent(eventType),
+          isQuestionDispatchEvent(eventType) ||
+          isProposalDispatchEvent(eventType),
         build: async (job) =>
           isDigitalDispatchEvent(job.eventType)
             ? buildDigitalDispatchJobs(job, {
                 sellerWebUrl: env.SELLER_WEB_URL,
                 appWebUrl: env.APP_WEB_URL,
               })
-            : isQuestionDispatchEvent(job.eventType)
-              ? buildQuestionDispatchJobs(job, prisma)
-              : isMessagingDispatchEvent(job.eventType)
-                ? buildMessagingDispatchJobs(job, prisma)
-                : isCampaignDispatchEvent(job.eventType)
-                  ? buildCampaignDispatchJobs(job)
-                  : isWalletDispatchEvent(job.eventType)
-                    ? buildWalletDispatchJobs(job, {
-                        wallet: `${env.APP_WEB_URL}/en/account/wallet`,
-                      })
-                    : isSellerPayoutDispatchEvent(job.eventType)
-                      ? buildSellerPayoutDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
-                      : isSellerHealthDispatchEvent(job.eventType)
-                        ? buildSellerHealthDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
-                        : isBuyerDispatchEvent(job.eventType)
-                          ? buildBuyerDispatchJobs(job, { signIn: `${env.APP_WEB_URL}/en/login` })
-                          : buildOrderDispatchJobs(job, noticeReader, links),
+            : isProposalDispatchEvent(job.eventType)
+              ? buildProposalDispatchJobs(job, prisma)
+              : isQuestionDispatchEvent(job.eventType)
+                ? buildQuestionDispatchJobs(job, prisma)
+                : isMessagingDispatchEvent(job.eventType)
+                  ? buildMessagingDispatchJobs(job, prisma)
+                  : isCampaignDispatchEvent(job.eventType)
+                    ? buildCampaignDispatchJobs(job)
+                    : isWalletDispatchEvent(job.eventType)
+                      ? buildWalletDispatchJobs(job, {
+                          wallet: `${env.APP_WEB_URL}/en/account/wallet`,
+                        })
+                      : isSellerPayoutDispatchEvent(job.eventType)
+                        ? buildSellerPayoutDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
+                        : isSellerHealthDispatchEvent(job.eventType)
+                          ? buildSellerHealthDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
+                          : isBuyerDispatchEvent(job.eventType)
+                            ? buildBuyerDispatchJobs(job, { signIn: `${env.APP_WEB_URL}/en/login` })
+                            : buildOrderDispatchJobs(job, noticeReader, links),
       },
       liveEventPublisher,
       notificationDispatchQueue,

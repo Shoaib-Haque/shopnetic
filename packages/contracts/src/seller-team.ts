@@ -98,6 +98,8 @@ export const SELLER_NOTICE_PERMISSION: Record<SellerNoticeType, SellerMemberPerm
   'seller.message_new': 'seller:messages:reply',
   'seller.message_unanswered': 'seller:messages:reply',
   'seller.question_new': 'seller:messages:reply',
+  'seller.proposal_approved': 'seller:catalog:manage',
+  'seller.proposal_refused': 'seller:catalog:manage',
   'seller.campaign_update': 'seller:campaigns:join',
   'seller.digital_file_refused': 'seller:digital:manage',
   'seller.digital_sold': 'seller:digital:manage',

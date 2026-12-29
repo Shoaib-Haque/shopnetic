@@ -11,6 +11,7 @@ const AREA_OF_PERMISSION: Partial<Record<string, SellerArea>> = {
   'shop:manage': 'health',
   'seller:campaigns:join': 'campaigns',
   'seller:digital:manage': 'offers',
+  'seller:catalog:manage': 'offers',
 };
 
 const AREA_PATH: Partial<Record<SellerArea, string>> = {
@@ -46,6 +47,9 @@ function exactTarget({ type, payload }: NotificationItem): [SellerArea, string] 
         ? ['orders', `/orders/${payload.subOrderId}`]
         : null;
     case 'offers':
+      // Approved: the new offer waits for stock. Refused: the note is on the proposals page.
+      if (type === 'seller.proposal_approved') return ['offers', '/offers'];
+      if (type === 'seller.proposal_refused') return ['offers', '/proposals'];
       if (type === 'seller.digital_sold') {
         return ['orders', payload.subOrderId ? `/orders/${payload.subOrderId}` : '/orders'];
       }

@@ -81,6 +81,10 @@ function messageFor(
       return t('items.seller_message_new');
     case 'seller.question_new':
       return t('items.seller_question_new', { product: item.payload.productTitle ?? '' });
+    case 'seller.proposal_approved':
+      return t('items.seller_proposal_approved', { product: item.payload.productTitle ?? '' });
+    case 'seller.proposal_refused':
+      return t('items.seller_proposal_refused', { product: item.payload.productTitle ?? '' });
     case 'seller.message_unanswered':
       return t('items.seller_message_unanswered');
     case 'seller.campaign_update':
