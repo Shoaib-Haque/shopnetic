@@ -14,6 +14,7 @@
 import type { PrismaClient } from '../../../src/index.js';
 import type { SeedCtx, SeedLog } from '../ctx.js';
 import { recomputeBuyboxes, upsertMediaAsset, upsertOffer } from '../factories.js';
+import { completeLiveProducts } from './go-live.js';
 import { SEED_PHOTO, type SeedPhotoKey } from './seed-media.js';
 import { DEFAULT_WAREHOUSE_NAME, MANY_WAREHOUSE_NAMES, VOLUME_SELLER_SLUGS } from './sellers.js';
 
@@ -298,5 +299,9 @@ export async function seedFixtureInventory(
     position: 10,
   });
 
-  log.info({ offers: offerCount }, 'inventory fixtures seeded');
+  const completed = await completeLiveProducts(prisma, ctx, 'apex-sellers', {
+    slug: { startsWith: 'fx-' },
+  });
+
+  log.info({ offers: offerCount, completed }, 'inventory fixtures seeded');
 }
