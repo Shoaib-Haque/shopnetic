@@ -325,6 +325,11 @@ describe('Checkout Stripe Payment Element & 3DS loop', () => {
     expect(capturedPaymentElementOptions[0]).toEqual(
       expect.objectContaining({
         wallets: { applePay: 'never', googlePay: 'never', link: 'never' },
+        defaultValues: {
+          billingDetails: {
+            address: { country: 'US' },
+          },
+        },
       }),
     );
     expect(

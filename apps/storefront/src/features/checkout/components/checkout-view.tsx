@@ -1357,6 +1357,7 @@ export function CheckoutView({ locale }: { locale: string }) {
             selectedMethod={paymentMethod}
             paymentProvider={session.paymentProvider}
             amountMinor={Math.max(0, session.grandTotalMinor - (session.wallet?.appliedMinor ?? 0))}
+            billingCountry={addresses.find((a) => a.id === selectedAddressId)?.country ?? null}
             stripeCardRef={stripeCardRef}
             stripeReady={stripeReady}
             onStripeReadyChange={setStripeReady}

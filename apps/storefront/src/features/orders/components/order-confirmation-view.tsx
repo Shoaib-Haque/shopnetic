@@ -15,6 +15,7 @@ import { DeliverBy } from './deliver-by';
 import { OrderCheckNotice } from './order-check-notice';
 import { linePictureClass } from '@/features/redesign/aisle-palette';
 import { LineDepartment } from '@/features/redesign/components/line-department';
+import { AisleOrderTick } from '@/features/redesign/components/aisle-order-tick';
 
 export function OrderConfirmationView({
   locale,
@@ -169,7 +170,7 @@ export function OrderConfirmationView({
       {/* Only once the order is found: never "thank you" above an error (plan/54 L20). */}
       {aisles ? (
         <section className="a-home mb-10 flex flex-wrap items-center gap-x-10 gap-y-6 bg-[var(--a)] px-[var(--gut)] py-14 text-[var(--on)]">
-          <SuccessCheckBurst size={88} />
+          <AisleOrderTick size={88} />
           <div className="min-w-0">
             <h1 className="aisle-heading max-w-[16ch] text-[clamp(2.4rem,6vw,5rem)]">
               {t('heading')}

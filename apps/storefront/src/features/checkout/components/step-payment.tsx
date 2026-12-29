@@ -27,6 +27,7 @@ export interface StepPaymentProps {
   selectedMethod: PaymentMethodRef;
   paymentProvider?: 'fake' | 'stripe';
   amountMinor?: number;
+  billingCountry?: string | null;
   stripeCardRef?: RefObject<StripeCardHandle | null>;
   stripeReady?: boolean;
   onStripeReadyChange?: (ready: boolean) => void;
@@ -56,6 +57,7 @@ export function StepPayment({
   selectedMethod,
   paymentProvider = 'fake',
   amountMinor = 0,
+  billingCountry = null,
   stripeCardRef,
   stripeReady = false,
   onStripeReadyChange,
@@ -272,6 +274,7 @@ export function StepPayment({
                       <StripeCardForm
                         ref={stripeCardRef}
                         amountMinor={amountMinor}
+                        billingCountry={billingCountry}
                         onReadyChange={onStripeReadyChange ?? noopReady}
                       />
                     )}

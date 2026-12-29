@@ -53,9 +53,11 @@ describe('AisleFreeShippingBar (plan/54 A74)', () => {
 
   it('uses the zone of the ZIP code without an address; the address wins', () => {
     zip.estimate = byZip(5000);
-    expect(show(null, 4000).textContent).toContain('$10.00 more');
+    expect(show(null, 4000).textContent).toBe('$10.00 more from Apex for estimated free shipping');
     cleanup();
-    expect(show(shipping(), 4000).textContent).toContain('$35.00 more');
+    expect(show(null, 5000).textContent).toBe('Estimated free shipping from Apex to ZIP 10001');
+    cleanup();
+    expect(show(shipping(), 4000).textContent).toBe('$35.00 more from Apex for free shipping');
   });
 
   it('shows nothing without a place, a limit, delivery, a fee or physical items', () => {

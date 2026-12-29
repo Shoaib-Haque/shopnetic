@@ -14,6 +14,7 @@ import {
   publicCampaignProductsResponseSchema,
   publicCampaignSummarySchema,
   publicCategoryBannerSchema,
+  publicFeaturedShopSchema,
   publicFeaturedSlotResponseSchema,
   publicHomeSlotsResponseSchema,
   type DepartmentTile,
@@ -23,6 +24,7 @@ import {
   type PublicCampaignSummary,
   type PublicCategoryBanner,
   type PublicCouponView,
+  type PublicFeaturedShop,
   type PublicFeaturedSlotResponse,
   type PublicHomeSlotsResponse,
   type StorefrontShopQuery,
@@ -208,6 +210,28 @@ export async function fetchSellerBySlug(
     { revalidate: 60, tags: [`seller:${slug}`] },
     { neverOlder: true },
   );
+}
+
+const featuredShopsEnvelopeSchema = z.object({
+  data: z.array(publicFeaturedShopSchema),
+});
+
+/**
+ * Open, rated shops with at least 3 in-stock products for the home "Good shops" row
+ * (plan/54 SR-D21 M13). Returns `[]` on outage so the home page never fails for it.
+ */
+export async function fetchFeaturedShops(limit = 3): Promise<PublicFeaturedShop[]> {
+  try {
+    const data = await readEntity(
+      'featured shops',
+      `${serverEnv.API_BASE_URL}/catalog/featured-shops?limit=${Math.max(1, Math.min(6, limit))}`,
+      featuredShopsEnvelopeSchema,
+      { revalidate: 300, tags: ['featured-shops'] },
+    );
+    return data ?? [];
+  } catch {
+    return [];
+  }
 }
 
 /**

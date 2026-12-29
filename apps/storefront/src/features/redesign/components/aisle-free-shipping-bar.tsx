@@ -25,17 +25,24 @@ export function AisleFreeShippingBar({ group, locale }: AisleFreeShippingBarProp
   if (limit <= 0 || items === null || fee <= 0) return null;
 
   const missing = Math.max(0, limit - items);
+  const fromZip = !group.shipping && estimate !== null;
   const strong = (chunks: ReactNode) => <strong>{chunks}</strong>;
   return (
     <div className="aisle-free">
       <p>
         {missing > 0
-          ? t.rich('missing', {
+          ? t.rich(fromZip ? 'estimatedMissing' : 'missing', {
               amount: formatMoney(missing, 'USD', locale),
               shop: group.sellerName,
               strong,
             })
-          : t.rich('reached', { shop: group.sellerName, strong })}
+          : fromZip
+            ? t.rich('estimatedReached', {
+                shop: group.sellerName,
+                zip: estimate.postalCode,
+                strong,
+              })
+            : t.rich('reached', { shop: group.sellerName, strong })}
       </p>
       {/* The sentence says it all; the bar is only the picture of it. */}
       <div aria-hidden="true" data-full={missing === 0 ? '' : undefined}>

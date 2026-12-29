@@ -1,11 +1,14 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
+import { Star } from 'lucide-react';
 import { EmptyState, cn } from '@shopnetic/ui';
 import type {
   PublicCampaignDetail,
   PublicCampaignProductsResponse,
+  PublicFeaturedShop,
   PublicHomeSlotsResponse,
   SearchDocument,
+  StorefrontBrandItem,
 } from '@shopnetic/contracts';
 import type { CategoryItem, MerchandisingRails } from '@/features/catalog/api';
 import { SlotPicture, slotHref } from '@/features/slots/slot-picture';
@@ -38,13 +41,17 @@ interface AisleHomeViewProps {
   catalogPool?: SearchDocument[];
   /** Real live flash campaign (plan/49). Never fakes a sale or midnight timer (REPORT Must-fix 1). */
   liveFlash?: LiveFlashCampaignData | null;
+  /** Active brands with live product counts (plan/54 M7). Shown only when at least 6 exist. */
+  brands?: StorefrontBrandItem[];
+  /** Open, rated shops from `/catalog/featured-shops` (plan/54 M13). Shown only when >= 3 exist. */
+  featuredShops?: PublicFeaturedShop[];
 }
 
 /**
  * Redesigned "aisles" home page (plan/54 SR2).
  * Five interactive department aisles (with live campaign takeover per SR-D8),
  * flash sale night strip with live countdown, edge-to-edge mixed quilt grid,
- * and three-column independent shop spotlight.
+ * popular brands row (M7), and three-column rated shop spotlight (M13).
  */
 export async function AisleHomeView({
   locale,
@@ -55,6 +62,8 @@ export async function AisleHomeView({
   homeSlots,
   catalogPool = [],
   liveFlash = null,
+  brands = [],
+  featuredShops = [],
 }: AisleHomeViewProps) {
   const [t, tDepartment, tCarousel] = await Promise.all([
     getTranslations('catalog'),
@@ -134,19 +143,14 @@ export async function AisleHomeView({
   const fallbackTiles = nothingToShow ? allProducts.slice(0, 12) : [];
   const railLabels = { prevLabel: tCarousel('prev'), nextLabel: tCarousel('next') };
 
-  // Group real sellers for "Shops worth a visit"
-  const bySeller = new Map<string, { name: string; slug: string; products: SearchDocument[] }>();
-  for (const p of allProducts) {
-    const slug = p.sellerSlugs[0];
-    const name = p.buyBoxWinningSellerName;
-    if (!slug || !name || !p.primaryImageUrl) continue;
-    const bucket = bySeller.get(slug) ?? { name, slug, products: [] };
-    if (bucket.products.length < 3) bucket.products.push(p);
-    bySeller.set(slug, bucket);
-  }
-  const featuredShops = Array.from(bySeller.values())
-    .filter((s) => s.products.length >= 2)
-    .slice(0, 3);
+  // M7: still popular brands row — only shown when at least 6 real brands exist.
+  const popularBrands =
+    brands.length >= 6
+      ? [...brands].sort((a, b) => b.productCount - a.productCount).slice(0, 12)
+      : [];
+
+  // M13: good shops row — real ratings, open shops with >= 3 in-stock products; hidden when < 3 fit.
+  const goodShops = featuredShops.length >= 3 ? featuredShops.slice(0, 3) : [];
 
   return (
     <main>
@@ -307,50 +311,102 @@ export async function AisleHomeView({
         </div>
       ) : null}
 
-      {/* 5. Shops worth a visit */}
-      {featuredShops.length > 0 ? (
-        <section>
+      {/* 5. Popular brands (M7): still, not running; hidden under 6 brands */}
+      {popularBrands.length >= 6 ? (
+        <section aria-labelledby="home-brands">
+          <div className="aisle-row-head">
+            <h2 id="home-brands" className="aisle-heading aisle-h2 text-[var(--ink)]">
+              {t('home.brandsTitle')}
+            </h2>
+            <Link href={`/${locale}/brands`} className="aisle-tx shrink-0">
+              {t('home.brandsAll')}
+            </Link>
+          </div>
+          <ul className="aisle-brands">
+            {popularBrands.map((brand) => {
+              const label = localized(brand.displayNameI18n, locale, brand.name);
+              return (
+                <li key={brand.id}>
+                  <Link href={`/${locale}/brands/${brand.slug}`} className="aisle-brand-chip">
+                    {brand.logoUrl ? (
+                      <img src={brand.logoUrl} alt={label} loading="lazy" />
+                    ) : (
+                      <span className="truncate">{label}</span>
+                    )}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+
+      {/* 6. Good shops (M13): open shops with verified ratings & >= 3 in-stock products; hidden under 3 */}
+      {goodShops.length >= 3 ? (
+        <section aria-labelledby="home-good-shops">
           <div className="aisle-head">
-            <h2 className="aisle-heading aisle-h2 text-[var(--ink)]">{t('home.shopsTitle')}</h2>
+            <h2 id="home-good-shops" className="aisle-heading aisle-h2 text-[var(--ink)]">
+              {t('home.shopsTitle')}
+            </h2>
             <p className="max-w-[38ch] text-sm text-[var(--soft)]">{t('home.shopsBody')}</p>
           </div>
           <div className="aisle-shops">
-            {featuredShops.map((shop) => (
-              <article key={shop.slug} className="aisle-shop">
-                <div>
-                  <h3 className="text-[var(--ink)]">{shop.name}</h3>
-                  <p className="mt-1.5 text-sm text-[var(--soft)]">{t('home.shopNote')}</p>
-                </div>
-                <div className="trio">
-                  {shop.products.slice(0, 3).map((prod) => {
-                    const token = resolveAisleColor({
-                      colorToken: prod.categoryColorToken,
-                      categoryPath: prod.categoryPath,
-                    });
-                    return (
-                      <Link
-                        key={prod.productId}
-                        href={`/${locale}/p/${prod.slug}`}
-                        aria-label={prod.title}
-                        className={aisleClassName(token)}
+            {goodShops.map((shop) => {
+              const ratingText = shop.ratingAvg.toFixed(1);
+              return (
+                <article key={shop.sellerId} className="aisle-shop">
+                  <div>
+                    <h3 className="text-[var(--ink)]">{shop.displayName}</h3>
+                    <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--soft)]">
+                      <span
+                        className="inline-flex items-center gap-1 font-semibold text-[var(--ink)] tabular-nums"
+                        aria-label={t('home.shopRatingLabel', {
+                          avg: ratingText,
+                          count: shop.ratingCount,
+                        })}
                       >
-                        {prod.primaryImageUrl ? (
-                          <img
-                            src={prod.primaryImageUrl}
-                            alt=""
-                            loading="lazy"
-                            className={cn(prod.primaryImageIsCutout === false && 'photo')}
-                          />
-                        ) : null}
-                      </Link>
-                    );
-                  })}
-                </div>
-                <Link href={`/${locale}/shop/${shop.slug}`} className="aisle-tx w-fit">
-                  {t('home.shopVisit')}
-                </Link>
-              </article>
-            ))}
+                        <Star
+                          className="size-4 fill-[var(--warning)] text-[var(--warning)]"
+                          aria-hidden="true"
+                        />
+                        {ratingText}
+                        <span className="font-normal text-[var(--soft)]">({shop.ratingCount})</span>
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{t('home.shopInStock', { count: shop.inStockProductCount })}</span>
+                    </p>
+                  </div>
+                  <div className="trio">
+                    {shop.products.slice(0, 3).map((prod) => {
+                      const token = resolveAisleColor({
+                        colorToken: prod.categoryColorToken,
+                        categoryPath: prod.categoryPath,
+                      });
+                      return (
+                        <Link
+                          key={prod.productId}
+                          href={`/${locale}/p/${prod.slug}`}
+                          aria-label={prod.title}
+                          className={aisleClassName(token)}
+                        >
+                          {prod.primaryImageUrl ? (
+                            <img
+                              src={prod.primaryImageUrl}
+                              alt=""
+                              loading="lazy"
+                              className={cn(prod.primaryImageIsCutout === false && 'photo')}
+                            />
+                          ) : null}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                  <Link href={`/${locale}/shop/${shop.slug}`} className="aisle-tx w-fit">
+                    {t('home.shopVisit')}
+                  </Link>
+                </article>
+              );
+            })}
           </div>
         </section>
       ) : null}

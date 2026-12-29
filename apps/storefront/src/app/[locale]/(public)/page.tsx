@@ -10,8 +10,10 @@ import { routing } from '@/i18n/routing';
 import { serverEnv } from '@/config/server-env';
 import { NAV_CATEGORY_SLUGS } from '@/config/nav';
 import {
+  fetchBrandDirectory,
   fetchCategories,
   fetchDepartmentTiles,
+  fetchFeaturedShops,
   fetchHomeSlots,
   fetchMerchandisingRails,
   fetchPublicCampaignBySlug,
@@ -82,17 +84,20 @@ export default async function HomePage({ params }: Props) {
 
   if (aisles) {
     const known = new Set(categories.map((c) => c.slug));
-    const [menu, departmentPools, generalPool, campaigns] = await Promise.all([
-      loadDepartmentMenu(categories, locale),
-      // Every standard panel shows products of its own department.
-      Promise.all(
-        STANDARD_PANELS.filter((p) => known.has(p.slug)).map((p) =>
-          searchProducts({ categoryPath: p.slug, inStockOnly: true, page: 1, limit: 8 }),
+    const [menu, departmentPools, generalPool, campaigns, brands, featuredShops] =
+      await Promise.all([
+        loadDepartmentMenu(categories, locale),
+        // Every standard panel shows products of its own department.
+        Promise.all(
+          STANDARD_PANELS.filter((p) => known.has(p.slug)).map((p) =>
+            searchProducts({ categoryPath: p.slug, inStockOnly: true, page: 1, limit: 8 }),
+          ),
         ),
-      ),
-      searchProducts({ inStockOnly: true, page: 1, limit: 24 }),
-      fetchPublicCampaigns().catch(() => []),
-    ]);
+        searchProducts({ inStockOnly: true, page: 1, limit: 24 }),
+        fetchPublicCampaigns().catch(() => []),
+        fetchBrandDirectory().catch(() => []),
+        fetchFeaturedShops(3),
+      ]);
     const flashSummary = campaigns.find((c) => c.status === 'live' && c.type === 'flash') ?? null;
     let liveFlash: {
       campaign: NonNullable<Awaited<ReturnType<typeof fetchPublicCampaignBySlug>>>;
@@ -120,6 +125,8 @@ export default async function HomePage({ params }: Props) {
           ...(generalPool?.hits ?? []),
         ]}
         liveFlash={liveFlash}
+        brands={brands}
+        featuredShops={featuredShops}
       />
     );
   }

@@ -330,3 +330,28 @@ export function deriveStripePayoutStatus(input: DeriveStripePayoutStatusInput): 
   }
   return 'restricted';
 }
+
+/** A product preview shown inside a featured shop card on the home page (plan/54 SR-D21 M13). */
+export const publicFeaturedShopProductSchema = z.object({
+  productId: z.string().uuid(),
+  slug: z.string().min(1),
+  title: z.string().min(1),
+  primaryImageUrl: z.string().nullable(),
+  primaryImageIsCutout: z.boolean().nullable().optional(),
+  categoryPath: z.array(z.string()),
+  categoryColorToken: z.string().nullable().optional(),
+});
+export type PublicFeaturedShopProduct = z.infer<typeof publicFeaturedShopProductSchema>;
+
+/** An open, rated shop with at least 3 in-stock products (plan/54 SR-D21 M13). */
+export const publicFeaturedShopSchema = z.object({
+  sellerId: z.string().uuid(),
+  slug: slugSchema,
+  displayName: z.string().min(1).max(100),
+  ratingAvg: z.number().min(0).max(5),
+  ratingCount: z.number().int().nonnegative(),
+  inStockProductCount: z.number().int().nonnegative(),
+  departmentSlug: z.string().nullable(),
+  products: z.array(publicFeaturedShopProductSchema).max(3),
+});
+export type PublicFeaturedShop = z.infer<typeof publicFeaturedShopSchema>;

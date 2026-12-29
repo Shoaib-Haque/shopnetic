@@ -604,3 +604,36 @@ describe('PdpBuyBox digital product (plan/51 DG-T59)', () => {
     expect(render(variant, 'digital_key')).toContain('Licence key');
   });
 });
+
+describe('PdpBuyBox noOfferReason', () => {
+  const noOfferBase: StorefrontVariant = {
+    id: 'var-empty',
+    sku: 'SKU-EMPTY',
+    comboSignature: 'var-empty',
+    status: 'active',
+    optionValues: [],
+    buyBoxOfferId: null,
+    buyBoxPriceMinor: null,
+    inStock: false,
+    offers: [],
+  };
+
+  it('shows Currently unavailable when noOfferReason is out_of_stock', () => {
+    const html = render({ ...noOfferBase, noOfferReason: 'out_of_stock' });
+    expect(html).toContain('Currently unavailable');
+    expect(html).not.toContain('No seller currently offers this option.');
+  });
+
+  it('shows download review message when noOfferReason is in_review', () => {
+    const html = render({ ...noOfferBase, noOfferReason: 'in_review' }, 'digital_file');
+    expect(html).toContain('This download cannot be bought yet. We are checking its files first.');
+    expect(html).not.toContain('No seller currently offers this option.');
+  });
+
+  it('shows default noOffers message when noOfferReason is empty', () => {
+    expect(render({ ...noOfferBase, noOfferReason: null })).toContain(
+      'No seller currently offers this option.',
+    );
+    expect(render(noOfferBase)).toContain('No seller currently offers this option.');
+  });
+});

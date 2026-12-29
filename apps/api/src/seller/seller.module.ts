@@ -10,6 +10,7 @@ import { SellerService } from './seller.service.js';
 import { SellerPayoutsService } from './seller-payouts.service.js';
 import { KycService } from './kyc.service.js';
 import { AdminSellerController, PublicShopController } from './seller.controller.js';
+import { PublicFeaturedShopsController } from './public-featured-shops.controller.js';
 import { SellerPortalController } from './seller-portal.controller.js';
 import { SellerCatalogController } from './seller-catalog.controller.js';
 import { SellerKycController } from './seller-kyc.controller.js';
@@ -40,6 +41,7 @@ import { AdminShopPolicyController, SellerShopPolicyController } from './shop-po
   controllers: [
     AdminSellerController,
     PublicShopController,
+    PublicFeaturedShopsController,
     SellerPortalController,
     SellerCatalogController,
     SellerKycController,

@@ -29,6 +29,7 @@
       "free": "Free",
       "deliverBy": "Get it by {date}",
       "addressForDate": "Enter your address at checkout for shipping and a delivery date",
+      "addressForDateWithZip": "Confirm your address at checkout for final shipping and a delivery date",
       "notDelivered": "We do not deliver to your default address",
       "sellerSubtotal": "Seller subtotal",
       "digitalNoShipping": "Digital items: no shipping, ready right after payment"
@@ -162,10 +163,13 @@
     "parcels": "{count, plural, one {Everything comes in one parcel.} other {Coming in # parcels, one from each shop.}}",
     "freeShipping": {
       "missing": "<strong>{amount}</strong> more from {shop} for free shipping",
-      "reached": "You have <strong>free shipping</strong> from {shop}"
+      "reached": "You have <strong>free shipping</strong> from {shop}",
+      "estimatedMissing": "<strong>{amount}</strong> more from {shop} for estimated free shipping",
+      "estimatedReached": "Estimated <strong>free shipping</strong> from {shop} to ZIP {zip}"
     },
     "zip": {
       "delivers": "Delivering to <strong>ZIP {zip}</strong>: estimated <strong>{min}–{max} days</strong> · from <strong>{fee}</strong> estimated shipping per parcel",
+      "deliversFreeOver": "Delivering to <strong>ZIP {zip}</strong>: estimated <strong>{min}–{max} days</strong> · from <strong>{fee}</strong> estimated shipping per parcel (free over <strong>{freeOver}</strong>)",
       "notDelivered": "We do not deliver to <strong>ZIP {zip}</strong> yet.",
       "failed": "Shipping to <strong>ZIP {zip}</strong> is calculated at checkout.",
       "checking": "Checking estimated shipping to <strong>ZIP {zip}</strong>…"

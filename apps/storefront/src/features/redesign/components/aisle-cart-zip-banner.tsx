@@ -23,13 +23,22 @@ export function AisleCartZipBanner({ locale }: { locale: string }) {
       <span>
         {estimate
           ? estimate.delivers
-            ? t.rich('delivers', {
-                zip,
-                min: estimate.daysMin,
-                max: estimate.daysMax,
-                fee: formatMoney(estimate.feeMinor, 'USD', locale),
-                strong,
-              })
+            ? estimate.freeOverMinor && estimate.freeOverMinor > 0
+              ? t.rich('deliversFreeOver', {
+                  zip,
+                  min: estimate.daysMin,
+                  max: estimate.daysMax,
+                  fee: formatMoney(estimate.feeMinor, 'USD', locale),
+                  freeOver: formatMoney(estimate.freeOverMinor, 'USD', locale),
+                  strong,
+                })
+              : t.rich('delivers', {
+                  zip,
+                  min: estimate.daysMin,
+                  max: estimate.daysMax,
+                  fee: formatMoney(estimate.feeMinor, 'USD', locale),
+                  strong,
+                })
             : t.rich('notDelivered', { zip, strong })
           : failed
             ? t.rich('failed', { zip, strong })

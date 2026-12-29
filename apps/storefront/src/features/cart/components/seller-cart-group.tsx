@@ -30,6 +30,8 @@ interface SellerCartGroupProps {
   shipping?: CartShipping | null;
   /** What is missing for free shipping (plan/54 SR-D21 M2). */
   freeShipping?: ReactNode;
+  /** Optional replacement for the "Enter your address at checkout" hint when a ZIP estimate is active. */
+  shippingHint?: ReactNode;
   currency: 'USD';
   items: CartLineItemType[];
   locale: string;
@@ -56,6 +58,7 @@ export function SellerCartGroup({
   savingsMinor = 0,
   shipping = null,
   freeShipping = null,
+  shippingHint = null,
   currency,
   items,
   locale,
@@ -102,7 +105,7 @@ export function SellerCartGroup({
         {items.length > 0 && items.every((i) => i.digital) ? (
           t('digitalNoShipping')
         ) : !shipping ? (
-          t('addressForDate')
+          (shippingHint ?? t('addressForDate'))
         ) : !shipping.delivers ? (
           <span className="text-destructive">{t('notDelivered')}</span>
         ) : (

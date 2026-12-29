@@ -9,6 +9,7 @@ import { fetchFeaturedSlot, searchProducts, type CategoryItem } from '../api';
 import { FeaturedRow } from '@/features/slots/featured-row';
 import { EmptyState, Surface, buttonVariants, cn } from '@shopnetic/ui';
 import { aisleClassName, resolveAisleColor } from '@/features/redesign/aisle-palette';
+import { AisleBackToTop } from '@/features/redesign/components/aisle-back-to-top';
 import { isAislesEnabled } from '@/features/redesign/switch';
 import { localized } from '@/lib/localized';
 import { JsonLd, absoluteUrl } from '@/lib/json-ld';
@@ -91,8 +92,9 @@ export async function ListingResults({
   categories,
   fallback,
 }: ListingResultsProps) {
-  const [t, tReco, aisles] = await Promise.all([
+  const [t, tCommon, tReco, aisles] = await Promise.all([
     getTranslations('catalog'),
+    getTranslations('common'),
     getTranslations('common.reco.rails'),
     isAislesEnabled(),
   ]);
@@ -351,6 +353,9 @@ export async function ListingResults({
           </Suspense>
         )}
       </section>
+      {aisles && result.hits.length > 0 ? (
+        <AisleBackToTop label={tCommon('footer.backToTop')} />
+      ) : null}
     </div>
   );
 }

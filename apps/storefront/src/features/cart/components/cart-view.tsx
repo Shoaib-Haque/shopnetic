@@ -27,6 +27,7 @@ import { SpendTierBannerList } from './spend-tier-nudge';
 import { SavedForLaterSection } from './saved-for-later-section';
 import { SellerCartGroup } from './seller-cart-group';
 import { AisleFreeShippingBar } from '@/features/redesign/components/aisle-free-shipping-bar';
+import { AisleShippingHint } from '@/features/redesign/components/aisle-shipping-hint';
 import { UnavailableItemsSection } from './unavailable-items-section';
 
 interface CartViewProps {
@@ -602,6 +603,7 @@ export function CartView({ locale, aisles = false, banner = null }: CartViewProp
                   subtotalMinor={group.subtotalMinor}
                   savingsMinor={groupSavings(group.sellerId, group.items)}
                   shipping={group.shipping}
+                  shippingHint={aisles ? <AisleShippingHint /> : null}
                   freeShipping={
                     aisles ? <AisleFreeShippingBar group={group} locale={locale} /> : null
                   }

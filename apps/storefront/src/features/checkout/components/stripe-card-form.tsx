@@ -18,6 +18,8 @@ export interface StripeCardHandle {
 
 export interface StripeCardFormProps {
   amountMinor: number;
+  /** Default billing country (ISO 2-letter code, e.g. from the selected shipping address, RV-126). */
+  billingCountry?: string | null;
   onReadyChange: (ready: boolean) => void;
 }
 
@@ -107,12 +109,13 @@ export async function runStripeNextAction(
 
 interface InnerStripeCardProps {
   amountMinor: number;
+  billingCountry?: string | null;
   onReadyChange: (ready: boolean) => void;
   onLoadFailed: () => void;
 }
 
 const InnerStripeCard = forwardRef<StripeCardHandle, InnerStripeCardProps>(function InnerStripeCard(
-  { amountMinor, onReadyChange, onLoadFailed },
+  { amountMinor, billingCountry, onReadyChange, onLoadFailed },
   ref,
 ) {
   const tErrors = useTranslations('checkout.errors');
@@ -179,6 +182,7 @@ const InnerStripeCard = forwardRef<StripeCardHandle, InnerStripeCardProps>(funct
     [elements, stripe, tErrors],
   );
 
+  const normalizedCountry = billingCountry?.trim().toUpperCase() || null;
   const paymentElementOptions = useMemo(
     () => ({
       layout: 'tabs' as const,
@@ -187,8 +191,17 @@ const InnerStripeCard = forwardRef<StripeCardHandle, InnerStripeCardProps>(funct
         googlePay: 'never' as const,
         link: 'never' as const,
       },
+      ...(normalizedCountry
+        ? {
+            defaultValues: {
+              billingDetails: {
+                address: { country: normalizedCountry },
+              },
+            },
+          }
+        : {}),
     }),
-    [],
+    [normalizedCountry],
   );
 
   return (
@@ -221,7 +234,7 @@ const InnerStripeCard = forwardRef<StripeCardHandle, InnerStripeCardProps>(funct
 });
 
 export const StripeCardForm = forwardRef<StripeCardHandle, StripeCardFormProps>(
-  function StripeCardForm({ amountMinor, onReadyChange }, ref) {
+  function StripeCardForm({ amountMinor, billingCountry, onReadyChange }, ref) {
     const t = useTranslations('checkout.steps.payment');
     const [retryCount, setRetryCount] = useState(0);
     const [loadFailed, setLoadFailed] = useState(false);
@@ -315,6 +328,7 @@ export const StripeCardForm = forwardRef<StripeCardHandle, StripeCardFormProps>(
         <InnerStripeCard
           ref={ref}
           amountMinor={amountMinor}
+          billingCountry={billingCountry ?? null}
           onReadyChange={onReadyChange}
           onLoadFailed={() => {
             setLoadFailed(true);

@@ -497,7 +497,13 @@ export function PdpBuyBox() {
             </dl>
           </>
         ) : (
-          <p className="text-body-sm text-muted-foreground">{t('noOffers')}</p>
+          <p className="text-body-sm text-muted-foreground">
+            {variant?.noOfferReason === 'out_of_stock'
+              ? t('outOfStock')
+              : variant?.noOfferReason === 'in_review'
+                ? t('downloadInReview')
+                : t('noOffers')}
+          </p>
         )}
 
         {/* Observed: the sticky bar appears once this button leaves the viewport. */}
