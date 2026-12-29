@@ -35,6 +35,7 @@ import type { RequestMeta } from '../identity/identity.service.js';
 import { writeSellerOutbox } from './seller-outbox.js';
 import { BuyboxService } from '../inventory/buybox.service.js';
 import { applyHealthStatusChange } from './seller-health-status.js';
+import { ShopPictureService, type ShopPictureChange } from './shop-picture.service.js';
 import { ownSellerWhere } from './acting-seller.js';
 
 const DEFAULT_LIMIT = 25;
@@ -188,12 +189,37 @@ export class SellerService {
     @Optional()
     @Inject(PAYMENT_PROVIDER_REGISTRY)
     private readonly paymentRegistry?: PaymentProviderRegistry,
+    @Optional()
+    private readonly pictures?: ShopPictureService,
   ) {
     this.record = auditRecordFor(this.audit, 'seller');
   }
 
   private isStripeEnabled(): boolean {
     return this.paymentRegistry?.primary === 'stripe';
+  }
+
+  /** Answers hold the address of the logo and banner; the database holds the storage key. */
+  private serialize(...args: Parameters<typeof serializeSeller>): SellerWithShop {
+    const seller = serializeSeller(...args);
+    if (!seller.shop) return seller;
+    const { logoUrl, bannerUrl } = seller.shop;
+    return {
+      ...seller,
+      shop: {
+        ...seller.shop,
+        logoUrl: this.pictureUrl(logoUrl),
+        bannerUrl: this.pictureUrl(bannerUrl),
+      },
+    };
+  }
+
+  private pictureUrl(stored: string | null): string | null {
+    return this.pictures ? this.pictures.url(stored) : stored;
+  }
+
+  private async pictureColumns(actor: Actor, change: ShopPictureChange) {
+    return (await this.pictures?.columns(actor.accountId, change)) ?? {};
   }
 
   async get(id: string): Promise<SellerWithShop> {
@@ -208,7 +234,7 @@ export class SellerService {
       where: { id: seller.accountId },
       select: { email: true },
     });
-    return serializeSeller(seller, account?.email ?? null, this.isStripeEnabled());
+    return this.serialize(seller, account?.email ?? null, this.isStripeEnabled());
   }
 
   async getByAccountId(accountId: string): Promise<SellerWithShop | null> {
@@ -221,7 +247,7 @@ export class SellerService {
       where: { id: seller.accountId },
       select: { email: true },
     });
-    return serializeSeller(seller, account?.email ?? null, this.isStripeEnabled());
+    return this.serialize(seller, account?.email ?? null, this.isStripeEnabled());
   }
 
   /** The actor's shop with what they may do in it (plan/53 SD5); a member gets no owner-only data. */
@@ -278,7 +304,7 @@ export class SellerService {
       where: { id: shop.seller.accountId },
       select: { email: true },
     });
-    return serializeSeller(shop.seller, account?.email ?? null, this.isStripeEnabled());
+    return this.serialize(shop.seller, account?.email ?? null, this.isStripeEnabled());
   }
 
   async isSlugAvailable(slug: string): Promise<boolean> {
@@ -399,8 +425,8 @@ export class SellerService {
               slug: r.sh_slug!,
               displayName: r.sh_displayName!,
               description: r.sh_description,
-              logoUrl: r.sh_logoUrl,
-              bannerUrl: r.sh_bannerUrl,
+              logoUrl: this.pictureUrl(r.sh_logoUrl),
+              bannerUrl: this.pictureUrl(r.sh_bannerUrl),
               vacationUntil: r.sh_vacationUntil ? r.sh_vacationUntil.toISOString() : null,
               createdAt: r.sh_createdAt!.toISOString(),
               updatedAt: r.sh_updatedAt!.toISOString(),
@@ -458,7 +484,7 @@ export class SellerService {
     const emailByAccountId = new Map(accounts.map((a) => [a.id, a.email]));
 
     const items = page.map((s) =>
-      serializeSeller(s, emailByAccountId.get(s.accountId) ?? null, this.isStripeEnabled()),
+      this.serialize(s, emailByAccountId.get(s.accountId) ?? null, this.isStripeEnabled()),
     );
     return { items, ...(nextCursor ? { nextCursor } : {}) };
   }
@@ -477,6 +503,7 @@ export class SellerService {
       });
     }
 
+    const pictures = await this.pictureColumns(actor, data.shop);
     const created = await this.prisma.$transaction(async (tx) => {
       await this.assertNotMember(tx, actor.accountId);
       const seller = await tx.seller.create({
@@ -492,8 +519,7 @@ export class SellerService {
               slug: data.shop.slug,
               displayName: data.shop.displayName,
               description: data.shop.description ?? null,
-              logoUrl: data.shop.logoUrl ?? null,
-              bannerUrl: data.shop.bannerUrl ?? null,
+              ...pictures,
             },
           },
         },
@@ -519,7 +545,7 @@ export class SellerService {
       where: { id: created.accountId },
       select: { email: true },
     });
-    return serializeSeller(created, account?.email ?? null, this.isStripeEnabled());
+    return this.serialize(created, account?.email ?? null, this.isStripeEnabled());
   }
 
   async registerSelf(
@@ -545,6 +571,7 @@ export class SellerService {
       });
     }
 
+    const pictures = await this.pictureColumns(actor, data.shop);
     const { created, updated } = await this.prisma.$transaction(async (tx) => {
       await this.assertNotMember(tx, actor.accountId);
       // Step 1: Insert at draft
@@ -562,8 +589,7 @@ export class SellerService {
               slug: data.shop.slug,
               displayName: data.shop.displayName,
               description: data.shop.description ?? null,
-              logoUrl: data.shop.logoUrl ?? null,
-              bannerUrl: data.shop.bannerUrl ?? null,
+              ...pictures,
             },
           },
         },
@@ -611,7 +637,7 @@ export class SellerService {
       where: { id: actor.accountId },
       select: { email: true },
     });
-    return serializeSeller(updated, account?.email ?? null, this.isStripeEnabled());
+    return this.serialize(updated, account?.email ?? null, this.isStripeEnabled());
   }
 
   async resubmitSelf(
@@ -643,6 +669,7 @@ export class SellerService {
       }
     }
 
+    const pictures = await this.pictureColumns(actor, data.shop);
     const updated = await this.prisma.$transaction(async (tx) => {
       const seller = await tx.seller.update({
         where: { id: existing.id },
@@ -659,8 +686,7 @@ export class SellerService {
                   slug: data.shop.slug,
                   displayName: data.shop.displayName,
                   description: data.shop.description ?? null,
-                  logoUrl: data.shop.logoUrl ?? null,
-                  bannerUrl: data.shop.bannerUrl ?? null,
+                  ...pictures,
                 },
               }
             : {
@@ -668,8 +694,7 @@ export class SellerService {
                   slug: data.shop.slug,
                   displayName: data.shop.displayName,
                   description: data.shop.description ?? null,
-                  logoUrl: data.shop.logoUrl ?? null,
-                  bannerUrl: data.shop.bannerUrl ?? null,
+                  ...pictures,
                 },
               },
         },
@@ -696,7 +721,7 @@ export class SellerService {
       where: { id: actor.accountId },
       select: { email: true },
     });
-    return serializeSeller(updated, account?.email ?? null, this.isStripeEnabled());
+    return this.serialize(updated, account?.email ?? null, this.isStripeEnabled());
   }
 
   async updateMyShop(
@@ -726,13 +751,13 @@ export class SellerService {
       });
     }
 
+    const pictures = await this.pictureColumns(actor, data);
     const updatedShop = await this.prisma.shop.update({
       where: { id: seller.shop.id },
       data: {
         ...(data.displayName !== undefined ? { displayName: data.displayName } : {}),
         ...(data.description !== undefined ? { description: data.description } : {}),
-        ...(data.logoUrl !== undefined ? { logoUrl: data.logoUrl } : {}),
-        ...(data.bannerUrl !== undefined ? { bannerUrl: data.bannerUrl } : {}),
+        ...pictures,
         ...(data.vacationUntil !== undefined
           ? { vacationUntil: data.vacationUntil ? new Date(data.vacationUntil) : null }
           : {}),
@@ -749,7 +774,7 @@ export class SellerService {
       include: { shop: true },
     });
 
-    return (await this.getForActor(actor)) ?? serializeSeller(refreshed);
+    return (await this.getForActor(actor)) ?? this.serialize(refreshed);
   }
 
   /** plan/46 INV-D11: the seller sets their own business address (audited, edit guard). */
@@ -787,7 +812,7 @@ export class SellerService {
       after: { businessAddress: refreshed.businessAddress },
     });
 
-    return (await this.getForActor(actor)) ?? serializeSeller(refreshed);
+    return (await this.getForActor(actor)) ?? this.serialize(refreshed);
   }
 
   async updateStatus(
@@ -892,6 +917,6 @@ export class SellerService {
       where: { id: updated.accountId },
       select: { email: true },
     });
-    return serializeSeller(updated, account?.email ?? null, this.isStripeEnabled());
+    return this.serialize(updated, account?.email ?? null, this.isStripeEnabled());
   }
 }

@@ -23,6 +23,7 @@ import {
   SellerHealthController,
 } from './seller-health.controller.js';
 import { SellerHealthCaseService } from './seller-health-case.service.js';
+import { ShopPictureService } from './shop-picture.service.js';
 import { ShopPolicyService } from './shop-policy.service.js';
 import { AdminShopPolicyController, SellerShopPolicyController } from './shop-policy.controller.js';
 
@@ -58,6 +59,7 @@ import { AdminShopPolicyController, SellerShopPolicyController } from './shop-po
     SellerHealthService,
     SellerHealthCaseService,
     ShopPolicyService,
+    ShopPictureService,
   ],
   exports: [SellerService, SellerPayoutsService, KycService, ShopPolicyService],
 })

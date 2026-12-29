@@ -1,6 +1,8 @@
 import { RekognitionClient, DetectModerationLabelsCommand } from '@aws-sdk/client-rekognition';
 import { createLogger } from '@shopnetic/observability';
 import { MEDIA_REKOGNITION_MIN_CONFIDENCE } from '@shopnetic/contracts';
+import { AppError } from '../common/app-error.js';
+import type { ApiEnv } from '../config/env.js';
 
 const log = createLogger({ service: 'rekognition-moderation' });
 
@@ -98,4 +100,34 @@ export async function checkImageContentModeration(
     );
     throw err;
   }
+}
+
+/** Refuses a prohibited picture (422). When the check itself fails, the picture is let through. */
+export async function assertImageAllowed(
+  image: Buffer,
+  key: string,
+  env: ApiEnv | undefined,
+): Promise<void> {
+  let result: ImageModerationResult;
+  try {
+    result = await checkImageContentModeration(image, {
+      enabled: env?.REKOGNITION_ENABLED,
+      region: env?.REKOGNITION_REGION,
+      minConfidence: env?.REKOGNITION_MIN_CONFIDENCE,
+      accessKeyId: env?.REKOGNITION_ACCESS_KEY_ID || env?.STORAGE_ACCESS_KEY_ID,
+      secretAccessKey: env?.REKOGNITION_SECRET_ACCESS_KEY || env?.STORAGE_SECRET_ACCESS_KEY,
+      filenameHint: key,
+    });
+  } catch (err) {
+    log.warn(
+      { key, err: err instanceof Error ? err.message : String(err) },
+      'Failed to check image moderation via Rekognition; failing open',
+    );
+    return;
+  }
+  if (!result.prohibited) return;
+  const labels = result.labels.map((l) => `${l.name} (${Math.round(l.confidence)}%)`).join(', ');
+  throw new AppError('MEDIA_CONTENT_PROHIBITED', 422, {
+    detail: `Media content prohibited: ${labels || 'inappropriate material detected'}`,
+  });
 }

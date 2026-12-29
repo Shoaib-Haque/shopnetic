@@ -39,12 +39,13 @@ export async function ShopHeader({ shop, locale, basePath, q, aisles = false }: 
     <header className="overflow-hidden rounded-card bg-surface shadow-1">
       <div
         aria-hidden="true"
-        className={cn(
-          'h-24 bg-cover bg-center sm:h-32',
-          aisles ? 'a-tech bg-[var(--a)]' : 'bg-band',
-        )}
-        style={shop.bannerUrl ? { backgroundImage: `url("${shop.bannerUrl}")` } : undefined}
-      />
+        className={cn('h-24 overflow-hidden sm:h-32', aisles ? 'a-tech bg-[var(--a)]' : 'bg-band')}
+      >
+        {/* A picture, not a CSS background: the address comes from the seller (RV-27). */}
+        {shop.bannerUrl ? (
+          <img src={shop.bannerUrl} alt="" className="h-full w-full object-cover" />
+        ) : null}
+      </div>
       <div className="flex flex-col gap-4 px-4 pb-4 sm:flex-row sm:items-end sm:justify-between sm:px-6 sm:pb-5">
         <div className="flex items-end gap-4">
           <div className="-mt-10 flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-card border-4 border-surface bg-surface shadow-1">

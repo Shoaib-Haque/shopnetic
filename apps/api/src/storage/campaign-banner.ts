@@ -23,10 +23,19 @@ const EXPECTED_EXTS: Record<string, readonly string[]> = {
  * - Re-orients and strips EXIF via sharp
  * - Checks minimum pixel dimensions when `slot` is known (`SLOT_IMAGE_DIMENSIONS`)
  */
-export async function validateCampaignBannerBuffer(
+export function validateCampaignBannerBuffer(
   fileBuffer: Buffer,
   key: string,
   slot: SlotImageKind | null,
+): Promise<{ buffer: Buffer; width: number; height: number }> {
+  return validateBannerImage(fileBuffer, key, slot ? SLOT_IMAGE_DIMENSIONS[slot] : null);
+}
+
+/** The same checks for any picture with a smallest size, e.g. the logo and banner of a shop. */
+export async function validateBannerImage(
+  fileBuffer: Buffer,
+  key: string,
+  min: { minWidth: number; minHeight: number } | null,
 ): Promise<{ buffer: Buffer; width: number; height: number }> {
   if (fileBuffer.length > CAMPAIGN_BANNER_MAX_BYTES) {
     throw new AppError('MEDIA_FILE_TOO_LARGE', 413, {
@@ -69,13 +78,10 @@ export async function validateCampaignBannerBuffer(
     });
   }
 
-  if (slot) {
-    const req = SLOT_IMAGE_DIMENSIONS[slot];
-    if (width < req.minWidth || height < req.minHeight) {
-      throw new AppError('MEDIA_DIMENSIONS_TOO_SMALL', 422, {
-        detail: `Banner image (${width}x${height}) is smaller than the required ${req.minWidth}x${req.minHeight}px`,
-      });
-    }
+  if (min && (width < min.minWidth || height < min.minHeight)) {
+    throw new AppError('MEDIA_DIMENSIONS_TOO_SMALL', 422, {
+      detail: `Banner image (${width}x${height}) is smaller than the required ${min.minWidth}x${min.minHeight}px`,
+    });
   }
 
   return { buffer: rotated, width, height };

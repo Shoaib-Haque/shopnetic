@@ -117,6 +117,34 @@ export const sellerWithShopSchema = sellerSchema.extend({
 });
 export type SellerWithShop = z.infer<typeof sellerWithShopSchema>;
 
+/** Shop logo and banner (RV-27): only pictures uploaded to our own storage. */
+export const shopPictureKindSchema = z.enum(['logo', 'banner']);
+export type ShopPictureKind = z.infer<typeof shopPictureKindSchema>;
+export const SHOP_PICTURE_STORAGE_PREFIX = 'shop';
+export const SHOP_PICTURE_MAX_BYTES = 5 * 1024 * 1024;
+export const SHOP_PICTURE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const SHOP_PICTURE_DIMENSIONS = {
+  logo: { minWidth: 200, minHeight: 200 },
+  banner: { minWidth: 1200, minHeight: 300 },
+} as const satisfies Record<ShopPictureKind, { minWidth: number; minHeight: number }>;
+
+/** `POST seller/v1/me/shop-pictures/upload-url`; also used before the account has a seller. */
+export const shopPictureUploadUrlRequestSchema = z.object({
+  kind: shopPictureKindSchema,
+  fileName: z.string().trim().min(1).max(255),
+  contentType: z.enum(SHOP_PICTURE_MIME_TYPES),
+  fileSizeBytes: z.number().int().positive().max(SHOP_PICTURE_MAX_BYTES),
+});
+export type ShopPictureUploadUrlRequest = z.infer<typeof shopPictureUploadUrlRequestSchema>;
+
+/** The key from the upload answer. Left out = keep the picture, `null` = remove it. */
+const shopPictureKeySchema = z
+  .string()
+  .max(200)
+  .regex(/^shop\/[0-9a-f-]{36}\/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$/)
+  .nullable()
+  .optional();
+
 export const createSellerRequestSchema = z.object({
   legalName: z.string().trim().min(2).max(255),
   type: sellerTypeSchema.default('business'),
@@ -125,8 +153,8 @@ export const createSellerRequestSchema = z.object({
     slug: slugSchema,
     displayName: z.string().trim().min(1).max(100),
     description: z.string().trim().max(2000).optional(),
-    logoUrl: z.string().url().optional(),
-    bannerUrl: z.string().url().optional(),
+    logoKey: shopPictureKeySchema,
+    bannerKey: shopPictureKeySchema,
   }),
 });
 export type CreateSellerRequest = z.infer<typeof createSellerRequestSchema>;
@@ -173,8 +201,8 @@ export type CheckShopSlugResponse = z.infer<typeof checkShopSlugResponseSchema>;
 export const updateMyShopRequestSchema = z.object({
   displayName: z.string().trim().min(1).max(100).optional(),
   description: z.string().trim().max(2000).nullable().optional(),
-  logoUrl: z.string().url().nullable().optional(),
-  bannerUrl: z.string().url().nullable().optional(),
+  logoKey: shopPictureKeySchema,
+  bannerKey: shopPictureKeySchema,
   vacationUntil: z.string().datetime().nullable().optional(),
   expectedUpdatedAt: z.string().optional(),
 });

@@ -36,6 +36,9 @@ import {
   type RequestUploadUrlRequest,
   type UploadUrlResponse,
   slotImageKindSchema,
+  SHOP_PICTURE_DIMENSIONS,
+  SHOP_PICTURE_STORAGE_PREFIX,
+  shopPictureKindSchema,
 } from '@shopnetic/contracts';
 import { StaffAuthGuard } from '../auth/staff-auth.guard.js';
 import { PermissionGuard } from '../auth/permission.guard.js';
@@ -47,13 +50,10 @@ import { API_ENV, type ApiEnv } from '../config/env.js';
 import { APPEAL_STORAGE_PREFIX, sniffAppealFile } from '../seller/appeal-file.js';
 import { StorageService, isSafeDownloadName } from './storage.service.js';
 import { validateAndProcessMessageAttachment } from './message-attachment.js';
-import { validateCampaignBannerBuffer } from './campaign-banner.js';
+import { validateBannerImage, validateCampaignBannerBuffer } from './campaign-banner.js';
 import { probeVideoStructure } from './video-probe.js';
-import { checkImageContentModeration } from './rekognition-moderation.js';
-import { createLogger } from '@shopnetic/observability';
+import { assertImageAllowed } from './rekognition-moderation.js';
 import { XLSX_MIME } from '../common/table-export.js';
-
-const log = createLogger({ service: 'storage-controller' });
 
 const uploadUrlBody = new ZodBodyPipe(requestUploadUrlSchema);
 const posterCandidatesBody = new ZodBodyPipe(generatePosterCandidatesRequestSchema);
@@ -216,6 +216,18 @@ export class StorageController {
       return { status: 'ok' };
     }
 
+    // Branch 5: logo and banner of a shop (RV-27): like banners, plus the content check.
+    if (key.startsWith(`${SHOP_PICTURE_STORAGE_PREFIX}/`)) {
+      const kind = shopPictureKindSchema.safeParse(
+        /^\d+-[0-9a-f]+-(logo|banner)\b/.exec(basename(key))?.[1],
+      ).data;
+      if (!kind) throw new ForbiddenException('Not a shop picture');
+      const { buffer } = await validateBannerImage(fileBuffer, key, SHOP_PICTURE_DIMENSIONS[kind]);
+      await assertImageAllowed(buffer, key, this.env ?? this.storage.getEnv?.());
+      await this.storage.saveLocalFile(key, buffer);
+      return { status: 'ok' };
+    }
+
     if (fileBuffer.length > MEDIA_MAX_FILE_SIZE_BYTES) {
       throw new AppError('MEDIA_FILE_TOO_LARGE', 413, {
         detail: `File size exceeds the 50MB limit (${MEDIA_MAX_FILE_SIZE_BYTES} bytes)`,
@@ -247,35 +259,7 @@ export class StorageController {
         });
       }
 
-      const env = this.env ?? this.storage.getEnv?.();
-      let moderation = {
-        prohibited: false,
-        labels: [] as { name: string; confidence: number }[],
-      };
-      try {
-        moderation = await checkImageContentModeration(fileBuffer, {
-          enabled: env?.REKOGNITION_ENABLED,
-          region: env?.REKOGNITION_REGION,
-          minConfidence: env?.REKOGNITION_MIN_CONFIDENCE,
-          accessKeyId: env?.REKOGNITION_ACCESS_KEY_ID || env?.STORAGE_ACCESS_KEY_ID,
-          secretAccessKey: env?.REKOGNITION_SECRET_ACCESS_KEY || env?.STORAGE_SECRET_ACCESS_KEY,
-          filenameHint: key,
-        });
-      } catch (err) {
-        log.warn(
-          { key, err: err instanceof Error ? err.message : String(err) },
-          'Failed to check image moderation via Rekognition; failing open',
-        );
-      }
-
-      if (moderation.prohibited) {
-        throw new AppError('MEDIA_CONTENT_PROHIBITED', 422, {
-          detail: `Media content prohibited: ${
-            moderation.labels.map((l) => `${l.name} (${Math.round(l.confidence)}%)`).join(', ') ||
-            'inappropriate material detected'
-          }`,
-        });
-      }
+      await assertImageAllowed(fileBuffer, key, this.env ?? this.storage.getEnv?.());
     }
 
     const fullPath = this.storage.assertSafeStorageKey(key);
