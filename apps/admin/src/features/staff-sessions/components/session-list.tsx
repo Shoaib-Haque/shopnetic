@@ -159,12 +159,18 @@ export function SessionList({
       )}
 
       {list.loadError && list.items.length === 0 ? (
-        <div className="flex flex-col items-start gap-2 px-6 py-10 text-sm">
-          <p className="text-destructive">{tCommon('list.loadError')}</p>
-          <ActionButton variant="outline" size="sm" onClick={list.retry}>
-            {tCommon('list.retry')}
-          </ActionButton>
-        </div>
+        list.loadErrorStatus === 403 ? (
+          <p role="alert" className="px-6 py-10 text-sm text-muted-foreground">
+            {t('errors.noAccess')}
+          </p>
+        ) : (
+          <div className="flex flex-col items-start gap-2 px-6 py-10 text-sm">
+            <p className="text-destructive">{tCommon('list.loadError')}</p>
+            <ActionButton variant="outline" size="sm" onClick={list.retry}>
+              {tCommon('list.retry')}
+            </ActionButton>
+          </div>
+        )
       ) : list.loading ? (
         <ScrollLoadSkeleton />
       ) : list.items.length === 0 ? (

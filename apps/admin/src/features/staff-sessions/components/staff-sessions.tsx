@@ -112,7 +112,13 @@ function ByPersonTab({ currentAccountId }: { currentAccountId: string }) {
       />
 
       {list.loadError && list.items.length === 0 ? (
-        <p className="text-sm text-destructive">{tCommon('list.loadError')}</p>
+        list.loadErrorStatus === 403 ? (
+          <p role="alert" className="text-sm text-muted-foreground">
+            {t('errors.noAccess')}
+          </p>
+        ) : (
+          <p className="text-sm text-destructive">{tCommon('list.loadError')}</p>
+        )
       ) : list.loading ? (
         <ScrollLoadSkeleton />
       ) : list.items.length === 0 ? (

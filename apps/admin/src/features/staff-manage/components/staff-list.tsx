@@ -110,6 +110,7 @@ export function StaffList({ currentEmail }: { currentEmail: string }) {
     loading,
     loadingMore,
     loadError,
+    loadErrorStatus,
     hasMore,
     sentinelRef,
     retry,
@@ -389,7 +390,13 @@ export function StaffList({ currentEmail }: { currentEmail: string }) {
       </div>
 
       {loadError && accounts.length === 0 ? (
-        <ScrollLoadError onRetry={retry} />
+        loadErrorStatus === 403 ? (
+          <p role="alert" className="text-sm text-muted-foreground">
+            {t('errors.noAccess')}
+          </p>
+        ) : (
+          <ScrollLoadError onRetry={retry} />
+        )
       ) : loading && !highlighted ? (
         // skipped once the deep-link target is already known, even if the
         // rest of the list hasn't loaded yet — it shows pinned immediately

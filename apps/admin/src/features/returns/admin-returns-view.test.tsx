@@ -16,6 +16,28 @@ vi.mock('@/features/admin-api/client', async () => {
   };
 });
 
+vi.mock('@/features/sellers/api', () => ({
+  listSellersPage: vi.fn(async () => ({
+    sellers: [
+      {
+        id: '01950000-0000-7000-8000-000000000008',
+        accountId: '01950000-0000-7000-8000-000000000010',
+        legalName: 'Acme Goods LLC',
+        status: 'approved',
+        kycStatus: 'verified',
+        shop: {
+          id: '01950000-0000-7000-8000-000000000011',
+          slug: 'acme-goods',
+          displayName: 'Acme Goods',
+        },
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ],
+    nextCursor: undefined,
+  })),
+}));
+
 import { adminApi } from '@/features/admin-api/client';
 const mockedAdminApi = vi.mocked(adminApi);
 
@@ -228,5 +250,25 @@ describe('AdminReturnsView (RT1)', () => {
     expect(screen.getByText('RT-261211-PAGE1')).toBeInTheDocument();
     expect(mockedAdminApi.mock.calls[2]?.[0]).toBe(`/returns?cursor=${row(1).id}`);
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
+
+  it('uses a seller combobox instead of a raw UUID input (RV-76)', async () => {
+    mockedAdminApi.mockResolvedValue({ data: [], meta: { nextCursor: null } });
+    renderView();
+    await waitFor(() => expect(mockedAdminApi).toHaveBeenCalledTimes(1));
+
+    expect(screen.queryByPlaceholderText('Filter by seller UUID...')).toBeNull();
+    fireEvent.click(screen.getByRole('combobox', { name: 'Seller' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Acme Goods/i }));
+    await waitFor(() =>
+      expect(mockedAdminApi).toHaveBeenLastCalledWith(
+        '/returns?sellerId=01950000-0000-7000-8000-000000000008',
+        { raw: true },
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Clear seller' }));
+    await waitFor(() =>
+      expect(mockedAdminApi).toHaveBeenLastCalledWith('/returns?', { raw: true }),
+    );
   });
 });

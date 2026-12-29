@@ -67,13 +67,19 @@ function useAncestorPath(pool: Category[]): (c: Category) => string {
     return m;
   }, [pool]);
   return useCallback(
-    (c: Category): string =>
-      c.path
+    (c: Category): string => {
+      // `catalog.category.path` is nullable in Postgres (`Unsupported("ltree")?`)
+      // and `CategoryService.toView` passes null through verbatim if a row was
+      // inserted without an ltree path (e.g. direct SQL or test data).
+      const path: string | null | undefined = c.path;
+      if (!path) return '';
+      return path
         .split('.')
         .slice(0, -1)
         .map((l) => nameByLabel.get(l))
         .filter(Boolean)
-        .join(' › '),
+        .join(' › ');
+    },
     [nameByLabel],
   );
 }
@@ -434,9 +440,10 @@ export function CategoryTree({
   }, []);
 
   const dragHandlers = (cat: Category): NonNullable<RowProps['drag']> => {
-    const insideOwnSubtree = (targetPath: string): boolean => {
+    const insideOwnSubtree = (targetPath: string | null | undefined): boolean => {
       const dragged = dragId ? catById.get(dragId) : undefined;
-      return !!dragged && targetPath.startsWith(`${dragged.path}.`);
+      const draggedPath: string | null | undefined = dragged?.path;
+      return !!draggedPath && !!targetPath && targetPath.startsWith(`${draggedPath}.`);
     };
     return {
       dragging: dragId === cat.id,
@@ -471,7 +478,7 @@ export function CategoryTree({
         if (!id || !drop || id === cat.id) return;
         const dragged = catById.get(id);
         const target = catById.get(cat.id);
-        if (!dragged || !target || target.path.startsWith(`${dragged.path}.`)) return;
+        if (!dragged || !target || insideOwnSubtree(target.path)) return;
 
         let parentId: string | null;
         let siblings: Category[];

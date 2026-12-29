@@ -23,6 +23,8 @@ export interface UseScrollLoadResult<T> {
    * the bottom for the latter — the rows already on screen must not
    * disappear just because a later page failed. */
   loadError: boolean;
+  /** HTTP status from the most recent failed load, when the error carries one (e.g. 403). */
+  loadErrorStatus: number | null;
   hasMore: boolean;
   /** Render as the last element of the list (e.g. `<div ref={sentinelRef} />`
    * right after the last row) — an empty `<tbody>` row for a table. */
@@ -82,6 +84,18 @@ function isContainerFilled(element: HTMLElement | null): boolean {
   return document.documentElement.scrollHeight > window.innerHeight;
 }
 
+function statusOf(err: unknown): number | null {
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    'status' in err &&
+    typeof err.status === 'number'
+  ) {
+    return err.status;
+  }
+  return null;
+}
+
 export function useScrollLoad<T>(
   fetchPage: (cursor: string | undefined) => Promise<ScrollLoadPage<T>>,
   /** When any value here changes (a status tab, a debounced search query, …)
@@ -103,6 +117,7 @@ export function useScrollLoad<T>(
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [loadErrorStatus, setLoadErrorStatus] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   const cursorRef = useRef<string | undefined>(undefined);
@@ -131,6 +146,7 @@ export function useScrollLoad<T>(
     loadingMoreRef.current = true;
     setLoadingMore(true);
     setLoadError(false);
+    setLoadErrorStatus(null);
     fetchPageRef
       .current(cursorRef.current)
       .then((page) => {
@@ -141,8 +157,11 @@ export function useScrollLoad<T>(
         hasMoreRef.current = more;
         setHasMore(more);
       })
-      .catch(() => {
-        if (seq === seqRef.current) setLoadError(true);
+      .catch((err: unknown) => {
+        if (seq === seqRef.current) {
+          setLoadError(true);
+          setLoadErrorStatus(statusOf(err));
+        }
       })
       .finally(() => {
         loadingMoreRef.current = false;
@@ -162,6 +181,7 @@ export function useScrollLoad<T>(
     setItems([]);
     setHasMore(true);
     setLoadError(false);
+    setLoadErrorStatus(null);
     setLoading(true);
     fetchPageRef
       .current(undefined)
@@ -173,8 +193,11 @@ export function useScrollLoad<T>(
         hasMoreRef.current = more;
         setHasMore(more);
       })
-      .catch(() => {
-        if (seq === seqRef.current) setLoadError(true);
+      .catch((err: unknown) => {
+        if (seq === seqRef.current) {
+          setLoadError(true);
+          setLoadErrorStatus(statusOf(err));
+        }
       })
       .finally(() => {
         if (seq === seqRef.current) setLoading(false);
@@ -291,6 +314,7 @@ export function useScrollLoad<T>(
     loading,
     loadingMore,
     loadError,
+    loadErrorStatus,
     hasMore,
     sentinelRef,
     retry,

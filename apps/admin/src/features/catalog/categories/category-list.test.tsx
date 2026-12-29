@@ -830,4 +830,16 @@ describe('CategoryList row menu actions', () => {
     // Expect Options dialog to open
     expect(await screen.findByText('Options & attributes — “Alpha”')).toBeInTheDocument();
   });
+
+  it('renders without crashing when a category row has a null path from the API', async () => {
+    const nullPathRow: Omit<Category, 'path'> & { path: string | null } = {
+      ...cat('c1', 'Null Path Cat'),
+      path: null,
+    };
+    mockedAdminApi.mockResolvedValueOnce([nullPathRow]);
+
+    renderAdmin(<CategoryList />);
+
+    expect(await screen.findAllByText('Null Path Cat')).not.toHaveLength(0);
+  });
 });

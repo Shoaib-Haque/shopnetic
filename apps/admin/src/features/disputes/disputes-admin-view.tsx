@@ -272,7 +272,12 @@ export function DisputesAdminView({ locale, root }: { locale: string; root: stri
                   <div className="space-y-1 border-l-2 border-border pl-3 text-body-sm">
                     {d.messages.map((m) => (
                       <p key={m.id} className="text-muted-foreground">
-                        <span className="font-medium text-foreground">{m.senderRole}: </span>
+                        <span className="font-medium text-foreground">
+                          {t.has(`senderRoles.${m.senderRole}`)
+                            ? t(`senderRoles.${m.senderRole}`)
+                            : m.senderRole}
+                          :{' '}
+                        </span>
                         {m.body}
                       </p>
                     ))}

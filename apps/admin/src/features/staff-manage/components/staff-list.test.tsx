@@ -665,4 +665,14 @@ describe('StaffList — search', () => {
       expect(replaceStateSpy).toHaveBeenLastCalledWith(window.history.state, '', PATHNAME),
     );
   });
+
+  it('shows a no-access message without retry on 403 (RV-122)', async () => {
+    mockedListStaff.mockRejectedValueOnce(new AdminApiError('FORBIDDEN', 403));
+
+    render();
+
+    expect(await screen.findByText("You don't have access to this page.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load the list.')).not.toBeInTheDocument();
+  });
 });

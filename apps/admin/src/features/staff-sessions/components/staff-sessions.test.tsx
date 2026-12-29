@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { StaffAccount, StaffSession } from '@shopnetic/contracts';
 import { renderAdmin } from '@/test/render';
+import { AdminApiError } from '@/features/admin-api/client';
 import { listStaff } from '@/features/staff-manage/api';
 import {
   listAccountSessions,
@@ -162,5 +163,19 @@ describe('StaffSessions', () => {
 
     fireEvent.click(toggle);
     expect(screen.queryAllByText('Chrome on macOS')).toHaveLength(0);
+  });
+
+  it('shows a no-access message without retry on 403 for All and By person tabs (RV-122)', async () => {
+    mockedListAllSessions.mockRejectedValueOnce(new AdminApiError('FORBIDDEN', 403));
+    mockedListStaff.mockRejectedValueOnce(new AdminApiError('FORBIDDEN', 403));
+
+    renderAdmin(<StaffSessions currentAccountId="acc-viewer" />);
+
+    expect(await screen.findByText("You don't have access to this page.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'By person' }));
+    expect(await screen.findByText("You don't have access to this page.")).toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load the list.')).not.toBeInTheDocument();
   });
 });

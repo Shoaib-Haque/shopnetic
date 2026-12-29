@@ -11,9 +11,10 @@ import {
   type AdminReturnView,
 } from '@shopnetic/contracts';
 import Link from 'next/link';
-import { Button, Input, LoadMoreButton, notify, useLoadMore } from '@shopnetic/ui';
+import { Button, LoadMoreButton, notify, useLoadMore } from '@shopnetic/ui';
 import { ADMIN_BASE_PATH } from '@/config/site';
 import { useOnline } from '@/hooks/use-online';
+import { SellerCombobox } from '@/features/catalog/products/seller-combobox';
 import { CarrierTracking } from '@/features/orders/carrier-box';
 import { ReturnActionsPanel } from './return-actions-panel';
 import { adminApi, AdminApiError } from '@/features/admin-api/client';
@@ -206,13 +207,28 @@ export function AdminReturnsView({
           <option value="changed_mind">{t('filters.changedMind')}</option>
         </select>
 
-        <Input
-          aria-label={t('filters.sellerId')}
-          value={sellerId}
-          onChange={(e) => setSellerId(e.target.value)}
-          placeholder={t('filters.sellerIdPlaceholder')}
-          className="w-64"
-        />
+        <div className="flex items-center gap-2">
+          <div className="w-60">
+            <SellerCombobox
+              value={sellerId}
+              onChange={setSellerId}
+              sellers={[]}
+              placeholder={t('filters.allSellers')}
+              ariaLabel={t('filters.seller')}
+            />
+          </div>
+          {sellerId ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="min-h-10"
+              onClick={() => setSellerId('')}
+            >
+              {t('filters.clearSeller')}
+            </Button>
+          ) : null}
+        </div>
 
         <label className="flex items-center gap-2 text-sm">
           {t('filters.from')}

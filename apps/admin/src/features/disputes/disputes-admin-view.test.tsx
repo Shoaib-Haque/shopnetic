@@ -207,4 +207,48 @@ describe('DisputesAdminView message reports (plan/48 MS-T10)', () => {
     expect(fetchMock.mock.calls[1]?.[0]).toBe(`/api/admin/reports?cursor=${id(1)}`);
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
   });
+
+  it('translates dispute message sender roles instead of showing raw enum values (RV-96)', async () => {
+    mockSearchParams = new URLSearchParams('tab=disputes');
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: id(10),
+              caseNumber: 'DSP-9001',
+              subOrderId: id(11),
+              buyerAccountId: id(12),
+              sellerId: id(13),
+              claimReason: 'not_received',
+              disputedAmountMinor: 2500,
+              status: 'under_review',
+              sellerDeadlineAt: '2026-12-30T10:00:00.000Z',
+              resolutionSummary: null,
+              createdAt: '2026-12-20T10:00:00.000Z',
+              messages: [
+                {
+                  id: id(14),
+                  senderRole: 'buyer',
+                  body: 'Still waiting.',
+                  createdAt: '2026-12-20T10:05:00.000Z',
+                },
+              ],
+            },
+          ],
+          meta: { nextCursor: null },
+        }),
+        { status: 200 },
+      ),
+    );
+    render(
+      <NextIntlClientProvider locale="en" messages={reviewsMessages}>
+        <DisputesAdminView locale="en" root="/en/base" />
+      </NextIntlClientProvider>,
+    );
+    expect(await screen.findByText('DSP-9001')).toBeTruthy();
+    expect(screen.getByText('Buyer:')).toBeTruthy();
+    expect(screen.queryByText('buyer:')).toBeNull();
+  });
 });
