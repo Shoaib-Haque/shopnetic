@@ -47,6 +47,10 @@ export function createSearchIndexProcessor(ctx: ProcessorContext) {
         await handleReindexCategory(data);
         break;
       }
+      case 'reindex_brand': {
+        await handleReindexBrand(data);
+        break;
+      }
       default: {
         log.warn({ action: (data as { action: string }).action }, 'unknown search index action');
       }
@@ -103,6 +107,21 @@ export function createSearchIndexProcessor(ctx: ProcessorContext) {
       ORDER BY v.id`;
     await writer.write(rows.map((r) => r.id));
     log.info({ categoryId: data.categoryId, count: rows.length }, 'reindexed category variants');
+  }
+
+  /** A brand's name and address are in each product's document (RV-20). */
+  async function handleReindexBrand(data: SearchIndexJob): Promise<void> {
+    if (!data.brandId) {
+      log.warn('reindex_brand called without brandId');
+      return;
+    }
+    const rows = await prisma.variant.findMany({
+      where: { product: { brandId: data.brandId } },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    await writer.write(rows.map((r) => r.id));
+    log.info({ brandId: data.brandId, count: rows.length }, 'reindexed brand variants');
   }
 
   async function handleUpsert(data: SearchIndexJob): Promise<void> {

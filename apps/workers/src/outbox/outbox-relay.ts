@@ -92,7 +92,8 @@ export interface PollResult {
  * Catalog and inventory outbox events that change a search document, by the names the API really writes
  * (`writeCatalogOutbox` / `writeInventoryOutbox`, e.g. `offer.created`, `product.updated`, `stock.updated`).
  * A category's name, address, colour and place are part of every document below it, so those changes rewrite
- * the whole branch. Brand, option-type and value-set events are not mapped here.
+ * the whole branch; the same holds for the name and address of a brand. Option-type and value-set events are not
+ * mapped here.
  */
 const SEARCH_EVENT_PREFIXES = [
   'product.',
@@ -115,6 +116,25 @@ function changesCategoryInSearch(eventType: string, payload: Record<string, unkn
   );
 }
 
+/** `brand.updated` fields that a search document shows. */
+const BRAND_SEARCH_FIELDS = ['slug', 'name'];
+
+/** The brand whose products must be written again, or null. */
+function brandChangedInSearch(
+  row: Pick<RawOutboxRow, 'aggregate_id' | 'event_type'>,
+  payload: Record<string, unknown>,
+): string | null {
+  // The products already belong to the brand that stays.
+  if (row.event_type === 'brand.merged') {
+    return typeof payload.intoBrandId === 'string' ? payload.intoBrandId : null;
+  }
+  const isShown =
+    row.event_type === 'brand.updated' &&
+    Array.isArray(payload.fields) &&
+    payload.fields.some((f) => BRAND_SEARCH_FIELDS.includes(f));
+  return isShown ? row.aggregate_id : null;
+}
+
 /**
  * Maps one catalog/inventory outbox row to a search-index job, or null when the event does not touch a
  * search document. Product, offer and stock jobs are an `upsert`: the indexer rebuilds the variant/product document and drops it
@@ -134,6 +154,11 @@ export function toSearchIndexJob(
       sourceEvent: row.event_type,
       timestamp,
     };
+  }
+  if (row.aggregate_type === 'brand') {
+    const brandId = brandChangedInSearch(row, payload);
+    if (!brandId) return null;
+    return { action: 'reindex_brand', brandId, sourceEvent: row.event_type, timestamp };
   }
   if (!SEARCH_EVENT_PREFIXES.some((p) => row.event_type.startsWith(p))) return null;
 

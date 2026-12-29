@@ -58,6 +58,7 @@ describe('bulk-import-processor', () => {
         ]),
       },
       seller: { findUnique: vi.fn().mockResolvedValue({ digitalAllowedAt: null }) },
+      inventoryOutbox: { create: vi.fn().mockResolvedValue({}) },
       $transaction: vi
         .fn()
         .mockImplementation(async <T>(cb: (tx: BulkImportTx) => Promise<T>): Promise<T> => {
@@ -109,6 +110,18 @@ describe('bulk-import-processor', () => {
 
     // Verify recalculateBuybox was called for variant var-100
     expect(recalculateSpy).toHaveBeenCalledWith(mockPrisma, 'var-100');
+
+    // One event per offer, after the buy box is known (RV-20)
+    const event = vi.mocked(mockPrisma.inventoryOutbox.create);
+    expect(event).toHaveBeenCalledTimes(1);
+    expect(event.mock.calls[0]?.[0].data).toMatchObject({
+      aggregateType: 'offer',
+      eventType: 'offer.created',
+      payload: { sellerId: 'seller-apex', variantId: 'var-100', priceChanged: true },
+    });
+    expect(event.mock.invocationCallOrder[0]).toBeGreaterThan(
+      recalculateSpy.mock.invocationCallOrder[0] ?? Infinity,
+    );
 
     // Verify job completion update
     expect(mockPrisma.importJob.update).toHaveBeenCalledWith(
@@ -169,6 +182,17 @@ describe('bulk-import-processor', () => {
         product: { id: 'prod-100', status: 'active', deletedAt: null, kind: 'digital_file' },
       }),
     ]);
+
+  it('an offer that takes backorders stays on sale with 0 units, as by hand (RV-20)', async () => {
+    vi.mocked(mockTx.stock.findMany).mockResolvedValue([
+      Object.assign(Object.create(null), { onHand: 0, reserved: 0, backorder: true }),
+    ]);
+    vi.mocked(mockTx.offer.findUniqueOrThrow).mockResolvedValue(
+      Object.assign(Object.create(null), { id: 'offer-1', status: 'active' }),
+    );
+    await run(['SKU-ABC,1999,USD,1,,1,0']);
+    expect(mockTx.offer.update).not.toHaveBeenCalled();
+  });
 
   it('a price of 0 and wrong limits write nothing (RV-10)', async () => {
     const data = await run(['SKU-ABC,0,USD,1,,1,5', 'SKU-ABC,1999,USD,5,2,1,5']);

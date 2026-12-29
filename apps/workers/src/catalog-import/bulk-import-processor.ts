@@ -42,6 +42,16 @@ export interface BulkImportDb extends BuyboxRecalculateDb {
   seller: {
     findUnique: PrismaClient['seller']['findUnique'];
   };
+  inventoryOutbox: {
+    create: PrismaClient['inventoryOutbox']['create'];
+  };
+}
+
+/** An offer this file wrote; what others must hear about it. */
+interface TouchedOffer {
+  offerId: string;
+  isNew: boolean;
+  priceChanged: boolean;
 }
 
 export interface BulkImportJobContext {
@@ -163,7 +173,8 @@ export function processBulkImportJob(
 
     const errors: BulkImportRowError[] = [];
     let succeededRows = 0;
-    const affectedVariantIds = new Set<string>();
+    /** By variant: a seller has one offer per variant. */
+    const touched = new Map<string, TouchedOffer>();
 
     for (let i = 0; i < dataRows.length; i++) {
       const row = dataRows[i]!;
@@ -233,7 +244,7 @@ export function processBulkImportJob(
         const handlingDays = isDigital ? 0 : validRow.handlingDays;
 
         // Partial failure & Idempotent Upsert
-        await db.$transaction(async (tx) => {
+        const offer = await db.$transaction(async (tx): Promise<TouchedOffer> => {
           const existingOffer = await tx.offer.findFirst({
             where: {
               sellerId: targetSellerId,
@@ -309,26 +320,35 @@ export function processBulkImportJob(
 
             // Auto-sync offer status with total available stock
             const stocks = await tx.stock.findMany({ where: { offerId } });
-            const totalAvailable = stocks.reduce(
-              (sum, s) => sum + Math.max(0, s.onHand - s.reserved),
-              0,
-            );
+            // The same rule as by hand (`StockService.syncOfferStatus`): a backorder can be sold.
+            const hasStock = stocks.some((s) => s.backorder || s.onHand > 0);
             const currentOffer = await tx.offer.findUniqueOrThrow({ where: { id: offerId } });
-            if (totalAvailable === 0 && currentOffer.status === 'active') {
+            if (!hasStock && currentOffer.status === 'active') {
               await tx.offer.update({
                 where: { id: offerId },
                 data: { status: 'out_of_stock' },
               });
-            } else if (totalAvailable > 0 && currentOffer.status === 'out_of_stock') {
+            } else if (hasStock && currentOffer.status === 'out_of_stock') {
               await tx.offer.update({
                 where: { id: offerId },
                 data: { status: 'active' },
               });
             }
           }
+          return {
+            offerId,
+            isNew: !existingOffer,
+            priceChanged: existingOffer?.priceMinor !== BigInt(validRow.priceMinor),
+          };
         });
 
-        affectedVariantIds.add(variant.id);
+        // The same product twice in one file: what the first row did still counts.
+        const earlier = touched.get(variant.id);
+        touched.set(variant.id, {
+          offerId: offer.offerId,
+          isNew: offer.isNew || (earlier?.isNew ?? false),
+          priceChanged: offer.priceChanged || (earlier?.priceChanged ?? false),
+        });
         succeededRows++;
       } catch (err: unknown) {
         errors.push({
@@ -353,12 +373,22 @@ export function processBulkImportJob(
     }
 
     // Recalculate buybox for all variants affected by imported offers/stock
-    for (const variantId of affectedVariantIds) {
+    for (const [variantId, { offerId, isNew, priceChanged }] of touched) {
       try {
         await recalculateBuybox(db, variantId);
       } catch (err: unknown) {
         log.error({ importJobId, variantId, err }, 'failed to recalculate buybox for variant');
       }
+      // Search and open product pages follow this event (RV-20). It comes after the buy box, because
+      // they read the winning price.
+      await db.inventoryOutbox.create({
+        data: {
+          aggregateType: 'offer',
+          aggregateId: offerId,
+          eventType: isNew ? 'offer.created' : 'offer.updated',
+          payload: { offerId, sellerId: targetSellerId, variantId, priceChanged },
+        },
+      });
     }
 
     // Finalize job record

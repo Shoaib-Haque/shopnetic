@@ -292,7 +292,8 @@ export type SearchIndexAction =
   | 'delete'
   | 'reindex_all'
   | 'reindex_seller'
-  | 'reindex_category';
+  | 'reindex_category'
+  | 'reindex_brand';
 
 export interface SearchIndexJob {
   action: SearchIndexAction;
@@ -303,6 +304,8 @@ export interface SearchIndexJob {
   sellerId?: string | undefined;
   /** `reindex_category`: this category and everything below it. */
   categoryId?: string | undefined;
+  /** `reindex_brand`: every product of this brand. */
+  brandId?: string | undefined;
   sourceEvent?: string | undefined;
   timestamp?: string | undefined;
 }

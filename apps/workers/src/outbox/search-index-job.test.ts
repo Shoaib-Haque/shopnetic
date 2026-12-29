@@ -32,6 +32,22 @@ describe('toSearchIndexJob', () => {
     expect(job?.variantId).toBe('var-1');
   });
 
+  it('maps a renamed or merged brand to its products, other brand changes to nothing (RV-20)', () => {
+    const job = (event: string, payload: Record<string, unknown>) =>
+      toSearchIndexJob(row('brand', 'b-1', event), payload, ts);
+    expect(job('brand.updated', { fields: ['name', 'logoKey'] })).toMatchObject({
+      action: 'reindex_brand',
+      brandId: 'b-1',
+    });
+    expect(job('brand.merged', { intoBrandId: 'b-2' })).toMatchObject({
+      action: 'reindex_brand',
+      brandId: 'b-2',
+    });
+    expect(job('brand.updated', { fields: ['logoKey'] })).toBeNull();
+    expect(job('brand.updated', { aliasAdded: 'x' })).toBeNull();
+    expect(job('brand.created', { id: 'b-1' })).toBeNull();
+  });
+
   it('maps stock.updated to an upsert by offerId', () => {
     const job = toSearchIndexJob(
       row('stock', 'stk-1', 'stock.updated'),
