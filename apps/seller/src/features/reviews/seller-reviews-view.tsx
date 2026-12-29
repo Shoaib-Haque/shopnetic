@@ -221,8 +221,18 @@ export function SellerReviewsView({
         return;
       }
       setDrafts((prev) => ({ ...prev, [questionId]: '' }));
+      const { data: answer } = (await res.json()) as {
+        data: SellerQuestionRow['answers'][number] & { held?: boolean };
+      };
+      // Held by the text check: buyers and this list see it only once staff published it.
+      if (answer.held) {
+        notify.info(t('answerHeld'));
+        return;
+      }
+      setQuestions((prev) =>
+        prev.map((q) => (q.id === questionId ? { ...q, answers: [...q.answers, answer] } : q)),
+      );
       notify.saved(t('answerSaved'));
-      void load();
     } catch {
       notify.error(navigator.onLine ? t('answerError') : t('offline'));
     } finally {

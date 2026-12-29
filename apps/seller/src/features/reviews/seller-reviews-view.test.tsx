@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
+import { Toaster } from '@shopnetic/ui';
 import commonMessages from '../../../messages/en/common.json';
 import { SellerReviewsView } from './seller-reviews-view';
 
@@ -71,6 +72,44 @@ describe('SellerReviewsView', () => {
     expect(screen.getByText('Review r1')).toBeTruthy();
     expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/seller/reviews?cursor=r1');
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
+
+  it.each([false, true])('puts an answer under its question, held: %s', async (held) => {
+    const question = {
+      id: 'q1',
+      productId: 'p',
+      productTitle: 'Mug',
+      questionText: 'Is it blue?',
+      createdAt: '2026-12-29T10:00:00.000Z',
+      answers: [],
+    };
+    const answer = {
+      id: 'a1',
+      authorType: 'seller',
+      answerText: 'Yes, navy blue',
+      createdAt: '2026-12-29T11:00:00.000Z',
+      held,
+    };
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [question] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: answer }), { status: 200 }));
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={commonMessages}>
+        <Toaster />
+        <SellerReviewsView locale="en" openTab="questions" />
+      </NextIntlClientProvider>,
+    );
+    fireEvent.change(await screen.findByPlaceholderText('Write an official seller answer...'), {
+      target: { value: 'Yes, navy blue' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Post answer' }));
+    await screen.findByText(
+      held ? /Our staff check your answer first/ : 'Your answer has been posted.',
+    );
+    expect(screen.queryAllByText('Yes, navy blue')).toHaveLength(held ? 0 : 1);
+    // The list is not read again (RV-40).
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('opens the questions at the one a notice leads to', async () => {

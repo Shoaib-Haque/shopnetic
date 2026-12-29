@@ -1593,6 +1593,7 @@
     "answerPlaceholder": "Write an official seller answer...",
     "sendAnswer": "Post answer",
     "answerSaved": "Your answer has been posted.",
+    "answerHeld": "Our staff check your answer first. Buyers see it once it is approved.",
     "answerError": "Could not post your answer.",
     "emptyReviewsTitle": "No customer reviews yet",
     "emptyReviewsBody": "Published buyer reviews on your products will appear here.",
