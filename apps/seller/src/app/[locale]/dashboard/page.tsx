@@ -3,10 +3,12 @@ import { setRequestLocale } from 'next-intl/server';
 import { cookies } from 'next/headers';
 import {
   reportDataEnvelopeSchema,
+  sellerHealthEnvelopeSchema,
   sellerPayoutOverviewSchema,
   sellerSalesReportSchema,
   type CatalogHealthSummary,
   type ReportTile,
+  type SellerHealthLevel,
 } from '@shopnetic/contracts';
 import { presetToRange } from '@/features/reports/format';
 import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
@@ -47,6 +49,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
   let activeListingsCount = 0;
   let openOrdersCount: number | null = null;
   let catalogHealth: CatalogHealthSummary | null = null;
+  let healthLevel: SellerHealthLevel | null = null;
   let payoutTermsPending = false;
   let reportTiles: ReportTile[] | null = null;
   const jar = await cookies();
@@ -61,12 +64,13 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
 
     const read = (allowed: boolean, path: string) =>
       allowed ? callSellerApi(path, { method: 'GET', accessToken: token }) : null;
-    const [offersRes, healthRes, ordersRes, payoutRes, reportsRes] = await Promise.all([
+    const [offersRes, healthRes, ordersRes, payoutRes, reportsRes, levelRes] = await Promise.all([
       read(canOffers, '/offers?status=active'),
       read(canAnalytics, '/analytics/catalog-health'),
       read(canOrders, '/orders?limit=1'),
       read(isOwner, '/payouts/overview'),
       read(canAnalytics, `/reports/sales?${reportQs}`),
+      read(canAnalytics, '/health'),
     ]);
 
     if (reportsRes?.status === 200) {
@@ -76,6 +80,11 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
         const wanted = new Set(['grossSales', 'paidParcels', 'units', 'refunds']);
         reportTiles = parsed.data.tiles.filter((tile) => wanted.has(tile.key));
       }
+    }
+
+    if (levelRes?.status === 200) {
+      const env = sellerHealthEnvelopeSchema.safeParse(levelRes.body);
+      if (env.success) healthLevel = env.data.data.level;
     }
 
     // plan/45 PO-T29: banner until the current payout terms are accepted.
@@ -114,6 +123,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
         activeListingsCount={activeListingsCount}
         openOrdersCount={openOrdersCount}
         catalogHealth={catalogHealth}
+        healthLevel={healthLevel}
         payoutTermsPending={payoutTermsPending}
         reportTiles={reportTiles}
       />

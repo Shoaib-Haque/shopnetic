@@ -6,8 +6,10 @@ import {
   isStripeConnectUnsupportedCountry,
   type CatalogHealthSummary,
   type ReportTile,
+  type SellerHealthLevel,
   type SellerWithShop,
 } from '@shopnetic/contracts';
+import { HEALTH_LEVEL_TONE } from '@/features/health/health-view';
 import { ReportTiles } from '@/features/reports/report-tiles';
 import { StatusBadge, buttonVariants } from '@shopnetic/ui';
 import {
@@ -15,7 +17,6 @@ import {
   Settings,
   Package,
   ShoppingBag,
-  TrendingUp,
   Palmtree,
   ExternalLink,
   Building2,
@@ -35,6 +36,8 @@ interface DashboardViewProps {
   /** Orders to confirm or to pack; null when it could not be read. */
   openOrdersCount?: number | null;
   catalogHealth?: CatalogHealthSummary | null;
+  /** Level of the Account health page; null when it could not be read. */
+  healthLevel?: SellerHealthLevel | null;
   /** The current payout terms are not accepted yet (plan/45 PO-T29). */
   payoutTermsPending?: boolean;
   /** Last 30 days report tiles (plan/30 RP2). */
@@ -47,12 +50,14 @@ export function DashboardView({
   activeListingsCount,
   openOrdersCount,
   catalogHealth,
+  healthLevel = null,
   payoutTermsPending = false,
   reportTiles = null,
 }: DashboardViewProps) {
   const t = useTranslations('shop');
   const tReports = useTranslations('reports');
   const tAddr = useTranslations('businessAddress');
+  const tHealth = useTranslations('health');
   const tCommon = useTranslations('common');
   const tTeam = useTranslations('team');
   const can = useSellerCan();
@@ -202,27 +207,24 @@ export function DashboardView({
         ) : null}
 
         {canAnalytics ? (
-          <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
-            <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
-              <span>{t('metricRevenue')}</span>
-              <TrendingUp className="h-4 w-4 text-primary" />
-            </div>
-            <div className="text-2xl font-bold text-foreground">$0.00</div>
-            <p className="text-xs text-muted-foreground">{t('metricRevenueHint')}</p>
-          </div>
-        ) : null}
-
-        {canAnalytics ? (
-          <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
+          <Link
+            href={`/${locale}/health`}
+            data-testid="dashboard-standing"
+            className="block space-y-2 rounded-xl border bg-card p-5 shadow-sm hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
             <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
               <span>{t('metricStanding')}</span>
-              <Store className="h-4 w-4 text-emerald-600" />
+              <Store className="h-4 w-4 text-primary" />
             </div>
-            <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-              {t('metricStandingGood')}
-            </div>
+            {healthLevel ? (
+              <StatusBadge tone={HEALTH_LEVEL_TONE[healthLevel]}>
+                {tHealth(`level.${healthLevel}`)}
+              </StatusBadge>
+            ) : (
+              <div className="text-2xl font-bold text-foreground">—</div>
+            )}
             <p className="text-xs text-muted-foreground">{t('metricStandingHint')}</p>
-          </div>
+          </Link>
         ) : null}
 
         {can(['seller:messages:reply', 'seller.analytics:read']) ? (

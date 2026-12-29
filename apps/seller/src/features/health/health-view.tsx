@@ -6,7 +6,7 @@ import type { SellerHealth, SellerHealthLevel, SellerHealthMetric } from '@shopn
 import { AreaChart, Button, Spinner, StatusBadge, type StatusTone } from '@shopnetic/ui';
 import { fetchSellerHealth, healthErrorOf, type HealthLoadError } from './health-api';
 
-const TONE: Record<SellerHealthLevel, StatusTone> = {
+export const HEALTH_LEVEL_TONE: Record<SellerHealthLevel, StatusTone> = {
   good: 'success',
   at_risk: 'warning',
   poor: 'danger',
@@ -27,7 +27,7 @@ function MetricCard({ m, locale }: { m: SellerHealthMetric; locale: string }) {
     >
       <div className="flex items-start justify-between gap-2">
         <h3 className="text-sm font-semibold text-foreground">{t(`metrics.${m.key}.name`)}</h3>
-        <StatusBadge tone={TONE[m.level]}>{t(`level.${m.level}`)}</StatusBadge>
+        <StatusBadge tone={HEALTH_LEVEL_TONE[m.level]}>{t(`level.${m.level}`)}</StatusBadge>
       </div>
       <p className="text-2xl font-bold tabular-nums text-foreground">{pct(m.ratePct, locale)}</p>
       <p className="text-xs text-muted-foreground">
@@ -128,7 +128,9 @@ export function HealthView({
             <h2 id="health-overall" className="text-base font-semibold text-foreground">
               {t('overall')}
             </h2>
-            <StatusBadge tone={TONE[data.level]}>{t(`level.${data.level}`)}</StatusBadge>
+            <StatusBadge tone={HEALTH_LEVEL_TONE[data.level]}>
+              {t(`level.${data.level}`)}
+            </StatusBadge>
           </div>
           <p className="text-sm text-muted-foreground">{t(`overallHint.${data.level}`)}</p>
           <p className="text-xs text-muted-foreground">
