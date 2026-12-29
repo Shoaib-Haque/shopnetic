@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { buyerStatusSchema } from './buyers.js';
+import { paymentMethodTypeSchema, subOrderStatusSchema } from './orders.js';
 
 /**
  * plan/55: risk signs of an order. A strong sign holds the order by itself (FR-P1); a weak one is
@@ -107,3 +109,156 @@ export const FRAUD_CARD_CLOSED_MINUTES = 60;
 /** FR-D2: staff are reminded of a waiting order, then it is cancelled. */
 export const FRAUD_HOLD_REMIND_HOURS = 24;
 export const FRAUD_HOLD_MAX_HOURS = 48;
+
+/** plan/55 FR2: the staff pages "Order checks" and "Limits". */
+export const FRAUD_CHECKS_PAGE_SIZE = 20;
+export const FRAUD_NOTE_MIN = 3;
+export const FRAUD_NOTE_MAX = 500;
+export const FRAUD_SEARCH_MAX = 100;
+
+export const fraudCheckStateSchema = z.enum([
+  'clear',
+  'noted',
+  'held',
+  'approved',
+  'cancelled',
+  'expired',
+]);
+export type FraudCheckState = z.infer<typeof fraudCheckStateSchema>;
+
+/** Waiting = held; decided = approved, cancelled or expired; noted = signs, but it never waited. */
+export const fraudCheckTabSchema = z.enum(['waiting', 'decided', 'noted']);
+export type FraudCheckTab = z.infer<typeof fraudCheckTabSchema>;
+
+export const adminFraudCheckListQuerySchema = z.object({
+  tab: fraudCheckTabSchema.default('waiting'),
+  /** Order number or buyer email, or a part of it. */
+  q: z.string().trim().max(FRAUD_SEARCH_MAX).optional(),
+  /** Order id of the last row. */
+  cursor: z.string().uuid().optional(),
+});
+export type AdminFraudCheckListQuery = z.infer<typeof adminFraudCheckListQuerySchema>;
+
+export const adminFraudCheckSchema = z.object({
+  orderId: z.string().uuid(),
+  orderNumber: z.string(),
+  buyerId: z.string().uuid(),
+  /** `null`: the account was deleted. */
+  buyerEmail: z.string().nullable(),
+  totalMinor: z.number().int().min(0),
+  currency: z.string(),
+  paymentMethodType: paymentMethodTypeSchema,
+  state: fraudCheckStateSchema,
+  /** FR-P7: a strong sign was found; with `noted` the order would have waited. */
+  wouldHold: z.boolean(),
+  signs: z.array(fraudSignSchema),
+  createdAt: z.string().datetime(),
+  /** Cancelled by itself at this time; only for an order that waits or waited. */
+  deadlineAt: z.string().datetime().nullable(),
+  /** The bank keeps the card money reserved until then; `null` without a card. */
+  cardHoldEndsAt: z.string().datetime().nullable(),
+  decidedAt: z.string().datetime().nullable(),
+  /** Staff email; `null` when the buyer or the 48 hour limit ended it. */
+  decidedByName: z.string().nullable(),
+});
+export type AdminFraudCheck = z.infer<typeof adminFraudCheckSchema>;
+
+export const adminFraudCheckListResponseSchema = z.object({
+  items: z.array(adminFraudCheckSchema),
+  nextCursor: z.string().nullable(),
+  /** All waiting orders, not only this page or search. */
+  waiting: z.number().int().min(0),
+});
+export type AdminFraudCheckListResponse = z.infer<typeof adminFraudCheckListResponseSchema>;
+
+export const adminFraudCheckDetailSchema = adminFraudCheckSchema.extend({
+  note: z.string().nullable(),
+  buyer: z.object({
+    since: z.string().datetime().nullable(),
+    status: buyerStatusSchema.nullable(),
+    orders: z.number().int().min(0),
+    deliveredOrders: z.number().int().min(0),
+  }),
+  parts: z.array(
+    z.object({
+      id: z.string().uuid(),
+      sellerName: z.string(),
+      kind: z.enum(['physical', 'digital']),
+      status: subOrderStatusSchema,
+      items: z.array(z.object({ title: z.string(), qty: z.number().int().min(1) })),
+    }),
+  ),
+  /** Card tries of this account in the 24 hours before the order, newest first. */
+  cardTries: z.array(
+    z.object({
+      at: z.string().datetime(),
+      result: z.enum(['started', 'needs_action', 'approved', 'declined', 'error']),
+      declineCode: z.string().nullable(),
+    }),
+  ),
+});
+export type AdminFraudCheckDetail = z.infer<typeof adminFraudCheckDetailSchema>;
+
+const decisionNote = z
+  .string()
+  .trim()
+  .max(FRAUD_NOTE_MAX)
+  .nullish()
+  .transform((v) => (v ? v : null));
+
+export const adminFraudApproveBodySchema = z.object({ note: decisionNote });
+export type AdminFraudApproveBody = z.output<typeof adminFraudApproveBodySchema>;
+
+/** Staff only: the note never reaches the buyer or the seller. */
+export const adminFraudCancelBodySchema = z.object({
+  note: z.string().trim().min(FRAUD_NOTE_MIN).max(FRAUD_NOTE_MAX),
+  /** FR-P6: needs `buyer:suspend`; the note is the reason in the buyer's history. */
+  suspendBuyer: z.boolean().default(false),
+});
+export type AdminFraudCancelBody = z.output<typeof adminFraudCancelBodySchema>;
+
+export const adminFraudDecisionResponseSchema = z.object({
+  check: adminFraudCheckDetailSchema,
+  /** `null`: not asked for; `false`: the order is cancelled but the buyer could not be suspended. */
+  buyerSuspended: z.boolean().nullable(),
+});
+export type AdminFraudDecisionResponse = z.infer<typeof adminFraudDecisionResponseSchema>;
+
+export const fraudSettingKeySchema = z.string().refine((k): k is FraudSettingKey => {
+  return Object.hasOwn(FRAUD_SETTINGS, k);
+});
+
+export const adminFraudSettingSchema = z.object({
+  key: fraudSettingKeySchema,
+  enabled: z.boolean(),
+  value: z.number().int().nullable(),
+  /** `null`: never changed, the start value counts. */
+  updatedAt: z.string().datetime().nullable(),
+  updatedByName: z.string().nullable(),
+});
+export type AdminFraudSetting = z.infer<typeof adminFraudSettingSchema>;
+
+export const adminFraudSettingsResponseSchema = z.object({
+  settings: z.array(adminFraudSettingSchema),
+  /** FR-P7: orders of the last 30 days with a strong sign, held or not, and all checked orders. */
+  last30Days: z.object({
+    strong: z.number().int().min(0),
+    checked: z.number().int().min(0),
+  }),
+});
+export type AdminFraudSettingsResponse = z.infer<typeof adminFraudSettingsResponseSchema>;
+
+export const adminFraudSettingUpdateBodySchema = z.object({
+  enabled: z.boolean(),
+  value: z.number().int().nullable(),
+  /** H7: the `updatedAt` the row was read with, `null` when it was never changed. */
+  expectedUpdatedAt: z.string().datetime().nullable(),
+});
+export type AdminFraudSettingUpdateBody = z.infer<typeof adminFraudSettingUpdateBodySchema>;
+
+/** One rule for the page and the API: a switch has no number, every other limit has its range. */
+export function isFraudValueAllowed(key: FraudSettingKey, value: number | null): boolean {
+  const rule: FraudSettingRule = FRAUD_SETTINGS[key];
+  if (rule.value === null) return value === null;
+  return value !== null && Number.isInteger(value) && value >= rule.min && value <= rule.max;
+}

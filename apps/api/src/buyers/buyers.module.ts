@@ -12,5 +12,6 @@ import { AdminBuyersService } from './admin-buyers.service.js';
   imports: [PrismaModule, AuthModule, InventoryModule, PaymentModule, StorageModule],
   controllers: [AdminBuyersController],
   providers: [AdminBuyersService],
+  exports: [AdminBuyersService],
 })
 export class BuyersModule {}

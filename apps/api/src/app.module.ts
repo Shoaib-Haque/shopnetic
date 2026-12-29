@@ -26,6 +26,7 @@ import { LedgerModule } from './ledger/ledger.module.js';
 import { ReviewsModule } from './reviews/reviews.module.js';
 import { CouponModule } from './coupons/coupon.module.js';
 import { BuyersModule } from './buyers/buyers.module.js';
+import { AdminFraudModule } from './fraud/admin-fraud.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
 import { CampaignsModule } from './campaigns/campaigns.module.js';
@@ -67,6 +68,7 @@ import { CorrelationMiddleware } from './common/correlation.middleware.js';
     ReviewsModule,
     CouponModule,
     BuyersModule,
+    AdminFraudModule,
     ReportsModule,
     MessagingModule,
     CampaignsModule,
