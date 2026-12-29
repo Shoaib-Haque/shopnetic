@@ -9,12 +9,14 @@ import { KeyRound, MailCheck } from 'lucide-react';
 import { Button, Field, Input } from '@shopnetic/ui';
 import { requestResetLink, type PasswordProblem } from '../password-api';
 import { forgotFormSchema, type ForgotFormValues } from '../password-schema';
+import { useSingleSubmit } from '../use-single-submit';
 import { AuthCard } from './auth-card';
 import { FormAlert } from './form-alert';
 
 /** RV-4. The answer never tells whether the address has an account. */
 export function ForgotPasswordForm({ locale }: { locale: string }) {
   const t = useTranslations('auth');
+  const once = useSingleSubmit();
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [problem, setProblem] = useState<PasswordProblem | null>(null);
   const {
@@ -57,12 +59,14 @@ export function ForgotPasswordForm({ locale }: { locale: string }) {
         method="post"
         noValidate
         className="space-y-4"
-        onSubmit={handleSubmit(async ({ email }) => {
-          setProblem(null);
-          const found = await requestResetLink(email);
-          if (found) setProblem(found);
-          else setSentTo(email);
-        })}
+        onSubmit={once(
+          handleSubmit(async ({ email }) => {
+            setProblem(null);
+            const found = await requestResetLink(email);
+            if (found) setProblem(found);
+            else setSentTo(email);
+          }),
+        )}
       >
         <Field
           label={t('emailLabel')}

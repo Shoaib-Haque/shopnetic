@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderSeller } from '@/test/render';
 import { ChangePasswordForm } from './components/change-password-form';
 import { ForgotPasswordForm } from './components/forgot-password-form';
@@ -46,9 +46,14 @@ describe('ForgotPasswordForm', () => {
 
     fetchMock.mockResolvedValue(answer(202));
     type('Email address', 'anna@shop.test');
-    press('Send the link');
+    const button = screen.getByRole('button', { name: 'Send the link' });
+    act(() => {
+      button.click();
+      button.click();
+    });
     const title = await screen.findByRole('heading', { name: 'Check your email' });
     expect(title).toHaveFocus();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/If anna@shop.test has a Shopnetic account/)).toBeVisible();
     press('Send again or change address');
     expect(screen.getByLabelText('Email address')).toHaveValue('anna@shop.test');

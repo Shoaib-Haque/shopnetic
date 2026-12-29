@@ -16,6 +16,7 @@ import {
   type PasswordProblem,
 } from '../password-api';
 import { resetFormSchema, type ResetFormValues } from '../password-schema';
+import { useSingleSubmit } from '../use-single-submit';
 import { AuthCard } from './auth-card';
 import { FormAlert } from './form-alert';
 import { PasswordField } from './password-field';
@@ -33,6 +34,7 @@ function tokenOfAddress(): string {
 /** RV-4. The token stands after `#`, so no server log has it; it leaves the address at the end. */
 export function ResetPasswordForm({ locale }: { locale: string }) {
   const t = useTranslations('auth');
+  const once = useSingleSubmit();
   const router = useRouter();
   const token = useRef('');
   const [view, setView] = useState<View>({ kind: 'checking' });
@@ -149,21 +151,23 @@ export function ResetPasswordForm({ locale }: { locale: string }) {
         method="post"
         noValidate
         className="space-y-4"
-        onSubmit={handleSubmit(async ({ newPassword }) => {
-          setProblem(null);
-          const found = await resetPassword(token.current, newPassword);
-          if (!found) {
-            end({ kind: 'done' });
-            // This browser was signed out too: the frame around the page must know.
-            router.refresh();
-          } else if (isLinkProblem(found)) {
-            end({ kind: 'dead', problem: found });
-          } else if (found === 'breached') {
-            setError('newPassword', { type: 'server', message: found }, { shouldFocus: true });
-          } else {
-            setProblem(found);
-          }
-        })}
+        onSubmit={once(
+          handleSubmit(async ({ newPassword }) => {
+            setProblem(null);
+            const found = await resetPassword(token.current, newPassword);
+            if (!found) {
+              end({ kind: 'done' });
+              // This browser was signed out too: the frame around the page must know.
+              router.refresh();
+            } else if (isLinkProblem(found)) {
+              end({ kind: 'dead', problem: found });
+            } else if (found === 'breached') {
+              setError('newPassword', { type: 'server', message: found }, { shouldFocus: true });
+            } else {
+              setProblem(found);
+            }
+          }),
+        )}
       >
         <PasswordField
           id="new-password"

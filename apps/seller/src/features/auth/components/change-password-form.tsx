@@ -8,6 +8,7 @@ import { useTranslations } from 'next-intl';
 import { Button, notify } from '@shopnetic/ui';
 import { changePassword, type PasswordProblem } from '../password-api';
 import { changeFormSchema, type ChangeFormValues } from '../password-schema';
+import { useSingleSubmit } from '../use-single-submit';
 import { FormAlert } from './form-alert';
 import { PasswordField } from './password-field';
 
@@ -16,6 +17,7 @@ const NONE: ChangeFormValues = { currentPassword: '', newPassword: '', repeat: '
 /** RV-4. This device stays signed in, the others are signed out. */
 export function ChangePasswordForm({ locale, email }: { locale: string; email: string }) {
   const t = useTranslations('auth');
+  const once = useSingleSubmit();
   const [problem, setProblem] = useState<PasswordProblem | null>(null);
   const {
     register,
@@ -34,20 +36,22 @@ export function ChangePasswordForm({ locale, email }: { locale: string; email: s
       method="post"
       noValidate
       className="max-w-md space-y-4"
-      onSubmit={handleSubmit(async ({ currentPassword, newPassword }) => {
-        setProblem(null);
-        const found = await changePassword(currentPassword, newPassword);
-        if (!found) {
-          reset(NONE);
-          notify.saved(t('password.changed'));
-        } else if (found === 'wrongCurrent') {
-          setError('currentPassword', { type: 'server', message: found }, { shouldFocus: true });
-        } else if (found === 'breached') {
-          setError('newPassword', { type: 'server', message: found }, { shouldFocus: true });
-        } else {
-          setProblem(found);
-        }
-      })}
+      onSubmit={once(
+        handleSubmit(async ({ currentPassword, newPassword }) => {
+          setProblem(null);
+          const found = await changePassword(currentPassword, newPassword);
+          if (!found) {
+            reset(NONE);
+            notify.saved(t('password.changed'));
+          } else if (found === 'wrongCurrent') {
+            setError('currentPassword', { type: 'server', message: found }, { shouldFocus: true });
+          } else if (found === 'breached') {
+            setError('newPassword', { type: 'server', message: found }, { shouldFocus: true });
+          } else {
+            setProblem(found);
+          }
+        }),
+      )}
     >
       {problem ? (
         <FormAlert>
