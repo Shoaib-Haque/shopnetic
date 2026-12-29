@@ -48,7 +48,7 @@ export class AdminDisputesController {
     const correlationId = req.header('x-correlation-id');
     return ok(
       req,
-      await this.service.resolveReport(actor.accountId, id, body, {
+      await this.service.resolveReport(actor, id, body, {
         ...(req.ip ? { ip: req.ip } : {}),
         ...(correlationId ? { correlationId } : {}),
       }),

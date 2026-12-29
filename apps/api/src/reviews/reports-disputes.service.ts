@@ -1,5 +1,5 @@
 import { Injectable, Optional } from '@nestjs/common';
-import { Permission, type Actor } from '@shopnetic/auth';
+import { Permission, can, type Actor } from '@shopnetic/auth';
 import { Prisma } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
 import {
@@ -368,7 +368,7 @@ export class ReportsDisputesService {
   }
 
   async resolveReport(
-    staffAccountId: string,
+    staff: Actor,
     reportId: string,
     rawInput: unknown,
     meta: { ip?: string; correlationId?: string },
@@ -378,6 +378,7 @@ export class ReportsDisputesService {
       throwZodValidation(parsed.error, parsed.error.issues[0]?.message ?? 'Invalid resolution');
     }
     const input = parsed.data;
+    const staffAccountId = staff.accountId;
 
     const existing = await this.prisma.misinformationReport.findUnique({
       where: { id: reportId },
@@ -396,6 +397,11 @@ export class ReportsDisputesService {
         [{ field: 'actionTaken', rule: 'custom', message: 'errors.field.invalid' }],
         'This action does not fit this report',
       );
+    }
+
+    // MS-T9: warn, lock and restrict belong to `message:moderate`, not to report work alone.
+    if (messageAction && !can(staff, Permission.MESSAGE_MODERATE)) {
+      throw new AppError('FORBIDDEN', 403, { detail: 'message:moderate is required' });
     }
 
     let suppressedSellerId: string | undefined;

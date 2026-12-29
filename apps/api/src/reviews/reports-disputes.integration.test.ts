@@ -308,7 +308,7 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     });
 
     const resolved = await service.resolveReport(
-      ids.staffId,
+      asActor(ids.staffId),
       report.id,
       {
         status: 'actioned',
@@ -341,7 +341,7 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     });
     const resolve = (status: 'investigating' | 'dismissed') =>
       service.resolveReport(
-        ids.staffId,
+        asActor(ids.staffId),
         report.id,
         { status, actionTaken: 'listing_suppressed', resolutionNote: 'Checked the packaging.' },
         { correlationId: randomUUID() },
@@ -741,7 +741,7 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     expect(first.items).toHaveLength(20);
     const last = first.items.at(-1);
     await service.resolveReport(
-      ids.staffId,
+      asActor(ids.staffId),
       last?.id ?? '',
       { status: 'dismissed', actionTaken: 'none', resolutionNote: 'Nothing wrong here.' },
       {},

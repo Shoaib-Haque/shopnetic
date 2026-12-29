@@ -105,6 +105,7 @@ Fixes started 2026-12-29. "Tests" = proven by automated tests; "review" = also c
 | RV-85 | 2026-12-29 | Draft comparison shows names and a deleted mark, one query per list (e2e3a121) | tests on a scratch database; browser check on review open |
 | RV-86 | 2026-12-29 | Reviews and questions show names, not raw ids (e2e3a121); wallet cash-outs show the buyer and which staff member handled them (0afeb1dd) | wallet page seen on review; page and database tests |
 | RV-89 | 2026-12-29 | Staff buyer search and list leave out deleted addresses and closed shops | integration test |
+| RV-91 | 2026-12-29 | Warn, lock and restrict on a message report need `message:moderate`; every built-in staff role that had it keeps it | integration test |
 | RV-88 | 2026-12-29 | robots.txt also covers addresses with a language (a46e09b1) | unit test |
 | RV-93 | 2026-12-29 | Two reviews at once: 409; votes wait for each other (e2e3a121) | integration test |
 | RV-95 | 2026-12-29 | A repeated report returns the open one (e2e3a121) | integration test |

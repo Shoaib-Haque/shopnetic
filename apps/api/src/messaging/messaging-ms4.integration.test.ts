@@ -374,7 +374,7 @@ describe.skipIf(!hasDb)('Messaging MS4: reports, staff access, lock, restrict (s
     });
     await expect(
       reports.resolveReport(
-        moderatorId,
+        moderator,
         id,
         {
           status: 'actioned',
@@ -385,9 +385,19 @@ describe.skipIf(!hasDb)('Messaging MS4: reports, staff access, lock, restrict (s
       ),
     ).rejects.toMatchObject({ status: 422 });
 
+    // RV-91: report work alone is not enough to act on a sender.
+    await expect(
+      reports.resolveReport(
+        { ...moderator, grants: [] },
+        id,
+        { status: 'actioned', actionTaken: 'sender_restricted', resolutionNote: 'Insults' },
+        meta,
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+
     const restrict = () =>
       reports.resolveReport(
-        moderatorId,
+        moderator,
         id,
         {
           status: 'actioned',
@@ -409,7 +419,7 @@ describe.skipIf(!hasDb)('Messaging MS4: reports, staff access, lock, restrict (s
 
     const t2 = await newThread();
     await reports.resolveReport(
-      moderatorId,
+      moderator,
       (await report(t2)).id,
       {
         status: 'actioned',
@@ -423,7 +433,7 @@ describe.skipIf(!hasDb)('Messaging MS4: reports, staff access, lock, restrict (s
 
     const t3 = await newThread();
     await reports.resolveReport(
-      moderatorId,
+      moderator,
       (await report(t3)).id,
       {
         status: 'actioned',
@@ -459,7 +469,7 @@ describe.skipIf(!hasDb)('Messaging MS4: reports, staff access, lock, restrict (s
       status: 404,
     });
     await reports.resolveReport(
-      moderatorId,
+      moderator,
       flag!.id,
       {
         status: 'actioned',
