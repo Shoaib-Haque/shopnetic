@@ -331,6 +331,36 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     expect(otherOffer?.status).toBe('active');
   });
 
+  it('two staff at once close a report only once, and no action is stored without being done', async () => {
+    const report = await service.createReport(ids.buyerId, {
+      targetType: 'product',
+      targetId: ids.productId,
+      reasonCategory: 'counterfeit',
+      evidenceText: 'Reported once, closed by two staff members in the same second.',
+    });
+    const resolve = (status: 'investigating' | 'dismissed') =>
+      service.resolveReport(
+        ids.staffId,
+        report.id,
+        { status, actionTaken: 'listing_suppressed', resolutionNote: 'Checked the packaging.' },
+        { correlationId: randomUUID() },
+      );
+
+    expect(await resolve('investigating')).toMatchObject({ actionTaken: 'none' });
+    const closed = await Promise.allSettled([resolve('dismissed'), resolve('dismissed')]);
+    expect(closed.map((c) => c.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(closed.find((c) => c.status === 'rejected')).toMatchObject({ reason: { status: 409 } });
+    await expect(resolve('investigating')).rejects.toMatchObject({ status: 409 });
+
+    const [events, audits] = await Promise.all([
+      prisma.reviewOutbox.count({
+        where: { aggregateId: report.id, eventType: 'review.report_resolved' },
+      }),
+      prisma.auditEvent.count({ where: { targetId: report.id, action: 'report.resolved' } }),
+    ]);
+    expect([events, audits]).toEqual([2, 2]);
+  });
+
   it('returns 422 VALIDATION_ERROR with field errors on invalid report payload', async () => {
     await expect(
       service.createReport(ids.buyerId, {

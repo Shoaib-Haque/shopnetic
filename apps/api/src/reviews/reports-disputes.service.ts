@@ -358,7 +358,9 @@ export class ReportsDisputesService {
       throw new AppError('NOT_FOUND', 404, { detail: 'Report not found' });
     }
 
-    const messageAction = messageActionOf(input.actionTaken);
+    // Only `actioned` carries out an action, so nothing else may store one.
+    const actionTaken = input.status === 'actioned' ? (input.actionTaken ?? 'none') : 'none';
+    const messageAction = messageActionOf(actionTaken);
     const isMessage = existing.targetType === 'message';
     // A message report takes message actions only, and no other report takes them.
     if (input.status === 'actioned' && (isMessage ? !messageAction : messageAction)) {
@@ -372,22 +374,20 @@ export class ReportsDisputesService {
     let suppressedOfferCount = 0;
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      if (isMessage) {
-        // Two clicks or two staff must not warn or restrict twice for one report.
-        const open = await tx.$queryRaw<Array<{ id: string }>>(
-          Prisma.sql`SELECT "id" FROM "review"."misinformation_report"
-                      WHERE "id" = ${reportId}::uuid AND "status" IN ('pending', 'investigating')
-                        FOR UPDATE`,
-        );
-        if (open.length === 0) {
-          throw AppError.conflict('CONFLICT', 'This report is already resolved');
-        }
+      // Two clicks or two staff must not act twice on one report.
+      const open = await tx.$queryRaw<Array<{ id: string }>>(
+        Prisma.sql`SELECT "id" FROM "review"."misinformation_report"
+                    WHERE "id" = ${reportId}::uuid AND "status" IN ('pending', 'investigating')
+                      FOR UPDATE`,
+      );
+      if (open.length === 0) {
+        throw AppError.conflict('CONFLICT', 'This report is already resolved');
       }
       const res = await tx.misinformationReport.update({
         where: { id: reportId },
         data: {
           status: input.status,
-          actionTaken: input.actionTaken ?? 'none',
+          actionTaken,
           resolutionNote: input.resolutionNote,
           reviewerAccountId: staffAccountId,
         },
@@ -492,7 +492,7 @@ export class ReportsDisputesService {
           payload: {
             reportId,
             status: input.status,
-            actionTaken: input.actionTaken ?? 'none',
+            actionTaken,
             ...(suppressedSellerId ? { suppressedSellerId } : {}),
           },
         },
