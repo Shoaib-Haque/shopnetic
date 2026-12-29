@@ -70,6 +70,34 @@ export class StorefrontService {
     private readonly searchService: SearchService,
   ) {}
 
+  /** Why a variant without a buyable offer has none; a variant nobody offers is not in the map. */
+  private async waitingOffers(
+    variantIds: string[],
+    digital: boolean,
+  ): Promise<Map<string, 'out_of_stock' | 'in_review'>> {
+    if (variantIds.length === 0) return new Map();
+    const offers = await this.prisma.offer.findMany({
+      where: {
+        variantId: { in: variantIds },
+        status: { in: digital ? ['out_of_stock', 'under_review'] : ['out_of_stock'] },
+        deletedAt: null,
+      },
+      select: { variantId: true, sellerId: true, status: true },
+    });
+    const approved = await this.prisma.seller.findMany({
+      where: { id: { in: offers.map((o) => o.sellerId) }, status: 'approved', deletedAt: null },
+      select: { id: true },
+    });
+    const approvedIds = new Set(approved.map((s) => s.id));
+    const reasons = new Map<string, 'out_of_stock' | 'in_review'>();
+    for (const o of offers) {
+      if (!approvedIds.has(o.sellerId)) continue;
+      if (o.status === 'out_of_stock') reasons.set(o.variantId, 'out_of_stock');
+      else if (!reasons.has(o.variantId)) reasons.set(o.variantId, 'in_review');
+    }
+    return reasons;
+  }
+
   private resolveMediaUrl(fileKey: string): string {
     return publicMediaUrl(this.env.STORAGE_PUBLIC_BASE_URL, fileKey);
   }
@@ -298,6 +326,9 @@ export class StorefrontService {
       },
     });
 
+    const withoutOffers = variantIds.filter((v) => !offers.some((o) => o.variantId === v));
+    const waiting = await this.waitingOffers(withoutOffers, product.kind !== 'physical');
+
     // Fetch seller profiles for these offers
     const sellerIds = [...new Set(offers.map((o) => o.sellerId))];
     const sellers = await this.prisma.seller.findMany({
@@ -488,6 +519,7 @@ export class StorefrontService {
           ? Number(listedPriceMinor(shownOffer, campaignPrices.get(shownOffer.id), now))
           : null,
         inStock: hasStock,
+        noOfferReason: waiting.get(variant.id) ?? null,
         offers: mappedOffers,
       };
     });

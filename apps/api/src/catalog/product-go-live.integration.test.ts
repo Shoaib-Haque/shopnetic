@@ -5,13 +5,17 @@ import { getPrismaClient, type PrismaClient, type Prisma } from '@shopnetic/db';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { giveOffer, givePhoto, removeTestSeller, testSeller } from './go-live-test-kit.js';
+import type { ApiEnv } from '../config/env.js';
+import type { SearchService } from '../search/search.service.js';
 import { ProductService } from './product.service.js';
+import { StorefrontService } from './storefront.service.js';
 
 /** Q36: a product goes live only with a photo and a priced offer; approval makes the offer. */
 describe('go-live rule', () => {
   const tag = `itest-golive-${Date.now()}`;
   let prisma: PrismaClient;
   let products: ProductService;
+  let storefront: StorefrontService;
   let staff: Actor;
   let categoryId: string;
   let seller: { id: string; accountId: string };
@@ -21,6 +25,11 @@ describe('go-live rule', () => {
     prisma = getPrismaClient();
     const service = prisma as PrismaService;
     products = new ProductService(service, new AuditService(service));
+    storefront = new StorefrontService(
+      service,
+      { STORAGE_PUBLIC_BASE_URL: 'http://media.test' } as ApiEnv,
+      {} as SearchService,
+    );
     const account = await prisma.account.create({
       data: { email: `${tag}-staff@shopnetic.test`, plane: 'staff', status: 'active' },
     });
@@ -29,6 +38,7 @@ describe('go-live rule', () => {
       plane: 'staff',
       grants: [
         {
+          role: 'ADMIN',
           scopeType: 'global',
           scopeId: null,
           permissions: [Permission.PRODUCT_APPROVE],
@@ -129,8 +139,6 @@ describe('go-live rule', () => {
     } finally {
       await prisma.seller.update({ where: { id: seller.id }, data: { status: 'approved' } });
     }
-    // A digital offer whose files staff still check: the page may be live (2B).
-    await prisma.offer.update({ where: { id: offerId }, data: { status: 'under_review' } });
     expect((await activate(id)).status).toBe('active');
   });
 
@@ -230,6 +238,35 @@ describe('go-live rule', () => {
         where: { aggregateId: id, eventType: 'product.approved' },
       }),
     ).toBe(1);
+  });
+
+  it('tells the buyer why a live product cannot be bought yet', async () => {
+    const page = async (id: string) => {
+      const { slug } = await prisma.product.findUniqueOrThrow({ where: { id } });
+      const variants = (await storefront.getProductBySlug(slug)).variants;
+      return variants.map((v) => ({ why: v.noOfferReason, stock: v.inStock, offers: v.offers }));
+    };
+    const kettle = await proposal();
+    const nobody = await product({ status: 'active' });
+    const ebook = await proposal({ kind: 'digital_file' });
+    await prisma.seller.update({
+      where: { id: seller.id },
+      data: { digitalAllowedAt: new Date(), digitalAllowedBy: staff.accountId },
+    });
+    for (const id of [kettle, ebook]) {
+      await givePhoto(prisma, id);
+      await activate(id);
+    }
+    expect(await page(kettle)).toEqual([{ why: 'out_of_stock', stock: false, offers: [] }]);
+    // 2B: the page is live while staff check the files, but there is nothing to buy.
+    expect(await page(ebook)).toEqual([{ why: 'in_review', stock: false, offers: [] }]);
+    expect(await page(nobody)).toEqual([{ why: null, stock: false, offers: [] }]);
+    await prisma.seller.update({ where: { id: seller.id }, data: { status: 'suspended' } });
+    try {
+      expect(await page(kettle)).toMatchObject([{ why: null }]);
+    } finally {
+      await prisma.seller.update({ where: { id: seller.id }, data: { status: 'approved' } });
+    }
   });
 
   it('undoing an archive brings an old live product back live, without photo or offer', async () => {

@@ -71,6 +71,11 @@ export const storefrontVariantSchema = z.object({
   buyBoxOfferId: z.string().uuid().nullable().default(null),
   buyBoxPriceMinor: z.number().int().nonnegative().nullable().default(null),
   inStock: z.boolean().default(false),
+  /**
+   * Why there is nothing to buy although a seller has an offer: sold out or not stocked yet, or a
+   * digital offer whose files staff still check. Empty with offers, or when nobody sells it.
+   */
+  noOfferReason: z.enum(['out_of_stock', 'in_review']).nullable().optional(),
   offers: z.array(storefrontProductOfferSchema).default([]),
 });
 
