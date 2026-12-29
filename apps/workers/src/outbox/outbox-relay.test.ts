@@ -143,7 +143,7 @@ describe('OutboxRelay', () => {
     ]);
 
     expect(mockTx.$executeRawUnsafe).toHaveBeenCalledWith(
-      'UPDATE "catalog"."outbox" SET published_at = NOW() WHERE id = ANY($1::uuid[])',
+      'UPDATE "catalog"."outbox" SET published_at = NOW(), queued_at = NOW() WHERE id = ANY($1::uuid[])',
       ['11111111-1111-1111-1111-111111111111'],
     );
   });
@@ -375,6 +375,7 @@ describe('OutboxRelay', () => {
         opts: {
           jobId: 'search_seller_11111111-0000-0000-0000-000000000001',
           removeOnComplete: true,
+          removeOnFail: true,
           attempts: 3,
           backoff: { type: 'exponential', delay: 1000 },
         },
@@ -390,6 +391,7 @@ describe('OutboxRelay', () => {
         opts: {
           jobId: 'search_seller_11111111-0000-0000-0000-000000000002',
           removeOnComplete: true,
+          removeOnFail: true,
           attempts: 3,
           backoff: { type: 'exponential', delay: 1000 },
         },

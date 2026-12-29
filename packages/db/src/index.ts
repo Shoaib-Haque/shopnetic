@@ -1,4 +1,10 @@
 export { getPrismaClient, PrismaClient } from './client.js';
+export {
+  clearOutboxReceipt,
+  clearSearchReceipt,
+  searchJobId,
+  type OutboxReceiptColumn,
+} from './outbox-receipt.js';
 export { DB_POOL_SIZE, poolOptions } from './pool.js';
 export { Prisma } from '@prisma/client';
 export { loadDbEnv, type DbEnv } from './env.js';

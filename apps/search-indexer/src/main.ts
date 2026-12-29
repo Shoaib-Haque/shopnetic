@@ -3,7 +3,7 @@ import { Worker } from 'bullmq';
 import { Meilisearch } from 'meilisearch';
 import { createLogger } from '@shopnetic/observability';
 import { QueueName, type SearchIndexJob } from '@shopnetic/events';
-import { DB_POOL_SIZE, getPrismaClient } from '@shopnetic/db';
+import { clearSearchReceipt, DB_POOL_SIZE, getPrismaClient } from '@shopnetic/db';
 import { loadSearchIndexerEnv } from './config/env.js';
 import { setupMeilisearchIndex } from './meilisearch/setup.js';
 import { createSearchIndexProcessor } from './indexer/search-index-processor.js';
@@ -35,10 +35,14 @@ async function main(): Promise<void> {
     env,
   });
 
-  const worker = new Worker<SearchIndexJob>(QueueName.SEARCH_INDEX, processor, {
-    connection,
-    concurrency: env.CONCURRENCY,
-  });
+  const worker = new Worker<SearchIndexJob>(
+    QueueName.SEARCH_INDEX,
+    async (job) => {
+      await processor(job);
+      await clearSearchReceipt(prisma, job.id);
+    },
+    { connection, concurrency: env.CONCURRENCY },
+  );
 
   worker.on('ready', () => {
     log.info(

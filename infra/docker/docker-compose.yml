@@ -28,6 +28,8 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    # Development only: this Redis forgets everything on a restart. Queues live in Redis, so production
+    # needs `appendonly yes`, `appendfsync everysec`, `maxmemory-policy noeviction` and a volume.
     command: ['redis-server', '--save', '', '--appendonly', 'no']
     ports:
       - '6380:6379'

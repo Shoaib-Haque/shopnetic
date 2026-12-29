@@ -1,3 +1,4 @@
+import { searchJobId, type OutboxReceiptColumn } from '@shopnetic/db';
 import type { DomainEventJob, OutboxSourceSchema, SearchIndexJob } from '@shopnetic/events';
 export interface OutboxRelayLogger {
   info(msg: string): void;
@@ -39,34 +40,24 @@ export interface OutboxDbClient {
   $transaction<T>(fn: (tx: OutboxTransactionClient) => Promise<T>): Promise<T>;
 }
 
+export interface OutboxJob<T> {
+  name: string;
+  data: T;
+  opts?: {
+    jobId?: string;
+    removeOnComplete?: boolean | number;
+    removeOnFail?: boolean;
+    attempts?: number;
+    backoff?: { type: 'exponential' | 'fixed'; delay: number };
+  };
+}
+
 export interface DomainEventQueue {
-  addBulk(
-    jobs: Array<{
-      name: string;
-      data: DomainEventJob;
-      opts?: {
-        jobId?: string;
-        removeOnComplete?: boolean | number;
-        attempts?: number;
-        backoff?: { type: 'exponential' | 'fixed'; delay: number };
-      };
-    }>,
-  ): Promise<unknown>;
+  addBulk(jobs: OutboxJob<DomainEventJob>[]): Promise<unknown>;
 }
 
 export interface SearchIndexQueue {
-  addBulk(
-    jobs: Array<{
-      name: string;
-      data: SearchIndexJob;
-      opts?: {
-        jobId?: string;
-        removeOnComplete?: boolean | number;
-        attempts?: number;
-        backoff?: { type: 'exponential' | 'fixed'; delay: number };
-      };
-    }>,
-  ): Promise<unknown>;
+  addBulk(jobs: OutboxJob<SearchIndexJob>[]): Promise<unknown>;
 }
 
 export interface OutboxRelayOptions {
@@ -77,7 +68,20 @@ export interface OutboxRelayOptions {
   batchSize?: number;
   startAt?: Date | string | undefined;
   searchIndexQueue?: SearchIndexQueue | undefined;
+  /** How long a job may wait before its row is sent again (default 30 minutes). */
+  resendAfterMs?: number;
 }
+
+/**
+ * RV-151. Longer than all retries of a job together (3 tries within seconds). A job that is still in
+ * Redis, waiting or failed for good, keeps its id, so sending the row again adds nothing.
+ */
+const RESEND_AFTER_MS = 30 * 60_000;
+const RESEND_CHECK_MS = 5 * 60_000;
+/** After a day the relay stops trying and logs the rows. */
+const RESEND_GIVE_UP_MS = 24 * 60 * 60_000;
+
+const SEARCH_SCHEMAS: readonly OutboxSourceSchema[] = ['catalog', 'inventory', 'seller'];
 
 export interface PollResult {
   totalDispatched: number;
@@ -189,11 +193,75 @@ function parseJsonHeaders(val: unknown): Record<string, unknown> | null {
   return null;
 }
 
+function toDomainEventJob(
+  schema: OutboxSourceSchema,
+  row: RawOutboxRow,
+): OutboxJob<DomainEventJob> {
+  return {
+    name: row.event_type,
+    data: {
+      id: row.id,
+      sourceSchema: schema,
+      aggregateType: row.aggregate_type,
+      aggregateId: row.aggregate_id,
+      eventType: row.event_type,
+      payload: parseJsonObject(row.payload),
+      headers: parseJsonHeaders(row.headers),
+      createdAt: new Date(row.created_at).toISOString(),
+    },
+    opts: {
+      jobId: `${schema}_${row.id}`,
+      removeOnComplete: true,
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 1000 },
+    },
+  };
+}
+
+/** The search job of a row, or null when the event changes nothing in search. */
+function toSearchJob(
+  schema: OutboxSourceSchema,
+  row: RawOutboxRow,
+): OutboxJob<SearchIndexJob> | null {
+  if (!SEARCH_SCHEMAS.includes(schema)) return null;
+  const timestamp = new Date(row.created_at).toISOString();
+  let data: SearchIndexJob | null;
+  if (schema === 'seller') {
+    const isSearchEvent =
+      row.event_type === 'seller.status_changed' || row.event_type === 'seller.created';
+    data = isSearchEvent
+      ? {
+          action: 'reindex_seller',
+          sellerId: row.aggregate_id,
+          sourceEvent: row.event_type,
+          timestamp,
+        }
+      : null;
+  } else {
+    data = toSearchIndexJob(row, parseJsonObject(row.payload), timestamp);
+  }
+  if (!data) return null;
+  return {
+    name: row.event_type,
+    data,
+    opts: {
+      jobId: searchJobId(schema, row.id),
+      removeOnComplete: true,
+      // Not kept: the row still knows it, so the next round can try again after an outage.
+      removeOnFail: true,
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 1000 },
+    },
+  };
+}
+
+const isJob = <T>(job: OutboxJob<T> | null): job is OutboxJob<T> => job !== null;
+
 /**
  * Project-wide Outbox Relay (plan/31 Section 4).
  * Periodically polls transactional outbox tables in all bounded contexts
- * (catalog, inventory, seller, identity) using `FOR UPDATE SKIP LOCKED`,
- * pushes jobs into BullMQ `QueueName.DOMAIN_EVENTS`, and marks them published.
+ * (`OUTBOX_SCHEMAS`) using `FOR UPDATE SKIP LOCKED`, pushes jobs into BullMQ
+ * `QueueName.DOMAIN_EVENTS`, and marks them published. The job clears `queued_at` when it is done.
  */
 export class OutboxRelay {
   private running = false;
@@ -206,6 +274,8 @@ export class OutboxRelay {
   readonly batchSize: number;
   readonly startAtDate: Date | null;
   readonly searchIndexQueue?: SearchIndexQueue | undefined;
+  private readonly resendAfterMs: number;
+  private nextResendAt = 0;
 
   constructor(
     private readonly db: OutboxDbClient,
@@ -219,6 +289,7 @@ export class OutboxRelay {
       options.idlePollIntervalMs ?? (options.pollIntervalMs ? options.pollIntervalMs * 2 : 2000);
     this.batchSize = options.batchSize ?? 50;
     this.searchIndexQueue = options.searchIndexQueue;
+    this.resendAfterMs = options.resendAfterMs ?? RESEND_AFTER_MS;
 
     if (options.startAt) {
       const d = typeof options.startAt === 'string' ? new Date(options.startAt) : options.startAt;
@@ -235,6 +306,7 @@ export class OutboxRelay {
     }
     if (this.running) return;
     this.running = true;
+    this.nextResendAt = Date.now() + 60_000;
     this.logger.info(
       {
         activeIntervalMs: this.activePollIntervalMs,
@@ -273,6 +345,10 @@ export class OutboxRelay {
     this.isTickInProgress = true;
     let nextDelay = this.idlePollIntervalMs;
     try {
+      if (Date.now() >= this.nextResendAt) {
+        this.nextResendAt = Date.now() + RESEND_CHECK_MS;
+        await this.resendLost();
+      }
       const { totalDispatched, bySchema } = await this.pollOnce();
       const maxSchemaCount = Math.max(...Object.values(bySchema));
       if (maxSchemaCount >= this.batchSize) {
@@ -359,100 +435,119 @@ export class OutboxRelay {
         return 0;
       }
 
-      const jobs = rows.map((row) => ({
-        name: row.event_type,
-        data: {
-          id: row.id,
-          sourceSchema: schema,
-          aggregateType: row.aggregate_type,
-          aggregateId: row.aggregate_id,
-          eventType: row.event_type,
-          payload: parseJsonObject(row.payload),
-          headers: parseJsonHeaders(row.headers),
-          createdAt:
-            row.created_at instanceof Date
-              ? row.created_at.toISOString()
-              : new Date(row.created_at).toISOString(),
-        },
-        opts: {
-          jobId: `${schema}_${row.id}`,
-          removeOnComplete: true,
-          attempts: 3,
-          backoff: { type: 'exponential' as const, delay: 1000 },
-        },
-      }));
+      await this.queue.addBulk(rows.map((row) => toDomainEventJob(schema, row)));
+      const searchRowIds = await this.addSearchJobs(schema, rows);
 
-      await this.queue.addBulk(jobs);
-
-      if (
-        this.searchIndexQueue &&
-        (schema === 'catalog' || schema === 'inventory' || schema === 'seller')
-      ) {
-        const searchJobs: Array<{
-          name: string;
-          data: SearchIndexJob;
-          opts: {
-            jobId: string;
-            removeOnComplete: boolean;
-            attempts: number;
-            backoff: { type: 'exponential'; delay: number };
-          };
-        }> = [];
-
-        for (const row of rows) {
-          const timestamp =
-            row.created_at instanceof Date
-              ? row.created_at.toISOString()
-              : new Date(row.created_at).toISOString();
-
-          if (schema === 'seller') {
-            if (row.event_type === 'seller.status_changed' || row.event_type === 'seller.created') {
-              searchJobs.push({
-                name: row.event_type,
-                data: {
-                  action: 'reindex_seller',
-                  sellerId: row.aggregate_id,
-                  sourceEvent: row.event_type,
-                  timestamp,
-                },
-                opts: {
-                  jobId: `search_${schema}_${row.id}`,
-                  removeOnComplete: true,
-                  attempts: 3,
-                  backoff: { type: 'exponential', delay: 1000 },
-                },
-              });
-            }
-            continue;
-          }
-
-          const searchJob = toSearchIndexJob(row, parseJsonObject(row.payload), timestamp);
-          if (searchJob) {
-            searchJobs.push({
-              name: row.event_type,
-              data: searchJob,
-              opts: {
-                jobId: `search_${schema}_${row.id}`,
-                removeOnComplete: true,
-                attempts: 3,
-                backoff: { type: 'exponential', delay: 1000 },
-              },
-            });
-          }
-        }
-
-        if (searchJobs.length > 0) {
-          await this.searchIndexQueue.addBulk(searchJobs);
-        }
-      }
-
+      // The rows stay locked until here, so a job that is already done clears its time afterwards.
       const ids = rows.map((r) => r.id);
       await tx.$executeRawUnsafe(
-        `UPDATE "${schema}"."outbox" SET published_at = NOW() WHERE id = ANY($1::uuid[])`,
+        `UPDATE "${schema}"."outbox" SET published_at = NOW(), queued_at = NOW() WHERE id = ANY($1::uuid[])`,
         ids,
       );
+      if (searchRowIds.length > 0) {
+        await tx.$executeRawUnsafe(
+          `UPDATE "${schema}"."outbox" SET search_queued_at = NOW() WHERE id = ANY($1::uuid[])`,
+          searchRowIds,
+        );
+      }
 
       return rows.length;
     });
+  }
+  /** Adds the search jobs of these rows and returns the ids of the rows that have one. */
+  private async addSearchJobs(schema: OutboxSourceSchema, rows: RawOutboxRow[]): Promise<string[]> {
+    if (!this.searchIndexQueue) return [];
+    const jobs = rows.map((row) => toSearchJob(schema, row));
+    const found = jobs.filter(isJob);
+    if (found.length > 0) await this.searchIndexQueue.addBulk(found);
+    return rows.filter((_, i) => jobs[i]).map((row) => row.id);
+  }
+
+  /**
+   * RV-151: sends rows again whose job never reported back, for example because Redis lost its data.
+   * Public for deterministic testing.
+   */
+  async resendLost(): Promise<number> {
+    let resent = 0;
+    for (const schema of OUTBOX_SCHEMAS) {
+      const columns: OutboxReceiptColumn[] = ['queued_at'];
+      if (this.searchIndexQueue && SEARCH_SCHEMAS.includes(schema)) {
+        columns.push('search_queued_at');
+      }
+      for (const column of columns) {
+        try {
+          resent += await this.resendLostOf(schema, column);
+        } catch (err) {
+          this.logger.warn(
+            { schema, column, err: err instanceof Error ? err.message : String(err) },
+            'Outbox relay could not send lost jobs again',
+          );
+        }
+      }
+    }
+    return resent;
+  }
+
+  private async resendLostOf(
+    schema: OutboxSourceSchema,
+    column: OutboxReceiptColumn,
+  ): Promise<number> {
+    const now = Date.now();
+    const givenUp = await this.db.$transaction((tx) =>
+      tx.$queryRawUnsafe<{ id: string; event_type: string }[]>(
+        `UPDATE "${schema}"."outbox" SET ${column} = NULL
+         WHERE ${column} IS NOT NULL AND published_at < $1
+         RETURNING id, event_type`,
+        new Date(now - RESEND_GIVE_UP_MS),
+      ),
+    );
+    if (givenUp.length > 0) {
+      this.logger.error(
+        {
+          schema,
+          column,
+          count: givenUp.length,
+          rows: givenUp.slice(0, 50).map((r) => `${r.event_type} ${r.id}`),
+        },
+        'Outbox jobs did not finish within a day; not sent again',
+      );
+    }
+
+    const before = new Date(now - this.resendAfterMs);
+    let total = 0;
+    for (;;) {
+      const count = await this.db.$transaction(async (tx) => {
+        const rows = await tx.$queryRawUnsafe<RawOutboxRow[]>(
+          `SELECT id, aggregate_type, aggregate_id, event_type, payload, headers, created_at
+           FROM "${schema}"."outbox"
+           WHERE ${column} < $2
+           ORDER BY ${column} ASC
+           LIMIT $1
+           FOR UPDATE SKIP LOCKED`,
+          this.batchSize,
+          before,
+        );
+        if (rows.length === 0) return 0;
+        if (column === 'queued_at') {
+          await this.queue.addBulk(rows.map((row) => toDomainEventJob(schema, row)));
+        } else {
+          await this.addSearchJobs(schema, rows);
+        }
+        await tx.$executeRawUnsafe(
+          `UPDATE "${schema}"."outbox" SET ${column} = NOW() WHERE id = ANY($1::uuid[])`,
+          rows.map((r) => r.id),
+        );
+        return rows.length;
+      });
+      total += count;
+      if (count < this.batchSize) break;
+    }
+    if (total > 0) {
+      this.logger.warn(
+        { schema, column, count: total },
+        'Outbox jobs without an answer sent again',
+      );
+    }
+    return total;
   }
 }

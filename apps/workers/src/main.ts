@@ -13,7 +13,7 @@ import {
   type VideoModerationJob,
   type VideoTranscodeJob,
 } from '@shopnetic/events';
-import { DB_POOL_SIZE, getPrismaClient } from '@shopnetic/db';
+import { clearOutboxReceipt, DB_POOL_SIZE, getPrismaClient } from '@shopnetic/db';
 import { RECO_CACHE_VERSION_KEY } from '@shopnetic/contracts';
 import { documentPdf } from '@shopnetic/documents';
 import { documentMessages } from '@shopnetic/i18n';
@@ -510,6 +510,7 @@ function main(): void {
       liveEventPublisher,
       notificationDispatchQueue,
       createCampaignPriceRefresh(prisma, searchIndexQueue),
+      (job) => clearOutboxReceipt(prisma, job.sourceSchema, job.id, 'queued_at'),
     ),
     {
       connection,

@@ -494,9 +494,10 @@ export function processDomainEventJob(
   notificationDispatchQueue?: NotificationDispatchQueueClient,
   /** Runs before the live event, so a page that refreshes reads the new price. */
   refreshCampaignPrice?: (job: DomainEventJob) => Promise<void>,
+  /** Tells the outbox row that its job needs no second send (RV-151). */
+  clearReceipt?: (job: DomainEventJob) => Promise<void>,
 ): (job: Job<DomainEventJob>) => Promise<DomainEventProcessResult> {
-  return async (job: Job<DomainEventJob>): Promise<DomainEventProcessResult> => {
-    const data = job.data;
+  const run = async (data: DomainEventJob): Promise<DomainEventProcessResult> => {
     const handler = EVENT_HANDLERS[data.eventType];
     let handledByOrderHooks = false;
 
@@ -573,5 +574,19 @@ export function processDomainEventJob(
       eventId: data.id,
       eventType: data.eventType,
     };
+  };
+
+  return async (job) => {
+    const data = job.data;
+    // These events queue an email that only Redis remembers. After a Redis loss a second run would
+    // send it twice, so the row is cleared before the first email; retries of this job still run.
+    // Bells, message lines and other notices know in the database what is done.
+    const sendsPlainMail =
+      mailQueue !== undefined &&
+      (data.eventType in EVENT_HANDLERS || notices?.handles(data.eventType) === true);
+    if (sendsPlainMail) await clearReceipt?.(data);
+    const result = await run(data);
+    if (!sendsPlainMail) await clearReceipt?.(data);
+    return result;
   };
 }
