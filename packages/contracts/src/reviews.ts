@@ -155,6 +155,26 @@ export const productQuestionSchema = z.object({
 });
 export type ProductQuestionDto = z.infer<typeof productQuestionSchema>;
 
+/** A question or answer the text check held back, for the staff queue (plan/35). */
+export const heldQaItemSchema = z.object({
+  id: z.string().uuid(),
+  kind: z.enum(['question', 'answer']),
+  text: z.string(),
+  /** For an answer: the question it belongs to. */
+  questionText: z.string().nullable(),
+  authorType: qaAuthorTypeSchema,
+  authorLabel: z.string(),
+  productTitle: z.string(),
+  flagReason: z.enum(['external_url', 'contact_info', 'prohibited_language']).nullable(),
+  createdAt: z.string(),
+});
+export type HeldQaItem = z.infer<typeof heldQaItemSchema>;
+
+export const heldQaListResponseSchema = z.object({
+  data: z.array(heldQaItemSchema),
+  meta: z.object({ nextCursor: z.string().nullable() }),
+});
+
 export const reportTargetTypeSchema = z.enum(['product', 'seller', 'review', 'message']);
 export const reportReasonCategorySchema = z.enum([
   'counterfeit',

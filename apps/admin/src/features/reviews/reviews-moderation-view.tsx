@@ -6,6 +6,8 @@ import { AlertCircle, CheckCircle2, EyeOff, MessageSquareWarning, Star } from 'l
 import type { ReviewMediaDto, ReviewStatus } from '@shopnetic/contracts';
 import { Button, Input, Skeleton, StatusBadge, Surface, notify } from '@shopnetic/ui';
 
+import { HeldQaPanel } from './held-qa-panel';
+
 interface AdminReviewRow {
   id: string;
   productId: string;
@@ -23,15 +25,11 @@ interface AdminReviewRow {
   createdAt: string;
 }
 
-const TABS: readonly ('under_review' | 'published' | 'hidden')[] = [
-  'under_review',
-  'published',
-  'hidden',
-];
+const TABS = ['under_review', 'published', 'hidden', 'held_qa'] as const;
 
 export function ReviewsModerationView({ locale }: { locale: string }) {
   const t = useTranslations('adminReviews');
-  const [status, setStatus] = useState<'under_review' | 'published' | 'hidden'>('under_review');
+  const [status, setStatus] = useState<(typeof TABS)[number]>('under_review');
   const [items, setItems] = useState<AdminReviewRow[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -81,8 +79,8 @@ export function ReviewsModerationView({ locale }: { locale: string }) {
   );
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (status !== 'held_qa') void load();
+  }, [load, status]);
 
   async function moderate(id: string, action: 'publish' | 'hide') {
     if (busyId === id) return;
@@ -137,7 +135,9 @@ export function ReviewsModerationView({ locale }: { locale: string }) {
         ))}
       </nav>
 
-      {loading ? (
+      {status === 'held_qa' ? (
+        <HeldQaPanel locale={locale} />
+      ) : loading ? (
         <div className="space-y-4">
           <Skeleton className="h-32 w-full" />
           <Skeleton className="h-32 w-full" />

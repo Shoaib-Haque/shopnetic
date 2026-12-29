@@ -2,10 +2,12 @@ import { screenUserText, type TextScreeningReason } from '../common/text-screeni
 
 export interface ReviewScreeningResult {
   flagged: boolean;
-  reason: string | null;
+  reason: FlagReason | null;
 }
 
-function mapReasonForReview(reason: TextScreeningReason | null): string | null {
+export type FlagReason = 'external_url' | 'contact_info' | 'prohibited_language';
+
+export function flagReasonOf(reason: TextScreeningReason | null): FlagReason | null {
   if (reason === null) return null;
   if (reason === 'url') return 'external_url';
   if (reason === 'prohibited_word') return 'prohibited_language';
@@ -20,6 +22,6 @@ export function screenReviewText(title: string, body: string): ReviewScreeningRe
   const res = screenUserText(`${title}\n${body}`, { context: 'review' });
   return {
     flagged: res.flagged,
-    reason: mapReasonForReview(res.reason),
+    reason: flagReasonOf(res.reason),
   };
 }

@@ -5,7 +5,8 @@
     "tabs": {
       "under_review": "Flagged",
       "published": "Published",
-      "hidden": "Hidden"
+      "hidden": "Hidden",
+      "held_qa": "Questions & answers"
     },
     "flagReasons": {
       "external_url": "External URL",
@@ -31,6 +32,36 @@
     "toast": {
       "published": "Review published.",
       "hidden": "Review hidden."
+    }
+  },
+  "adminHeldQa": {
+    "intro": "The text check held these back: buyers do not see them until you publish them. Your decision is final.",
+    "kinds": {
+      "question": "Question",
+      "answer": "Answer"
+    },
+    "authors": {
+      "buyer": "Buyer",
+      "seller": "Seller",
+      "staff": "Staff"
+    },
+    "answerTo": "Answer to: {question}",
+    "noteLabel": "Note for the audit log (optional)",
+    "publish": "Publish",
+    "hide": "Hide",
+    "loadMore": "Show more",
+    "retry": "Try again",
+    "emptyTitle": "Nothing is waiting",
+    "emptyBody": "Questions and answers held by the text check appear here.",
+    "errors": {
+      "loadFailed": "Could not load the questions and answers.",
+      "offline": "You are offline. Reconnect and try again.",
+      "saveFailed": "Could not save your decision.",
+      "decided": "Someone already decided this one."
+    },
+    "toast": {
+      "published": "Published.",
+      "hidden": "Hidden from buyers."
     }
   },
   "adminDisputes": {

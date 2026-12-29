@@ -8,20 +8,140 @@ type QaStatus = 'published' | 'under_review' | 'hidden' | 'deleted';
 import {
   createAnswerInputSchema,
   createQuestionInputSchema,
+  moderateReviewInputSchema,
   sellerReviewReplyInputSchema,
+  type HeldQaItem,
   type ProductQuestionDto,
 } from '@shopnetic/contracts';
+import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
 import { ARRIVED_LINE } from '../orders/arrived.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { localizedTitle, maskEmail } from './author-label.js';
+import { flagReasonOf } from './review-screening.js';
 import { screenUserText } from '../common/text-screening.js';
 import { throwZodValidation } from './validation-helper.js';
 import { assertMemberCan, ownSellerWhere } from '../seller/acting-seller.js';
 
 @Injectable()
 export class QaService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /**
+   * Questions and answers the text check held back, the longest waiting first. Ids are time-sorted
+   * (UUID v7), so one id is the cursor over both tables.
+   */
+  async listHeld(params: {
+    cursor?: string;
+  }): Promise<{ items: HeldQaItem[]; nextCursor: string | null }> {
+    const take = 20;
+    const after = params.cursor ? Prisma.sql`AND t."id" > ${params.cursor}::uuid` : Prisma.empty;
+    const rows = await this.prisma.$queryRaw<
+      {
+        id: string;
+        kind: 'question' | 'answer';
+        text: string;
+        questionText: string | null;
+        authorType: QaAuthorType;
+        accountId: string;
+        productId: string;
+        createdAt: Date;
+      }[]
+    >(Prisma.sql`
+      (SELECT t."id", 'question' AS "kind", t."question_text" AS "text", NULL AS "questionText",
+              'buyer' AS "authorType", t."account_id" AS "accountId",
+              t."product_id" AS "productId", t."created_at" AS "createdAt"
+         FROM "review"."product_question" t
+        WHERE t."status" = 'under_review' ${after}
+        ORDER BY t."id" LIMIT ${take + 1})
+      UNION ALL
+      (SELECT t."id", 'answer', t."answer_text", q."question_text", t."author_type"::text,
+              t."account_id", q."product_id", t."created_at"
+         FROM "review"."product_answer" t
+         JOIN "review"."product_question" q ON q."id" = t."question_id"
+        WHERE t."status" = 'under_review' ${after}
+        ORDER BY t."id" LIMIT ${take + 1})
+      ORDER BY "id" LIMIT ${take + 1}`);
+    const page = rows.slice(0, take);
+
+    const [products, accounts] = await Promise.all([
+      this.prisma.product.findMany({
+        where: { id: { in: [...new Set(page.map((r) => r.productId))] } },
+        select: { id: true, titleI18n: true, slug: true },
+      }),
+      this.prisma.account.findMany({
+        where: { id: { in: [...new Set(page.map((r) => r.accountId))] } },
+        select: { id: true, email: true },
+      }),
+    ]);
+    const titles = new Map(products.map((p) => [p.id, localizedTitle(p.titleI18n, p.slug)]));
+    const emails = new Map(accounts.map((a) => [a.id, a.email]));
+
+    return {
+      items: page.map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        text: r.text,
+        questionText: r.questionText,
+        authorType: r.authorType,
+        authorLabel: maskEmail(emails.get(r.accountId), 'Customer'),
+        productTitle: titles.get(r.productId) ?? '',
+        flagReason: flagReasonOf(screenUserText(r.text, { context: 'qa' }).reason),
+        createdAt: r.createdAt.toISOString(),
+      })),
+      nextCursor: rows.length > take ? (page.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  /** Staff publish or hide a held question or answer. Of two decisions only the first counts. */
+  async moderateHeld(
+    staffAccountId: string,
+    kind: HeldQaItem['kind'],
+    id: string,
+    rawInput: unknown,
+    meta: { ip?: string; correlationId?: string },
+  ): Promise<{ id: string; status: QaStatus }> {
+    const parsed = moderateReviewInputSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throwZodValidation(parsed.error, parsed.error.issues[0]?.message ?? 'Invalid moderation');
+    }
+    const { action, note } = parsed.data;
+    const status: QaStatus = action === 'publish' ? 'published' : 'hidden';
+
+    await this.prisma.$transaction(async (tx) => {
+      const held = { where: { id, status: 'under_review' as const }, data: { status } };
+      const decided =
+        kind === 'question'
+          ? await tx.productQuestion.updateMany(held)
+          : await tx.productAnswer.updateMany(held);
+      if (decided.count === 0) {
+        const known =
+          kind === 'question'
+            ? await tx.productQuestion.count({ where: { id } })
+            : await tx.productAnswer.count({ where: { id } });
+        if (known === 0) throw new AppError('NOT_FOUND', 404, { detail: `No such ${kind}` });
+        throw AppError.conflict('CONFLICT', `This ${kind} is already decided`);
+      }
+      await this.audit.record(
+        {
+          actorAccountId: staffAccountId,
+          action: `review.${kind}_moderated`,
+          targetType: `product_${kind}`,
+          targetId: id,
+          before: { status: 'under_review' },
+          after: { status },
+          ...(note ? { reason: note } : {}),
+          ...(meta.ip ? { ip: meta.ip } : {}),
+          ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
+        },
+        tx,
+      );
+    });
+    return { id, status };
+  }
 
   async listProductQuestions(
     productId: string,

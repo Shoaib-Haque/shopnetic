@@ -3,6 +3,7 @@ import { Permission, type Actor } from '@shopnetic/auth';
 import { STOREFRONT_AUDIENCE } from '../identity/access-token.service.js';
 import { startHttpApp, type HttpApp } from '../test/http-app.js';
 import { AdminReviewsController } from './admin-reviews.controller.js';
+import { QaService } from './qa.service.js';
 import { ReviewsController } from './reviews.controller.js';
 import { ReviewsService } from './reviews.service.js';
 
@@ -50,6 +51,11 @@ describe('Reviews & AdminReviews HTTP controllers', () => {
     moderateReview: vi.fn().mockResolvedValue({ id: REV_ID, status: 'published' }),
   };
 
+  const mockQa = {
+    listHeld: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    moderateHeld: vi.fn().mockResolvedValue({ id: REV_ID, status: 'hidden' }),
+  };
+
   beforeAll(async () => {
     app = await startHttpApp([
       {
@@ -58,7 +64,10 @@ describe('Reviews & AdminReviews HTTP controllers', () => {
       },
       {
         controller: AdminReviewsController,
-        deps: [{ token: ReviewsService, value: mockReviews }],
+        deps: [
+          { token: ReviewsService, value: mockReviews },
+          { token: QaService, value: mockQa },
+        ],
       },
     ]);
   });
@@ -103,5 +112,26 @@ describe('Reviews & AdminReviews HTTP controllers', () => {
       body: { action: 'publish' },
     });
     expect(modOk.status).toBe(201);
+  });
+
+  it('held questions and answers are for staff with review:moderate only', async () => {
+    const list = '/admin/v1/reviews/held-qa';
+    expect((await app.request('GET', list)).status).toBe(401);
+    const withoutPermission: Actor = { ...staffActor, grants: [] };
+    expect((await app.request('GET', list, { actor: withoutPermission })).status).toBe(403);
+    expect((await app.request('GET', list, { actor: staffActor })).status).toBe(200);
+    expect((await app.request('GET', `${list}?cursor=x`, { actor: staffActor })).status).toBe(400);
+
+    const decide = `${list}/answers/${REV_ID}/moderate`;
+    const body = { action: 'hide' };
+    expect((await app.request('POST', decide, { actor: withoutPermission, body })).status).toBe(
+      403,
+    );
+    expect(
+      (await app.request('POST', decide, { actor: staffActor, body: { action: 'x' } })).status,
+    ).toBe(422);
+    expect(mockQa.moderateHeld).not.toHaveBeenCalled();
+    expect((await app.request('POST', decide, { actor: staffActor, body })).status).toBe(200);
+    expect(mockQa.moderateHeld.mock.calls[0]?.slice(1, 3)).toEqual(['answer', REV_ID]);
   });
 });
