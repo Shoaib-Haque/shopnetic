@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { Redis } from 'ioredis';
 import { Worker } from 'bullmq';
 import { Meilisearch } from 'meilisearch';
@@ -19,12 +20,19 @@ async function main(): Promise<void> {
   const meilisearch = new Meilisearch({
     host: env.MEILISEARCH_HOST,
     apiKey: env.MEILISEARCH_API_KEY,
+    // Without it a hanging engine holds every job slot for minutes.
+    timeout: 30_000,
   });
 
-  try {
-    await setupMeilisearchIndex(meilisearch, env);
-  } catch (err) {
-    log.error({ err }, 'failed to initialize meilisearch index settings');
+  // An index filled before its settings are known has no filters, so jobs wait until this worked.
+  for (;;) {
+    try {
+      await setupMeilisearchIndex(meilisearch, env);
+      break;
+    } catch (err) {
+      log.error({ err }, 'search engine not ready; trying again in 10 seconds');
+      await sleep(10_000);
+    }
   }
 
   // Redis connection for BullMQ Worker

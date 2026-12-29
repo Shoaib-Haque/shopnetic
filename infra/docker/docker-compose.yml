@@ -82,6 +82,12 @@ services:
       MEILI_ENV: development
       MEILI_NO_ANALYTICS: 'true'
       MEILI_MASTER_KEY: shopnetic_master_key_dev
+    # The engine opens many files at once and fails with "Too many open files" at the usual 1024.
+    # Production needs the same.
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     volumes:
       - meilidata:/meili_data
 

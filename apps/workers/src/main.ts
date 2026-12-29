@@ -52,7 +52,7 @@ import {
   runSellerStatements,
 } from './statements/seller-statements.js';
 import { processBulkImportJob } from './catalog-import/bulk-import-processor.js';
-import { OutboxRelay } from './outbox/outbox-relay.js';
+import { OutboxRelay, SEARCH_JOB_RETRY } from './outbox/outbox-relay.js';
 import { createNoticeReader } from './orders/notice-reader.js';
 import {
   ESCROW_RELEASE_QUEUE_NAME,
@@ -362,8 +362,19 @@ function main(): void {
     searchIndexQueue.add(
       'upsert',
       { action: 'upsert', productId, sourceEvent: 'media.checked' },
-      { attempts: 3, backoff: { type: 'exponential', delay: 2000 }, removeOnComplete: true },
+      { ...SEARCH_JOB_RETRY, removeOnComplete: true, removeOnFail: { count: 1000 } },
     );
+  // RV-146: repairs once a night what search missed, for example during a long outage.
+  schedules.keep(
+    searchIndexQueue,
+    'search-reindex-nightly',
+    { pattern: '30 3 * * *', tz: 'UTC' },
+    {
+      name: 'reindex_all',
+      data: { action: 'reindex_all', sourceEvent: 'nightly' },
+      opts: { ...SEARCH_JOB_RETRY, removeOnComplete: { count: 30 }, removeOnFail: { count: 30 } },
+    },
+  );
   const imageBackground = env.BACKGROUND_MODEL_PATH
     ? startImageBackground({
         connection,

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import {
   OutboxRelay,
+  SEARCH_JOB_RETRY,
   type OutboxDbClient,
   type OutboxTransactionClient,
   type OutboxRelayLogger,
@@ -376,8 +377,7 @@ describe('OutboxRelay', () => {
           jobId: 'search_seller_11111111-0000-0000-0000-000000000001',
           removeOnComplete: true,
           removeOnFail: true,
-          attempts: 3,
-          backoff: { type: 'exponential', delay: 1000 },
+          ...SEARCH_JOB_RETRY,
         },
       },
       {
@@ -392,8 +392,7 @@ describe('OutboxRelay', () => {
           jobId: 'search_seller_11111111-0000-0000-0000-000000000002',
           removeOnComplete: true,
           removeOnFail: true,
-          attempts: 3,
-          backoff: { type: 'exponential', delay: 1000 },
+          ...SEARCH_JOB_RETRY,
         },
       },
     ]);

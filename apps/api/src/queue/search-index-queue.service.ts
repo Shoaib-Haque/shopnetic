@@ -18,7 +18,8 @@ export class SearchIndexQueueService implements OnModuleDestroy {
 
   async enqueue(job: SearchIndexJob): Promise<void> {
     await this.queue.add(job.action, job, {
-      attempts: 3,
+      // About 4 minutes of tries; the nightly reindex repairs what is still missed (RV-146).
+      attempts: 8,
       backoff: { type: 'exponential', delay: 2000 },
       removeOnComplete: { count: 1000 },
       removeOnFail: { count: 1000 },

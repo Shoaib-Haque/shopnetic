@@ -9,7 +9,8 @@ const schema = z.object({
   MEILISEARCH_HOST: z.string().default('http://localhost:7700'),
   MEILISEARCH_API_KEY: z.string().default('shopnetic_master_key_dev'),
   MEILISEARCH_INDEX_PRODUCTS: z.string().default('products'),
-  CONCURRENCY: z.coerce.number().int().min(1).max(20).default(5),
+  /** Jobs at the same time; most of that time a job waits for the search engine. */
+  CONCURRENCY: z.coerce.number().int().min(1).max(20).default(10),
   /** Public address of the media store; written into every picture URL in the index. */
   STORAGE_PUBLIC_BASE_URL: z.string().url().optional(),
 });

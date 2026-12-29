@@ -73,7 +73,7 @@ export interface OutboxRelayOptions {
 }
 
 /**
- * RV-151. Longer than all retries of a job together (3 tries within seconds). A job that is still in
+ * RV-151. Longer than all retries of a job together (about 4 minutes). A job that is still in
  * Redis, waiting or failed for good, keeps its id, so sending the row again adds nothing.
  */
 const RESEND_AFTER_MS = 30 * 60_000;
@@ -218,6 +218,12 @@ function parseJsonHeaders(val: unknown): Record<string, unknown> | null {
   return null;
 }
 
+/** About 4 minutes of tries, so a restart of the search engine costs nothing (RV-146). */
+export const SEARCH_JOB_RETRY = {
+  attempts: 8,
+  backoff: { type: 'exponential' as const, delay: 2000 },
+};
+
 function toDomainEventJob(
   schema: OutboxSourceSchema,
   row: RawOutboxRow,
@@ -274,8 +280,7 @@ function toSearchJob(
       removeOnComplete: true,
       // Not kept: the row still knows it, so the next round can try again after an outage.
       removeOnFail: true,
-      attempts: 3,
-      backoff: { type: 'exponential', delay: 1000 },
+      ...SEARCH_JOB_RETRY,
     },
   };
 }
