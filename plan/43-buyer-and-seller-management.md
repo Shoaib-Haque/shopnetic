@@ -192,6 +192,7 @@ Storefront steps live in plan/41 (R8–R11), admin steps in `plan/Manual_UI_test
 
 ## Changelog
 
+- 2026-12-29 — Audit details of an erased buyer (owner, RV-31): 12 months after the erasure a nightly step replaces the email, name, street, postcode and phone in their own sign-up and address rows, the typed email in their failed sign-ins, and the IP address in those rows. Who, what, when and all staff actions stay. Privacy text: "When you delete your account we remove your personal details. Our security log keeps your email address, the addresses you had saved and the internet (IP) addresses of your devices for 12 more months, as proof if there is a dispute. After that they are erased."
 - 2026-12-15 — `plan/48` MS4: buyer page and seller window show the messaging restriction (Restrict / Lift). Anonymize and the deletion sweeper also delete the buyer's message attachments from storage.
 - 2026-12-14 — `47` RT4: new blocker `wallet_not_settled` (wallet balance not 0 or an open cash-out) for admin anonymize and the nightly `buyer-deletion` job; self-serve deletion answers 409 `WALLET_NOT_SETTLED` ("Pay out or settle the wallet first"). Review pending.
 - 2026-12-09 — Anonymize leaves invoices and credit notes as issued (`46` INV-D13).

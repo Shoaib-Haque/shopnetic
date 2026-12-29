@@ -1282,6 +1282,7 @@ Group 6: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-12-29 — Upload keys never hold the file name (RV-47, `16`).
 - 2026-12-08 — Restock ETA fix passed on review: admin stock modal saved on-hand with a passed ETA (2026-12-03) kept; a new past date (2026-12-01) shows the inline error and the API returns 422 `RESTOCK_ETA_PAST`.
 - 2026-12-08 — Restock ETA past-date floor applies only to a new or changed date: a saved ETA that has since passed no longer blocks stock saves (admin and seller). `restockEtaSchema` keeps format + year range; `StockService` refuses a new past date (`RESTOCK_ETA_PAST`). Scenario 5.30 wording updated.
 - 2026-11-25 — UI test 5.32 (handling days 0–5, admin offer form) written (not run).
