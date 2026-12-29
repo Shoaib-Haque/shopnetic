@@ -742,18 +742,15 @@ export class SellerService {
 
     assertCan(actor, Permission.SHOP_MANAGE, { sellerId: seller.id });
 
-    if (
-      data.expectedUpdatedAt !== undefined &&
-      data.expectedUpdatedAt !== seller.shop.updatedAt.toISOString()
-    ) {
-      throw new AppError('CONFLICT', 409, {
-        detail: 'shop was modified concurrently; reload and try again',
-      });
-    }
-
     const pictures = await this.pictureColumns(actor, data);
-    const updatedShop = await this.prisma.shop.update({
-      where: { id: seller.shop.id },
+    // Conditional write: a concurrent change makes the count 0 (H7). A text that is no date matches none.
+    const shown = data.expectedUpdatedAt ? Date.parse(data.expectedUpdatedAt) : null;
+    const expected = shown === null ? seller.shop.updatedAt : new Date(shown || 0);
+    const written = await this.prisma.shop.updateMany({
+      where: {
+        id: seller.shop.id,
+        updatedAt: expected,
+      },
       data: {
         ...(data.displayName !== undefined ? { displayName: data.displayName } : {}),
         ...(data.description !== undefined ? { description: data.description } : {}),
@@ -763,6 +760,12 @@ export class SellerService {
           : {}),
       },
     });
+    if (written.count === 0) {
+      throw new AppError('CONFLICT', 409, {
+        detail: 'shop was modified concurrently; reload and try again',
+      });
+    }
+    const updatedShop = await this.prisma.shop.findUniqueOrThrow({ where: { id: seller.shop.id } });
 
     await this.record(actor, 'seller.shop_update', seller.id, meta, {
       before: seller.shop,

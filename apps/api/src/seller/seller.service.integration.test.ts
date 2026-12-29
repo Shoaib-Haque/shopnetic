@@ -360,6 +360,18 @@ describe.skipIf(!hasDb)('SellerService (integration)', () => {
     expect(updatedShop.shop?.displayName).toBe('Atelier Artisan France');
     expect(updatedShop.shop?.vacationUntil).toBe(vacationDate);
 
+    // RV-39: an empty description clears it; of two saves from the same page only one counts.
+    const shown = updatedShop.shop?.updatedAt ?? '';
+    const saves = await Promise.allSettled(
+      ['One', null].map((description) =>
+        sellerService.updateMyShop(approvedActor, { description, expectedUpdatedAt: shown }, {}),
+      ),
+    );
+    expect(saves.map((s) => s.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(saves.find((s) => s.status === 'rejected')).toMatchObject({ reason: { status: 409 } });
+    const cleared = await sellerService.updateMyShop(approvedActor, { description: null }, {});
+    expect(cleared.shop?.description).toBeNull();
+
     // 6b. plan/46 INV-D11: the seller changes the business address (edit guard, audited)
     const beforeAddr = await prisma.seller.findUniqueOrThrow({ where: { id: reg.id } });
     const newAddr = { ...FR_ADDRESS, line1: '1 avenue des Champs', postalCode: '75008' };

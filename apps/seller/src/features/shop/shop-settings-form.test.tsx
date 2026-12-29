@@ -33,6 +33,17 @@ describe('ShopSettingsForm', () => {
     expect(screen.getByAltText('Your shop banner')).toHaveAttribute('src', baseShop.bannerUrl);
   });
 
+  it('every field has a label, and an emptied description is cleared (RV-39, RV-49)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ status: 200, ok: true, json: async () => ({}) });
+    global.fetch = fetchMock;
+    renderSeller(<ShopSettingsForm initialShop={baseShop} locale="en" />);
+    expect(screen.getByLabelText('Display Name')).toHaveValue('Apex Goods Official');
+    fireEvent.change(screen.getByLabelText('Shop Description'), { target: { value: '  ' } });
+    fireEvent.click(screen.getByTestId('btn-save-shop-settings'));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1].body)).toMatchObject({ description: null });
+  });
+
   it('displays conflict banner with working reload action on 409 conflict', async () => {
     (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       status: 409,

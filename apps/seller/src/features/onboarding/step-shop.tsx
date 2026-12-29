@@ -83,7 +83,7 @@ export function StepShop({ data, onChange, onNext, onBack, initialValidSlug }: S
           />
         </Field>
 
-        <Field label={t('slugLabel')}>
+        <Field label={t('slugLabel')} htmlFor="slug">
           <div className="relative">
             <Input
               id="slug"
@@ -150,7 +150,7 @@ export function StepShop({ data, onChange, onNext, onBack, initialValidSlug }: S
           )}
         </Field>
 
-        <Field label={t('descriptionLabel')}>
+        <Field label={t('descriptionLabel')} htmlFor="description">
           <textarea
             id="description"
             data-testid="textarea-description"

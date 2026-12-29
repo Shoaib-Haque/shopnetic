@@ -469,6 +469,8 @@
     "catalogOffersDesc": "Create and manage product listings & inventory",
     "orderFulfillment": "Order Fulfillment",
     "orderFulfillmentDesc": "Confirm, pack and cancel orders",
+    "tabProfile": "Store Profile",
+    "tabKyc": "Identity & KYC Verification",
     "backToDashboard": "Back to Dashboard",
     "shopSettingsTitle": "Shop Settings",
     "shopSettingsSubtitle": "Manage your public storefront profile, branding, and vacation mode.",

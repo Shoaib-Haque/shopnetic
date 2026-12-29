@@ -94,7 +94,7 @@ export function ShopSettingsForm({ initialShop, locale }: ShopSettingsFormProps)
 
     const payload = {
       displayName: displayName.trim(),
-      description: description.trim() || undefined,
+      description: description.trim() || null,
       ...pictureKeys(logo, banner),
       vacationUntil,
       expectedUpdatedAt: shop.updatedAt,
@@ -157,14 +157,14 @@ export function ShopSettingsForm({ initialShop, locale }: ShopSettingsFormProps)
 
         <div className="flex items-center gap-4 mt-6">
           <span className="pb-2 text-sm font-medium text-foreground border-b-2 border-primary">
-            Store Profile
+            {t('tabProfile')}
           </span>
           {can('owner') ? (
             <Link
               href={`/${locale}/settings/kyc`}
               className="pb-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors border-b-2 border-transparent"
             >
-              Identity & KYC Verification
+              {t('tabKyc')}
             </Link>
           ) : null}
         </div>
@@ -237,7 +237,7 @@ export function ShopSettingsForm({ initialShop, locale }: ShopSettingsFormProps)
       {/* Shop Profile Form */}
       <form onSubmit={handleSubmit} className="rounded-xl border bg-card p-6 shadow-sm space-y-6">
         <div className="space-y-4">
-          <Field label={t('displayNameLabel')}>
+          <Field label={t('displayNameLabel')} htmlFor="displayName">
             <Input
               id="displayName"
               data-testid="input-edit-display-name"
@@ -247,12 +247,12 @@ export function ShopSettingsForm({ initialShop, locale }: ShopSettingsFormProps)
             />
           </Field>
 
-          <Field label={t('shopSlugLabel')}>
+          <Field label={t('shopSlugLabel')} htmlFor="slug">
             <Input id="slug" value={shop.slug} disabled className="bg-muted font-mono text-xs" />
             <p className="mt-1 text-xs text-muted-foreground">{t('slugCannotBeChanged')}</p>
           </Field>
 
-          <Field label={t('descriptionLabel')}>
+          <Field label={t('descriptionLabel')} htmlFor="description">
             <textarea
               id="description"
               data-testid="textarea-edit-description"
@@ -301,7 +301,7 @@ export function ShopSettingsForm({ initialShop, locale }: ShopSettingsFormProps)
 
           {vacationEnabled && (
             <div className="pt-2 border-t">
-              <Field label={t('vacationUntilLabel')}>
+              <Field label={t('vacationUntilLabel')} htmlFor="vacationUntil">
                 <Input
                   id="vacationUntil"
                   type="date"
