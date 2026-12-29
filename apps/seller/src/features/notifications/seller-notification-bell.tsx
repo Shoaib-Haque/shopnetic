@@ -38,6 +38,14 @@ function messageFor(
     case 'seller.payment_declined':
       return t('items.seller_payment_declined', { number });
     case 'seller.ship_by_reminder':
+      if (item.payload.count !== undefined) {
+        return t(
+          item.payload.kind === 'today'
+            ? 'items.seller_ship_by_reminder_many_today'
+            : 'items.seller_ship_by_reminder_many_tomorrow',
+          { count: item.payload.count },
+        );
+      }
       return t(
         item.payload.kind === 'today'
           ? 'items.seller_ship_by_reminder_today'

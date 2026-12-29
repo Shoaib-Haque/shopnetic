@@ -28,6 +28,10 @@ describe('noticeTarget', () => {
     const open = (type: string, payload = {}) => noticeTarget(notice(type, payload), everything);
     expect(open('seller.order_new', { subOrderId: SUB })).toBe(`/orders/${SUB}`);
     expect(open('seller.escrow_released', { subOrderId: SUB })).toBe(`/orders/${SUB}`);
+    expect(open('seller.ship_by_reminder', { subOrderId: SUB })).toBe(`/orders/${SUB}`);
+    expect(open('seller.ship_by_reminder', { kind: 'today', count: 12 })).toBe(
+      '/orders?tab=to_pack',
+    );
     expect(open('seller.payout_sent')).toBe('/balance');
     expect(open('seller.health_warning')).toBe('/health');
     expect(open('seller.appeal_decided')).toBe('/health');

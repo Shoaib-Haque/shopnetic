@@ -52,6 +52,10 @@ function exactTarget({ type, payload }: NotificationItem): [SellerArea, string] 
       if (payload.returnNumber) {
         return ['returns', `/returns?return=${encodeURIComponent(payload.returnNumber)}`];
       }
+      // One reminder for several parcels opens the list they are in (RV-138).
+      if (type === 'seller.ship_by_reminder' && payload.count !== undefined) {
+        return ['orders', '/orders?tab=to_pack'];
+      }
       return ['orders', payload.subOrderId ? `/orders/${payload.subOrderId}` : '/orders'];
   }
 }

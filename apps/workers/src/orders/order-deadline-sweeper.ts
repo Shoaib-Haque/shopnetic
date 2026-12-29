@@ -44,6 +44,8 @@ export const ORDER_OVERDUE_QUEUE_NAME = 'order-overdue-daily';
 export const ORDER_OVERDUE_SCHEDULER_ID = 'order-overdue-daily-9am-utc';
 
 const OPEN_PRE_PICKUP = ['pending', 'confirmed', 'packed'] as const;
+/** Order numbers written out in one ship-by reminder; the rest is a count. */
+const REMINDER_ORDERS_SHOWN = 10;
 const UNPACKED = ['pending', 'confirmed'] as const;
 /**
  * Work left for the seller with a pack day in this range. Every waiting box has its own day: one that
@@ -60,6 +62,7 @@ function toPack(day: Prisma.DateTimeFilter): Prisma.SubOrderWhereInput {
 
 export interface DeadlineSweepResult {
   markedLate: number;
+  /** Messages, not parcels: one per seller and day kind. */
   shipByReminders: number;
   holdReminders: number;
   cancelledCard: number;
@@ -95,7 +98,8 @@ export function parseStartAt(raw: string | undefined): Date | null {
 /**
  * Hourly sweeper (plan/42 section 8, OL-7b):
  * 1) Mark `lateAt` when the pack day of a box passed and it is still un-packed.
- * 2) Send seller ship-by reminders (day before & day of, UTC) once per pack day.
+ * 2) Send seller ship-by reminders (day before & day of, UTC) once per pack day, one message per seller
+ *    and run for everything that is due.
  * 3) Send 2-day hold-expiry reminder (seller if nothing is packed, admin if a box is) once.
  * 4) Auto-cancel card parcels 12h before hold expiry, and COD parcels and card parcels paid wholly
  *    with the wallet (no hold, so nothing runs out) 7d after placement. Never after
@@ -164,6 +168,7 @@ export async function sweepOrderDeadlines({
         orderId: true,
         sellerId: true,
         shipBy: true,
+        order: { select: { orderNumber: true } },
         parcels: {
           where: { status: 'waiting', packBy: day },
           select: { id: true, packBy: true },
@@ -171,29 +176,54 @@ export async function sweepOrderDeadlines({
         },
         _count: { select: { parcels: true } },
       },
+      orderBy: { id: 'asc' },
     });
+    const bySeller = new Map<string, typeof candidates>();
     for (const row of candidates) {
-      const [box] = row.parcels;
-      const isOwnDay = box?.packBy?.getTime() !== row.shipBy?.getTime();
-      const aboutBox =
-        box && row._count.parcels > 1 && (row.parcels.length === 1 || isOwnDay) ? box.id : null;
+      const own = bySeller.get(row.sellerId);
+      if (own) own.push(row);
+      else bySeller.set(row.sellerId, [row]);
+    }
+    for (const [sellerId, rows] of bySeller) {
       const sent = await prisma.$transaction(async (tx) => {
-        const updated = await tx.subOrder.updateMany({
-          where: { id: row.id, ...open },
+        const marked = await tx.subOrder.updateManyAndReturn({
+          where: { id: { in: rows.map((r) => r.id) }, ...open },
           data: { [field]: now },
+          select: { id: true },
         });
-        if (updated.count === 0) return false;
+        const ids = new Set(marked.map((m) => m.id));
+        const due = rows.filter((r) => ids.has(r.id));
+        const [first] = due;
+        if (!first) return false;
+        const [box] = first.parcels;
+        const isOwnDay = box?.packBy?.getTime() !== first.shipBy?.getTime();
+        const aboutBox =
+          due.length === 1 &&
+          box &&
+          first._count.parcels > 1 &&
+          (first.parcels.length === 1 || isOwnDay)
+            ? box.id
+            : null;
         await tx.orderOutbox.create({
           data: {
             aggregateType: 'sub_order',
-            aggregateId: row.id,
+            aggregateId: first.id,
             eventType: DomainEvent.SUBORDER_SHIP_BY_REMINDER,
             payload: {
-              orderId: row.orderId,
-              subOrderId: row.id,
-              sellerId: row.sellerId,
+              orderId: first.orderId,
+              subOrderId: first.id,
+              sellerId,
               kind,
               ...(aboutBox === null ? {} : { parcelId: aboutBox }),
+              // One message for all of them, however many are due (RV-138).
+              ...(due.length === 1
+                ? {}
+                : {
+                    dueCount: due.length,
+                    orderNumbers: due
+                      .slice(0, REMINDER_ORDERS_SHOWN)
+                      .map((r) => r.order.orderNumber),
+                  }),
             },
           },
         });

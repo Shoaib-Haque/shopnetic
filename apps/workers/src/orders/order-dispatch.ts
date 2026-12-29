@@ -51,6 +51,9 @@ const boxCancelledPayload = subOrderPayload.extend({ reason: z.string().optional
 const returningPayload = subOrderPayload.extend({ sentBackReason: z.string().optional() });
 const shipByReminderPayload = subOrderPayload.extend({
   kind: z.enum(['tomorrow', 'today']),
+  /** Set when one message stands for several parcels of the seller (RV-138). */
+  dueCount: z.number().int().min(2).optional(),
+  orderNumbers: z.array(z.string()).optional(),
 });
 const holdExpiringPayload = subOrderPayload.extend({
   target: z.enum(['seller', 'admin']),
@@ -1662,7 +1665,41 @@ export async function buildOrderDispatchJobs(
 
     case DomainEvent.SUBORDER_SHIP_BY_REMINDER: {
       if (!p.sellerAccountId) break;
-      const { kind } = shipByReminderPayload.parse(job.payload);
+      const { kind, dueCount, orderNumbers = [] } = shipByReminderPayload.parse(job.payload);
+      if (dueCount !== undefined) {
+        const rest = dueCount - orderNumbers.length;
+        const ordersText = [
+          ...orderNumbers.map((n) => `- ${n}`),
+          ...(rest > 0 ? [`and ${rest} more`] : []),
+        ].join('\n');
+        const ordersLink = `See them: ${links.sellerOrdersToPack()}`;
+        const when = kind === 'tomorrow' ? 'by tomorrow' : 'today';
+        // No parcel ids: the message is about all of them, and opens the list.
+        const inApp: NotificationPayload = { sellerName: p.sellerName, kind, count: dueCount };
+        out.push(
+          makeJob(
+            job.id,
+            kind === 'tomorrow'
+              ? 'seller.ship_by_reminder.due_many'
+              : 'seller.ship_by_reminder.overdue_many',
+            p.sellerAccountId,
+            {
+              ...inApp,
+              itemsText: ordersText,
+              sellerLink: ordersLink,
+              _inAppPayload: inApp,
+              _fallbackSubject: `Reminder: pack ${dueCount} orders ${when}`,
+              _fallbackText: body(
+                `Please pack these ${dueCount} orders and mark them as packed ${when}. New ones need to be confirmed first.`,
+                ordersText,
+                ordersLink,
+              ),
+            },
+            correlationId,
+          ),
+        );
+        break;
+      }
       const reminderSubject =
         kind === 'tomorrow'
           ? `Reminder: pack order ${order} by tomorrow`

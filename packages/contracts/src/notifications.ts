@@ -2516,6 +2516,40 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     bodyTemplate: 'Ship-by reminder for order {{orderNumber}}.',
   },
   {
+    eventKey: 'seller.ship_by_reminder.due_many',
+    caseLabel: 'Several due tomorrow',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Reminder: pack {{count}} orders by tomorrow',
+    bodyTemplate:
+      'Please pack these {{count}} orders and mark them as packed by tomorrow. New ones need to be confirmed first.\n\n{{itemsText}}\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.ship_by_reminder.due_many',
+    caseLabel: 'Several due tomorrow',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Pack {{count}} orders by tomorrow.',
+  },
+  {
+    eventKey: 'seller.ship_by_reminder.overdue_many',
+    caseLabel: 'Several due today',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Reminder: pack {{count}} orders today',
+    bodyTemplate:
+      'Please pack these {{count}} orders and mark them as packed today. New ones need to be confirmed first.\n\n{{itemsText}}\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.ship_by_reminder.overdue_many',
+    caseLabel: 'Several due today',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Pack {{count}} orders today.',
+  },
+  {
     eventKey: 'seller.hold_expiring',
     channel: 'email',
     locale: 'en',

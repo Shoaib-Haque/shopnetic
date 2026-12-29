@@ -666,6 +666,7 @@ describe('invoice and credit note email attachments (plan/46 INV2b)', () => {
   const links = {
     buyerOrder: (n: string) => `https://shop.test/orders/${n}`,
     sellerOrder: (id: string) => `https://seller.test/orders/${id}`,
+    sellerOrdersToPack: () => 'https://seller.test/orders?tab=to_pack',
     adminDeliveries: () => 'https://admin.test/deliveries',
   };
 

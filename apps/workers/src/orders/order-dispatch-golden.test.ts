@@ -475,6 +475,35 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
     expect(text).not.toContain('could not be delivered');
   });
 
+  it('one reminder for many parcels: a count, some numbers, the list (RV-138)', async () => {
+    const [job, ...others] = await buildOrderDispatchJobs(
+      makeJob(DomainEvent.SUBORDER_SHIP_BY_REMINDER, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+        kind: 'today',
+        dueCount: 2825,
+        orderNumbers: ['SN-1', 'SN-2'],
+      }),
+      makeReader(makeParcel()),
+      LINKS,
+    );
+    expect(others).toEqual([]);
+    expect(job?.eventKey).toBe('seller.ship_by_reminder.overdue_many');
+    const tpl = (channel: string) =>
+      DEFAULT_NOTIFICATION_TEMPLATES.find(
+        (t) => t.eventKey === job?.eventKey && t.channel === channel,
+      )!;
+    const mail = renderTemplateString(tpl('email').bodyTemplate, job!.payload);
+    expect(mail).toBe(job!.payload['_fallbackText']);
+    expect(mail).toContain('- SN-1\n- SN-2\nand 2823 more');
+    expect(mail).toContain('/en/orders?tab=to_pack');
+    expect(renderTemplateString(tpl('email').subject!, job!.payload)).toBe(
+      job!.payload['_fallbackSubject'],
+    );
+    expect(job!.payload['_inAppPayload']).toMatchObject({ kind: 'today', count: 2825 });
+    expect(job!.payload['_inAppPayload']).not.toHaveProperty('subOrderId');
+  });
+
   it('never seeds a template whose subject or body is only a single variable', () => {
     const singleVarRegex = /^\s*\{\{[^}]+\}\}\s*$/;
     for (const tpl of DEFAULT_NOTIFICATION_TEMPLATES) {

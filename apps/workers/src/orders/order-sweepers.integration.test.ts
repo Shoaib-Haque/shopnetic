@@ -288,6 +288,41 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
     expect(reminders).toBe(3);
   });
 
+  it('one ship-by reminder for all parcels a seller has due that day (RV-138)', async () => {
+    const now = new Date('2026-11-02T08:00:00.000Z');
+    const subIds: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const { subId } = await seedParcel({
+        status: 'confirmed',
+        placedAt: new Date('2026-11-01T10:00:00.000Z'),
+        shipBy: new Date('2026-11-02T18:00:00.000Z'),
+        authExpiresAt: new Date('2026-11-08T10:00:00.000Z'),
+      });
+      subIds.push(subId);
+    }
+    const sweep = () => sweepOrderDeadlines({ prisma, provider, logger, now });
+    expect((await sweep()).shipByReminders).toBe(1);
+    expect((await sweep()).shipByReminders).toBe(0);
+    const sent = await prisma.orderOutbox.findMany({
+      where: {
+        aggregateId: { in: subIds },
+        eventType: DomainEvent.SUBORDER_SHIP_BY_REMINDER,
+      },
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.payload).toMatchObject({ kind: 'today', dueCount: 12, sellerId });
+    expect(sent[0]?.payload).toHaveProperty('orderNumbers.length', 10);
+    const marked = await prisma.subOrder.count({
+      where: { id: { in: subIds }, shipByRemindedDayOfAt: now },
+    });
+    expect(marked).toBe(12);
+    // The other tests count what their own sweep cancels.
+    await prisma.subOrder.updateMany({
+      where: { id: { in: subIds } },
+      data: { status: 'cancelled' },
+    });
+  });
+
   it('a card parcel paid wholly with the wallet is cancelled after 7 days, money and stock back (RV-66)', async () => {
     const now = new Date('2026-11-26T12:00:00.000Z');
     const paidByWallet = async (placedAt: string) => {

@@ -81,6 +81,11 @@ function makePrisma() {
     $queryRaw: vi.fn().mockResolvedValue([]) as Prisma.TransactionClient['$queryRaw'],
     subOrder: {
       updateMany: txSubOrderUpdateMany,
+      updateManyAndReturn: vi
+        .fn()
+        .mockImplementation(({ where }: { where: { id: { in: string[] } } }) =>
+          Promise.resolve(where.id.in.map((id) => ({ id }))),
+        ),
       findUnique: txSubOrderFindUnique,
       update: txSubOrderUpdate,
       // Another part of the order is still open.

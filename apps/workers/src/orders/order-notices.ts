@@ -88,6 +88,7 @@ export interface NoticeReader {
 export interface NoticeLinks {
   buyerOrder(orderNumber: string): string;
   sellerOrder(subOrderId: string): string;
+  sellerOrdersToPack(): string;
   adminDeliveries(): string;
 }
 
@@ -100,6 +101,7 @@ export function noticeLinks(env: {
   return {
     buyerOrder: (n) => `${env.APP_WEB_URL}/en/account/orders/${encodeURIComponent(n)}`,
     sellerOrder: (id) => `${env.SELLER_WEB_URL}/en/orders/${id}`,
+    sellerOrdersToPack: () => `${env.SELLER_WEB_URL}/en/orders?tab=to_pack`,
     adminDeliveries: () => `${env.ADMIN_WEB_URL}/en/${env.ADMIN_BASE_PATH}/deliveries`,
   };
 }
