@@ -5,6 +5,7 @@ import {
   ClipboardList,
   FileText,
   Gift,
+  KeyRound,
   Layers,
   LayoutDashboard,
   Mail,
@@ -93,6 +94,7 @@ export const SELLER_NAV_SECTIONS: SellerNavSection[] = [
         icon: BellRing,
         audience: 'approved',
       },
+      { key: 'security', path: '/settings/security', icon: KeyRound, audience: 'orders' },
     ],
   },
 ];

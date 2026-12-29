@@ -173,6 +173,10 @@ export function SellerShell({ actor, seller, locale, children }: SellerShellProp
                   </DropdownMenuItem>
                 </>
               )}
+              {isApproved ? null : <DropdownMenuSeparator />}
+              <DropdownMenuItem asChild>
+                <Link href={`/${locale}/settings/security`}>{t('nav.security')}</Link>
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 data-testid="btn-logout"

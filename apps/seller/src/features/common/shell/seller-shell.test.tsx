@@ -74,6 +74,7 @@ describe('seller nav rules', () => {
       'returns',
       // plan/53 SD6: a suspended owner can still remove people.
       'team',
+      'security',
     ]);
 
     expect(visibleSellerNav({ isApproved: false, showOrders: false })).toEqual([]);
@@ -92,7 +93,7 @@ describe('seller nav rules', () => {
           ),
         },
       }).flatMap((s) => s.items.map((i) => i.key));
-    const everybody = ['dashboard', 'notifications'];
+    const everybody = ['dashboard', 'notifications', 'security'];
     const only = (role: SellerMemberRole) => keys(role).filter((k) => !everybody.includes(k));
     expect(only('orders')).toEqual(['orders', 'returns', 'reviews']);
     expect(only('support')).toEqual(['messages', 'returns', 'reviews', 'shop']);
@@ -100,8 +101,8 @@ describe('seller nav rules', () => {
     expect(only('catalog')).toEqual(['offers', 'proposals', 'warehouses', 'volumePrices']);
     const all = SELLER_NAV_SECTIONS.flatMap((s) => s.items.map((i) => i.key));
     expect(keys('manager')).toEqual(all.filter((k) => k !== 'kyc' && k !== 'team'));
-    expect(keys('support', false)).toEqual([]);
-    expect(keys('orders', false)).toEqual(['orders']);
+    expect(keys('support', false)).toEqual(['security']);
+    expect(keys('orders', false)).toEqual(['orders', 'security']);
   });
 
   it('marks the longest matching path active', () => {

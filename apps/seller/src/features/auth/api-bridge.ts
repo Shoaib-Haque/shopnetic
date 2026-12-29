@@ -21,6 +21,7 @@ interface CallOptions {
   method: 'GET' | 'POST';
   json?: unknown;
   refreshToken?: string;
+  accessToken?: string;
   forwardHeaders?: HeaderReader;
 }
 
@@ -28,6 +29,8 @@ export async function callAuthApi(path: string, opts: CallOptions): Promise<Auth
   const headers: Record<string, string> = { accept: 'application/json' };
   if (opts.json !== undefined) headers['content-type'] = 'application/json';
   if (opts.refreshToken) headers['cookie'] = `sn_rt=${opts.refreshToken}`;
+
+  if (opts.accessToken) headers['authorization'] = `Bearer ${opts.accessToken}`;
 
   const fwd = opts.forwardHeaders;
   const ua = fwd?.get('user-agent');

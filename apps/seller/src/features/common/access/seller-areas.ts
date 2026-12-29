@@ -25,6 +25,7 @@ export const SELLER_AREA_NEEDS = {
   kyc: 'owner',
   team: 'owner',
   notifications: null,
+  security: null,
 } as const satisfies Record<string, SellerNeed | null>;
 
 export type SellerArea = keyof typeof SELLER_AREA_NEEDS;

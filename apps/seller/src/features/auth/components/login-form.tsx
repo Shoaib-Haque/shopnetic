@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { loginRequestSchema, type LoginRequest } from '@shopnetic/contracts';
 import { Button, Input, PasswordInput, Field } from '@shopnetic/ui';
 import { Store, AlertCircle } from 'lucide-react';
@@ -18,6 +19,7 @@ interface LoginFormProps {
 
 export function LoginForm({ returnTo, invitedEmail }: LoginFormProps) {
   const t = useTranslations('auth');
+  const locale = useLocale();
   const router = useRouter();
   const Heading = invitedEmail ? 'h2' : 'h1';
 
@@ -128,6 +130,12 @@ export function LoginForm({ returnTo, invitedEmail }: LoginFormProps) {
               {...register('password')}
             />
           </Field>
+          <Link
+            href={`/${locale}/forgot-password`}
+            className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline"
+          >
+            {t('password.forgotLink')}
+          </Link>
 
           <Button
             type="submit"
