@@ -76,8 +76,39 @@ function splitSentences(text: string): string {
   return text.replace(/([a-z])\.(In|Me|Is)(?=\s+[a-z])/g, '$1. $2');
 }
 
+/**
+ * Normalize full-width/compatibility glyphs (NFKC) and drop zero-width format characters
+ * so lookalike bypasses (e.g. full-width digits or emails) are screened accurately (RV-128).
+ */
+function normalizeText(text: string): string {
+  return text.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '');
+}
+
+/**
+ * Join an email written with spaces ("s w e e p @ g m a i l . c o m", "sweep @ gmail . com").
+ * A full stop with a space only after it ends a sentence ("got it @ home. The box was open"), so
+ * that one is left alone unless a common ending such as "com" follows.
+ */
+function compactSpacedEmail(text: string): string {
+  return text
+    .replace(/\b[a-z0-9](?:[ \t]+[a-z0-9])+\b/gi, (match) => match.replace(/[ \t]+/g, ''))
+    .replace(
+      /([a-z0-9])[ \t]*@[ \t]*([a-z0-9-]+)(?:[ \t]+\.[ \t]*|\.[ \t]*(?=(?:com|net|org)\b)|\.)(?=[a-z]{2,}\b)/gi,
+      '$1@$2.',
+    );
+}
+
+/**
+ * Replace letter O/o used in place of digit 0 inside phone-like sequences ("512 555 O147").
+ */
+function normalizeLookalikeDigits(text: string): string {
+  return text
+    .replace(/(?<=\d)[oO]+(?=\d|\b)/g, (m) => '0'.repeat(m.length))
+    .replace(/(?:\b|(?<=[\s(\-.]))[oO]+(?=\d)/g, (m) => '0'.repeat(m.length));
+}
+
 function hasPhoneOrSpelledDigits(rawText: string): boolean {
-  const cleaned = maskSizeLists(maskSafeTokens(rawText));
+  const cleaned = normalizeLookalikeDigits(maskSizeLists(maskSafeTokens(rawText)));
 
   // Standard formatted phone number with 8+ digits
   const phoneMatches = cleaned.match(/\+?\d[\d\s\-().]{6,}\d/g);
@@ -116,10 +147,17 @@ function hasPhoneOrSpelledDigits(rawText: string): boolean {
  * external URLs, social/chat handles, and prohibited words.
  */
 export function screenUserText(
-  text: string,
+  rawText: string,
   _options: { context: TextScreeningContext },
 ): TextScreeningResult {
-  if (EMAIL_PATTERN.test(text) || OBFUSCATED_EMAIL_PATTERN.test(text)) {
+  const text = normalizeText(rawText);
+  const emailCandidate = compactSpacedEmail(text);
+  if (
+    EMAIL_PATTERN.test(text) ||
+    OBFUSCATED_EMAIL_PATTERN.test(text) ||
+    EMAIL_PATTERN.test(emailCandidate) ||
+    OBFUSCATED_EMAIL_PATTERN.test(emailCandidate)
+  ) {
     return { flagged: true, reason: 'email' };
   }
 

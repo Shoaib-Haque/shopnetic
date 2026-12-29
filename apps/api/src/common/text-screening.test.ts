@@ -41,10 +41,20 @@ describe('screenUserText (plan/48 MS-P8)', () => {
     ['phone in rising pairs after a prefix', 'call 0300 12 34 56 78', 'phone'],
     ['phone in pairs that do not rise', '03 00 12 34 56', 'phone'],
     ['lower case shop.in', 'see myshop.in for more', 'url'],
+    // RV-128 bypasses
+    ['spaced email letters', 's w e e p @ g m a i l . c o m', 'email'],
+    ['spaced obfuscated email', 'reach me at g m a i l dot c o m', 'email'],
+    ['letter O for zero in phone', '512 555 O147', 'phone'],
+    ['lowercase o for zero in phone', '512 555 o147', 'phone'],
+    ['full-width digits phone', '５１２５５５０１４７', 'phone'],
+    ['full-width email', 'ｓｗｅｅｐ＠ｇｍａｉｌ．ｃｏｍ', 'email'],
   ];
 
   const mustPass: Array<[string, string]> = [
     ['size 10', 'Does the size 10 fit true to size?'],
+    ['size 10 on sale', 'Is the size 10 on sale today?'],
+    ['order number with on', 'Order 12345 on 12/15 is delayed.'],
+    ['oxygen sensors', 'Do these fit 200 O2 sensors?'],
     ['2 pack', 'Is this sold as a 2 pack or single unit?'],
     ['40 inch chest', 'Does the M fit a 40 inch chest?'],
     ['price USD', 'I paid $49.99 for this jacket yesterday.'],
@@ -74,4 +84,20 @@ describe('screenUserText (plan/48 MS-P8)', () => {
     const res = screenUserText(text, { context: 'message' });
     expect(res).toEqual({ flagged: false, reason: null });
   });
+
+  it.each([
+    'Bought this @ Target. It works great',
+    'I got it @ home. The box was open',
+    'Meet @ noon. ok',
+    'Found it @ Target. In the box was a cable',
+  ])('leaves a normal sentence with "@" alone: %s', (text) => {
+    expect(screenUserText(text, { context: 'qa' }).reason).toBeNull();
+  });
+
+  it.each(['s w e e p @ g m a i l . c o m', 'sweep @ gmail . com', 'sweep @ gmail. com'])(
+    'still finds an email written with spaces: %s',
+    (text) => {
+      expect(screenUserText(text, { context: 'qa' }).reason).toBe('email');
+    },
+  );
 });
