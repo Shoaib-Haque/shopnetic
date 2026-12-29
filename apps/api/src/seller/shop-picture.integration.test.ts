@@ -125,6 +125,32 @@ describe.skipIf(!process.env['DATABASE_URL'])('shop logo and banner (RV-27, inte
     expect(saved.shop).toMatchObject({ logoUrl: OUTSIDE, bannerUrl: OUTSIDE });
   });
 
+  it('a new shop name also reaches the buy box; a refused save changes neither', async () => {
+    const mine = randomUUID();
+    const other = randomUUID();
+    await prisma.buybox.createMany({
+      data: [
+        { variantId: mine, winningSellerId: sellerId, winningSellerName: 'Old name' },
+        { variantId: other, winningSellerId: randomUUID(), winningSellerName: 'Other shop' },
+      ],
+    });
+    const name = async (variantId: string) =>
+      (await prisma.buybox.findUniqueOrThrow({ where: { variantId } })).winningSellerName;
+    try {
+      await sellers.updateMyShop(owner, { displayName: 'Pic 3' }, {});
+      expect(await name(mine)).toBe('Pic 3');
+      expect(await name(other)).toBe('Other shop');
+      const expectedUpdatedAt = new Date(0).toISOString();
+      await expect(
+        sellers.updateMyShop(owner, { displayName: 'Pic 4', expectedUpdatedAt }, {}),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(await name(mine)).toBe('Pic 3');
+      expect((await stored()).displayName).toBe('Pic 3');
+    } finally {
+      await prisma.buybox.deleteMany({ where: { variantId: { in: [mine, other] } } });
+    }
+  });
+
   it('stores the key of an own upload and answers with its address', async () => {
     const logoKey = await put(owner.accountId, 'logo', await image(300, 300));
     const saved = await sellers.updateMyShop(owner, { logoKey }, {});

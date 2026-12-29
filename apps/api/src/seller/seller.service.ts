@@ -746,25 +746,35 @@ export class SellerService {
     // Conditional write: a concurrent change makes the count 0 (H7). A text that is no date matches none.
     const shown = data.expectedUpdatedAt ? Date.parse(data.expectedUpdatedAt) : null;
     const expected = shown === null ? seller.shop.updatedAt : new Date(shown || 0);
-    const written = await this.prisma.shop.updateMany({
-      where: {
-        id: seller.shop.id,
-        updatedAt: expected,
-      },
-      data: {
-        ...(data.displayName !== undefined ? { displayName: data.displayName } : {}),
-        ...(data.description !== undefined ? { description: data.description } : {}),
-        ...pictures,
-        ...(data.vacationUntil !== undefined
-          ? { vacationUntil: data.vacationUntil ? new Date(data.vacationUntil) : null }
-          : {}),
-      },
-    });
-    if (written.count === 0) {
-      throw new AppError('CONFLICT', 409, {
-        detail: 'shop was modified concurrently; reload and try again',
+    const shopId = seller.shop.id;
+    await this.prisma.$transaction(async (tx) => {
+      const written = await tx.shop.updateMany({
+        where: {
+          id: shopId,
+          updatedAt: expected,
+        },
+        data: {
+          ...(data.displayName !== undefined ? { displayName: data.displayName } : {}),
+          ...(data.description !== undefined ? { description: data.description } : {}),
+          ...pictures,
+          ...(data.vacationUntil !== undefined
+            ? { vacationUntil: data.vacationUntil ? new Date(data.vacationUntil) : null }
+            : {}),
+        },
       });
-    }
+      if (written.count === 0) {
+        throw new AppError('CONFLICT', 409, {
+          detail: 'shop was modified concurrently; reload and try again',
+        });
+      }
+      // The buy box keeps a copy of the shop's name; a new name must show there too.
+      if (data.displayName !== undefined) {
+        await tx.buybox.updateMany({
+          where: { winningSellerId: seller.id },
+          data: { winningSellerName: data.displayName },
+        });
+      }
+    });
     const updatedShop = await this.prisma.shop.findUniqueOrThrow({ where: { id: seller.shop.id } });
 
     await this.record(actor, 'seller.shop_update', seller.id, meta, {
