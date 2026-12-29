@@ -54,6 +54,17 @@ export interface GenericUploadUrlRequest {
   contentType: string;
   isPrivate?: boolean;
   customPrefix?: string;
+  /** A fixed word of ours at the end of the key, e.g. which banner it is. Never user text. */
+  label?: string;
+  /** Message attachments only: the other side sees the name, which is read back from the key. */
+  keepName?: boolean;
+}
+
+/** Mock moderation (REKOGNITION_ENABLED off) refuses a picture whose key holds this word. */
+const MOCK_REFUSED = 'fail_moderation';
+
+function cleanName(name: string): string {
+  return name.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40) || 'media';
 }
 
 /** A file name safe to put in a Content-Disposition header as is. */
@@ -106,12 +117,17 @@ export class StorageService {
   }
 
   async createUploadUrl(request: GenericUploadUrlRequest): Promise<UploadUrlResponse> {
-    const ext = extname(request.fileName).toLowerCase() || '.bin';
-    const rawBase = basename(request.fileName, ext);
-    const sanitizedBase = rawBase.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40) || 'media';
-    const uniqueSuffix = `${Date.now()}-${randomBytes(4).toString('hex')}`;
+    const givenExt = extname(request.fileName);
+    const ext = /^\.[a-z0-9]{1,8}$/i.test(givenExt) ? givenExt.toLowerCase() : '.bin';
+    // The key is ours: a file name can hold a person's name or worse (RV-47).
+    const parts = [String(Date.now()), randomBytes(16).toString('hex')];
+    if (request.label) parts.push(request.label);
+    if (request.keepName) parts.push(cleanName(basename(request.fileName, givenExt)));
+    else if (!this.env.REKOGNITION_ENABLED && request.fileName.includes(MOCK_REFUSED)) {
+      parts.push(MOCK_REFUSED);
+    }
     const prefix = request.customPrefix ?? request.ownerType;
-    const fileKey = `${prefix}/${request.ownerId}/${uniqueSuffix}-${sanitizedBase}${ext}`;
+    const fileKey = `${prefix}/${request.ownerId}/${parts.join('-')}${ext}`;
 
     const baseUrl = this.env.STORAGE_PUBLIC_BASE_URL.replace(/\/$/, '');
     const isPublic = !request.isPrivate && isPublicUploadPrefix(prefix);
@@ -144,11 +160,11 @@ export class StorageService {
     contentType: string;
   }): Promise<UploadUrlResponse> {
     const ownerId = opts.ownerId ?? randomUUID();
-    const safeName = `${opts.slot}-${basename(opts.fileName)}`;
     return this.createUploadUrl({
       ownerType: opts.prefix,
       ownerId,
-      fileName: safeName,
+      fileName: opts.fileName,
+      label: opts.slot,
       contentType: opts.contentType,
       isPrivate: false,
       customPrefix: opts.prefix,
@@ -205,6 +221,7 @@ export class StorageService {
       contentType,
       isPrivate: true,
       customPrefix: 'messages',
+      keepName: true,
     });
   }
 

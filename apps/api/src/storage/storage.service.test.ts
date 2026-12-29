@@ -62,12 +62,48 @@ describe('StorageService', () => {
     });
 
     expect(res.fileKey).toMatch(
-      /^product\/11111111-1111-1111-1111-111111111111\/\d+-[a-f0-9]+-camera-test--1\.jpg$/,
+      /^product\/11111111-1111-1111-1111-111111111111\/\d+-[a-f0-9]{32}\.jpg$/,
     );
     expect(res.uploadUrl).toContain('http://localhost:4000/admin/v1/storage/upload');
     expect(res.uploadUrl).toContain('token=');
     expect(res.uploadUrl).toContain('expires=');
     expect(res.publicUrl).toBe(`http://localhost:4000/uploads/${res.fileKey}`);
+  });
+
+  it('never puts the name the user sent into the key (RV-47)', async () => {
+    const service = new StorageService(mockEnv);
+    const upload = (fileName: string, extra = {}) =>
+      service.createUploadUrl({
+        fileName,
+        contentType: 'image/jpeg',
+        ownerType: 'reviews',
+        ownerId: 'b1',
+        ...extra,
+      });
+    expect((await upload('anna-smith-passport.JPG')).fileKey).toMatch(
+      /^reviews\/b1\/\d+-[a-f0-9]{32}\.jpg$/,
+    );
+    // An ending that is not a plain one is dropped too.
+    expect((await upload('x.j"p;g')).fileKey).toMatch(/^reviews\/b1\/\d+-[a-f0-9]{32}\.bin$/);
+    const banner = await service.createSlotImageUploadUrl({
+      itemId: '11111111-1111-1111-1111-111111111111',
+      slot: 'mobile',
+      fileName: 'desktop-secret.png',
+      fileSizeBytes: 1000,
+      contentType: 'image/png',
+    });
+    expect(banner.fileKey).toMatch(/\/\d+-[a-f0-9]{32}-mobile\.png$/);
+  });
+
+  it('gives no public address for a private folder (RV-42)', async () => {
+    const service = new StorageService(mockEnv);
+    const res = await service.createUploadUrl({
+      fileName: 'a.jpg',
+      contentType: 'image/jpeg',
+      ownerType: 'returns',
+      ownerId: 'b1',
+    });
+    expect(res.publicUrl).toBe('');
   });
 
   it('uses configurable STORAGE_UPLOAD_BASE_URL for non-localhost review environments', async () => {

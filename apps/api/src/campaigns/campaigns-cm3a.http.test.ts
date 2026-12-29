@@ -171,7 +171,7 @@ describe('CM3a Banner Upload HTTP & Validation', () => {
     });
     expect(okRes.status).toBe(201);
     const data = (okRes.body as { data: { fileKey: string; publicUrl: string } }).data;
-    expect(data.fileKey).toMatch(/^campaign\/[0-9a-f-]+\/.*-desktop-hero\.png$/);
+    expect(data.fileKey).toMatch(/^campaign\/[0-9a-f-]+\/.*-desktop\.png$/);
     expect(data.publicUrl).toContain(data.fileKey);
   });
 

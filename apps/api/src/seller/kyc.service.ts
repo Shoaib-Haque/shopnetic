@@ -71,7 +71,8 @@ export class KycService {
     const { uploadUrl, fileKey } = await this.storage.createUploadUrl({
       ownerType: 'kyc',
       ownerId: sellerId,
-      fileName: `${req.kind}-${req.fileName}`,
+      fileName: req.fileName,
+      label: req.kind,
       contentType: req.contentType,
       isPrivate: true,
     });

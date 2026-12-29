@@ -209,7 +209,7 @@ export class StorageController {
     // Branch 4: Campaign & slot banners (plan/49 CM-T28, CM-T50: JPG, PNG, WebP; max 5MB; min dimensions)
     if (key.startsWith('campaign/') || key.startsWith('slot/')) {
       const base = basename(key);
-      const kind = /^(?:\d+-[0-9a-f]+-)?(desktop|mobile|panel)-/.exec(base)?.[1];
+      const kind = /^(?:\d+-[0-9a-f]+-)?(desktop|mobile|panel)[-.]/.exec(base)?.[1];
       const slot = slotImageKindSchema.safeParse(kind).data ?? null;
       const validated = await validateCampaignBannerBuffer(fileBuffer, key, slot);
       await this.storage.saveLocalFile(key, validated.buffer);
