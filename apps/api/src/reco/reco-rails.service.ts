@@ -480,7 +480,8 @@ export class RecoRailsService {
       visitorIds: [...ids],
       accountId: ctx.accountId,
       personalised: pref?.personalised ?? own?.personalised ?? true,
-      key: `a:${ctx.accountId}`,
+      // Clearing the history removes the browsers, so the list made from them is no longer found.
+      key: `a:${ctx.accountId}:${hashOpaqueToken([...ids].sort().join())}`,
     };
   }
 

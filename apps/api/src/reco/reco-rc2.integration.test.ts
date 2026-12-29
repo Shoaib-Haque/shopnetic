@@ -16,6 +16,7 @@ import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import { hashOpaqueToken } from '../identity/opaque-token.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RecoAdminService } from './reco-admin.service.js';
+import { RecoService } from './reco.service.js';
 import { RecoRailsService } from './reco-rails.service.js';
 
 const dbUrl = process.env['DATABASE_URL'];
@@ -523,6 +524,37 @@ describe.skipIf(!runDb)('Recommendations RC2: rails (integration)', () => {
       ctx({ visitorToken: v.token, accountId: acc }),
     );
     expect(new Set(idsOf(railOf(out, 'recently_viewed')))).toEqual(new Set(mine));
+  });
+
+  it('home: a cleared history is forgotten at once, not after the cache time (RV-37)', async () => {
+    const counts = new Map<string, number>();
+    for (const p of all)
+      if (p.kind === 'physical') counts.set(p.categoryId, (counts.get(p.categoryId) ?? 0) + 1);
+    const [topCat] = [...counts].sort((x, y) => y[1] - x[1])[0] ?? [];
+    const now = new Date();
+    const acc = await account();
+    const v = await visitor(acc);
+    const inCat = all.filter((p) => p.categoryId === topCat).map((p) => p.id);
+    await views(v.id, inCat.slice(0, 2), new Date(now.getTime() - DAY));
+    const created = await prisma.product.findMany({
+      where: { id: { in: inCat } },
+      select: { id: true, createdAt: true },
+    });
+    try {
+      await prisma.product.updateMany({
+        where: { id: { in: inCat } },
+        data: { createdAt: new Date(now.getTime() - 2 * DAY) },
+      });
+      const home = () =>
+        rails({ surface: 'home' }, ctx({ visitorToken: v.token, accountId: acc, now }));
+      expect((await home()).map((r) => r.rail)).toContain('new_in_categories');
+      await new RecoService(prisma as PrismaService).clearAccountHistory(acc);
+      expect(await home()).toEqual([]);
+    } finally {
+      for (const p of created) {
+        await prisma.product.update({ where: { id: p.id }, data: { createdAt: p.createdAt } });
+      }
+    }
   });
 
   it('home: inspired, buy again, deals and new in categories; none with the switch off', async () => {
