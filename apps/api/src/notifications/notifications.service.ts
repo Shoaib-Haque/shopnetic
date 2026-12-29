@@ -189,12 +189,36 @@ export class NotificationsService {
     audience?: NotificationAudience,
   ) {
     const catalogByKey = new Map(NOTIFICATION_EVENT_CATALOG.map((e) => [e.eventKey, e]));
-    for (const pref of input.preferences) {
-      if (!catalogByKey.has(pref.eventKey)) {
-        throw new AppError('VALIDATION_ERROR', 400, {
-          detail: `Unknown notification eventKey: ${pref.eventKey}`,
+    const fields: Array<{ field: string; rule: string; message: string }> = [];
+    for (let i = 0; i < input.preferences.length; i += 1) {
+      const pref = input.preferences[i];
+      if (!pref) continue;
+      const def = catalogByKey.get(pref.eventKey);
+      if (!def) {
+        fields.push({
+          field: `preferences.${i}.eventKey`,
+          rule: 'custom',
+          message: 'errors.field.invalid',
+        });
+        continue;
+      }
+      if (audience !== undefined && def.audience !== audience) {
+        fields.push({
+          field: `preferences.${i}.eventKey`,
+          rule: 'custom',
+          message: 'errors.field.invalid',
         });
       }
+      if (!def.channels.includes(pref.channel)) {
+        fields.push({
+          field: `preferences.${i}.channel`,
+          rule: 'custom',
+          message: 'errors.field.invalid',
+        });
+      }
+    }
+    if (fields.length > 0) {
+      throw AppError.validation(fields, 'Invalid notification preferences');
     }
 
     await this.prisma.$transaction(async (tx) => {

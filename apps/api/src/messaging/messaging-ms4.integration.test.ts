@@ -175,12 +175,12 @@ describe.skipIf(!hasDb)('Messaging MS4: reports, staff access, lock, restrict (s
     await expect(
       staff.viewThread(moderator, t.thread.id, { reason: 'I want to look' }, meta),
     ).rejects.toMatchObject({ status: 404 });
-    for (const call of [
+    await expect(
       staff.lock(moderator, t.thread.id, { reason: 'abusive chat' }, meta),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
       staff.warn(moderator, t.thread.id, { targetSide: 'buyer', reason: 'be polite' }, meta),
-    ]) {
-      await expect(call).rejects.toMatchObject({ status: 404 });
-    }
+    ).rejects.toMatchObject({ status: 404 });
     expect(await views(t.thread.id)).toHaveLength(0);
 
     await report(t);

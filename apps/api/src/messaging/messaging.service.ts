@@ -1149,6 +1149,7 @@ export class MessagingService {
       return msg;
     });
 
+    await this.refreshThreadMembersCache(thread);
     return this.mapMessageView(created, thread.sellerId);
   }
 
@@ -1159,6 +1160,7 @@ export class MessagingService {
     lastReadMessageId?: string,
   ): Promise<{ lastReadMessageId: string | null }> {
     const thread = await this.assertThreadMember(side, actor, threadId);
+    await this.refreshThreadMembersCache(thread);
 
     let targetId = lastReadMessageId;
     if (targetId) {

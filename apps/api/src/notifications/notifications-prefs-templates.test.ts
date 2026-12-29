@@ -148,6 +148,86 @@ describe('NotificationsService preferences & templates (Batch 16c)', () => {
     );
   });
 
+  it('rejects unknown eventKey, unsupported channel, and wrong audience with 422 and fields[] (RV-98)', async () => {
+    const upsert = vi.fn();
+    const prisma = {
+      $transaction: vi.fn(async (fn: (client: unknown) => Promise<unknown>) =>
+        fn({ notificationPreference: { upsert } }),
+      ),
+      notificationPreference: { findMany: vi.fn().mockResolvedValue([]) },
+      pushSubscription: { findMany: vi.fn().mockResolvedValue([]) },
+      sellerMember: { findFirst: vi.fn().mockResolvedValue(null) },
+    } as object as PrismaService;
+    const svc = new NotificationsService(prisma);
+
+    await expect(
+      svc.updatePreferences('acc-1', {
+        preferences: [
+          {
+            eventKey: 'nope.unknown',
+            channel: 'email',
+            enabled: false,
+            timezone: 'UTC',
+          },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: 'VALIDATION_ERROR',
+      fields: [
+        expect.objectContaining({
+          field: 'preferences.0.eventKey',
+        }),
+      ],
+    });
+
+    await expect(
+      svc.updatePreferences(
+        'acc-1',
+        {
+          preferences: [
+            {
+              eventKey: 'buyer.order_confirmed',
+              channel: 'sms',
+              enabled: false,
+              timezone: 'UTC',
+            },
+          ],
+        },
+        'seller',
+      ),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: 'VALIDATION_ERROR',
+      fields: expect.arrayContaining([
+        expect.objectContaining({ field: 'preferences.0.eventKey' }),
+      ]),
+    });
+
+    await expect(
+      svc.updatePreferences(
+        'acc-1',
+        {
+          preferences: [
+            {
+              eventKey: 'campaign.promo',
+              channel: 'in_app',
+              enabled: false,
+              timezone: 'UTC',
+            },
+          ],
+        },
+        'buyer',
+      ),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: 'VALIDATION_ERROR',
+      fields: [expect.objectContaining({ field: 'preferences.0.channel' })],
+    });
+
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
   it('skips and logs malformed notification rows in list() without throwing 500', async () => {
     const prisma = {
       notification: {
