@@ -114,6 +114,8 @@ describe('emailLook', () => {
     ['account.verify_email', 'task'],
     ['seller.ship_by_reminder.due', 'task'],
     ['seller.ship_by_reminder.overdue_no_date', 'alert'],
+    ['account.password_reset', 'task'],
+    ['account.password_changed', 'neutral'],
   ])('%s is %s', (key, tone) => expect(emailLook(key).tone).toBe(tone));
 
   it('shows no progress bar for one of several boxes', () => {

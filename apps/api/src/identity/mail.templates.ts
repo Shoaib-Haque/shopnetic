@@ -10,7 +10,7 @@ export type MailLocale = 'en';
 
 interface MailTemplate {
   subject: string;
-  /** `{link}` and `{role}` are substituted. */
+  /** `{link}`, `{role}`, `{shop}`, `{validFor}` and `{when}` are substituted. */
   text: string;
 }
 
@@ -19,6 +19,9 @@ interface IdentityMailCatalog {
   alreadyRegistered: MailTemplate;
   staffInvite: MailTemplate;
   staffPasswordReset: MailTemplate;
+  /** RV-4: buyers and sellers. */
+  passwordReset: MailTemplate;
+  passwordChanged: MailTemplate;
   /** plan/53 SD-P12. */
   shopInvite: MailTemplate;
   shopMemberRemoved: MailTemplate;
@@ -79,6 +82,29 @@ const CATALOG: Record<MailLocale, IdentityMailCatalog> = {
         'Your own Shopnetic account stays as it is.',
       ].join('\n'),
     },
+    passwordReset: {
+      subject: 'Reset your Shopnetic password',
+      text: [
+        'Someone asked for a new password for your Shopnetic account.',
+        '',
+        'Choose a new password here:',
+        '{link}',
+        '',
+        'This link works once and expires in {validFor}. If you did not ask for this, ignore this',
+        'email: your password has not been changed.',
+      ].join('\n'),
+    },
+    passwordChanged: {
+      subject: 'Your Shopnetic password was changed',
+      text: [
+        'The password of your Shopnetic account was changed on {when}.',
+        '',
+        'Your other devices have been signed out.',
+        '',
+        'If this was you, there is nothing to do. If not, choose a new password now:',
+        '{link}',
+      ].join('\n'),
+    },
     staffPasswordReset: {
       subject: 'Reset your Shopnetic staff password',
       text: [
@@ -100,7 +126,7 @@ export function identityMail(locale: MailLocale = 'en'): IdentityMailCatalog {
 
 export function renderTemplate(
   tpl: MailTemplate,
-  vars: { link?: string; role?: string; shop?: string },
+  vars: { link?: string; role?: string; shop?: string; validFor?: string; when?: string },
 ): {
   subject: string;
   text: string;
@@ -110,6 +136,8 @@ export function renderTemplate(
     text: tpl.text
       .replaceAll('{link}', () => vars.link ?? '')
       .replaceAll('{role}', () => vars.role ?? '')
-      .replaceAll('{shop}', () => vars.shop ?? ''),
+      .replaceAll('{shop}', () => vars.shop ?? '')
+      .replaceAll('{validFor}', () => vars.validFor ?? '')
+      .replaceAll('{when}', () => vars.when ?? ''),
   };
 }

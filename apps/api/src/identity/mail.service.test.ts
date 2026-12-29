@@ -51,4 +51,24 @@ describe('MailService', () => {
     expect(job.subject).toBe('Reset your Shopnetic staff password');
     expect(job.text).toContain('https://x/reset?t=t3');
   });
+
+  it('sendPasswordReset says how long the link lasts', async () => {
+    const { enqueue, queue } = fakeQueue();
+    await new MailService(queue).sendPasswordReset('a@b.com', 'https://x/reset#token=t4', 2);
+
+    const job = lastJob(enqueue);
+    expect(job.key).toBe('account.password_reset');
+    expect(job.text).toContain('https://x/reset#token=t4');
+    expect(job.text).toContain('expires in 2 hours');
+  });
+
+  it('sendPasswordChanged gives the time in UTC and a way back', async () => {
+    const { enqueue, queue } = fakeQueue();
+    const at = new Date('2026-12-29T10:05:00Z');
+    await new MailService(queue).sendPasswordChanged('a@b.com', 'https://x/forgot-password', at);
+
+    const job = lastJob(enqueue);
+    expect(job.text).toMatch(/changed on December 29, 2026 at 10:05\sAM UTC\./);
+    expect(job.text).toContain('https://x/forgot-password');
+  });
 });

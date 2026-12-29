@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { EmailVerification } from '@shopnetic/db';
+import type { AccountPlane, EmailVerification, Prisma } from '@shopnetic/db';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { AppError } from '../common/app-error.js';
@@ -10,7 +10,10 @@ import { generateOpaqueToken, hashOpaqueToken } from './opaque-token.js';
  * `email_verification` table (`purpose: password_reset`), the same mechanism
  * `VerificationService` uses for `verify_email`; kept as its own service
  * rather than folded into that one so the buyer-plane verify-email flow isn't
- * touched by staff-plane password-reset changes.
+ * touched by password-reset changes.
+ *
+ * Both planes use it: a link works only on the plane of its account (plan/03). On the other one it
+ * is unknown, and stays usable where it belongs.
  */
 @Injectable()
 export class PasswordResetService {
@@ -38,8 +41,9 @@ export class PasswordResetService {
    * (used/expired/unknown) should say so immediately, not wait for a form
    * submission to discover it (that's the whole page becoming a dead end
    * disguised as a working form). */
-  async peek(token: string): Promise<void> {
-    await this.validate(token);
+  async peek(token: string, plane: AccountPlane): Promise<{ accountId: string }> {
+    const row = await this.validate(token, plane, this.prisma);
+    return { accountId: row.accountId };
   }
 
   /** Marks the token consumed; returns the account it was issued for.
@@ -47,8 +51,12 @@ export class PasswordResetService {
    * latter isn't a security problem (it means an earlier submission of
    * this exact link already succeeded), so it gets its own code rather
    * than reusing `_INVALID`'s scarier copy. */
-  async consume(token: string): Promise<{ accountId: string }> {
-    const row = await this.validate(token);
+  async consume(
+    token: string,
+    plane: AccountPlane,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<{ accountId: string }> {
+    const row = await this.validate(token, plane, db);
 
     // Atomic claim — closes the race between the read above and this write:
     // two near-simultaneous requests for the same token could otherwise
@@ -57,7 +65,7 @@ export class PasswordResetService {
     // WHERE means only the request that actually wins the race gets
     // `count: 1`; the loser gets `count: 0` and is correctly treated as
     // already-used, because by the time its write ran, it was.
-    const claimed = await this.prisma.emailVerification.updateMany({
+    const claimed = await db.emailVerification.updateMany({
       where: { id: row.id, consumedAt: null },
       data: { consumedAt: new Date() },
     });
@@ -71,27 +79,39 @@ export class PasswordResetService {
     // requesting "forgot password" more than once issues a separate token
     // each time; using one of the resulting links shouldn't leave the
     // others still independently valid until their own expiry.
-    await this.prisma.emailVerification.updateMany({
-      where: {
-        accountId: row.accountId,
-        purpose: 'password_reset',
-        consumedAt: null,
-        id: { not: row.id },
-      },
-      data: { consumedAt: new Date() },
-    });
+    await this.closeAll(row.accountId, db);
 
     return { accountId: row.accountId };
+  }
+
+  /** No link that is still open works any more. */
+  async closeAll(accountId: string, db: Prisma.TransactionClient = this.prisma): Promise<void> {
+    await db.emailVerification.updateMany({
+      where: { accountId, purpose: 'password_reset', consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+  }
+
+  /** Links made for this account since then, used or not. */
+  countSince(accountId: string, since: Date): Promise<number> {
+    return this.prisma.emailVerification.count({
+      where: { accountId, purpose: 'password_reset', createdAt: { gte: since } },
+    });
   }
 
   /** Shared by `peek` and `consume` — unknown/expired/already-used all
    * throw the same way for both; only `consume` goes on to actually claim
    * the token. */
-  private async validate(token: string): Promise<EmailVerification> {
-    const row = await this.prisma.emailVerification.findUnique({
+  private async validate(
+    token: string,
+    plane: AccountPlane,
+    db: Prisma.TransactionClient,
+  ): Promise<EmailVerification> {
+    const row = await db.emailVerification.findUnique({
       where: { tokenHash: hashOpaqueToken(token) },
+      include: { account: { select: { plane: true } } },
     });
-    if (!row || row.purpose !== 'password_reset') {
+    if (!row || row.purpose !== 'password_reset' || row.account.plane !== plane) {
       throw new AppError('PASSWORD_RESET_TOKEN_INVALID', 400, {
         detail: 'unknown reset token',
       });

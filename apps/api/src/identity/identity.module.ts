@@ -7,6 +7,8 @@ import { IdentityService } from './identity.service.js';
 import { PasswordService } from './password.service.js';
 import { VerificationService } from './verification.service.js';
 import { PasswordResetService } from './password-reset.service.js';
+import { AccountPasswordService } from './account-password.service.js';
+import { AccountPasswordController } from './account-password.controller.js';
 import { MailService } from './mail.service.js';
 import { SignInLimitService } from './sign-in-limit.service.js';
 import { SessionService } from './session.service.js';
@@ -26,6 +28,7 @@ import { BuyerDeletionController } from './buyer-deletion.controller.js';
 @Module({
   controllers: [
     IdentityController,
+    AccountPasswordController,
     MeController,
     AuditController,
     StaffController,
@@ -37,6 +40,7 @@ import { BuyerDeletionController } from './buyer-deletion.controller.js';
     PasswordService,
     VerificationService,
     PasswordResetService,
+    AccountPasswordService,
     SignInLimitService,
     MailService,
     SessionService,

@@ -179,12 +179,15 @@ export class StaffAuthService {
    * page loads, instead of only discovering it once the user fills in and
    * submits a form that was never going to work. */
   async checkResetToken(token: string): Promise<void> {
-    await this.passwordReset.peek(token);
+    await this.passwordReset.peek(token, 'staff');
   }
 
   async resetPassword(token: string, newPassword: string, ctx: SessionContext = {}): Promise<void> {
-    const { accountId } = await this.passwordReset.consume(token);
+    // The link first, then the password, and only then is the link used up: a refused password
+    // must not cost the link.
+    await this.passwordReset.peek(token, 'staff');
     await this.passwords.assertNotBreached(newPassword);
+    const { accountId } = await this.passwordReset.consume(token, 'staff');
 
     const { account } = await this.prisma.credential.update({
       where: { accountId },

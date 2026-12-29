@@ -72,3 +72,38 @@ export const registerResponseSchema = z.object({
   verificationRequired: z.literal(true),
 });
 export type RegisterResponse = z.infer<typeof registerResponseSchema>;
+
+/** Which site the links of an email lead to. The addresses themselves come from the API settings. */
+export const authPortalSchema = z.enum(['storefront', 'seller']);
+export type AuthPortal = z.infer<typeof authPortalSchema>;
+
+/** RV-4: buyers and sellers. The answer is the same for every address (no account enumeration). */
+export const forgotPasswordRequestSchema = z.object({
+  email: emailSchema,
+  portal: authPortalSchema.default('storefront'),
+});
+export type ForgotPasswordRequest = z.infer<typeof forgotPasswordRequestSchema>;
+
+export const resetPasswordTokenSchema = z.string().min(10).max(200);
+
+export const checkResetPasswordRequestSchema = z.object({ token: resetPasswordTokenSchema });
+export type CheckResetPasswordRequest = z.infer<typeof checkResetPasswordRequestSchema>;
+
+export const resetPasswordRequestSchema = z.object({
+  token: resetPasswordTokenSchema,
+  newPassword: passwordSchema,
+  portal: authPortalSchema.default('storefront'),
+});
+export type ResetPasswordRequest = z.infer<typeof resetPasswordRequestSchema>;
+
+export const changePasswordRequestSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(128),
+    newPassword: passwordSchema,
+    portal: authPortalSchema.default('storefront'),
+  })
+  .refine((v) => v.newPassword !== v.currentPassword, {
+    path: ['newPassword'],
+    message: 'same_password',
+  });
+export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;

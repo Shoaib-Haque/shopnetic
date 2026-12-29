@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { hashOpaqueToken } from './opaque-token.js';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { authenticator } from 'otplib';
 import { ARGON2_PARAMS } from '@shopnetic/auth';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
@@ -529,6 +529,16 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
           code: 'PASSWORD_RESET_TOKEN_ALREADY_USED',
         });
       });
+    });
+
+    it('a refused new password keeps the link', async () => {
+      await staffAuth.forgotPassword(staffEmail);
+      const breached = vi
+        .spyOn(passwords, 'assertNotBreached')
+        .mockRejectedValueOnce(new Error('breached'));
+      await expect(staffAuth.resetPassword(resetToken, 'refused-pass-1234')).rejects.toThrow();
+      breached.mockRestore();
+      await expect(staffAuth.checkResetToken(resetToken)).resolves.toBeUndefined();
     });
 
     it('resets the password, revokes every session, and the token cannot be reused', async () => {

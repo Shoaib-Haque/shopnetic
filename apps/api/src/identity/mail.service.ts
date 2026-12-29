@@ -86,6 +86,39 @@ export class MailService {
     this.logger.log(`staff password-reset email queued for ${maskEmail(to)}`);
   }
 
+  async sendPasswordReset(
+    to: string,
+    link: string,
+    ttlHours: number,
+    locale: MailLocale = 'en',
+  ): Promise<void> {
+    const { subject, text } = renderTemplate(identityMail(locale).passwordReset, {
+      link,
+      validFor: ttlHours === 1 ? '1 hour' : `${ttlHours} hours`,
+    });
+    await this.send(to, subject, text, 'account.password_reset');
+    this.logger.log(`password-reset email queued for ${maskEmail(to)}`);
+  }
+
+  async sendPasswordChanged(
+    to: string,
+    forgotUrl: string,
+    at: Date,
+    locale: MailLocale = 'en',
+  ): Promise<void> {
+    const when = new Intl.DateTimeFormat(locale, {
+      dateStyle: 'long',
+      timeStyle: 'short',
+      timeZone: 'UTC',
+    }).format(at);
+    const { subject, text } = renderTemplate(identityMail(locale).passwordChanged, {
+      link: forgotUrl,
+      when: `${when} UTC`,
+    });
+    await this.send(to, subject, text, 'account.password_changed');
+    this.logger.log(`password-changed notice queued for ${maskEmail(to)}`);
+  }
+
   private async send(to: string, subject: string, text: string, key: string): Promise<void> {
     await this.queue.enqueue({ to, subject, text, key });
   }

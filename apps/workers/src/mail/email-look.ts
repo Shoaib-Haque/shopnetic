@@ -15,7 +15,10 @@ const TONES: readonly (readonly [RegExp, EmailTone])[] = [
   [/^buyer\.payment_declined|attempt_failed|pickup_failed|bank_payout_failed/, 'alert'],
   [/health_(at_risk|warning|offers_hidden)|payout_held|hold_expiring|\.overdue/, 'alert'],
   [/no_scan|file_refused|dispute_opened|account_status\.(suspended|banned)/, 'alert'],
-  [/order_cancelled|parcel_stopped|parcel_returning|account_deletion|removed/, 'neutral'],
+  [
+    /order_cancelled|parcel_stopped|parcel_returning|account_deletion|removed|password_changed/,
+    'neutral',
+  ],
   [/rejected|uphold|replacement_sent\.|cashout_cancelled|return_not_sent|declined/, 'neutral'],
   [/^seller\.return_escalation_decided/, 'neutral'],
   [/verify|invite|password_reset|already_registered/, 'task'],
@@ -70,6 +73,7 @@ export function emailLook(
 const LINK_LABELS: readonly (readonly [RegExp, string])[] = [
   [/verify/, 'Confirm my email'],
   [/reset-password/, 'Choose a new password'],
+  [/forgot-password/, 'Choose a new password'],
   [/invite/, 'Open the invite'],
   [/login|sign-in/, 'Sign in'],
   [/\/orders\//, 'Open the order'],

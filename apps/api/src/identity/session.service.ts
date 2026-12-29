@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
-import type { Session } from '@shopnetic/db';
+import type { Prisma, Session } from '@shopnetic/db';
 import type { AuthTokens, StaffSession } from '@shopnetic/contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
@@ -403,6 +403,35 @@ export class SessionService {
       },
       data: { revokedAt: new Date(), revokedReason: reason },
     });
+  }
+
+  /**
+   * After a password change: ends every sign-in of the account but `keepSessionId`'s device (the
+   * whole family, its token may have rotated meanwhile). Runs in the caller's transaction, twice: a
+   * rotation at the same moment holds the old row, and its new row is only visible to the second
+   * statement.
+   */
+  async revokeForNewPassword(
+    accountId: string,
+    db: Prisma.TransactionClient,
+    keepSessionId?: string,
+  ): Promise<void> {
+    const kept = keepSessionId
+      ? await db.session.findFirst({
+          where: { id: keepSessionId, accountId },
+          select: { familyId: true },
+        })
+      : null;
+    for (let pass = 0; pass < 2; pass++) {
+      await db.session.updateMany({
+        where: {
+          accountId,
+          revokedAt: null,
+          ...(kept ? { familyId: { not: kept.familyId } } : {}),
+        },
+        data: { revokedAt: new Date(), revokedReason: 'password_change' },
+      });
+    }
   }
 
   /** One account's still-valid sessions — the self-service "my devices" view,
