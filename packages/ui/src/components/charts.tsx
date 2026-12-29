@@ -118,33 +118,38 @@ export function ChartDataTable({
 }: ChartDataTableProps) {
   if (data.length === 0) return null;
   return (
-    <table className="sr-only">
-      {caption ? <caption>{caption}</caption> : null}
-      <thead>
-        <tr>
-          <th scope="col">{index}</th>
-          {categories.map((cat) => (
-            <th key={cat} scope="col">
-              {seriesLabels?.[cat] ?? cat}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {data.map((row, rIdx) => (
-          <tr key={`${String(row[index] ?? rIdx)}-${rIdx}`}>
-            <th scope="row">{String(row[index] ?? '')}</th>
-            {categories.map((cat) => {
-              const raw = row[cat];
-              const num = typeof raw === 'number' ? raw : Number(raw ?? 0);
-              return (
-                <td key={cat}>{Number.isFinite(num) ? valueFormatter(num) : String(raw ?? '')}</td>
-              );
-            })}
+    // The box is hidden, not the table: a table keeps its full width and would widen the page.
+    <div className="sr-only">
+      <table>
+        {caption ? <caption>{caption}</caption> : null}
+        <thead>
+          <tr>
+            <th scope="col">{index}</th>
+            {categories.map((cat) => (
+              <th key={cat} scope="col">
+                {seriesLabels?.[cat] ?? cat}
+              </th>
+            ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {data.map((row, rIdx) => (
+            <tr key={`${String(row[index] ?? rIdx)}-${rIdx}`}>
+              <th scope="row">{String(row[index] ?? '')}</th>
+              {categories.map((cat) => {
+                const raw = row[cat];
+                const num = typeof raw === 'number' ? raw : Number(raw ?? 0);
+                return (
+                  <td key={cat}>
+                    {Number.isFinite(num) ? valueFormatter(num) : String(raw ?? '')}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

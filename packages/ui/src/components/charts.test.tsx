@@ -47,7 +47,7 @@ describe('UI charts (@shopnetic/ui)', () => {
     expect(screen.getByRole('region', { name: 'Sales trend' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Units sold' })).toBeTruthy();
     // Visually hidden screen-reader tables contain the exact formatted data
-    const tables = container.querySelectorAll('table.sr-only');
+    const tables = container.querySelectorAll('div.sr-only > table');
     expect(tables).toHaveLength(2);
     expect(tables[0]?.textContent).toContain('$45.00');
     expect(tables[0]?.textContent).toContain('$25.00');
