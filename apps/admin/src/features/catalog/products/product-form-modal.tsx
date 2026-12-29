@@ -664,7 +664,7 @@ export function ProductFormModal({
                   watchTitle.length > 200
                     ? 'font-medium text-destructive'
                     : watchTitle.length > 180
-                      ? 'font-medium text-amber-600 dark:text-amber-400'
+                      ? 'font-medium text-amber-700 dark:text-amber-400'
                       : 'text-muted-foreground'
                 }`}
               >
@@ -713,7 +713,7 @@ export function ProductFormModal({
                   watchSlug.length > 80
                     ? 'font-medium text-destructive'
                     : watchSlug.length > 70
-                      ? 'font-medium text-amber-600 dark:text-amber-400'
+                      ? 'font-medium text-amber-700 dark:text-amber-400'
                       : 'text-muted-foreground'
                 }`}
               >

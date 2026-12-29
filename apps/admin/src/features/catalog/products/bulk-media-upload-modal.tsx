@@ -350,7 +350,7 @@ export function BulkMediaUploadModal({
           <ModalBody className="flex-1 overflow-y-auto space-y-4 pr-1">
             {batchWarning && (
               <div
-                className="rounded-md border border-amber-500/20 bg-amber-500/10 p-2.5 text-xs font-medium text-amber-600 dark:text-amber-400"
+                className="rounded-md border border-amber-500/20 bg-amber-500/10 p-2.5 text-xs font-medium text-amber-700 dark:text-amber-400"
                 role="alert"
               >
                 {batchWarning}
@@ -567,7 +567,7 @@ export function BulkMediaUploadModal({
                           <Loader2 className="size-4 animate-spin text-primary" />
                         )}
                         {item.status === 'success' && (
-                          <span className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                          <span className="flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400 font-medium">
                             <CheckCircle2 className="size-4" />
                             {t('products.media.bulk.statusDone')}
                           </span>
@@ -608,7 +608,7 @@ export function BulkMediaUploadModal({
           <ModalFooter className="flex items-center justify-between border-t border-border pt-3">
             <div className="text-xs text-muted-foreground">
               {isAllSettled && failedCount === 0 && (
-                <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                <span className="text-emerald-700 dark:text-emerald-400 font-medium">
                   {t('products.media.bulk.allCompleted', { count: completedCount })}
                 </span>
               )}

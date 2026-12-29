@@ -204,7 +204,7 @@ export function ShopSettingsForm({ initialShop, locale }: ShopSettingsFormProps)
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400" />
               <div>
                 <h3 className="font-semibold">{t('conflictErrorTitle')}</h3>
                 <p className="text-sm opacity-90">{conflictError}</p>

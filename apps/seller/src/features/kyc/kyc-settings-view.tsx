@@ -168,7 +168,7 @@ export function KycSettingsView({ initialStatus, initialDocuments, locale }: Kyc
       {/* Overall Verification Status Banner */}
       {kycStatus === 'verified' && (
         <div className="flex items-center gap-3 p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-950 dark:text-emerald-200">
-          <ShieldCheck className="h-6 w-6 text-emerald-600 shrink-0" />
+          <ShieldCheck className="h-6 w-6 text-emerald-700 dark:text-emerald-400 shrink-0" />
           <div className="text-sm">
             <span className="font-semibold block">Merchant Identity Verified</span>
             <span>All required KYC documents have been reviewed and approved by compliance.</span>
@@ -178,7 +178,7 @@ export function KycSettingsView({ initialStatus, initialDocuments, locale }: Kyc
 
       {kycStatus === 'pending' && (
         <div className="flex items-center gap-3 p-4 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-950 dark:text-amber-200">
-          <Clock className="h-6 w-6 text-amber-600 shrink-0" />
+          <Clock className="h-6 w-6 text-amber-700 dark:text-amber-400 shrink-0" />
           <div className="text-sm">
             <span className="font-semibold block">Documents Under Review</span>
             <span>
@@ -234,7 +234,7 @@ export function KycSettingsView({ initialStatus, initialDocuments, locale }: Kyc
                   <div>
                     <h3 className="font-semibold text-foreground text-sm">{docMeta.title}</h3>
                     <p className="text-xs text-muted-foreground mt-0.5">{docMeta.description}</p>
-                    <p className="text-[11px] text-muted-foreground/75 mt-1">
+                    <p className="text-[11px] text-muted-foreground mt-1">
                       {docMeta.allowedFormats}
                     </p>
                   </div>

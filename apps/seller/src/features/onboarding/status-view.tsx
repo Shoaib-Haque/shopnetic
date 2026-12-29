@@ -27,7 +27,7 @@ export function StatusView({ seller, locale }: StatusViewProps) {
     return (
       <div className="w-full max-w-xl mx-auto py-12 px-4" data-testid="status-under-review-card">
         <div className="rounded-xl border bg-card p-8 shadow-sm text-center space-y-6">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-400">
             <Clock className="h-8 w-8 animate-pulse" />
           </div>
 
@@ -58,7 +58,7 @@ export function StatusView({ seller, locale }: StatusViewProps) {
             </div>
             <div className="flex items-center justify-between text-sm">
               <span className="text-muted-foreground">{t('estimatedReviewLabel')}:</span>
-              <span className="font-medium text-amber-600 dark:text-amber-400">
+              <span className="font-medium text-amber-700 dark:text-amber-400">
                 {t('estimatedReviewValue')}
               </span>
             </div>
@@ -121,7 +121,7 @@ export function StatusView({ seller, locale }: StatusViewProps) {
     return (
       <div className="w-full max-w-xl mx-auto py-12 px-4">
         <div className="rounded-xl border bg-card p-8 shadow-sm text-center space-y-6">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
             <CheckCircle className="h-8 w-8" />
           </div>
 

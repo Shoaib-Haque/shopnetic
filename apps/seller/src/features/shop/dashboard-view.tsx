@@ -296,7 +296,7 @@ export function DashboardView({
             <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
               <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
                 <span>{t('listingCompleteness')}</span>
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
               </div>
               <div className="text-2xl font-bold text-foreground">
                 {catalogHealth.listingCompleteness.completenessScorePct}%

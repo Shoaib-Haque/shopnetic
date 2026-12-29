@@ -824,7 +824,7 @@ function MediaFormModal({
                   <AlertCircle className="size-5 shrink-0 text-destructive mt-0.5" />
                   <div className="flex-1">
                     <p className="font-semibold">{t('products.media.form.statusRejected')}</p>
-                    <p className="text-xs mt-0.5 text-destructive/90">
+                    <p className="text-xs mt-0.5 text-destructive">
                       {asset?.rejectionReason === 'admin_manual' ||
                       (asset?.status !== 'rejected' && watch('status') === 'rejected')
                         ? t('products.media.form.assetRejectedManualNotice')
@@ -1318,7 +1318,7 @@ function MediaFormModal({
                           watchAlt.length > 200
                             ? 'font-medium text-destructive'
                             : watchAlt.length > 180
-                              ? 'font-medium text-amber-600 dark:text-amber-400'
+                              ? 'font-medium text-amber-700 dark:text-amber-400'
                               : 'text-muted-foreground'
                         }`}
                       >
@@ -2109,7 +2109,7 @@ function ImageInspectionModal({
                         {t('products.media.magnifierGuideDesc', { level: zoomLevel })}
                       </p>
                     </div>
-                    <p className="text-[11px] font-mono text-muted-foreground/80 mt-1">
+                    <p className="text-[11px] font-mono text-muted-foreground mt-1">
                       {asset.width && asset.height ? `${asset.width}×${asset.height} px` : ''}
                     </p>
                   </div>
@@ -3096,11 +3096,11 @@ export function ProductMediaDialog({
                   )}
                   <span>{t('products.media.rulesChecklistTitle')}</span>
                   {ruleIssues.length === 0 ? (
-                    <span className="text-emerald-600 dark:text-emerald-400 font-normal">
+                    <span className="text-emerald-700 dark:text-emerald-400 font-normal">
                       — {t('products.media.rulesChecklistPassed')}
                     </span>
                   ) : (
-                    <span className="text-amber-600 dark:text-amber-400 font-normal">
+                    <span className="text-amber-700 dark:text-amber-400 font-normal">
                       — {t('products.media.rulesChecklistWarning')}
                     </span>
                   )}
@@ -3311,7 +3311,7 @@ export function ProductMediaDialog({
                                 <span
                                   data-testid="video-adaptive-badge"
                                   title="Adaptive bitrate stream (HLS / DASH)"
-                                  className="rounded-md bg-emerald-600/90 backdrop-blur-xs px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white shadow-xs"
+                                  className="rounded-md bg-emerald-700/90 backdrop-blur-xs px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white shadow-xs"
                                 >
                                   HLS
                                 </span>
@@ -3356,7 +3356,7 @@ export function ProductMediaDialog({
                             </span>
                           ) : null}
                           {asset.imageType === 'infographic' && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600 text-white px-1.5 py-0.5 text-[10px] font-semibold shadow-xs">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-700 text-white px-1.5 py-0.5 text-[10px] font-semibold shadow-xs">
                               {t('products.media.badgeInfographic')}
                             </span>
                           )}

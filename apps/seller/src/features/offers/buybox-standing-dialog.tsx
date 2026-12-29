@@ -89,7 +89,7 @@ export function BuyboxStandingDialog({ open, onOpenChange, offer }: BuyboxStandi
             <div className="space-y-4">
               {standing.isWinning ? (
                 <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-2 text-emerald-950 dark:text-emerald-200">
-                  <div className="flex items-center gap-2 font-semibold text-sm text-emerald-600 dark:text-emerald-400">
+                  <div className="flex items-center gap-2 font-semibold text-sm text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="h-5 w-5 shrink-0" />
                     <span>{t('winningTitle')}</span>
                   </div>
@@ -110,19 +110,19 @@ export function BuyboxStandingDialog({ open, onOpenChange, offer }: BuyboxStandi
                     <div className="font-medium text-foreground flex items-center gap-1.5">
                       {standing.blockedBy === 'price' && (
                         <>
-                          <DollarSign className="h-4 w-4 text-amber-600" />
+                          <DollarSign className="h-4 w-4 text-amber-700 dark:text-amber-400" />
                           <span>{t('factorPriceTitle')}</span>
                         </>
                       )}
                       {standing.blockedBy === 'handlingTime' && (
                         <>
-                          <Clock className="h-4 w-4 text-amber-600" />
+                          <Clock className="h-4 w-4 text-amber-700 dark:text-amber-400" />
                           <span>{t('factorHandlingTitle')}</span>
                         </>
                       )}
                       {standing.blockedBy === 'stock' && (
                         <>
-                          <PackageX className="h-4 w-4 text-amber-600" />
+                          <PackageX className="h-4 w-4 text-amber-700 dark:text-amber-400" />
                           <span>{t('factorStockTitle')}</span>
                         </>
                       )}

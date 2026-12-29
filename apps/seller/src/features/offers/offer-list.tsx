@@ -586,7 +586,7 @@ export function OfferList({
                         <div className="font-medium text-foreground">
                           {salePriceFormatted ? (
                             <div className="space-y-0.5">
-                              <span className="text-emerald-600 font-semibold">
+                              <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
                                 {salePriceFormatted}
                               </span>
                               <span className="text-xs text-muted-foreground line-through block">
@@ -683,7 +683,7 @@ export function OfferList({
                               className="h-7 w-7 p-0"
                             >
                               {off.status === 'paused' ? (
-                                <Play className="h-3.5 w-3.5 text-emerald-600" />
+                                <Play className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                               ) : (
                                 <Pause className="h-3.5 w-3.5 text-muted-foreground" />
                               )}

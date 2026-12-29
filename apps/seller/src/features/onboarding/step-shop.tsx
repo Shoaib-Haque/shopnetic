@@ -109,7 +109,7 @@ export function StepShop({ data, onChange, onNext, onBack, initialValidSlug }: S
               {slugStatus === 'available' && isSlugFormatValid && (
                 <span
                   data-testid="slug-available-indicator"
-                  className="flex items-center gap-1 text-emerald-600 font-medium dark:text-emerald-400"
+                  className="flex items-center gap-1 text-emerald-700 font-medium dark:text-emerald-400"
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   <span>{t('slugAvailable')}</span>
@@ -139,7 +139,7 @@ export function StepShop({ data, onChange, onNext, onBack, initialValidSlug }: S
           {slugStatus === 'error' && (
             <p
               data-testid="slug-warning-message"
-              className="mt-1 flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400"
+              className="mt-1 flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400"
             >
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
               <span>{slugErrorDetail ?? t('slugCheckError')}</span>

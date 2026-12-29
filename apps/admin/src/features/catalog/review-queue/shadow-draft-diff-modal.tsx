@@ -330,7 +330,7 @@ export function ShadowDraftDiffModal({
                             <button
                               type="button"
                               onClick={() => handleSetAllDecisions('approve')}
-                              className="text-[11px] text-emerald-600 hover:underline font-medium"
+                              className="text-[11px] text-emerald-700 dark:text-emerald-400 hover:underline font-medium"
                             >
                               {t('reviewQueue.diffModal.quickApproveAll')}
                             </button>
@@ -396,7 +396,7 @@ export function ShadowDraftDiffModal({
                                   onClick={() => handleSetFieldDecision(item.fieldPath, 'approve')}
                                   className={`px-2 py-1 text-xs font-medium rounded transition-colors ${
                                     decision === 'approve'
-                                      ? 'bg-emerald-600 text-white shadow-sm'
+                                      ? 'bg-emerald-700 text-white shadow-sm'
                                       : 'text-muted-foreground hover:text-foreground hover:bg-muted'
                                   }`}
                                 >
@@ -464,7 +464,7 @@ export function ShadowDraftDiffModal({
                       <button
                         type="button"
                         onClick={() => handleSetAllDecisions('approve')}
-                        className="text-[11px] text-emerald-600 hover:underline font-medium"
+                        className="text-[11px] text-emerald-700 dark:text-emerald-400 hover:underline font-medium"
                       >
                         {t('reviewQueue.diffModal.quickApproveAll')}
                       </button>
@@ -549,7 +549,7 @@ export function ShadowDraftDiffModal({
                               onClick={() => handleSetFieldDecision(item.fieldPath, 'approve')}
                               className={`px-2 py-1.5 text-xs font-medium rounded transition-colors text-center ${
                                 decision === 'approve'
-                                  ? 'bg-emerald-600 text-white shadow-sm'
+                                  ? 'bg-emerald-700 text-white shadow-sm'
                                   : 'border border-border text-muted-foreground hover:bg-muted'
                               }`}
                             >

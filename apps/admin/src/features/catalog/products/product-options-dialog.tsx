@@ -960,7 +960,7 @@ export function ProductOptionsDialog({
                                     <div className="flex flex-wrap items-center gap-1.5">
                                       {po.values.length === 0 ? (
                                         isReq ? (
-                                          <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                                          <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
                                             {t('products.options.noValuesSelectedRequired')}
                                           </span>
                                         ) : (
@@ -1165,7 +1165,7 @@ export function ProductOptionsDialog({
                               <div className="flex flex-wrap items-center gap-1.5">
                                 {po.values.length === 0 ? (
                                   isReq ? (
-                                    <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                                    <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
                                       {t('products.options.noValuesSelectedRequired')}
                                     </span>
                                   ) : (

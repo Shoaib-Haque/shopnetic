@@ -1334,7 +1334,7 @@ export function RichTextEditor({
           className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200 text-xs shrink-0"
         >
           <div className="flex items-center gap-1.5 min-w-0">
-            <AlertCircle className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <AlertCircle className="size-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
             <span className="truncate">{t('products.form.editor.draftNotice')}</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -1409,7 +1409,7 @@ export function RichTextEditor({
               stats.characters > MAX_PRODUCT_DESCRIPTION_CHARS
                 ? 'font-semibold text-destructive'
                 : stats.characters > 9_000
-                  ? 'text-amber-600 dark:text-amber-400 font-medium'
+                  ? 'text-amber-700 dark:text-amber-400 font-medium'
                   : 'text-muted-foreground'
             }
           >
@@ -1425,7 +1425,7 @@ export function RichTextEditor({
               docByteSize > MAX_PRODUCT_DESCRIPTION_JSON_BYTES
                 ? 'font-medium text-destructive'
                 : docByteSize > 35_000
-                  ? 'text-amber-600 dark:text-amber-400 font-medium'
+                  ? 'text-amber-700 dark:text-amber-400 font-medium'
                   : 'text-muted-foreground'
             }
           >

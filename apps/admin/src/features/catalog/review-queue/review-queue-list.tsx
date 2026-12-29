@@ -382,7 +382,7 @@ export function ReviewQueueList() {
                             minute: '2-digit',
                           })}
                         </div>
-                        <div className="font-mono text-[10px] text-muted-foreground/75 truncate max-w-[120px]">
+                        <div className="font-mono text-[10px] text-muted-foreground truncate max-w-[120px]">
                           {draft.proposedBy}
                         </div>
                       </td>

@@ -60,7 +60,7 @@ export function ReportTiles({
                 <span
                   className={
                     (tile.deltaPreviousBps ?? 0) > 0
-                      ? 'text-emerald-600 dark:text-emerald-400'
+                      ? 'text-emerald-700 dark:text-emerald-400'
                       : (tile.deltaPreviousBps ?? 0) < 0
                         ? 'text-rose-600 dark:text-rose-400'
                         : ''

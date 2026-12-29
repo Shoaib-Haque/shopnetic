@@ -13,7 +13,7 @@ function DeltaBadge({ bps, label, locale }: { bps: number | null; label: string;
     bps === null || bps === 0
       ? 'text-muted-foreground'
       : bps > 0
-        ? 'text-emerald-600 dark:text-emerald-400'
+        ? 'text-emerald-700 dark:text-emerald-400'
         : 'text-destructive';
 
   return (

@@ -307,7 +307,7 @@ export function KycReviewModal({ open, onOpenChange, item, onReviewed }: KycRevi
                 size="sm"
                 disabled={submitting}
                 onClick={() => void handleVerify()}
-                className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                className="gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white"
               >
                 {submitting ? (
                   <Spinner className="size-3" />

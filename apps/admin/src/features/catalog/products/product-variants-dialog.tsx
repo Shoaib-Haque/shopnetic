@@ -502,7 +502,7 @@ function GeneratorModal({
                       isPrefixTooLong
                         ? 'font-medium text-destructive'
                         : skuPrefix.length >= maxAllowedPrefixLength && maxAllowedPrefixLength > 0
-                          ? 'font-medium text-amber-600 dark:text-amber-400'
+                          ? 'font-medium text-amber-700 dark:text-amber-400'
                           : 'text-muted-foreground'
                     }`}
                   >

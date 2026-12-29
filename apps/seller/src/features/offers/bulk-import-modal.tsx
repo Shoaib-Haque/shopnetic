@@ -351,7 +351,7 @@ export function BulkImportModal({ open, onOpenChange, onImportCompleted }: BulkI
             <div className="text-center py-6 space-y-4">
               {activeJob.status === 'completed' ? (
                 <>
-                  <CheckCircle2 className="h-10 w-10 text-emerald-600 mx-auto" />
+                  <CheckCircle2 className="h-10 w-10 text-emerald-700 dark:text-emerald-400 mx-auto" />
                   <div>
                     <h4 className="font-semibold text-lg">{t('bulk.completedTitle')}</h4>
                     <p className="text-xs text-muted-foreground mt-1">

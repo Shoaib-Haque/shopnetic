@@ -402,7 +402,7 @@ export function OfferFormModal({
                 className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-950 dark:text-amber-200 space-y-1"
               >
                 <div className="flex items-center gap-2 font-semibold">
-                  <AlertCircle className="h-4 w-4 text-amber-600" />
+                  <AlertCircle className="h-4 w-4 text-amber-700 dark:text-amber-400" />
                   <span>{t('form.duplicateOfferTitle')}</span>
                 </div>
                 <p>{t('form.duplicateOfferMessage')}</p>
