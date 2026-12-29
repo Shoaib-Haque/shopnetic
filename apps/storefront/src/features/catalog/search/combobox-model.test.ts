@@ -5,6 +5,7 @@ import { buildSuggestOptions, splitHighlight, stepActiveIndex } from './combobox
 const data: SearchSuggestResponse = {
   query: 'tee',
   suggestions: [{ text: 'Classic Cotton Tee', highlight: [[15, 18]] }],
+  brands: [],
   categories: [{ slug: 't-shirts', path: ['fashion', 't-shirts'], name: 'T-Shirts', count: 3 }],
   products: [
     {

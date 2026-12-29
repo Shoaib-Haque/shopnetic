@@ -15,7 +15,18 @@ vi.mock('next/navigation', () => ({
 const suggestions = {
   suggestions: [{ text: 'cotton shirt', highlight: [[7, 12]] }],
   categories: [],
-  products: [],
+  brands: [{ slug: 'shirtly', name: 'Shirtly', count: 4 }],
+  products: [
+    {
+      productId: 'p1',
+      slug: 'white-shirt',
+      title: 'White shirt',
+      imageUrl: null,
+      priceMinor: 1000,
+      currency: 'USD',
+      categoryPath: [],
+    },
+  ],
 };
 vi.mock('@/features/catalog/search/use-suggest', () => ({
   useSuggest: (query: string) =>
@@ -70,11 +81,26 @@ describe('AisleSearchDialog (plan/54 L13 to L17)', () => {
     expect(document.activeElement).toBe(field());
   });
 
+  it('has the brands above the products, reached with the same arrow keys (A75)', () => {
+    openIt();
+    fireEvent.change(field(), { target: { value: 'shirt' } });
+    const brand = screen.getByRole('link', { name: /Shirtly.*4 products/ });
+    expect(brand.getAttribute('href')).toBe('/en/brands/shirtly');
+    const options = [...document.querySelectorAll('[data-option]')];
+    expect(options.at(-2)).toBe(brand);
+    expect(options.at(-1)?.getAttribute('href')).toBe('/en/p/white-shirt');
+    // The completion, "See all results", the brand.
+    for (let i = 0; i < 3; i++) {
+      fireEvent.keyDown(document.activeElement ?? field(), { key: 'ArrowDown' });
+    }
+    expect(document.activeElement).toBe(brand);
+  });
+
   it('has bold matching letters, a spoken count, and buttons to clear and to search', () => {
     openIt();
     fireEvent.change(field(), { target: { value: 'shirt' } });
     expect(screen.getByText('shirt').tagName).toBe('MARK');
-    expect(screen.getByText(/^1 suggestion available/)).toBeTruthy();
+    expect(screen.getByText(/^3 suggestions available/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     expect(nav.push).toHaveBeenCalledWith('/en/search?q=shirt');
     fireEvent.click(screen.getByRole('button', { name: 'Search products' }));

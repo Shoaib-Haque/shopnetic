@@ -17,6 +17,7 @@
       "clear": "Clear search",
       "clearShort": "Clear",
       "suggestLabel": "Search suggestions",
+      "brands": "Brands",
       "recentTitle": "Recent searches",
       "recentClear": "Clear",
       "recentRemove": "Remove “{q}” from recent searches",

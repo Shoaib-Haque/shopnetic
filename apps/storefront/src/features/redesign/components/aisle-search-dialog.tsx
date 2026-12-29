@@ -78,8 +78,14 @@ export function AisleSearchDialog({ locale, scopes }: AisleSearchDialogProps) {
       : suggest.status === 'loading'
         ? suggest.previous
         : null;
-  const empty =
-    data !== null && data.suggestions.length + data.categories.length + data.products.length === 0;
+  const optionCount =
+    data === null
+      ? 0
+      : data.suggestions.length +
+        data.categories.length +
+        data.brands.length +
+        data.products.length;
+  const empty = data !== null && optionCount === 0;
 
   function openDialog() {
     const dialog = dialogRef.current;
@@ -151,9 +157,6 @@ export function AisleSearchDialog({ locale, scopes }: AisleSearchDialogProps) {
     setRecent(removeRecentSearch(text));
     inputRef.current?.focus();
   };
-
-  const optionCount =
-    data === null ? 0 : data.suggestions.length + data.categories.length + data.products.length;
 
   const chip =
     'inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold';
@@ -380,6 +383,34 @@ export function AisleSearchDialog({ locale, scopes }: AisleSearchDialogProps) {
                 {t('seeAllShort')}
               </Link>
             </div>
+            {data.brands.length > 0 ? (
+              <ul
+                aria-label={t('brands')}
+                className="flex flex-wrap items-center gap-2 px-[var(--gut)] pb-3"
+              >
+                {data.brands.map((b) => (
+                  <li key={b.slug}>
+                    <Link
+                      data-option
+                      href={`/${locale}/brands/${b.slug}`}
+                      onClick={remember}
+                      className="flex h-14 items-center gap-3 rounded-2xl bg-[var(--mist)] pl-2 pr-5 hover:shadow-[inset_0_0_0_1.5px_var(--ink)]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="grid size-10 place-items-center rounded-xl bg-[var(--paper)] text-lg font-bold"
+                      >
+                        {b.name.charAt(0).toUpperCase()}
+                      </span>
+                      <span className="max-w-48 truncate font-semibold">{b.name}</span>
+                      <span className="text-sm text-[var(--soft)]">
+                        {tHeader('productCount', { count: b.count })}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             <ul className="grid grid-cols-2 px-[calc(var(--gut)-16px)] pb-2 lg:grid-cols-4">
               {data.products.map((p) => (
                 <li

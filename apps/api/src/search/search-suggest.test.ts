@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { buildSuggestResponse, highlightRanges, suggestTokens } from './search.service.js';
+import {
+  matchBrands,
+  buildSuggestResponse,
+  highlightRanges,
+  suggestTokens,
+} from './search.service.js';
 
 const hit = (over: Partial<Parameters<typeof buildSuggestResponse>[2][number]> = {}) => ({
   productId: 'p1',
@@ -103,7 +108,33 @@ describe('buildSuggestResponse', () => {
       query: 'zzz',
       suggestions: [],
       categories: [],
+      brands: [],
       products: [],
     });
+  });
+});
+
+describe('matchBrands (plan/54 SR-D21 M3)', () => {
+  const names = new Map([
+    ['kitchenaid', 'KitchenAid'],
+    ['kith', 'Kith'],
+    ['kiton', 'Kiton'],
+    ['kinto', 'Kinto'],
+    ['north-kit', 'North Kit'],
+    ['empty', 'Kitless'],
+  ]);
+  const counts = { kith: 2, kitchenaid: 5, kiton: 1, 'north-kit': 3, kinto: 9 };
+
+  it('up to 3 brands with products, a word of the name starts with the query, most products first', () => {
+    expect(matchBrands('kit', counts, names)).toEqual([
+      { slug: 'kitchenaid', name: 'KitchenAid', count: 5 },
+      { slug: 'north-kit', name: 'North Kit', count: 3 },
+      { slug: 'kith', name: 'Kith', count: 2 },
+    ]);
+  });
+
+  it('nothing for the middle of a word or for signs only', () => {
+    expect(matchBrands('aid', counts, names)).toEqual([]);
+    expect(matchBrands('--', counts, names)).toEqual([]);
   });
 });

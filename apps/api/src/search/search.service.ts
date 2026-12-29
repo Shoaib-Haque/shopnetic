@@ -9,6 +9,7 @@ import type {
   SearchFacetBucket,
   SearchSuggestRequest,
   SearchSuggestResponse,
+  SearchSuggestBrand,
   SearchSuggestCategory,
   SearchSuggestion,
 } from '@shopnetic/contracts';
@@ -262,6 +263,7 @@ export class SearchService {
     const filter = buildSearchFilter(
       request.categoryPath ? { categoryPath: request.categoryPath } : {},
     );
+    const brandsAsked = this.suggestBrands(request.q);
     const res = await this.engine.ask('suggest', () =>
       this.client.index<SearchDocument>(this.indexUid).search(request.q, {
         filter,
@@ -289,7 +291,22 @@ export class SearchService {
       request.locale,
       res.hits,
       res.facetDistribution?.['categoryPath'] ?? {},
+      await brandsAsked,
     );
+  }
+
+  /** Brands of the query, from the kept names and counts. Without them the rest still answers. */
+  private async suggestBrands(q: string): Promise<SearchSuggestBrand[]> {
+    try {
+      const [counts, names] = await Promise.all([
+        this.getBrandProductCounts(),
+        this.brandNamesBySlug(),
+      ]);
+      return matchBrands(q, counts, names);
+    } catch (err) {
+      log.warn({ err }, 'suggest: no brands');
+      return [];
+    }
   }
 
   /** Display names for brand facet slugs (the index only facets on slug). Best-effort. */
@@ -510,12 +527,35 @@ function localizedTitle(hit: SuggestHit, locale: string): string {
   return typeof fromLocale === 'string' && fromLocale.length > 0 ? fromLocale : hit.title;
 }
 
+/** Every word of the query starts a word in `text`. */
+function matchesEveryToken(text: string, tokens: string[]): boolean {
+  const lower = text.toLowerCase();
+  const ranges = highlightRanges(text, tokens);
+  return tokens.every((tok) => ranges.some(([s, e]) => lower.slice(s, e).includes(tok)));
+}
+
+/** Brands with products whose name has the words of the query, most products first. */
+export function matchBrands(
+  query: string,
+  counts: Record<string, number>,
+  names: ReadonlyMap<string, string>,
+): SearchSuggestBrand[] {
+  const tokens = suggestTokens(query);
+  if (tokens.length === 0) return [];
+  return Object.entries(counts)
+    .map(([slug, count]) => ({ slug, name: names.get(slug) ?? slug, count }))
+    .filter((b) => b.count > 0 && matchesEveryToken(b.name, tokens))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    .slice(0, SEARCH_SUGGEST_LIMITS.brands);
+}
+
 /** Pure: shapes the suggest response from the hit pool (unit-tested). */
 export function buildSuggestResponse(
   query: string,
   locale: string,
   hits: SuggestHit[],
   categoryCounts: Record<string, number>,
+  brands: SearchSuggestBrand[] = [],
 ): SearchSuggestResponse {
   const tokens = suggestTokens(query);
 
@@ -526,14 +566,9 @@ export function buildSuggestResponse(
     if (!text || suggestions.length >= SEARCH_SUGGEST_LIMITS.suggestions) return;
     const key = text.trim().toLowerCase();
     if (!key || seen.has(key)) return;
-    const highlight = highlightRanges(text, tokens);
-    const lower = text.toLowerCase();
-    const allTokensHit = tokens.every((tok) =>
-      highlight.some(([s, e]) => lower.slice(s, e).includes(tok)),
-    );
-    if (!allTokensHit) return;
+    if (!matchesEveryToken(text, tokens)) return;
     seen.add(key);
-    suggestions.push({ text, highlight });
+    suggestions.push({ text, highlight: highlightRanges(text, tokens) });
   };
   for (const hit of hits) consider(hit.brandName);
   for (const hit of hits) consider(localizedTitle(hit, locale));
@@ -576,6 +611,7 @@ export function buildSuggestResponse(
     query,
     suggestions,
     categories: categories.slice(0, SEARCH_SUGGEST_LIMITS.categories),
+    brands,
     products,
   };
 }

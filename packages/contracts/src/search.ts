@@ -297,12 +297,26 @@ export const searchSuggestProductSchema = z.object({
 });
 export type SearchSuggestProduct = z.infer<typeof searchSuggestProductSchema>;
 
-export const SEARCH_SUGGEST_LIMITS = { suggestions: 5, categories: 3, products: 4 } as const;
+/** plan/54 SR-D21 M3: a brand with products for sale, linked to its page. */
+export const searchSuggestBrandSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  count: z.number().int().positive(),
+});
+export type SearchSuggestBrand = z.infer<typeof searchSuggestBrandSchema>;
+
+export const SEARCH_SUGGEST_LIMITS = {
+  suggestions: 5,
+  categories: 3,
+  brands: 3,
+  products: 4,
+} as const;
 
 export const searchSuggestResponseSchema = z.object({
   query: z.string(),
   suggestions: z.array(searchSuggestionSchema).max(SEARCH_SUGGEST_LIMITS.suggestions),
   categories: z.array(searchSuggestCategorySchema).max(SEARCH_SUGGEST_LIMITS.categories),
+  brands: z.array(searchSuggestBrandSchema).max(SEARCH_SUGGEST_LIMITS.brands).default([]),
   products: z.array(searchSuggestProductSchema).max(SEARCH_SUGGEST_LIMITS.products),
 });
 export type SearchSuggestResponse = z.infer<typeof searchSuggestResponseSchema>;
