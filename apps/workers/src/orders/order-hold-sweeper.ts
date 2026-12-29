@@ -18,6 +18,15 @@ export interface HoldSweepResult {
 export async function sweepOrderHolds(deps: AutoCancelDeps): Promise<HoldSweepResult> {
   const { prisma, logger, now } = deps;
   const result: HoldSweepResult = { reminded: 0, expired: 0, cancelledParts: 0 };
+  /** One order that fails is logged and tried again next run; the others go on. */
+  const alone = async (orderId: string, step: string, run: () => Promise<boolean>) => {
+    try {
+      return await run();
+    } catch (err) {
+      logger.error({ err, orderId, step }, 'order hold sweep failed for one order');
+      return false;
+    }
+  };
 
   // A day from the hold, not from the order: a bank warning can start it later (FR-T30).
   const waiting = await prisma.$queryRaw<{ orderId: string }[]>`
@@ -26,15 +35,17 @@ export async function sweepOrderHolds(deps: AutoCancelDeps): Promise<HoldSweepRe
     WHERE c.state = 'held' AND c.reminded_at IS NULL AND c.deadline_at > ${now}
       AND o.held_at <= ${new Date(now.getTime() - FRAUD_HOLD_REMIND_HOURS * 3_600_000)}`;
   for (const { orderId } of waiting) {
-    const sent = await prisma.$transaction(async (tx) => {
-      const { count } = await tx.fraudOrderCheck.updateMany({
-        where: { orderId, state: 'held', remindedAt: null },
-        data: { remindedAt: now },
-      });
-      if (count === 0) return false;
-      await writeOrderEvent(tx, orderId, DomainEvent.ORDER_HOLD_REMINDER);
-      return true;
-    });
+    const sent = await alone(orderId, 'remind', () =>
+      prisma.$transaction(async (tx) => {
+        const { count } = await tx.fraudOrderCheck.updateMany({
+          where: { orderId, state: 'held', remindedAt: null },
+          data: { remindedAt: now },
+        });
+        if (count === 0) return false;
+        await writeOrderEvent(tx, orderId, DomainEvent.ORDER_HOLD_REMINDER);
+        return true;
+      }),
+    );
     if (sent) result.reminded++;
   }
 
@@ -43,27 +54,29 @@ export async function sweepOrderHolds(deps: AutoCancelDeps): Promise<HoldSweepRe
     select: { orderId: true },
   });
   for (const { orderId } of due) {
-    const closed = await prisma.$transaction(async (tx) => {
-      const { count } = await tx.fraudOrderCheck.updateMany({
-        where: { orderId, state: 'held' },
-        data: { state: 'expired', decidedAt: now },
-      });
-      if (count === 0) return false;
-      await tx.orderEvent.create({
-        data: { orderId, type: 'payment_check_expired', payload: {}, actorType: 'system' },
-      });
-      await tx.auditEvent.create({
-        data: {
-          actorAccountId: null,
-          action: 'fraud.order_expired',
-          targetType: 'order',
-          targetId: orderId,
-          before: { state: 'held' },
-          after: { state: 'expired' },
-        },
-      });
-      return true;
-    });
+    const closed = await alone(orderId, 'expire', () =>
+      prisma.$transaction(async (tx) => {
+        const { count } = await tx.fraudOrderCheck.updateMany({
+          where: { orderId, state: 'held' },
+          data: { state: 'expired', decidedAt: now },
+        });
+        if (count === 0) return false;
+        await tx.orderEvent.create({
+          data: { orderId, type: 'payment_check_expired', payload: {}, actorType: 'system' },
+        });
+        await tx.auditEvent.create({
+          data: {
+            actorAccountId: null,
+            action: 'fraud.order_expired',
+            targetType: 'order',
+            targetId: orderId,
+            before: { state: 'held' },
+            after: { state: 'expired' },
+          },
+        });
+        return true;
+      }),
+    );
     if (closed) result.expired++;
   }
 

@@ -14,6 +14,7 @@ const BATCH = 3;
 export interface ScanLogger {
   info(obj: Record<string, unknown>, msg: string): void;
   warn(obj: Record<string, unknown>, msg: string): void;
+  error(obj: Record<string, unknown>, msg: string): void;
 }
 
 export interface ScanRunResult {
@@ -62,57 +63,62 @@ export async function sweepDigitalFileScans(deps: {
         return { ...result, skipped: 'scanner_down' };
       }
     }
-    const changed = await deps.prisma.$transaction(async (tx) => {
-      const done = await tx.digitalFile.updateMany({
-        where: { id: file.id, scanStatus: 'waiting' },
-        data: { scanStatus: verdict, scannedAt: new Date() },
+    try {
+      const changed = await deps.prisma.$transaction(async (tx) => {
+        const done = await tx.digitalFile.updateMany({
+          where: { id: file.id, scanStatus: 'waiting' },
+          data: { scanStatus: verdict, scannedAt: new Date() },
+        });
+        if (done.count === 0) return false;
+        if (verdict === 'refused') {
+          const offer = await tx.offer.findUniqueOrThrow({
+            where: { id: file.offerId },
+            select: { sellerId: true },
+          });
+          const seller = await tx.seller.findUniqueOrThrow({
+            where: { id: offer.sellerId },
+            select: { accountId: true },
+          });
+          const payload: DigitalFileRefusedPayload = {
+            accountId: seller.accountId,
+            sellerId: offer.sellerId,
+            offerId: file.offerId,
+            fileId: file.id,
+            fileName: file.name,
+          };
+          await tx.sellerOutbox.create({
+            data: {
+              aggregateType: 'digital_file',
+              aggregateId: file.id,
+              eventType: DomainEvent.DIGITAL_FILE_REFUSED,
+              payload,
+            },
+          });
+        }
+        await refreshDigitalOfferStatus(tx, file.offerId);
+        return true;
       });
-      if (done.count === 0) return false;
-      if (verdict === 'refused') {
-        const offer = await tx.offer.findUniqueOrThrow({
+      if (changed) {
+        result[verdict] += 1;
+        // plan/51 DG-T8: a file that passes can put the offer back on sale; its buy box follows.
+        const offer = await deps.prisma.offer.findUnique({
           where: { id: file.offerId },
-          select: { sellerId: true },
+          select: { variantId: true, sellerId: true },
         });
-        const seller = await tx.seller.findUniqueOrThrow({
-          where: { id: offer.sellerId },
-          select: { accountId: true },
-        });
-        const payload: DigitalFileRefusedPayload = {
-          accountId: seller.accountId,
-          sellerId: offer.sellerId,
-          offerId: file.offerId,
-          fileId: file.id,
-          fileName: file.name,
-        };
-        await tx.sellerOutbox.create({
-          data: {
-            aggregateType: 'digital_file',
-            aggregateId: file.id,
-            eventType: DomainEvent.DIGITAL_FILE_REFUSED,
-            payload,
-          },
-        });
+        if (offer) {
+          await recalculateBuybox(deps.prisma, offer.variantId);
+          // Again after the buy box, which search reads (plan/51 DG-T38).
+          await writeOfferUpdated(deps.prisma, {
+            offerId: file.offerId,
+            sellerId: offer.sellerId,
+            variantId: offer.variantId,
+            statusChanged: false,
+          });
+        }
       }
-      await refreshDigitalOfferStatus(tx, file.offerId);
-      return true;
-    });
-    if (changed) {
-      result[verdict] += 1;
-      // plan/51 DG-T8: a file that passes can put the offer back on sale; its buy box follows.
-      const offer = await deps.prisma.offer.findUnique({
-        where: { id: file.offerId },
-        select: { variantId: true, sellerId: true },
-      });
-      if (offer) {
-        await recalculateBuybox(deps.prisma, offer.variantId);
-        // Again after the buy box, which search reads (plan/51 DG-T38).
-        await writeOfferUpdated(deps.prisma, {
-          offerId: file.offerId,
-          sellerId: offer.sellerId,
-          variantId: offer.variantId,
-          statusChanged: false,
-        });
-      }
+    } catch (err) {
+      // The file stays "Being checked" and is tried again; the others go on.
+      deps.logger.error({ err, fileId: file.id }, 'digital file check could not be saved');
     }
   }
   if (result.clean + result.refused > 0) deps.logger.info({ ...result }, 'digital files checked');

@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { getPrismaClient } from '@shopnetic/db';
 import type { FileScanner } from './clamd.js';
 import { sweepDigitalFileScans } from './file-scan-sweeper.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
-const quiet = { info: () => undefined, warn: () => undefined };
+const quiet = { info: () => undefined, warn: () => undefined, error: () => undefined };
 
 /** plan/51 DG-P6, F4: the virus check of digital files. */
 describe.skipIf(!hasDb)('digital file scan (integration)', () => {
@@ -134,5 +134,28 @@ describe.skipIf(!hasDb)('digital file scan (integration)', () => {
     });
     const file = await prisma.digitalFile.findFirstOrThrow({ where: { offerId: w.offer.id } });
     expect(file.scanStatus).toBe('refused');
+  });
+
+  it('one file whose shop is gone does not hold up the others', async () => {
+    const lost = await offerWithFiles(['virus-lost.pdf']);
+    await prisma.offer.update({
+      where: { id: lost.offer.id },
+      data: { sellerId: '0193a000-0000-7000-8000-00000000dead' },
+    });
+    const w = await offerWithFiles(['fine.pdf']);
+    const error = vi.fn();
+    await sweepDigitalFileScans({
+      prisma,
+      scanner: byName,
+      openFile: contentOf,
+      logger: { ...quiet, error },
+    });
+    const file = await prisma.digitalFile.findFirstOrThrow({ where: { offerId: w.offer.id } });
+    expect(file.scanStatus).toBe('clean');
+    expect(error).toHaveBeenCalled();
+    await prisma.digitalFile.updateMany({
+      where: { offerId: lost.offer.id },
+      data: { scanStatus: 'clean' },
+    });
   });
 });

@@ -283,6 +283,30 @@ describe.skipIf(!runDb)('Digital charge sweeper (integration)', () => {
       expect((await checkOf(old.orderId)).state).toBe('held');
     });
 
+    it('one check without its order does not hold up the others', async () => {
+      const lost = randomUUID();
+      const { accountId } = await prisma.order.findFirstOrThrow({ select: { accountId: true } });
+      await prisma.fraudOrderCheck.create({
+        data: {
+          orderId: lost,
+          accountId,
+          state: 'held',
+          wouldHold: true,
+          createdAt: hours(-50),
+          deadlineAt: hours(-2),
+        },
+      });
+      const p = await held(hours(-48), minutes(1));
+      const error = vi.fn();
+      await sweepOrderHolds({ prisma, provider, logger: { ...logger, error }, now });
+      expect((await partOf(p.subId)).status).toBe('cancelled');
+      expect(error).toHaveBeenCalledWith(
+        expect.objectContaining({ orderId: lost, step: 'expire' }),
+        expect.any(String),
+      );
+      await prisma.fraudOrderCheck.delete({ where: { orderId: lost } });
+    });
+
     it('are cancelled at the deadline, everything goes back, once', async () => {
       const p = await held(hours(-48), minutes(1));
       await sweepOrderHolds({ prisma, provider, logger, now });
