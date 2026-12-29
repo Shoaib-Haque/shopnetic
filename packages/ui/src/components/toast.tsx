@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import { Toaster as SonnerToaster, toast } from 'sonner';
 import { CheckCircle2, CircleAlert, Info, type LucideIcon } from 'lucide-react';
 import { cn } from '../lib/cn';
@@ -18,9 +19,11 @@ import { cn } from '../lib/cn';
  *
  * Width: our custom toasts are `min(356px, 100vw - 2rem)` so the box — and the
  * Undo button — never runs off a narrow screen (sonner's built-in toasts shrink
- * below 600px on their own; `toast.custom` content does not). The bar is a plain
- * CSS animation, so it keeps draining while sonner pauses the dismiss timer on
- * hover / when the tab is hidden — treat it as indicative, not exact.
+ * below 600px on their own; `toast.custom` content does not).
+ *
+ * Our toasts keep their own time (`useToastTimer`), sonner's is switched off: the
+ * bar and the message stop together while the pointer or the keyboard focus is on
+ * the toast, or the tab is hidden, and go on together (plan/54 SR-D21 M12).
  */
 
 const DEFAULT_MS = 3000;
@@ -62,14 +65,64 @@ export function Toaster({ topOffset = 72 }: { topOffset?: number }) {
  * (plan/CODING-RULES.md D3). Static/full-width by default; toasts overlay it
  * on their own box via `className` (`absolute inset-x-0 bottom-0`).
  */
-export function TimerBar({ ms, className }: { ms: number; className?: string }) {
+export function TimerBar({
+  ms,
+  className,
+  paused = false,
+}: {
+  ms: number;
+  className?: string;
+  paused?: boolean;
+}) {
   return (
     <span
       aria-hidden
       className={cn('block h-0.5 w-full origin-left', className ?? 'bg-success/60')}
-      style={{ animation: `sn-toast-timer ${ms}ms linear forwards` }}
+      style={{
+        animation: `sn-toast-timer ${ms}ms linear forwards`,
+        animationPlayState: paused ? 'paused' : 'running',
+      }}
     />
   );
+}
+
+/** Calls `onEnd` after `ms`, not counting the time the toast is held or the tab is hidden. */
+function useToastTimer(ms: number, onEnd: () => void) {
+  const box = useRef<HTMLDivElement>(null);
+  const [pointer, setPointer] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const left = useRef(ms);
+  const end = useRef(onEnd);
+  end.current = onEnd;
+  const paused = pointer || focus || hidden;
+
+  useEffect(() => {
+    const stop = new AbortController();
+    const { signal } = stop;
+    const update = () => setHidden(document.hidden);
+    update();
+    document.addEventListener('visibilitychange', update, { signal });
+    // The keyboard first lands on sonner's own list item around our box.
+    const item = box.current?.closest<HTMLElement>('[data-sonner-toast]') ?? box.current;
+    item?.addEventListener('pointerenter', () => setPointer(true), { signal });
+    item?.addEventListener('pointerleave', () => setPointer(false), { signal });
+    item?.addEventListener('focusin', () => setFocus(true), { signal });
+    item?.addEventListener('focusout', () => setFocus(false), { signal });
+    return () => stop.abort();
+  }, []);
+
+  useEffect(() => {
+    if (paused) return;
+    const startedAt = Date.now();
+    const timer = setTimeout(() => end.current(), left.current);
+    return () => {
+      clearTimeout(timer);
+      left.current = Math.max(0, left.current - (Date.now() - startedAt));
+    };
+  }, [paused]);
+
+  return { box, paused };
 }
 
 type Tone = 'success' | 'error' | 'info';
@@ -94,10 +147,22 @@ const TONE: Record<Tone, { box: string; icon: string; bar: string; Icon: LucideI
   },
 };
 
-function BarToast({ tone, message, ms }: { tone: Tone; message: string; ms: number }) {
+function BarToast({
+  tone,
+  message,
+  ms,
+  onEnd,
+}: {
+  tone: Tone;
+  message: string;
+  ms: number;
+  onEnd: () => void;
+}) {
   const s = TONE[tone];
+  const { box, paused } = useToastTimer(ms, onEnd);
   return (
     <div
+      ref={box}
       role="status"
       className={cn(
         'relative flex w-[min(356px,100vw_-_2rem)] items-center gap-2.5 overflow-hidden rounded-md',
@@ -109,7 +174,11 @@ function BarToast({ tone, message, ms }: { tone: Tone; message: string; ms: numb
       <span className="line-clamp-2 min-w-0 flex-1" title={message}>
         {message}
       </span>
-      <TimerBar ms={ms} className={cn('pointer-events-none absolute inset-x-0 bottom-0', s.bar)} />
+      <TimerBar
+        ms={ms}
+        paused={paused}
+        className={cn('pointer-events-none absolute inset-x-0 bottom-0', s.bar)}
+      />
     </div>
   );
 }
@@ -119,14 +188,18 @@ function UndoToast({
   ms,
   undoLabel,
   onUndo,
+  onEnd,
 }: {
   message: string;
   ms: number;
   undoLabel: string;
   onUndo: () => void;
+  onEnd: () => void;
 }) {
+  const { box, paused } = useToastTimer(ms, onEnd);
   return (
     <div
+      ref={box}
       role="status"
       className="relative flex w-[min(356px,100vw_-_2rem)] items-center gap-3 overflow-hidden rounded-md bg-foreground px-3.5 py-3 text-sm text-background shadow-md"
     >
@@ -142,6 +215,7 @@ function UndoToast({
       </button>
       <TimerBar
         ms={ms}
+        paused={paused}
         className="pointer-events-none absolute inset-x-0 bottom-0 bg-background/40"
       />
     </div>
@@ -149,10 +223,10 @@ function UndoToast({
 }
 
 function showBar(tone: Tone, message: string, ms: number): void {
-  toast.custom(() => <BarToast tone={tone} message={message} ms={ms} />, {
-    duration: ms,
-    style: BARE,
-  });
+  toast.custom(
+    (id) => <BarToast tone={tone} message={message} ms={ms} onEnd={() => toast.dismiss(id)} />,
+    { duration: Infinity, style: BARE },
+  );
 }
 
 function showSaved(message: string, ms: number = DEFAULT_MS): void {
@@ -178,7 +252,10 @@ interface UndoOptions {
   errorMessage?: string;
 }
 
+let undoShown = 0;
+
 function showUndo(message: string, opts: UndoOptions): void {
+  const shown = ++undoShown;
   const ms = opts.ms ?? UNDO_MS;
   const run = (): void => {
     toast.dismiss(UNDO_ID);
@@ -190,8 +267,18 @@ function showUndo(message: string, opts: UndoOptions): void {
       });
   };
   toast.custom(
-    () => <UndoToast message={message} ms={ms} undoLabel={opts.undoLabel ?? 'Undo'} onUndo={run} />,
-    { id: UNDO_ID, duration: ms, style: BARE },
+    (id) => (
+      <UndoToast
+        // The id stays the same, so a new key is what starts a full window again.
+        key={shown}
+        message={message}
+        ms={ms}
+        undoLabel={opts.undoLabel ?? 'Undo'}
+        onUndo={run}
+        onEnd={() => toast.dismiss(id)}
+      />
+    ),
+    { id: UNDO_ID, duration: Infinity, style: BARE },
   );
 }
 
