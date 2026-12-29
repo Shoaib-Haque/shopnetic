@@ -7,6 +7,7 @@ import type { SellerWithShop } from '@shopnetic/contracts';
 import { Check, ShieldCheck, Store, FileText } from 'lucide-react';
 import { useWizardStorage, type WizardFormData } from './hooks/use-wizard-storage';
 import { ChangesRequestedAlert } from './changes-requested-alert';
+import { pictureKeys } from '../shop/shop-picture-field';
 import { StepLegal } from './step-legal';
 import { StepShop } from './step-shop';
 import { StepReview } from './step-review';
@@ -38,8 +39,8 @@ export function OnboardingWizard({ accountId, initialSeller, locale }: Onboardin
         displayName: initialSeller.shop?.displayName ?? '',
         slug: initialSeller.shop?.slug ?? '',
         description: initialSeller.shop?.description ?? '',
-        logoUrl: initialSeller.shop?.logoUrl ?? '',
-        bannerUrl: initialSeller.shop?.bannerUrl ?? '',
+        logo: { url: initialSeller.shop?.logoUrl ?? null },
+        banner: { url: initialSeller.shop?.bannerUrl ?? null },
       };
     }
     return loadDraft();
@@ -79,8 +80,7 @@ export function OnboardingWizard({ accountId, initialSeller, locale }: Onboardin
         displayName: formData.displayName.trim(),
         slug: formData.slug.trim(),
         ...(formData.description.trim() ? { description: formData.description.trim() } : {}),
-        ...(formData.logoUrl.trim() ? { logoUrl: formData.logoUrl.trim() } : {}),
-        ...(formData.bannerUrl.trim() ? { bannerUrl: formData.bannerUrl.trim() } : {}),
+        ...pictureKeys(formData.logo, formData.banner),
       },
     };
 

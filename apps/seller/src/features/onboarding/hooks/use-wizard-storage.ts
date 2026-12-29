@@ -5,6 +5,7 @@ import {
   EMPTY_BUSINESS_ADDRESS,
   type BusinessAddressDraft,
 } from '../../business-address/business-address';
+import type { ShopPictureValue } from '../../shop/shop-picture-field';
 
 export interface WizardFormData {
   legalName: string;
@@ -15,8 +16,8 @@ export interface WizardFormData {
   displayName: string;
   slug: string;
   description: string;
-  logoUrl: string;
-  bannerUrl: string;
+  logo: ShopPictureValue;
+  banner: ShopPictureValue;
 }
 
 export const INITIAL_WIZARD_DATA: WizardFormData = {
@@ -27,8 +28,8 @@ export const INITIAL_WIZARD_DATA: WizardFormData = {
   displayName: '',
   slug: '',
   description: '',
-  logoUrl: '',
-  bannerUrl: '',
+  logo: { url: null },
+  banner: { url: null },
 };
 
 export function useWizardStorage(accountId: string) {

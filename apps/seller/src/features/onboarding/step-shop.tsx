@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Button, Input, Field, Spinner } from '@shopnetic/ui';
 import { CheckCircle2, AlertCircle, AlertTriangle } from 'lucide-react';
 import type { WizardFormData } from './hooks/use-wizard-storage';
+import { ShopPictureField } from '../shop/shop-picture-field';
 import { useSlugCheck } from './hooks/use-slug-check';
 
 interface StepShopProps {
@@ -27,6 +28,9 @@ function slugify(text: string): string {
 export function StepShop({ data, onChange, onNext, onBack, initialValidSlug }: StepShopProps) {
   const t = useTranslations('onboarding');
   const [touched, setTouched] = useState(false);
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [bannerBusy, setBannerBusy] = useState(false);
+  const picturesBusy = logoBusy || bannerBusy;
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
 
   const { status: slugStatus, errorDetail: slugErrorDetail } = useSlugCheck(
@@ -158,38 +162,35 @@ export function StepShop({ data, onChange, onNext, onBack, initialValidSlug }: S
           />
         </Field>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Field label={t('logoUrlLabel')}>
-            <Input
-              id="logoUrl"
-              data-testid="input-logo-url"
-              value={data.logoUrl}
-              onChange={(e) => onChange({ logoUrl: e.target.value })}
-              placeholder="https://example.com/logo.png"
-            />
-          </Field>
-
-          <Field label={t('bannerUrlLabel')}>
-            <Input
-              id="bannerUrl"
-              data-testid="input-banner-url"
-              value={data.bannerUrl}
-              onChange={(e) => onChange({ bannerUrl: e.target.value })}
-              placeholder="https://example.com/banner.png"
-            />
-          </Field>
-        </div>
+        <ShopPictureField
+          kind="logo"
+          value={data.logo}
+          onChange={(logo) => onChange({ logo })}
+          onBusyChange={setLogoBusy}
+        />
+        <ShopPictureField
+          kind="banner"
+          value={data.banner}
+          onChange={(banner) => onChange({ banner })}
+          onBusyChange={setBannerBusy}
+        />
       </div>
 
       <div className="flex justify-between pt-4">
-        <Button type="button" variant="outline" data-testid="btn-step2-back" onClick={onBack}>
+        <Button
+          type="button"
+          variant="outline"
+          data-testid="btn-step2-back"
+          disabled={picturesBusy}
+          onClick={onBack}
+        >
           {t('back')}
         </Button>
         <Button
           type="button"
           data-testid="btn-step2-continue"
           onClick={handleContinue}
-          disabled={slugStatus === 'taken' || slugStatus === 'checking' || !isSlugFormatValid}
+          disabled={picturesBusy || isSlugBlocked}
         >
           {t('continue')}
         </Button>

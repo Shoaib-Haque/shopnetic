@@ -229,6 +229,12 @@
     "errorTitle": "Something went wrong",
     "errorBody": "Please try again in a moment.",
     "retry": "Try again",
+    "pageTitles": {
+      "login": "Sign in",
+      "campaign": "Campaign",
+      "order": "Order",
+      "packingLabel": "Packing label"
+    },
     "nav": {
       "sections": {
         "overview": "Overview",
@@ -374,8 +380,6 @@
     "slugHint": "Use lowercase letters, numbers, and hyphens (3-50 chars).",
     "descriptionLabel": "Shop Description (Optional)",
     "descriptionPlaceholder": "Tell buyers about your shop, story, and specialties...",
-    "logoUrlLabel": "Logo Image URL (Optional)",
-    "bannerUrlLabel": "Banner Image URL (Optional)",
     "step3Title": "Review & Submit Application",
     "step3Subtitle": "Review your details and submit for verification.",
     "legalEntitySummary": "Legal Entity",
@@ -475,8 +479,6 @@
     "shopSlugLabel": "Shop Slug",
     "slugCannotBeChanged": "Shop slug cannot be changed once established.",
     "descriptionLabel": "Shop Description",
-    "logoUrlLabel": "Logo URL",
-    "bannerUrlLabel": "Banner URL",
     "vacationModeLabel": "Vacation Mode",
     "vacationModeDesc": "Temporarily pause buyer orders without de-listing products",
     "vacationUntilLabel": "Vacation End Date",
@@ -486,6 +488,33 @@
     "updateErrorGeneric": "Failed to save shop settings",
     "payoutTermsBannerBody": "Accept the payout terms to get paid.",
     "payoutTermsBannerCta": "Read the terms"
+  },
+  "shopPicture": {
+    "hint": "JPG, PNG or WebP, up to {mb} MB, at least {width} × {height} px.",
+    "uploading": "Uploading picture…",
+    "retry": "Try again",
+    "logo": {
+      "label": "Shop logo (optional)",
+      "preview": "Your shop logo",
+      "upload": "Upload logo",
+      "replace": "Replace logo",
+      "remove": "Remove logo"
+    },
+    "banner": {
+      "label": "Shop banner (optional)",
+      "preview": "Your shop banner",
+      "upload": "Upload banner",
+      "replace": "Replace banner",
+      "remove": "Remove banner"
+    },
+    "errors": {
+      "type": "“{name}” is not a picture we can open. Use a JPG, PNG or WebP picture.",
+      "size": "“{name}” is over {mb} MB. Choose a smaller file.",
+      "small": "“{name}” is {width} × {height} px. It must be at least {minWidth} × {minHeight} px.",
+      "blocked": "This picture is not allowed on Shopnetic. Choose another one.",
+      "offline": "You seem to be offline. Check your connection and try again.",
+      "server": "The picture could not be uploaded. Please try again."
+    }
   },
   "warehouses": {
     "title": "Warehouses & Fulfillment Locations",
@@ -1331,6 +1360,7 @@
       "seller_payout_reserve_off": "Payout reserve turned off.",
       "seller_payout_outside_recorded": "Payment of {amount} recorded outside Stripe",
       "seller_message_new": "New message from a buyer",
+      "seller_question_new": "New question about {product}",
       "seller_message_unanswered": "A buyer message has been waiting over 24 hours",
       "seller_dispute_opened": "The buyer opened a dispute for order {number}",
       "seller_carrier_no_scan": "The carrier has not scanned your box for order {number} yet",
@@ -1617,6 +1647,7 @@
       "sellerPayoutReserveChanged": "Payout reserve changed",
       "sellerPayoutOutsideRecorded": "Payment recorded outside Stripe",
       "sellerMessageNew": "New message from a buyer (in-app only)",
+      "sellerQuestionNew": "New question about a product you sell (in-app only)",
       "sellerMessageUnanswered": "24-hour unanswered message reminder (in-app only)",
       "sellerCampaignUpdate": "Campaign invitations, decisions and start (in-app only)",
       "sellerDigitalFileRefused": "File refused by the virus check",

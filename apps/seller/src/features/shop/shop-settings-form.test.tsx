@@ -29,10 +29,8 @@ describe('ShopSettingsForm', () => {
 
     expect(screen.getByTestId('input-edit-display-name')).toHaveValue('Apex Goods Official');
     expect(screen.getByTestId('textarea-edit-description')).toHaveValue('Premier home goods');
-    expect(screen.getByTestId('input-edit-logo-url')).toHaveValue('https://example.com/logo.png');
-    expect(screen.getByTestId('input-edit-banner-url')).toHaveValue(
-      'https://example.com/banner.png',
-    );
+    expect(screen.getByAltText('Your shop logo')).toHaveAttribute('src', baseShop.logoUrl);
+    expect(screen.getByAltText('Your shop banner')).toHaveAttribute('src', baseShop.bannerUrl);
   });
 
   it('displays conflict banner with working reload action on 409 conflict', async () => {

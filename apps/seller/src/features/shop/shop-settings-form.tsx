@@ -6,6 +6,7 @@ import Link from 'next/link';
 import type { Shop } from '@shopnetic/contracts';
 import { Button, buttonVariants, Input, Field, Switch, Spinner, notify } from '@shopnetic/ui';
 import { Palmtree, AlertTriangle, ArrowLeft, RefreshCw } from 'lucide-react';
+import { pictureKeys, ShopPictureField, type ShopPictureValue } from './shop-picture-field';
 import { useSellerCan } from '@/features/common/access/seller-access-provider';
 
 interface ShopSettingsFormProps {
@@ -20,8 +21,10 @@ export function ShopSettingsForm({ initialShop, locale }: ShopSettingsFormProps)
   const [shop, setShop] = useState<Shop>(initialShop);
   const [displayName, setDisplayName] = useState(initialShop.displayName);
   const [description, setDescription] = useState(initialShop.description ?? '');
-  const [logoUrl, setLogoUrl] = useState(initialShop.logoUrl ?? '');
-  const [bannerUrl, setBannerUrl] = useState(initialShop.bannerUrl ?? '');
+  const [logo, setLogo] = useState<ShopPictureValue>({ url: initialShop.logoUrl });
+  const [banner, setBanner] = useState<ShopPictureValue>({ url: initialShop.bannerUrl });
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [bannerBusy, setBannerBusy] = useState(false);
 
   // Vacation mode state
   const initialHasVacation =
@@ -59,8 +62,8 @@ export function ShopSettingsForm({ initialShop, locale }: ShopSettingsFormProps)
           setShop(freshShop);
           setDisplayName(freshShop.displayName);
           setDescription(freshShop.description ?? '');
-          setLogoUrl(freshShop.logoUrl ?? '');
-          setBannerUrl(freshShop.bannerUrl ?? '');
+          setLogo({ url: freshShop.logoUrl });
+          setBanner({ url: freshShop.bannerUrl });
           const hasVac =
             Boolean(freshShop.vacationUntil) &&
             new Date(freshShop.vacationUntil!).getTime() > Date.now();
@@ -92,8 +95,7 @@ export function ShopSettingsForm({ initialShop, locale }: ShopSettingsFormProps)
     const payload = {
       displayName: displayName.trim(),
       description: description.trim() || undefined,
-      logoUrl: logoUrl.trim() || undefined,
-      bannerUrl: bannerUrl.trim() || undefined,
+      ...pictureKeys(logo, banner),
       vacationUntil,
       expectedUpdatedAt: shop.updatedAt,
     };
@@ -123,6 +125,8 @@ export function ShopSettingsForm({ initialShop, locale }: ShopSettingsFormProps)
       const updatedShop: Shop = json?.data?.shop ?? json?.data;
       if (updatedShop) {
         setShop(updatedShop);
+        setLogo({ url: updatedShop.logoUrl });
+        setBanner({ url: updatedShop.bannerUrl });
       }
       notify.saved(t('toastShopUpdated'));
     } catch {
@@ -259,27 +263,18 @@ export function ShopSettingsForm({ initialShop, locale }: ShopSettingsFormProps)
             />
           </Field>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Field label={t('logoUrlLabel')}>
-              <Input
-                id="logoUrl"
-                data-testid="input-edit-logo-url"
-                value={logoUrl}
-                onChange={(e) => setLogoUrl(e.target.value)}
-                placeholder="https://..."
-              />
-            </Field>
-
-            <Field label={t('bannerUrlLabel')}>
-              <Input
-                id="bannerUrl"
-                data-testid="input-edit-banner-url"
-                value={bannerUrl}
-                onChange={(e) => setBannerUrl(e.target.value)}
-                placeholder="https://..."
-              />
-            </Field>
-          </div>
+          <ShopPictureField
+            kind="logo"
+            value={logo}
+            onChange={setLogo}
+            onBusyChange={setLogoBusy}
+          />
+          <ShopPictureField
+            kind="banner"
+            value={banner}
+            onChange={setBanner}
+            onBusyChange={setBannerBusy}
+          />
         </div>
 
         {/* Vacation Mode Section */}
@@ -325,7 +320,7 @@ export function ShopSettingsForm({ initialShop, locale }: ShopSettingsFormProps)
           <Button
             type="submit"
             data-testid="btn-save-shop-settings"
-            disabled={isSubmitting || displayName.trim().length < 2}
+            disabled={isSubmitting || logoBusy || bannerBusy || displayName.trim().length < 2}
             className="gap-2 min-w-32"
           >
             {isSubmitting ? (
