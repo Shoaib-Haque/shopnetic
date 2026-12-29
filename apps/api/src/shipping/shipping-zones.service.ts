@@ -76,9 +76,12 @@ export class ShippingZonesService {
     this.assertWay(input.way, null);
     const zone = await this.locked(async (tx) => {
       await assertAreaFree(tx, input);
-      return tx.shippingZone.create({ data: { ...toData(input), updatedBy: actor.accountId } });
+      const created = await tx.shippingZone.create({
+        data: { ...toData(input), updatedBy: actor.accountId },
+      });
+      await this.record(tx, 'created', created.id, null, toSnapshot(created), actor, meta);
+      return created;
     });
-    await this.record('created', zone.id, null, toSnapshot(zone), actor, meta);
     return this.view(zone);
   }
 
@@ -88,7 +91,7 @@ export class ShippingZonesService {
     actor: Actor,
     meta: RequestMeta,
   ): Promise<ShippingZoneView> {
-    const { before, after } = await this.locked(async (tx) => {
+    const zone = await this.locked(async (tx) => {
       const current = await tx.shippingZone.findFirst({ where: { id, archivedAt: null } });
       if (!current) throw new AppError('NOT_FOUND', 404, { detail: 'zone not found' });
       if (Date.parse(expectedUpdatedAt) !== current.updatedAt.getTime()) {
@@ -102,31 +105,29 @@ export class ShippingZonesService {
         ]);
       }
       await assertAreaFree(tx, input, id);
-      return {
-        before: current,
-        after: await tx.shippingZone.update({
-          where: { id },
-          data: { ...toData(input), updatedBy: actor.accountId },
-        }),
-      };
+      const after = await tx.shippingZone.update({
+        where: { id },
+        data: { ...toData(input), updatedBy: actor.accountId },
+      });
+      await this.record(tx, 'updated', id, toSnapshot(current), toSnapshot(after), actor, meta);
+      return after;
     });
-    await this.record('updated', id, toSnapshot(before), toSnapshot(after), actor, meta);
-    return this.view(after);
+    return this.view(zone);
   }
 
   async archive(id: string, actor: Actor, meta: RequestMeta): Promise<{ id: string }> {
-    const zone = await this.locked(async (tx) => {
+    await this.locked(async (tx) => {
       const current = await tx.shippingZone.findFirst({ where: { id, archivedAt: null } });
       if (!current) throw new AppError('NOT_FOUND', 404, { detail: 'zone not found' });
       if (current.isRest) {
         throw AppError.conflict('CONFLICT', 'the rest zone cannot be deleted');
       }
-      return tx.shippingZone.update({
+      const zone = await tx.shippingZone.update({
         where: { id },
         data: { archivedAt: new Date(), updatedBy: actor.accountId },
       });
+      await this.record(tx, 'archived', id, toSnapshot(zone), null, actor, meta);
     });
-    await this.record('archived', id, toSnapshot(zone), null, actor, meta);
     return { id };
   }
 
@@ -136,12 +137,13 @@ export class ShippingZonesService {
       const current = await tx.shippingZone.findFirst({ where: { id, archivedAt: { not: null } } });
       if (!current) throw new AppError('NOT_FOUND', 404, { detail: 'deleted zone not found' });
       await assertAreaFree(tx, current);
-      return tx.shippingZone.update({
+      const restored = await tx.shippingZone.update({
         where: { id },
         data: { archivedAt: null, updatedBy: actor.accountId },
       });
+      await this.record(tx, 'restored', id, null, toSnapshot(restored), actor, meta);
+      return restored;
     });
-    await this.record('restored', id, null, toSnapshot(zone), actor, meta);
     return this.view(zone);
   }
 
@@ -150,7 +152,7 @@ export class ShippingZonesService {
     actor: Actor,
     meta: RequestMeta,
   ): Promise<ShippingAdminView['settings']> {
-    const changed = await this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       // Lock the row: two staff saving at once must not both pass the stale check.
       await tx.$queryRaw(
         Prisma.sql`SELECT id FROM orders.platform_shipping WHERE id = ${PLATFORM_SHIPPING_ID} FOR UPDATE`,
@@ -177,7 +179,7 @@ export class ShippingZonesService {
         old.defaultWeightG === after.defaultWeightG &&
         old.labelMaxMinor === after.labelMaxMinor
       ) {
-        return null; // nothing changed: no write, no audit row
+        return; // nothing changed: no write, no audit row
       }
       await tx.platformShipping.update({
         where: { id: PLATFORM_SHIPPING_ID },
@@ -188,20 +190,19 @@ export class ShippingZonesService {
           updatedBy: actor.accountId,
         },
       });
-      return { before: old, after };
+      await this.audit.record(
+        {
+          actorAccountId: actor.accountId,
+          action: 'orders.shipping_settings_updated',
+          targetType: 'platform_shipping',
+          targetId: String(PLATFORM_SHIPPING_ID),
+          before: old,
+          after,
+          ...meta,
+        },
+        tx,
+      );
     });
-    if (changed) {
-      const { before, after } = changed;
-      await this.audit.record({
-        actorAccountId: actor.accountId,
-        action: 'orders.shipping_settings_updated',
-        targetType: 'platform_shipping',
-        targetId: String(PLATFORM_SHIPPING_ID),
-        before,
-        after,
-        ...meta,
-      });
-    }
     return (await this.getAll()).settings;
   }
 
@@ -214,6 +215,7 @@ export class ShippingZonesService {
   }
 
   private async record(
+    tx: Prisma.TransactionClient,
     what: 'created' | 'updated' | 'archived' | 'restored',
     id: string,
     before: Record<string, unknown> | null,
@@ -221,15 +223,18 @@ export class ShippingZonesService {
     actor: Actor,
     meta: RequestMeta,
   ): Promise<void> {
-    await this.audit.record({
-      actorAccountId: actor.accountId,
-      action: `shipping.zone_${what}`,
-      targetType: 'shipping_zone',
-      targetId: id,
-      ...(before ? { before } : {}),
-      ...(after ? { after } : {}),
-      ...meta,
-    });
+    await this.audit.record(
+      {
+        actorAccountId: actor.accountId,
+        action: `shipping.zone_${what}`,
+        targetType: 'shipping_zone',
+        targetId: id,
+        ...(before ? { before } : {}),
+        ...(after ? { after } : {}),
+        ...meta,
+      },
+      tx,
+    );
   }
 
   private async editors(ids: readonly (string | null)[]): Promise<Editors> {

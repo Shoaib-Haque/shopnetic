@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
@@ -105,6 +105,39 @@ describe.skipIf(!hasDb)('Shipping zones (integration)', () => {
       'shipping.zone_archived',
       'shipping.zone_restored',
     ]);
+  });
+
+  it('no change without its audit row: zones and settings (RV-62)', async () => {
+    const zone = await create();
+    const record = vi.spyOn(AuditService.prototype, 'record');
+    record.mockRejectedValue(new Error('audit is away'));
+    const settings = await prisma.platformShipping.findUniqueOrThrow({ where: { id: 1 } });
+    try {
+      const { updatedAt: expectedUpdatedAt } = zone;
+      const edit = { ...body({ name: 'Other' }), expectedUpdatedAt };
+      await expect(zones.update(zone.id, edit, admin, {})).rejects.toThrow('audit is away');
+      await expect(zones.archive(zone.id, admin, {})).rejects.toThrow('audit is away');
+      await expect(create({ states: ['MT'] })).rejects.toThrow('audit is away');
+      await expect(
+        zones.updateSettings(
+          {
+            returnPickupMinor: Number(settings.flatRateMinor) + 100,
+            defaultWeightG: settings.defaultWeightG,
+            expectedUpdatedAt: settings.updatedAt.toISOString(),
+          },
+          admin,
+          {},
+        ),
+      ).rejects.toThrow('audit is away');
+    } finally {
+      record.mockRestore();
+    }
+    expect(await prisma.shippingZone.findUniqueOrThrow({ where: { id: zone.id } })).toMatchObject({
+      name: 'Mountain',
+      archivedAt: null,
+    });
+    expect(await prisma.shippingZone.count({ where: { states: { has: 'MT' } } })).toBe(0);
+    expect(await prisma.platformShipping.findUniqueOrThrow({ where: { id: 1 } })).toEqual(settings);
   });
 
   it('refuses an area of another live zone and names both', async () => {
