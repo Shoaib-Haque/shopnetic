@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -147,6 +148,12 @@ export function LoginForm({ locale, next }: { locale: string; next?: string }) {
             {...register('password')}
           />
         </Field>
+        <Link
+          href={`/${locale}/forgot-password`}
+          className="-my-2 inline-flex min-h-11 items-center self-start text-body-sm font-medium text-primary underline"
+        >
+          {t('password.forgotLink')}
+        </Link>
 
         {formError ? (
           <p className="text-body-sm text-destructive" role="alert">

@@ -8,6 +8,7 @@ import {
   BadgeCheck,
   Bell,
   CreditCard,
+  KeyRound,
   MailWarning,
   Coins,
   ShieldCheck,
@@ -69,6 +70,13 @@ export function AccountDetails({ locale }: { locale: string }) {
         <h2 className="font-semibold">{t('securityTitle')}</h2>
         <p className="mt-2 text-sm text-muted-foreground">{t('signOutHint')}</p>
         <div className="mt-4 flex flex-wrap gap-3">
+          <Link
+            href={`/${locale}/account/password`}
+            className="inline-flex min-h-11 items-center gap-2 rounded-control border border-input px-4 text-sm font-medium hover:bg-muted"
+          >
+            <KeyRound className="h-4 w-4" aria-hidden="true" />
+            {t('passwordLink')}
+          </Link>
           <Link
             href={`/${locale}/account/notifications`}
             className="inline-flex min-h-11 items-center gap-2 rounded-control border border-input px-4 text-sm font-medium hover:bg-muted"
