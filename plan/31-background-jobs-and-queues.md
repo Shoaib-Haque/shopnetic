@@ -217,6 +217,7 @@ SMTP send succeeded end to end, not just "the job was created."
 ## Changelog
 
 - 2026-12-29 — The nightly `buyer-deletion` job has a second step: erasing audit details 12 months after a buyer was erased (RV-31, `43`).
+- 2026-12-29 — Mail server that hangs: a send waits at most 10 s for the hello (`mail-processor.ts`), then notices skip the email for 30 s (`mail/mail-pause.ts`) so bells are not held up; the email keeps its `SEND_RETRY` tries. Found in the 8-hour soak.
 - 2026-12-29 — Section 6: exact start and end of sales, cheaper invoice sweep; mail queues use `SEND_RETRY` (`15` section 2).
 - 2026-12-29 — Jobs that Redis lost are sent again (RV-151, section 4) and the nightly full search rebuild (RV-146, section 6).
 - 2026-12-29 — `55` FR3, no new queue: `stripe-events` handles `radar.early_fraud_warning.created` (the live webhook endpoint must have this event switched on); `order-deadline-sweeper` ends with deleting card tries older than 90 days.

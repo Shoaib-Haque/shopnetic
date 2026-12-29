@@ -65,6 +65,35 @@ describe('notification-dispatch-processor (Batch 5)', () => {
     expect(computeQuietHoursEndDelayMs(at23Utc, '22:00', '07:00', 'UTC')).toBe(451 * 60 * 1000);
   });
 
+  it('while the mail server hangs, only the first notice waits for it; every bell goes out', async () => {
+    const noAnswer = Object.assign(new Error('Greeting never received'), { code: 'ETIMEDOUT' });
+    const sendMail = vi.fn().mockRejectedValue(noAnswer);
+    const prisma = makeBasePrisma();
+    const run = processNotificationDispatchJob({
+      prisma,
+      transporter: { sendMail } as object as Transporter,
+      mailFrom: 'no-reply@shopnetic.test',
+      smsProvider: { send: vi.fn() } as object as SmsProvider,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as object as Logger,
+    });
+    for (let i = 0; i < 4; i += 1) {
+      const job = {
+        id: `job-${i}`,
+        name: 'dispatch',
+        data: {
+          eventId: `evt-${i}`,
+          eventKey: 'buyer.order_shipped',
+          accountIds: ['acc-1'],
+          payload: { orderNumber: `SN-${i}` },
+        },
+      } as object as Job<NotificationDispatchJob>;
+      // The job still fails, so its email is tried again later.
+      await expect(run(job)).rejects.toThrow();
+    }
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(prisma.notification.create).toHaveBeenCalledTimes(4);
+  });
+
   it('sends transactional email even when email preference is switched off, while skipping disabled in_app/push', async () => {
     const sendMail = vi.fn().mockResolvedValue({ messageId: 'smtp-1' });
     const createNotif = vi.fn();

@@ -1,3 +1,4 @@
+import { createMailPause } from '../mail/mail-pause.js';
 import type { EmailRenderer } from '../mail/email-renderer.js';
 import type { Job } from 'bullmq';
 import type { Transporter } from 'nodemailer';
@@ -266,6 +267,8 @@ export function processNotificationDispatchJob(
   if (deps.vapid) {
     setVapidDetails(deps.vapid.subject, deps.vapid.publicKey, deps.vapid.privateKey);
   }
+
+  const sendUnlessPaused = createMailPause();
 
   return async (job) => {
     const now = deps.now ? deps.now() : new Date();
@@ -719,14 +722,16 @@ export function processNotificationDispatchJob(
                   ? safePayload['subOrderId']
                   : undefined,
             });
-            const info = await deps.transporter.sendMail({
-              from: deps.mailFrom,
-              to: emailTo ?? account.email,
-              subject,
-              text: bodyText,
-              ...(html ? { html } : {}),
-              ...(emailAttachments ? { attachments: emailAttachments } : {}),
-            });
+            const info = await sendUnlessPaused(() =>
+              deps.transporter.sendMail({
+                from: deps.mailFrom,
+                to: emailTo ?? account.email,
+                subject,
+                text: bodyText,
+                ...(html ? { html } : {}),
+                ...(emailAttachments ? { attachments: emailAttachments } : {}),
+              }),
+            );
             providerMessageId = typeof info?.messageId === 'string' ? info.messageId : null;
           } else if (channel === 'push') {
             let pushTtlSeconds = 86400;
