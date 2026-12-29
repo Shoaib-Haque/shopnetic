@@ -102,7 +102,10 @@ describe('SessionList', () => {
   });
 
   it('a bulk action shows a confirm dialog, calls run(), and toasts on success', async () => {
-    const fetchPage = vi.fn().mockResolvedValue({ items: [session('a')], nextCursor: undefined });
+    const fetchPage = vi.fn().mockResolvedValue({
+      items: [session('a', { isCurrent: true }), session('b', { deviceLabel: 'Old phone' })],
+      nextCursor: undefined,
+    });
     const run = vi.fn().mockResolvedValue(undefined);
     renderAdmin(
       <SessionList
@@ -128,6 +131,9 @@ describe('SessionList', () => {
 
     await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('Other devices signed out.')).toBeInTheDocument();
+    expect(screen.queryByText('Old phone')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Chrome on macOS')).not.toHaveLength(0);
+    expect(fetchPage).toHaveBeenCalledTimes(1);
   });
 
   it('strips the IPv4-mapped-IPv6 "::ffff:" prefix so the IP column reads as plain IPv4 — found live', async () => {

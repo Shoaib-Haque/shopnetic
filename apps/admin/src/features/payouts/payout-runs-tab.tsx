@@ -172,7 +172,7 @@ export function PayoutRunsTab({ locale, canManage }: { locale: string; canManage
         locale={locale}
         canManage={canManage}
         onClose={() => setOpenWeek(null)}
-        onChanged={() => void load()}
+        onRun={(run) => setRuns((prev) => prev.map((r) => (r.week === run.week ? run : r)))}
       />
     </div>
   );
@@ -183,13 +183,14 @@ function PayoutRunDialog({
   locale,
   canManage,
   onClose,
-  onChanged,
+  onRun,
 }: {
   week: string | null;
   locale: string;
   canManage: boolean;
   onClose: () => void;
-  onChanged: () => void;
+  /** The run as it is now, for its row in the list. */
+  onRun: (run: PayoutRunView) => void;
 }) {
   const t = useTranslations('payouts');
   const [detail, setDetail] = useState<PayoutRunDetail | null>(null);
@@ -197,12 +198,16 @@ function PayoutRunDialog({
   const [loading, setLoading] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const retryingRef = useRef(false);
+  const showRun = useRef(onRun);
+  showRun.current = onRun;
 
   const load = useCallback(async (w: string) => {
     setLoading(true);
     setError(null);
     try {
-      setDetail(await getPayoutRun(w));
+      const next = await getPayoutRun(w);
+      setDetail(next);
+      showRun.current(next.run);
     } catch (err: unknown) {
       setError(loadErrorOf(err));
     } finally {
@@ -222,7 +227,7 @@ function PayoutRunDialog({
     try {
       const { open } = await retryPayoutRun(week);
       notify.info(t('detail.retryStarted', { count: open }));
-      onChanged();
+      void load(week);
     } catch (err: unknown) {
       const kind = payoutErrorKind(err);
       notify.error(

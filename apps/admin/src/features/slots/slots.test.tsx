@@ -21,7 +21,7 @@ import {
 } from './api';
 import { SlotFormModal } from './slot-form-modal';
 import { moved, wholeOrder } from './slot-order';
-import { SlotsView } from './slots-view';
+import { SlotsView, withSaved } from './slots-view';
 
 vi.mock('./api', () => ({
   listSlots: vi.fn(),
@@ -121,6 +121,17 @@ beforeEach(() => {
   vi.mocked(listProductMedia).mockResolvedValue([]);
 });
 afterEach(cleanup);
+
+describe('a saved item in the list (RV-40)', () => {
+  it('takes its own place; a new one goes where the API sorts it', () => {
+    const list = [item(1), item(2), item(3)];
+    const renamed = item(2, { targetUrl: '/c/cups' });
+    expect(withSaved(list, renamed)).toEqual([item(1), renamed, item(3)]);
+    expect(withSaved(list, item(9)).map((i) => i.id)).toEqual([id(1), id(2), id(3), id(9)]);
+    const early = item(9, { position: 1, startsAt: '2026-11-01T00:00:00.000Z' });
+    expect(withSaved(list, early).map((i) => i.id)).toEqual([id(1), id(9), id(2), id(3)]);
+  });
+});
 
 describe('slot order', () => {
   it('moves one item', () => {

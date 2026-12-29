@@ -206,8 +206,9 @@ export function BrandList() {
       // own doc comment has the full reasoning).
       if (highlighted?.id === b.id) setHighlighted(b);
     } else {
+      // Newest first is the list's own order, so the new brand is simply the first row.
+      if (tab === 'live') list.setItems((prev) => [b, ...prev]);
       setHighlighted(b);
-      resync();
     }
   }
 

@@ -118,6 +118,9 @@ describe('BrandList', () => {
       '/brands',
       expect.objectContaining({ method: 'POST' }),
     );
+    // Shown from the answer: the list is not read again (RV-40).
+    expect(await screen.findAllByText('Fresh Co')).not.toHaveLength(0);
+    expect(mockedAdminApi).toHaveBeenCalledTimes(2);
   });
 
   it('the Restricted switch toggles by clicking its label text, not just the switch itself — the 2026-09-18 fix', async () => {

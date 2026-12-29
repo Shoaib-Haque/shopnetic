@@ -89,7 +89,8 @@ export function SessionList({
       await bulkAction.run();
       notify.saved(bulkAction.successMessage);
       setBulkConfirming(false);
-      list.refresh();
+      // Everything but the session in use is logged out now.
+      list.setItems((prev) => prev.filter((s) => s.isCurrent));
     } catch (e) {
       err(e);
     } finally {

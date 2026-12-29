@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { AdminCampaign, CampaignEntryDetail } from '@shopnetic/contracts';
@@ -138,6 +139,29 @@ describe('CampaignFormModal', () => {
 });
 
 describe('CampaignEntries', () => {
+  it('reads the rows again behind the ones on the screen, without an empty list (RV-40)', async () => {
+    vi.mocked(listEntries).mockResolvedValue({ data: [entry(1)], meta: { nextCursor: null } });
+    function Host() {
+      const [key, setKey] = useState(0);
+      return (
+        <>
+          <button onClick={() => setKey(1)}>invited</button>
+          <CampaignEntries campaign={CAMPAIGN} locale="en" reloadKey={key} onChanged={vi.fn()} />
+        </>
+      );
+    }
+    renderAdmin(<Host />);
+    const box = await screen.findAllByRole('listitem');
+    vi.mocked(listEntries).mockResolvedValue({
+      data: [entry(2), entry(1)],
+      meta: { nextCursor: null },
+    });
+    fireEvent.click(screen.getByText('invited'));
+    expect(screen.getAllByRole('listitem')).toHaveLength(box.length);
+    await waitFor(() => expect(screen.getAllByRole('listitem').length).toBeGreaterThan(box.length));
+    expect(listEntries).toHaveBeenCalledTimes(2);
+  });
+
   const render = () => {
     vi.mocked(listEntries).mockResolvedValue({
       data: [entry(1), entry(2)],

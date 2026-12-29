@@ -69,9 +69,13 @@ describe('PayoutsView (plan/45 P3, C1 and C3)', () => {
 
   it('Admin: no pause switch; a run opens with payouts and skip reasons in words; Retry failed sends once', async () => {
     let retries = 0;
+    let lists = 0;
     route({
       'GET /overview': () => json({ data: overview() }),
-      'GET /runs?': () => json({ data: [run], meta: { requestId: 'r', nextCursor: null } }),
+      'GET /runs?': () => {
+        lists += 1;
+        return json({ data: [run], meta: { requestId: 'r', nextCursor: null } });
+      },
       'GET /runs/2026-11-30': () =>
         json({
           data: {
@@ -114,6 +118,9 @@ describe('PayoutsView (plan/45 P3, C1 and C3)', () => {
     fireEvent.click(retry);
     fireEvent.click(retry);
     await waitFor(() => expect(retries).toBe(1));
+    // The run's own row is updated; the list behind the window is not read again (RV-40).
+    await screen.findByText('Platform Stripe balance too low');
+    expect(lists).toBe(1);
   });
 
   it('Super Admin, paused: banner with who and why; Resume needs a reason', async () => {

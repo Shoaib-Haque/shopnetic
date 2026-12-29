@@ -302,8 +302,9 @@ export function SlotsView({
             setForm(null);
             notify.saved(t('saved'));
             // Show the saved item: a new one can belong to another tab (e.g. Scheduled).
-            if (saved.slot === slot && saved.state === state) list.refresh();
-            else {
+            if (saved.slot === slot && saved.state === state) {
+              list.setItems((prev) => withSaved(prev, saved));
+            } else {
               setSlot(saved.slot);
               setState(saved.state);
             }
@@ -325,6 +326,19 @@ export function SlotsView({
       />
     </div>
   );
+}
+
+/** An edited item in its place; a new one where the API sorts it: by position, then by start. */
+export function withSaved(items: AdminSlotItem[], saved: AdminSlotItem): AdminSlotItem[] {
+  if (items.some((i) => i.id === saved.id)) {
+    return items.map((i) => (i.id === saved.id ? saved : i));
+  }
+  const after = items.findIndex(
+    (i) =>
+      i.position > saved.position || (i.position === saved.position && i.startsAt > saved.startsAt),
+  );
+  const at = after === -1 ? items.length : after;
+  return [...items.slice(0, at), saved, ...items.slice(at)];
 }
 
 const nameOf = (item: AdminSlotItem): string => item.resolvedTitle?.en ?? item.targetUrl ?? '';

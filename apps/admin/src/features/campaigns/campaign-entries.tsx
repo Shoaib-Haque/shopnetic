@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   campaignEntryStatusSchema,
@@ -60,8 +60,17 @@ export function CampaignEntries({
       });
       return { items: page.data, nextCursor: page.meta.nextCursor ?? undefined };
     },
-    [campaign.id, tab, q, reloadKey],
+    [campaign.id, tab, q],
   );
+  // Invitations and a cancelled campaign change rows only the server knows: read them again
+  // behind the rows on the screen, never with an empty list in between.
+  const { refresh } = list;
+  const seenKey = useRef(reloadKey);
+  useEffect(() => {
+    if (seenKey.current === reloadKey) return;
+    seenKey.current = reloadKey;
+    refresh();
+  }, [reloadKey, refresh]);
 
   const beforeStart = campaign.status === 'open' || campaign.status === 'scheduled';
   const pending = beforeStart ? list.items.filter((e) => e.status === 'pending') : [];
