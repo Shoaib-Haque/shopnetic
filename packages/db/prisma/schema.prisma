@@ -162,6 +162,8 @@ model TotpSecret {
   accountId       String    @unique @map("account_id") @db.Uuid
   account         Account   @relation(fields: [accountId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   secretEncrypted String    @map("secret_encrypted")
+  /// 30-second step of the last accepted code: a code works once.
+  lastUsedStep    Int?      @map("last_used_step")
   confirmedAt     DateTime? @map("confirmed_at") @db.Timestamptz(6)
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)

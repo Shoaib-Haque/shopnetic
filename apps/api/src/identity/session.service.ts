@@ -194,6 +194,13 @@ export class SessionService {
     if (!session) {
       throw new AppError('REFRESH_TOKEN_INVALID', 401, { detail: 'unknown refresh token' });
     }
+    // A session never crosses planes (plan/03): a marketplace refresh must not give a staff token
+    // or the other way round. The session itself stays valid where it belongs.
+    if (audience && (audience === STAFF_AUDIENCE) !== (session.account.plane === 'staff')) {
+      throw new AppError('REFRESH_TOKEN_INVALID', 401, {
+        detail: 'refresh token of another plane',
+      });
+    }
 
     if (session.revokedAt || session.replacedById) {
       if (session.revokedReason === 'rotation' && graceTtl > 0) {

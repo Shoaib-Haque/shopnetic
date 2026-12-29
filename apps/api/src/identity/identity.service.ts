@@ -147,6 +147,19 @@ export class IdentityService {
       });
       throw new AppError('INVALID_CREDENTIALS', 401, { detail: 'email or password is wrong' });
     }
+    // Staff sign in only on the staff portal, with their code (plan/03). Same answer as above, so
+    // it does not tell which addresses are staff.
+    if (account.plane !== 'marketplace') {
+      await this.audit.record({
+        actorAccountId: account.id,
+        action: 'identity.login_failed',
+        targetType: 'email',
+        targetId: input.email,
+        reason: 'staff account on the marketplace sign-in',
+        ...auditMeta(ctx),
+      });
+      throw new AppError('INVALID_CREDENTIALS', 401, { detail: 'email or password is wrong' });
+    }
     if (account.status !== 'active') {
       throw new AppError('ACCOUNT_LOCKED', 403, { detail: `account status is ${account.status}` });
     }

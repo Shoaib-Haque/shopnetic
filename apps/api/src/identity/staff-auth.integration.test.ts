@@ -14,6 +14,8 @@ import { SessionService } from './session.service.js';
 import { AccessTokenService } from './access-token.service.js';
 import { StaffInviteService } from './staff-invite.service.js';
 import { StaffAuthService } from './staff-auth.service.js';
+import { IdentityService } from './identity.service.js';
+import type { VerificationService } from './verification.service.js';
 import { PasswordResetService } from './password-reset.service.js';
 import type { MailService } from './mail.service.js';
 
@@ -39,6 +41,7 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
   let staffAuth: StaffAuthService;
   let passwords: PasswordService;
   let redis: RedisService;
+  let identity: IdentityService;
   let staffRoleId: string;
   let inviterId: string;
   let accountId = '';
@@ -50,6 +53,12 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
   let staffPassword = 'staff-pass-1234-abcd';
   let totpSecret = '';
   const extraInviteEmails: string[] = [];
+
+  /** Many logins inside one 30-second step: forget the last code first. */
+  async function nextCode(): Promise<string> {
+    await prisma.totpSecret.updateMany({ where: { accountId }, data: { lastUsedStep: null } });
+    return authenticator.generate(totpSecret);
+  }
 
   beforeAll(async () => {
     prisma = getPrismaClient();
@@ -92,6 +101,17 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
       audit,
       capturingMail,
       passwordReset,
+    );
+
+    identity = new IdentityService(
+      px,
+      env,
+      passwords,
+      {} as VerificationService,
+      capturingMail,
+      sessions,
+      accessTokens,
+      audit,
     );
 
     const superRole = await prisma.role.findUniqueOrThrow({ where: { key: 'SUPER_ADMIN' } });
@@ -231,7 +251,7 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
 
   it('confirming enrolment issues a session + recovery codes', async () => {
     const { response } = await staffAuth.confirmEnrolment(
-      { email: staffEmail, password: staffPassword, code: authenticator.generate(totpSecret) },
+      { email: staffEmail, password: staffPassword, code: await nextCode() },
       {},
     );
     expect(response.tokens.tokenType).toBe('Bearer');
@@ -251,10 +271,18 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
     ).rejects.toMatchObject({ code: 'MFA_INVALID' });
 
     const good = await staffAuth.login(
-      { email: staffEmail, password: staffPassword, code: authenticator.generate(totpSecret) },
+      { email: staffEmail, password: staffPassword, code: await nextCode() },
       {},
     );
     expect(good.kind).toBe('session');
+  });
+
+  it('a code from the app works once, also in logins at the same moment (RV-17)', async () => {
+    const code = await nextCode();
+    const login = () => staffAuth.login({ email: staffEmail, password: staffPassword, code }, {});
+    const tries = await Promise.allSettled([login(), login(), login()]);
+    expect(tries.filter((t) => t.status === 'fulfilled')).toHaveLength(1);
+    await expect(login()).rejects.toMatchObject({ code: 'MFA_INVALID' });
   });
 
   it('a recovery code works exactly once', async () => {
@@ -265,6 +293,58 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
     await expect(
       staffAuth.login({ email: staffEmail, password: staffPassword, code }, {}),
     ).rejects.toMatchObject({ code: 'MFA_INVALID' });
+  });
+
+  it('one recovery code in many logins at the same moment lets one in', async () => {
+    const code = recoveryCodes[1]!;
+    const tries = await Promise.allSettled(
+      Array.from({ length: 8 }, () =>
+        staffAuth.login({ email: staffEmail, password: staffPassword, code }, {}),
+      ),
+    );
+    expect(tries.filter((t) => t.status === 'fulfilled')).toHaveLength(1);
+  });
+
+  it('staff cannot sign in on the marketplace, and a session never changes its plane', async () => {
+    const body = { email: staffEmail, password: staffPassword };
+    await expect(
+      identity.login(body as Parameters<typeof identity.login>[0], {}),
+    ).rejects.toMatchObject({
+      code: 'INVALID_CREDENTIALS',
+    });
+
+    const login = await staffAuth.login({ ...body, code: await nextCode() }, {});
+    if (login.kind !== 'session') throw new Error('no session');
+    const staffToken = login.session.refreshToken;
+    await expect(identity.refresh(staffToken, {})).rejects.toMatchObject({
+      code: 'REFRESH_TOKEN_INVALID',
+    });
+    // Refused, not burnt: it still works where it belongs.
+    await expect(staffAuth.refresh(staffToken, {})).resolves.toMatchObject({
+      tokens: { accessToken: expect.any(String) as string },
+    });
+
+    const email = `itest-buyer-${stamp}@shopnetic.test`;
+    extraInviteEmails.push(email);
+    await prisma.account.create({
+      data: {
+        email,
+        plane: 'marketplace',
+        status: 'active',
+        emailVerifiedAt: new Date(),
+        credential: {
+          create: { passwordHash: await passwords.hash(staffPassword), params: ARGON2_PARAMS },
+        },
+      },
+    });
+    const buyer = await identity.login(
+      { ...body, email } as Parameters<typeof identity.login>[0],
+      {},
+    );
+    await expect(staffAuth.refresh(buyer.session.refreshToken, {})).rejects.toMatchObject({
+      code: 'REFRESH_TOKEN_INVALID',
+    });
+    await expect(identity.refresh(buyer.session.refreshToken, {})).resolves.toBeTruthy();
   });
 
   it('wrong password never leaks whether the staff account exists', async () => {
@@ -284,7 +364,7 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
 
       // the old password still works — nothing got overwritten
       const stillGood = await staffAuth.login(
-        { email: staffEmail, password: staffPassword, code: authenticator.generate(totpSecret) },
+        { email: staffEmail, password: staffPassword, code: await nextCode() },
         {},
       );
       expect(stillGood.kind).toBe('session');
@@ -295,14 +375,11 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
       await staffAuth.changePassword(accountId, staffPassword, newPassword, {});
 
       await expect(
-        staffAuth.login(
-          { email: staffEmail, password: staffPassword, code: authenticator.generate(totpSecret) },
-          {},
-        ),
+        staffAuth.login({ email: staffEmail, password: staffPassword, code: await nextCode() }, {}),
       ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
 
       const outcome = await staffAuth.login(
-        { email: staffEmail, password: newPassword, code: authenticator.generate(totpSecret) },
+        { email: staffEmail, password: newPassword, code: await nextCode() },
         {},
       );
       expect(outcome.kind).toBe('session');
@@ -383,7 +460,7 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
         {
           email: staffEmail,
           password: newPassword,
-          code: authenticator.generate(totpSecret),
+          code: await nextCode(),
         },
         {},
       );
@@ -422,7 +499,7 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
       const winningIndex = results.findIndex((r) => r.status === 'fulfilled');
       staffPassword = candidatePasswords[winningIndex]!;
       const login = await staffAuth.login(
-        { email: staffEmail, password: staffPassword, code: authenticator.generate(totpSecret) },
+        { email: staffEmail, password: staffPassword, code: await nextCode() },
         {},
       );
       expect(login.kind).toBe('session');

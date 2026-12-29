@@ -66,7 +66,8 @@ export class TotpService {
     if (row.confirmedAt != null) {
       throw new AppError('MFA_ALREADY_ENROLLED', 409, { detail: 'authenticator already set up' });
     }
-    if (!authenticator.check(code, this.box.decrypt(row.secretEncrypted))) {
+    const step = matchedStep(code, this.box.decrypt(row.secretEncrypted));
+    if (step === null) {
       throw new AppError('MFA_INVALID', 401, { detail: 'code did not match' });
     }
 
@@ -74,7 +75,7 @@ export class TotpService {
     await this.prisma.$transaction([
       this.prisma.totpSecret.update({
         where: { accountId },
-        data: { confirmedAt: new Date() },
+        data: { confirmedAt: new Date(), lastUsedStep: step },
       }),
       this.prisma.recoveryCode.deleteMany({ where: { accountId } }),
       this.prisma.recoveryCode.createMany({
@@ -89,19 +90,30 @@ export class TotpService {
     const row = await this.prisma.totpSecret.findUnique({ where: { accountId } });
     if (!row || row.confirmedAt == null) return false;
 
-    if (authenticator.check(code, this.box.decrypt(row.secretEncrypted))) return true;
+    const step = matchedStep(code, this.box.decrypt(row.secretEncrypted));
+    if (step !== null) {
+      // A code seen over the shoulder is worth nothing once it was used, also at the same moment.
+      const { count } = await this.prisma.totpSecret.updateMany({
+        where: { accountId, OR: [{ lastUsedStep: null }, { lastUsedStep: { lt: step } }] },
+        data: { lastUsedStep: step },
+      });
+      return count > 0;
+    }
 
     const hash = hashOpaqueToken(normalise(code));
-    const recovery = await this.prisma.recoveryCode.findFirst({
+    // One conditional write: of several logins at the same moment only one gets the code.
+    const { count } = await this.prisma.recoveryCode.updateMany({
       where: { accountId, codeHash: hash, usedAt: null },
-    });
-    if (!recovery) return false;
-    await this.prisma.recoveryCode.update({
-      where: { id: recovery.id },
       data: { usedAt: new Date() },
     });
-    return true;
+    return count > 0;
   }
+}
+
+/** The 30-second step this code belongs to, or `null` when it does not match. */
+function matchedStep(code: string, secret: string): number | null {
+  const delta = /^\d{6}$/.test(code) ? authenticator.checkDelta(code, secret) : null;
+  return delta === null ? null : Math.floor(Date.now() / 30_000) + delta;
 }
 
 function randomRecoveryCode(): string {
