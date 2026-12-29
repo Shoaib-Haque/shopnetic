@@ -140,6 +140,13 @@ Tax of a refused parcel: items tax = tax x items / (items + shipping), half-up; 
 - Delivery staff are staff-plane accounts: invite only, TOTP, permissions `order:deliver` only. Cash office: `cash:receive`. Nobody can confirm their own cash.
 - Packed but not picked up in time is NOT the seller's lateness; it shows to admin as "waiting for pickup", red 48 h before hold expiry.
 
+**Parcels paid wholly with the wallet (owner, 2026-12-29, RV-66).** They have no card hold that runs out. If such a parcel is
+not picked up within 7 days after placement (`WALLET_UNPICKED_CANCEL_DAYS`), the hourly deadline job cancels it with reason
+`late`; the wallet money and the stock go back. Digital parts are not included, they have their own charge job.
+
+**Ship-by reminder (RV-138).** One per seller, kind of day and run, with the number of orders and up to 10 order numbers,
+linked to the To pack tab.
+
 ## 6. Data model (expand-only; approved)
 
 | Change | Detail |
@@ -415,6 +422,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-12-29 — Section 5: wallet-paid parcels are cancelled after 7 days without pickup; one ship-by reminder per seller.
 - 2026-12-17 — `50` SH4a steps 4 to 6: carrier journals are booked (section 4); cancel of a part charged for a carrier label refunds it whole, the buyer cannot cancel it (section 5). Not yet checked on review.
 
 - 2026-12-17 — `50` SH4a: carrier cost accounts and journal types added to the ledger (section 4). Not booked yet.

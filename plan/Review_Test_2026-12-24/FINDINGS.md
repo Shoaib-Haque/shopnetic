@@ -63,6 +63,20 @@ Fixes started 2026-12-29. "Tests" = proven by automated tests; "review" = also c
 | RV-15  | 2026-12-29 | The full rebuild works in batches of 200, removes leftovers and ends with an error code when it fails. **Run with 100k products open** | Tests, 296 products only |
 | RV-146 | 2026-12-29 | Search jobs are tried 8 times over about 4 minutes, a full rebuild runs every night, and the search container may open 65,536 files (after it is created again). **Longer outage under load open** | Tests, 16 s outage |
 | RV-147 | 2026-12-29 | API side: a search that hangs answers 503 after 3 s, and at once for 5 s after three such failures. **Storefront search page with search paused still to be checked in a browser** | Tests |
+| RV-23 | 2026-12-29 | Carrier tracking locks the seller part before the label, the agreed order | Tests |
+| RV-29 | 2026-12-29 | A seller accepts a co-funded code only with the terms they saw; changed terms are shown and asked again | Tests |
+| RV-30 | 2026-12-29 | An order no longer changes the version of a code, tier or deal, so staff can save their edit | Tests |
+| RV-33 | 2026-12-29 | The double-click guard was there already. New: a lost connection to Stripe is tried once more, then the buyer stays on the review step. Not reproduced live | Tests |
+| RV-38 | 2026-12-29 | A stock lookup that fails stops the cart merge and keeps the guest cart; quantities never become 0 | Tests |
+| RV-52 | 2026-12-29 | Order, return and payout emails had only **one** try. Now 11 tries over about 8.5 hours, then one error line in the log; outdated messages are dropped (`15` section 2). An alert to a person comes with monitoring (LR-25) | Tests |
+| RV-56 | 2026-12-29 | Sales and campaigns start and end at their time (77 to 118 ms late on a test queue). The storefront may show the old price for about 35 seconds more (its own cache) | Tests |
+| RV-57 | 2026-12-29 | A cart is read with 17 queries at any size (6 lines: before 124). **No load test yet** | Tests |
+| RV-61, RV-62 | 2026-12-29 | Promotion, points, shipping zone and settings changes are saved in one transaction with their audit row | Tests |
+| RV-63 | 2026-12-29 | A new refund try and its audit row are saved together | Tests |
+| RV-65 | 2026-12-29 | A payout retry is lowered to what the balance still covers, or waits | Tests |
+| RV-66 | 2026-12-29 | A parcel paid wholly with the wallet is cancelled 7 days after placement when nobody picked it up (owner, 2026-12-29) | Tests |
+| RV-138 | 2026-12-29 | One ship-by reminder per seller and day, with the number of orders | Tests |
+| RV-141 | 2026-12-29 | The minute check for missing invoices reads the last 7 days; everything is checked at night. Not measured at 2 million orders | Tests |
 
 Partly fixed: **RV-53**. The API no longer hangs when search is down (see RV-147). Category pages from the database when
 search is down are not built.

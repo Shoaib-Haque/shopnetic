@@ -162,6 +162,16 @@ failover (secondary email provider); rate-limit per recipient per event;
 circuit breaker on provider outage (queue, don't drop); monitor delivery rate,
 bounce rate, complaint rate, time-to-deliver.
 
+### Tries and outdated messages (RV-52, 2026-12-29)
+
+- An email or push is tried 11 times over about 8.5 hours (`SEND_RETRY`), then the log says "message not sent, no more
+  tries" with ids only, never the address or text. A refusal for good (unknown address) is not tried again.
+- A part that was already sent is not sent again. Only a crash between sending and marking can still send twice.
+- Dropped when late: password reset links (their own life), the ship-by reminder (next UTC day), the return inspection
+  reminder (4 hours). The bell row is always made.
+- New texts `seller.ship_by_reminder.due_many` and `seller.ship_by_reminder.overdue_many`: an existing database needs the
+  notification seed, else a plain text is used.
+
 ## 3. Notification catalog (starter — expand per feature)
 
 | Event key | Recipients | Default channels |
@@ -206,6 +216,7 @@ realtime reconnect reconciliation.
 
 ## Changelog
 
+- 2026-12-29 — Section 2: messages are tried for about 8.5 hours, outdated ones are dropped (RV-52).
 - 2026-12-21 — Bell texts (Claude, passed on review, commit c420ac9b): 21 notice types (9 seller, 12 buyer: returns, replacement, carrier, dispute, stopped parcel) showed only the order number; each has a text now, and return notices open the return page. The stored row has no sub-case (accepted or rejected), so the text is neutral and the page shows the result. A test in each app goes through every notice type.
 - 2026-12-15 — `plan/49` CM2b: seller notice `sold_out`, admin bells `campaign.budget_warning` and `campaign.budget_used_up`; `campaign.offer_price_changed` sends `price.updated` and `buybox.updated`. An open product page drops its cached product data before a live refresh. Review pending.
 - 2026-12-15 — `plan/49` CM1: added `seller.campaign_update` (in-app only) and the admin queue `campaigns` with the daily bell `campaign.applications_waiting`. Review pending.

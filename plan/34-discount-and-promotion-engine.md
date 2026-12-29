@@ -106,6 +106,10 @@ A high-conversion multi-vendor marketplace requires a versatile discount and loy
 
 ---
 
+**Changed terms and staff edits (2026-12-29, RV-29, 30, 61).** A seller accepts a co-funded code with the version they saw
+(`expectedUpdatedAt`; 409 CONFLICT when the terms changed, and the page shows the new terms). Orders no longer change the
+version of a code, tier or deal. Audit rows are written in the same transaction as the change.
+
 ## 3. Data Model (`promotion` Schema)
 
 ```sql
@@ -426,6 +430,7 @@ Owner decisions CP-D27–CP-D34 (section 0). Deals apply automatically (no code)
 
 ## Changelog
 
+- 2026-12-29 — Section 2: accepting changed terms, staff edits during orders, audit rows (RV-29, 30, 61).
 - 2026-12-17 — `50` SH3: the refund of one box does not give back coupon uses, campaign budget or used points; they belong to the whole seller part.
 - 2026-11-27 — Owner decisions CP-D1 to CP-D15 added (section 0); status DRAFT -> approved scope; batches C1–C6.
 - 2026-11-27 — Batch C1a backend built: `promotion` schema, `coupon:manage` permission, `coupon-eval` + `CouponService` + endpoints, checkout/order/cancel integration, `promotion_expense` ledger account & journals, section 7 design & UI test row 5.3 added.
