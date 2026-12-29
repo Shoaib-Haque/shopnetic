@@ -3,7 +3,14 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { adminLabelListSchema, type AdminLabelList } from '@shopnetic/contracts';
 import { AdminApiError } from '@/features/admin-api/client';
 import { renderAdmin } from '@/test/render';
-import { correctLabel, listLabels, markLabelChecked, payCarrierBill, voidLabel } from './api';
+import {
+  correctLabel,
+  listLabels,
+  listOneLabel,
+  markLabelChecked,
+  payCarrierBill,
+  voidLabel,
+} from './api';
 import { LabelsView } from './labels-view';
 
 vi.mock('./api', async (importOriginal) => {
@@ -11,6 +18,7 @@ vi.mock('./api', async (importOriginal) => {
   return {
     ...real,
     listLabels: vi.fn(),
+    listOneLabel: vi.fn(),
     voidLabel: vi.fn(),
     correctLabel: vi.fn(),
     payCarrierBill: vi.fn(),
@@ -76,6 +84,11 @@ const type = (label: string | RegExp, value: string): void => {
 
 beforeEach(() => {
   vi.mocked(listLabels).mockResolvedValue(page());
+  vi.mocked(listOneLabel).mockResolvedValue({
+    row: page().items[0] ?? null,
+    attentionCount: 1,
+    owedMinor: 2500,
+  });
   vi.mocked(voidLabel).mockResolvedValue(undefined);
   vi.mocked(correctLabel).mockResolvedValue(undefined);
   vi.mocked(payCarrierBill).mockResolvedValue(undefined);
@@ -205,12 +218,30 @@ describe('LabelsView list', () => {
 });
 
 describe('LabelsView writes', () => {
-  it('voids after the confirm, then reloads', async () => {
+  it('voids after the confirm, then changes only that row and the totals (RV-40)', async () => {
+    vi.mocked(listOneLabel).mockResolvedValue({
+      row: page({ items: [row(1, { status: 'void_pending' })] }).items[0] ?? null,
+      attentionCount: 0,
+      owedMinor: 1700,
+    });
     await show();
     fireEvent.click(screen.getByRole('button', { name: 'Void the label of SN-261217-AAA1' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Void label' }));
     await waitFor(() => expect(vi.mocked(voidLabel)).toHaveBeenCalledWith(uuid(1)));
-    await waitFor(() => expect(vi.mocked(listLabels)).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByTestId('owed').textContent).toBe('$17.00'));
+    expect(vi.mocked(listOneLabel)).toHaveBeenCalledWith(uuid(1), { attention: false });
+    expect(vi.mocked(listLabels)).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Void the label of SN-261217-AAA1' })).toBeNull();
+    expect(screen.getByTestId(`label-${uuid(2)}`)).toBeTruthy();
+  });
+
+  it('takes the row out when the filters no longer show it', async () => {
+    vi.mocked(listOneLabel).mockResolvedValue({ row: null, attentionCount: 0, owedMinor: 0 });
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: 'Void the label of SN-261217-AAA1' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Void label' }));
+    await waitFor(() => expect(screen.queryByTestId(`label-${uuid(1)}`)).toBeNull());
+    expect(screen.getByTestId(`label-${uuid(2)}`)).toBeTruthy();
   });
 
   it('books a correction both ways and keeps the reference required', async () => {
@@ -288,7 +319,7 @@ describe('LabelsView writes', () => {
     expect(screen.getByLabelText('Reference')).toHaveProperty('value', 'BILL-2');
   });
 
-  it('a stale write closes the dialog, tells why and reloads', async () => {
+  it('a stale write closes the dialog, tells why and shows the label as it is now', async () => {
     await show();
     vi.mocked(correctLabel).mockRejectedValueOnce(new AdminApiError('CONFLICT', 409));
     fireEvent.click(
@@ -305,7 +336,7 @@ describe('LabelsView writes', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Book correction' })).toBeNull(),
     );
-    await waitFor(() => expect(vi.mocked(listLabels)).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(vi.mocked(listOneLabel)).toHaveBeenCalledTimes(1));
   });
 
   it('offline: keeps the form and says so', async () => {
@@ -389,6 +420,6 @@ describe('LabelsView writes', () => {
         note: 'checked with carrier',
       }),
     );
-    await waitFor(() => expect(vi.mocked(listLabels)).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(vi.mocked(listOneLabel)).toHaveBeenCalledTimes(1));
   });
 });

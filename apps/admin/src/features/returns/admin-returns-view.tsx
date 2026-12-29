@@ -53,6 +53,16 @@ export function AdminReturnsView({
   const [detail, setDetail] = useState<AdminReturnView | null>(null);
   const [retrying, setRetrying] = useState(false);
 
+  /** The open return, and its row in the list, which stays where it is (RV-40). */
+  const showDetail = (next: AdminReturnView): void => {
+    setDetail(next);
+    setItems((prev) =>
+      prev.map((r) =>
+        r.id === next.id ? { ...r, status: next.status, updatedAt: next.updatedAt } : r,
+      ),
+    );
+  };
+
   // plan/47 RT3: a card refund refused for good is tried again with the same amounts.
   const retryRefund = async (returnNumber: string) => {
     if (retrying) return;
@@ -66,7 +76,7 @@ export function AdminReturnsView({
         notify.error(t('loadFailed'), 5000);
         return;
       }
-      setDetail(parsed.data);
+      showDetail(parsed.data);
       const st = parsed.data.refund?.status;
       if (st === 'failed') notify.error(t('refund.toast.failed'), 5000);
       else notify.saved(t(st === 'succeeded' ? 'refund.toast.succeeded' : 'refund.toast.pending'));
@@ -134,7 +144,7 @@ export function AdminReturnsView({
       const raw = await adminApi<unknown>(`/returns/${encodeURIComponent(returnNumber)}`);
       const parsed = adminReturnViewSchema.safeParse(raw);
       if (parsed.success) {
-        setDetail(parsed.data);
+        showDetail(parsed.data);
       } else {
         setError(t('loadFailed'));
       }
@@ -479,14 +489,8 @@ export function AdminReturnsView({
             <ReturnActionsPanel
               detail={detail}
               online={online}
-              onChanged={(next) => {
-                setDetail(next);
-                void load();
-              }}
-              onReload={() => {
-                void openDetail(detail.returnNumber);
-                void load();
-              }}
+              onChanged={showDetail}
+              onReload={() => void openDetail(detail.returnNumber)}
             />
           ) : null}
         </div>

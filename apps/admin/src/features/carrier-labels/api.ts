@@ -3,6 +3,7 @@ import {
   carrierBookingSchema,
   type AdminLabelList,
   type AdminLabelListQuery,
+  type AdminLabelRow,
   type CarrierBill,
   type LabelCorrection,
   type LostByCarrier,
@@ -17,14 +18,30 @@ export type LabelFilters = Partial<
 > & { attention?: boolean };
 
 /** plan/50 SH-T55: carrier labels with cost, through the BFF. A wrong answer is an error. */
-export async function listLabels(filters: LabelFilters): Promise<AdminLabelList> {
-  const query = new URLSearchParams({ limit: '50' });
+export async function listLabels(filters: LabelFilters, limit = 50): Promise<AdminLabelList> {
+  const query = new URLSearchParams({ limit: String(limit) });
   for (const [key, value] of Object.entries(filters)) {
     if (value !== undefined && value !== '' && value !== false) query.set(key, String(value));
   }
   const parsed = adminLabelListSchema.safeParse(await adminApi(`/shipping/labels?${query}`));
   if (!parsed.success) throw new AdminApiError('INTERNAL', 502);
   return parsed.data;
+}
+
+/** The id right after this one: the list goes down by id, so it starts with this very label. */
+function justAbove(id: string): string {
+  const next = (BigInt(`0x${id.replaceAll('-', '')}`) + 1n).toString(16).padStart(32, '0');
+  return next.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
+
+/** One label as it is now, `null` when the filters hide it, with the totals above the list. */
+export async function listOneLabel(
+  id: string,
+  filters: LabelFilters,
+): Promise<Pick<AdminLabelList, 'attentionCount' | 'owedMinor'> & { row: AdminLabelRow | null }> {
+  const page = await listLabels({ ...filters, cursor: justAbove(id) }, 1);
+  const { attentionCount, owedMinor } = page;
+  return { attentionCount, owedMinor, row: page.items.find((r) => r.id === id) ?? null };
 }
 
 async function booked(path: string, body: unknown): Promise<void> {

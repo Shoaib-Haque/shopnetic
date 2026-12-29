@@ -212,6 +212,9 @@ describe('AdminReturnsView RT5 console (RT-T22)', () => {
       }),
     );
     await waitFor(() => expect(screen.queryByTestId('return-actions')).toBeNull());
+    // The row follows its return; the list is not loaded again (RV-40).
+    expect(screen.getAllByText('Cancelled').length).toBeGreaterThan(1);
+    expect(api.mock.calls.filter(([path]) => path.startsWith('/returns?'))).toHaveLength(1);
   });
 
   it('a 500 keeps the text; offline sends nothing', async () => {

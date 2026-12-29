@@ -38,6 +38,7 @@ import {
   correctLabel,
   labelsErrorKey,
   listLabels,
+  listOneLabel,
   markLabelChecked,
   payCarrierBill,
   voidLabel,
@@ -134,8 +135,32 @@ export function LabelsView({
     }
   }
 
-  /** One write at a time; a stale one reloads the list. */
+  /** After a write only its row and the totals change; the other rows and pages stay (RV-40). */
+  async function refresh(id: string | null): Promise<void> {
+    const no = requestNo.current;
+    try {
+      const now = id
+        ? await listOneLabel(id, filtersOf())
+        : { ...(await listLabels(filtersOf(), 1)), row: null };
+      if (no !== requestNo.current) return; // the filters changed meanwhile
+      const { row, attentionCount, owedMinor } = now;
+      setList(
+        (cur) =>
+          cur && {
+            ...cur,
+            attentionCount,
+            owedMinor,
+            items: cur.items.flatMap((r) => (r.id !== id ? [r] : row ? [row] : [])),
+          },
+      );
+    } catch {
+      if (no === requestNo.current) await load(); // its error state has the retry button
+    }
+  }
+
+  /** One write at a time; a stale one shows the label as it is now. */
   async function write(
+    id: string | null,
     call: () => Promise<void>,
     done: string,
     close: () => void,
@@ -148,13 +173,13 @@ export function LabelsView({
       await call();
       close();
       notify.saved(done);
-      await load();
+      await refresh(id);
     } catch (err: unknown) {
       const key = labelsErrorKey(err);
       if (key === 'stale' || key === 'gone') {
         close();
         notify.error(t(`errors.${key}`), 5000);
-        await load();
+        await refresh(id);
       } else if (showError) {
         showError(key);
       } else {
@@ -428,6 +453,7 @@ export function LabelsView({
           const row = voiding;
           if (row) {
             void write(
+              row.id,
               () => voidLabel(row.id),
               t('void.done', { number: numberOf(row) }),
               () => setVoiding(null),
@@ -443,6 +469,7 @@ export function LabelsView({
           onClose={() => setCorrecting(null)}
           onSave={(body, showError) =>
             void write(
+              correcting.id,
               () => correctLabel(correcting.id, body),
               t('correction.done'),
               () => setCorrecting(null),
@@ -458,6 +485,7 @@ export function LabelsView({
           onClose={() => setChecking(null)}
           onSave={(note, showError) =>
             void write(
+              checking.id,
               () => markLabelChecked(checking.id, { note }),
               t('check.done', { number: numberOf(checking) }),
               () => setChecking(null),
@@ -474,6 +502,7 @@ export function LabelsView({
           onClose={() => setBilling(false)}
           onSave={(body, showError) =>
             void write(
+              null,
               () => payCarrierBill(body),
               t('bill.done'),
               () => setBilling(false),

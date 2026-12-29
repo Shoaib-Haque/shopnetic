@@ -128,14 +128,21 @@ export function ShippingView({ locale }: { locale: string }) {
           carrierAvailable={view?.carrierAvailable ?? false}
           onClose={() => setForm(null)}
           onStale={resync}
-          onSaved={() => {
+          onSaved={(saved) => {
             setForm(null);
             notify.saved(t('saved'));
-            resync();
+            setView((v) => v && { ...v, zones: withZone(v.zones, saved) });
           }}
         />
       )}
     </div>
+  );
+}
+
+/** The saved zone in its place: by name, "Rest of USA" last, like the API sends them. */
+function withZone(zones: ShippingZoneView[], saved: ShippingZoneView): ShippingZoneView[] {
+  return [...zones.filter((z) => z.id !== saved.id), saved].sort(
+    (a, b) => Number(a.isRest) - Number(b.isRest) || a.name.localeCompare(b.name),
   );
 }
 

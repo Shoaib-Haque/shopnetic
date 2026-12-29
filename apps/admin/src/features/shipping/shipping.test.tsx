@@ -165,7 +165,9 @@ describe('ShippingView', () => {
     );
     if (texas) finish(texas);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(getShipping).toHaveBeenCalledTimes(2);
+    // The answer goes into the list, which is not loaded again.
+    expect(getShipping).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText('Texas')).toHaveLength(1);
   });
 
   it.each([
