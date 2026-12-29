@@ -18,6 +18,7 @@ import { displayNameOf, useSession } from '@/features/auth/session-store';
 import { useSignOut } from '@/features/header/components/use-sign-out';
 import { ThemePicker } from '@/features/theme/theme-picker';
 import { aisleClassName } from '../aisle-palette';
+import { useSwipeClose } from '../use-swipe-close';
 import type { DepartmentMenu } from '../department-menu';
 import { AisleZipPicker } from './aisle-zip-picker';
 
@@ -45,6 +46,7 @@ export function AisleMobileMenu({ locale, menu, flashHref, sellerAppUrl }: Aisle
   const { signOut, busy } = useSignOut(locale);
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+  const swipe = useSwipeClose('left', close);
 
   const title =
     session.status === 'user'
@@ -56,7 +58,12 @@ export function AisleMobileMenu({ locale, menu, flashHref, sellerAppUrl }: Aisle
       <DrawerTrigger aria-label={t('openMenu')} className="aisle-ic aisle-burger">
         <Menu className="size-6" aria-hidden="true" />
       </DrawerTrigger>
-      <DrawerContent side="left" closeLabel={t('closeMenu')} className="aisle-mm max-w-[88vw]">
+      <DrawerContent
+        {...swipe}
+        side="left"
+        closeLabel={t('closeMenu')}
+        className="aisle-mm max-w-[88vw] touch-pan-y"
+      >
         <DrawerHeader className="px-5 py-4 pr-14">
           <DrawerTitle className="aisle-heading truncate text-2xl">{title}</DrawerTitle>
         </DrawerHeader>

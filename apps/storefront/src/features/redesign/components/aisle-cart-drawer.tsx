@@ -17,6 +17,7 @@ import { AISLE_CART_UPDATED_EVENT } from './aisle-quick-add';
 import { AislePrice } from './aisle-price';
 import { LineDepartment } from './line-department';
 import { linePictureClass } from '../aisle-palette';
+import { useSwipeClose } from '../use-swipe-close';
 
 interface AisleCartDrawerProps {
   locale: string;
@@ -82,6 +83,8 @@ export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
     setOpen(next);
     if (next) void loadCart();
   }
+
+  const swipe = useSwipeClose('right', () => setOpen(false));
 
   async function updateQty(item: CartLineItem, nextQty: number) {
     if (mutatingId) return;
@@ -156,7 +159,10 @@ export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
       </span>
 
       <Modal open={open} onOpenChange={handleOpenChange}>
-        <ModalContent className="!fixed !inset-y-0 !right-0 !left-auto !top-0 !m-0 !flex !h-dvh !max-h-none !w-[min(460px,100vw)] !max-w-none !translate-x-0 !translate-y-0 !flex-col !rounded-none !border-0 !p-0">
+        <ModalContent
+          {...swipe}
+          className="touch-pan-y !fixed !inset-y-0 !right-0 !left-auto !top-0 !m-0 !flex !h-dvh !max-h-none !w-[min(460px,100vw)] !max-w-none !translate-x-0 !translate-y-0 !flex-col !rounded-none !border-0 !p-0"
+        >
           <div className="flex h-full flex-col bg-[var(--paper)] text-[var(--ink)]">
             <header className="flex items-center justify-between border-b border-[var(--line)] px-6 py-5 pr-14">
               <ModalTitle className="aisle-heading text-2xl">
