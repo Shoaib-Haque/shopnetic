@@ -41,6 +41,7 @@ export default async function OffersPage({ params, searchParams }: OffersPagePro
   const token = jar.get(ACCESS_COOKIE)?.value ?? '';
   let initialOffers: Offer[] = [];
   let warehouses: Warehouse[] = [];
+  let initialFailed = true;
   let initialNextCursor: string | undefined;
   let defaultHandlingDays: number | undefined;
 
@@ -74,6 +75,7 @@ export default async function OffersPage({ params, searchParams }: OffersPagePro
       typeof offersRes.body === 'object' &&
       'data' in offersRes.body
     ) {
+      initialFailed = false;
       initialOffers = offersRes.body.data as Offer[];
       const meta: unknown = 'meta' in offersRes.body ? offersRes.body.meta : undefined;
       if (meta && typeof meta === 'object' && 'nextCursor' in meta) {
@@ -97,6 +99,7 @@ export default async function OffersPage({ params, searchParams }: OffersPagePro
       <OfferList
         initialOffers={initialOffers}
         initialNextCursor={initialNextCursor}
+        initialFailed={initialFailed}
         warehouses={warehouses}
         locale={locale}
         digitalAllowed={Boolean(seller.digitalAllowedAt)}

@@ -56,6 +56,8 @@ export interface OfferListProps {
   initialOffers: Offer[];
   /** Cursor for the page after `initialOffers` (undefined = nothing more). */
   initialNextCursor?: string | undefined;
+  /** The server could not read the offers: an error is shown, not the empty state. */
+  initialFailed?: boolean;
   warehouses: Warehouse[];
   locale: string;
   onProposeNewProduct?: (() => void) | undefined;
@@ -94,6 +96,7 @@ function filterParams(status: string, q: string): { status?: string; q?: string 
 export function OfferList({
   initialOffers,
   initialNextCursor,
+  initialFailed = false,
   warehouses,
   onProposeNewProduct,
   digitalAllowed = false,
@@ -103,6 +106,7 @@ export function OfferList({
   defaultHandlingDays,
 }: OfferListProps) {
   const t = useTranslations('offers');
+  const tCommon = useTranslations('common');
   const can = useSellerCan();
   // plan/53 SD-T46: a digital-only member manages files and keys, not the offers themselves.
   const canEdit = can('seller:catalog:manage');
@@ -114,6 +118,9 @@ export function OfferList({
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState<'offline' | 'server' | null>(
+    initialFailed ? 'server' : null,
+  );
   const [nextCursor, setNextCursor] = useState<string | undefined>(initialNextCursor);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreFailed, setLoadMoreFailed] = useState(false);
@@ -205,12 +212,12 @@ export function OfferList({
     fetchMyOffers(filterParams(status, q))
       .then((res) => {
         if (seq !== listSeqRef.current) return;
+        setLoadFailed(null);
         setOffers(res.items);
         setNextCursor(res.nextCursor);
       })
-      .catch((err) => {
-        if (seq !== listSeqRef.current) return;
-        notify.error(err instanceof Error ? err.message : 'Failed to load offers');
+      .catch(() => {
+        if (seq === listSeqRef.current) setLoadFailed(navigator.onLine ? 'server' : 'offline');
       })
       .finally(() => {
         if (seq === listSeqRef.current) setLoading(false);
@@ -482,6 +489,13 @@ export function OfferList({
         <div className="flex flex-col items-center justify-center py-16 space-y-3">
           <Spinner className="h-6 w-6 text-primary" />
           <p className="text-xs text-muted-foreground">{t('loading')}</p>
+        </div>
+      ) : loadFailed ? (
+        <div role="alert" className="space-y-3 rounded-xl border bg-card p-8 text-center text-sm">
+          <p>{loadFailed === 'offline' ? tCommon('offlineMessage') : t('loadFailed')}</p>
+          <Button type="button" variant="outline" onClick={() => reloadOffers()}>
+            {t('tryAgain')}
+          </Button>
         </div>
       ) : offers.length === 0 ? (
         <div className="rounded-xl border border-dashed p-12 text-center space-y-4">

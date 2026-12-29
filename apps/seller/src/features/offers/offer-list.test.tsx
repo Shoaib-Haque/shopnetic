@@ -184,6 +184,24 @@ describe('OfferList', () => {
     expect(screen.getByText('No offers created yet')).toBeInTheDocument();
   });
 
+  it('says that loading failed instead of "no offers yet", and tries again (RV-32)', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('{}', { status: 500 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: baseOffers }), { status: 200 }));
+    global.fetch = fetchMock;
+    renderSeller(
+      <OfferList initialOffers={[]} initialFailed warehouses={baseWarehouses} locale="en" />,
+    );
+    expect(screen.getByText('Could not load your offers. Try again.')).toBeInTheDocument();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText('No offers created yet')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Pro Smartphone 64GB')).toBeInTheDocument();
+  });
+
   it('renders no matches state and clears filters when search returns empty results', async () => {
     (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       ok: true,
