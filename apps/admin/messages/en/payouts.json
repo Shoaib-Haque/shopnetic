@@ -227,6 +227,7 @@
     "balanceNow": "Wallet balance now {balance}",
     "paidInfo": "Paid on {date}, reference {reference}",
     "cancelInfo": "Cancelled: {reason}",
+    "handledBy": "By {email}",
     "empty": {
       "requested": "No open cash-out requests.",
       "other": "No cash-outs here."

@@ -317,6 +317,11 @@ export function WalletCashoutsView({ locale, root }: { locale: string; root: str
                     {t('cancelInfo', { reason: row.cancelReason ?? '—' })}
                   </p>
                 ) : null}
+                {row.adminEmail ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t('handledBy', { email: row.adminEmail })}
+                  </p>
+                ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge

@@ -98,6 +98,8 @@ export const adminCashoutViewSchema = walletCashoutViewSchema.extend({
   balanceMinor: z.number().int(),
   reference: z.string().nullable(),
   adminAccountId: z.string().uuid().nullable(),
+  /** Staff member who paid or cancelled it; null while it waits. */
+  adminEmail: z.string().nullable(),
 });
 export type AdminCashoutView = z.infer<typeof adminCashoutViewSchema>;
 

@@ -237,10 +237,16 @@ export class WalletService {
 
   private async adminViews(rows: readonly WalletCashoutRequest[]): Promise<AdminCashoutView[]> {
     const buyerIds = [...new Set(rows.map((r) => r.buyerAccountId))];
+    const accountIds = [
+      ...new Set([
+        ...buyerIds,
+        ...rows.flatMap((r) => (r.adminAccountId ? [r.adminAccountId] : [])),
+      ]),
+    ];
     const [accounts, balances] = await Promise.all([
-      buyerIds.length
+      accountIds.length
         ? this.prisma.account.findMany({
-            where: { id: { in: buyerIds } },
+            where: { id: { in: accountIds } },
             select: { id: true, email: true },
           })
         : [],
@@ -261,6 +267,7 @@ export class WalletService {
       balanceMinor: Number(balanceOf.get(r.buyerAccountId) ?? 0n),
       reference: r.reference,
       adminAccountId: r.adminAccountId,
+      adminEmail: r.adminAccountId ? (emailOf.get(r.adminAccountId) ?? null) : null,
     }));
   }
 

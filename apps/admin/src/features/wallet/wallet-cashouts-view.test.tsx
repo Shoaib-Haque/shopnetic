@@ -30,6 +30,7 @@ const row = (over: object = {}) => ({
   balanceMinor: 1500,
   reference: null,
   adminAccountId: null,
+  adminEmail: null,
   ...over,
 });
 const list = (items: unknown[]) => ({ data: items, meta: { nextCursor: null } });
@@ -75,6 +76,18 @@ describe('Wallet cash-outs (plan/47 RT4, admin)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'All' }));
     expect(await screen.findByText('No cash-outs here.')).toBeTruthy();
     expect(api).toHaveBeenLastCalledWith('/wallet/cashouts?', { raw: true });
+  });
+
+  it('shows which staff member paid a cash-out, and no such line while it waits', async () => {
+    api.mockResolvedValueOnce(
+      list([
+        row({ status: 'paid', paidAt: T0, reference: 'TRX-1', adminEmail: 'staff@example.test' }),
+        row({ id: '01a2725f-622c-7f72-ae37-85b3dfefc776' }),
+      ]),
+    );
+    page();
+    expect(await screen.findByText('By staff@example.test')).toBeTruthy();
+    expect(screen.getAllByText(/^By /)).toHaveLength(1);
   });
 
   it('mark paid needs a reference; sends reference, day and expectedUpdatedAt once', async () => {

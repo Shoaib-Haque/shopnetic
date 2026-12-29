@@ -413,7 +413,12 @@ describe.skipIf(!hasDb)('Buyer wallet at checkout and cash-outs (plan/47 RT4 int
       },
       meta,
     );
-    expect(paid).toMatchObject({ status: 'paid', reference: 'TRX-9', balanceMinor: 0 });
+    expect(paid).toMatchObject({
+      status: 'paid',
+      reference: 'TRX-9',
+      balanceMinor: 0,
+      adminEmail: admin.email,
+    });
     expect(await walletBalance(prisma, b.accountId)).toBe(0n);
     const events = await prisma.orderOutbox.findMany({
       where: { aggregateType: 'wallet_cashout', aggregateId: id },
