@@ -401,6 +401,22 @@ describe.skipIf(!hasDb)('CartService (integration)', () => {
       ).rejects.toMatchObject({ code: 'CURRENCY_MISMATCH' });
     });
 
+    it('two first adds at the same moment both succeed in one cart (RV-69)', async () => {
+      for (let round = 0; round < 5; round += 1) {
+        const owner: CartOwner = { accountId: null, anonTokenHash: s(`race-${round}`) };
+        await Promise.all([
+          cartService.addItem(owner, { offerId: offer1Id, qty: 1 }),
+          cartService.addItem(owner, { offerId: offer1Id, qty: 1 }),
+        ]);
+        const carts = await prisma.cart.findMany({
+          where: { anonTokenHash: owner.anonTokenHash },
+          include: { items: true },
+        });
+        expect(carts).toHaveLength(1);
+        expect(carts[0]?.items.map((i) => i.qty)).toEqual([2]);
+      }
+    });
+
     it('creates active guest cart and adds line item', async () => {
       const owner: CartOwner = { accountId: null, anonTokenHash: s('anon-1') };
       const cart = await cartService.addItem(owner, { offerId: offer1Id, qty: 2 });

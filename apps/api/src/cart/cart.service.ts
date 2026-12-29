@@ -197,7 +197,7 @@ export class CartService {
 
     const effectivePrice = effectivePriceMinor(offer);
 
-    await this.prisma.$transaction(async (tx) => {
+    const add = async (tx: Prisma.TransactionClient): Promise<void> => {
       let cart = await tx.cart.findFirst({
         where: owner.accountId
           ? { accountId: owner.accountId, status: 'active' }
@@ -297,7 +297,17 @@ export class CartService {
         qty: requestedQty,
         accountId: owner.accountId,
       });
-    });
+    };
+    // Another request can make the same cart or line first (P2002). Nothing of ours is saved then,
+    // so add again: the second try meets the cart, a third the line.
+    for (let tries = 1; ; tries += 1) {
+      try {
+        await this.prisma.$transaction(add);
+        break;
+      } catch (err) {
+        if ((err as { code?: string })?.code !== 'P2002' || tries >= 3) throw err;
+      }
+    }
 
     return this.getCart(owner);
   }
