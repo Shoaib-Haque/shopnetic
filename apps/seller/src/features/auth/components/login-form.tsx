@@ -55,7 +55,9 @@ export function LoginForm({ returnTo, invitedEmail }: LoginFormProps) {
             ? t('invalidCredentials')
             : code === 'EMAIL_NOT_VERIFIED'
               ? t('emailNotVerified')
-              : t('loginError'),
+              : code === 'RATE_LIMITED'
+                ? t('tooManyTries')
+                : t('loginError'),
         );
         setIsSubmitting(false);
         return;

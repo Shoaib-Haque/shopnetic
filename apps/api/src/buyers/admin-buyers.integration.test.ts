@@ -27,6 +27,7 @@ import { AccessTokenService } from '../identity/access-token.service.js';
 import { IdentityService } from '../identity/identity.service.js';
 import { MailService } from '../identity/mail.service.js';
 import { PasswordService } from '../identity/password.service.js';
+import { SignInLimitService } from '../identity/sign-in-limit.service.js';
 import { SessionService } from '../identity/session.service.js';
 import { VerificationService } from '../identity/verification.service.js';
 import { MailQueueService } from '../queue/mail-queue.service.js';
@@ -405,6 +406,7 @@ describe.skipIf(!mayUseDb)('Admin buyers (integration, plan/43 BM1)', () => {
       new SessionService(pr, env, audit, redis, new SecretBoxService(env), accessTokens),
       accessTokens,
       audit,
+      new SignInLimitService(redis, env),
     );
     const hash = await passwords.hash('12345678');
     const signIn = async (seller: boolean, status: 'suspended' | 'banned') => {
@@ -730,6 +732,7 @@ describe.skipIf(!mayUseDb)('Admin buyers (integration, plan/43 BM1)', () => {
         new SessionService(pr, env, audit, redis, new SecretBoxService(env), accessTokens),
         accessTokens,
         audit,
+        new SignInLimitService(redis, env),
       );
       return { identity, passwords, redis };
     }

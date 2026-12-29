@@ -160,6 +160,9 @@ email* sends; this is about the login attempt itself):
 ## 5. Rate limiting, bot & abuse defense
 
 - Tiered token-bucket (Redis) per IP + per account + per endpoint class.
+- Sign-in per account (RV-45, owner 2026-12-29): ten wrong passwords or app codes for one email close
+  its sign-in for 15 minutes from any address, also for the right password; buyers/sellers and staff
+  count apart. An email without an account closes the same way. `SignInLimitService`.
 - Strict buckets: login, signup, OTP, password reset, coupon apply, checkout
   confirm, message send, review post, search (scraping).
 - Bot management / WAF at the edge (managed rules + custom); CAPTCHA challenge on

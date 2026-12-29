@@ -17,6 +17,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { PasswordService } from './password.service.js';
 import { VerificationService } from './verification.service.js';
 import { MailService } from './mail.service.js';
+import { SignInLimitService } from './sign-in-limit.service.js';
 import { SessionService, type SessionContext, type IssuedSession } from './session.service.js';
 import { AccessTokenService, STOREFRONT_AUDIENCE } from './access-token.service.js';
 import { DomainEvent } from '@shopnetic/events';
@@ -52,6 +53,7 @@ export class IdentityService {
     private readonly sessions: SessionService,
     private readonly accessTokens: AccessTokenService,
     private readonly audit: AuditService,
+    private readonly limit: SignInLimitService,
   ) {}
 
   /** Enumeration-safe: same response whether or not the email is already taken. */
@@ -127,6 +129,7 @@ export class IdentityService {
   }
 
   async login(input: LoginRequest, ctx: SessionContext): Promise<LoginResult> {
+    await this.limit.begin('marketplace', input.email);
     const account = await this.prisma.account.findUnique({
       where: { email: input.email },
       include: { credential: true },
@@ -137,12 +140,13 @@ export class IdentityService {
       : await this.passwords.verifyDummy(input.password).then(() => false);
 
     if (!account || !account.credential || !passwordOk) {
+      const isClosed = await this.limit.failed('marketplace', input.email);
       await this.audit.record({
         actorAccountId: account?.id ?? null,
         action: 'identity.login_failed',
         targetType: 'email',
         targetId: input.email,
-        reason: account ? 'wrong password' : 'no such account',
+        reason: `${account ? 'wrong password' : 'no such account'}${isClosed ? ', sign-in closed for 15 minutes' : ''}`,
         ...auditMeta(ctx),
       });
       throw new AppError('INVALID_CREDENTIALS', 401, { detail: 'email or password is wrong' });
@@ -150,6 +154,7 @@ export class IdentityService {
     // Staff sign in only on the staff portal, with their code (plan/03). Same answer as above, so
     // it does not tell which addresses are staff.
     if (account.plane !== 'marketplace') {
+      await this.limit.failed('marketplace', input.email);
       await this.audit.record({
         actorAccountId: account.id,
         action: 'identity.login_failed',
@@ -160,6 +165,7 @@ export class IdentityService {
       });
       throw new AppError('INVALID_CREDENTIALS', 401, { detail: 'email or password is wrong' });
     }
+    await this.limit.clear('marketplace', input.email);
     if (account.status !== 'active') {
       throw new AppError('ACCOUNT_LOCKED', 403, { detail: `account status is ${account.status}` });
     }

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { hashOpaqueToken } from './opaque-token.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { authenticator } from 'otplib';
 import { ARGON2_PARAMS } from '@shopnetic/auth';
@@ -10,6 +12,7 @@ import { JwksService } from '../crypto/jwks.service.js';
 import { SecretBoxService } from '../crypto/secret-box.service.js';
 import { PasswordService } from './password.service.js';
 import { TotpService } from './totp.service.js';
+import { SignInLimitService } from './sign-in-limit.service.js';
 import { SessionService } from './session.service.js';
 import { AccessTokenService } from './access-token.service.js';
 import { StaffInviteService } from './staff-invite.service.js';
@@ -90,6 +93,7 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
     } as Pick<MailService, 'sendStaffInvite' | 'sendStaffPasswordReset'> as MailService;
     const passwordReset = new PasswordResetService(px, env);
 
+    const limit = new SignInLimitService(redis, env);
     invites = new StaffInviteService(px, env, passwords, capturingMail, audit);
     staffAuth = new StaffAuthService(
       px,
@@ -101,6 +105,7 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
       audit,
       capturingMail,
       passwordReset,
+      limit,
     );
 
     identity = new IdentityService(
@@ -112,6 +117,7 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
       sessions,
       accessTokens,
       audit,
+      limit,
     );
 
     const superRole = await prisma.role.findUniqueOrThrow({ where: { key: 'SUPER_ADMIN' } });
@@ -345,6 +351,83 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
       code: 'REFRESH_TOKEN_INVALID',
     });
     await expect(identity.refresh(buyer.session.refreshToken, {})).resolves.toBeTruthy();
+  });
+
+  describe('ten wrong tries close the sign-in for 15 minutes (RV-45)', () => {
+    type Body = Parameters<typeof identity.login>[0];
+    const body = (email: string, password: string) => ({ email, password }) as Body;
+    const wrong = { code: 'INVALID_CREDENTIALS' };
+    const closed = { code: 'RATE_LIMITED', status: 429 };
+
+    async function newBuyer(): Promise<string> {
+      const email = `itest-limit-${randomUUID()}@shopnetic.test`;
+      extraInviteEmails.push(email);
+      await prisma.account.create({
+        data: {
+          email,
+          plane: 'marketplace',
+          status: 'active',
+          emailVerifiedAt: new Date(),
+          credential: {
+            create: { passwordHash: await passwords.hash(staffPassword), params: ARGON2_PARAMS },
+          },
+        },
+      });
+      return email;
+    }
+    const times = async (n: number, run: () => Promise<unknown>, error: object) => {
+      for (let i = 0; i < n; i++) await expect(run()).rejects.toMatchObject(error);
+    };
+
+    it('buyer: nine are fine, the tenth closes, also for the right password', async () => {
+      const email = await newBuyer();
+      const bad = () => identity.login(body(email.toUpperCase(), 'nope-nope-nope'), {});
+      const good = () => identity.login(body(email, staffPassword), {});
+      await times(9, bad, wrong);
+      await expect(good()).resolves.toBeTruthy();
+      // The right one started the count again.
+      await times(10, bad, wrong);
+      await expect(good()).rejects.toMatchObject(closed);
+      const row = await prisma.auditEvent.findFirst({
+        where: { targetId: { equals: email, mode: 'insensitive' }, reason: { contains: 'closed' } },
+      });
+      expect(row).not.toBeNull();
+      const key = `signin:marketplace:${hashOpaqueToken(email)}`;
+      const left = await redis.client.ttl(key);
+      expect(left).toBeGreaterThan(890);
+      await redis.client.expire(key, 0);
+      await expect(good()).resolves.toBeTruthy();
+    });
+
+    it('an address without an account closes the same way, other accounts stay open', async () => {
+      const email = `itest-nobody-${randomUUID()}@shopnetic.test`;
+      const tries = await Promise.allSettled(
+        Array.from({ length: 14 }, () => identity.login(body(email, 'nope'), {})),
+      );
+      const codes = tries.map((t) =>
+        t.status === 'rejected' ? (t.reason as { code: string }).code : 'ok',
+      );
+      expect(codes.filter((c) => c === 'INVALID_CREDENTIALS')).toHaveLength(10);
+      expect(codes.filter((c) => c === 'RATE_LIMITED')).toHaveLength(4);
+      await expect(identity.login(body(await newBuyer(), staffPassword), {})).resolves.toBeTruthy();
+    });
+
+    it('staff: wrong codes count too; the marketplace does not close the staff portal', async () => {
+      // Earlier tests used up some tries of this email.
+      await redis.client.del(`signin:marketplace:${hashOpaqueToken(staffEmail)}`);
+      await times(10, () => identity.login(body(staffEmail, 'nope'), {}), wrong);
+      const login = (code?: string) =>
+        staffAuth.login(
+          { email: staffEmail, password: staffPassword, ...(code ? { code } : {}) },
+          {},
+        );
+      // Asking for the code is no wrong try.
+      await times(12, () => login(), { code: 'MFA_REQUIRED' });
+      await times(10, () => login('000000'), { code: 'MFA_INVALID' });
+      await expect(login(await nextCode())).rejects.toMatchObject(closed);
+      await redis.client.del(`signin:staff:${hashOpaqueToken(staffEmail)}`);
+      await expect(login(await nextCode())).resolves.toMatchObject({ kind: 'session' });
+    });
   });
 
   it('wrong password never leaks whether the staff account exists', async () => {

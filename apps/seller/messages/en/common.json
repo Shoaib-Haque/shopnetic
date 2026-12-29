@@ -280,6 +280,7 @@
     "signIn": "Sign in",
     "signingIn": "Signing in...",
     "invalidCredentials": "Invalid email or password",
+    "tooManyTries": "Too many tries. Please try again in about 15 minutes.",
     "loginError": "Unable to sign in. Please check your credentials.",
     "networkError": "Network error. Please try again.",
     "emailNotVerified": "Confirm your email address first: open the link we sent you when you created the account."

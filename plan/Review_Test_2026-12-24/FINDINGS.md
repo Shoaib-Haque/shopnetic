@@ -42,6 +42,7 @@ Fixes started 2026-12-29. "Tests" = proven by automated tests; "review" = also c
 | RV-17  | 2026-12-29 | The step of the last accepted app code is stored; the same code is refused                                         | Tests |
 | RV-3   | 2026-12-29 | The sites pass on only the last address of `x-forwarded-for`, the API counts by `req.ip`. The front proxy must put the visitor's address last or send only that one | Tests |
 | RV-46  | 2026-12-29 | Sign-in routes of all three sites refuse a write started by another website                                        | Tests |
+| RV-45  | 2026-12-29 | Ten wrong tries for one email close its sign-in for 15 minutes, from any address (owner, 2026-12-29). Buyer/seller and staff count apart, wrong app codes count too, an unknown email closes the same way, the right password starts the count again; a staff password reset opens it at once | Tests |
 | RV-152 | 2026-12-29 | All sign-in and password forms post, so nothing lands in the page address without scripts                          | Code  |
 
 Also fixed: the seller login accepted `//host` as return address (found 2026-12-25, not in the tables below).

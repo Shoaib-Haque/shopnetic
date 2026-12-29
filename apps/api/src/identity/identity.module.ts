@@ -8,6 +8,7 @@ import { PasswordService } from './password.service.js';
 import { VerificationService } from './verification.service.js';
 import { PasswordResetService } from './password-reset.service.js';
 import { MailService } from './mail.service.js';
+import { SignInLimitService } from './sign-in-limit.service.js';
 import { SessionService } from './session.service.js';
 import { AccessTokenService } from './access-token.service.js';
 import { TotpService } from './totp.service.js';
@@ -36,6 +37,7 @@ import { BuyerDeletionController } from './buyer-deletion.controller.js';
     PasswordService,
     VerificationService,
     PasswordResetService,
+    SignInLimitService,
     MailService,
     SessionService,
     AccessTokenService,

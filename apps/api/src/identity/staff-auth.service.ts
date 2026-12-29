@@ -13,6 +13,7 @@ import { AppError } from '../common/app-error.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PasswordService } from './password.service.js';
 import { TotpService } from './totp.service.js';
+import { SignInLimitService } from './sign-in-limit.service.js';
 import { SessionService, type SessionContext, type IssuedSession } from './session.service.js';
 import { AccessTokenService, STAFF_AUDIENCE } from './access-token.service.js';
 import { MailService } from './mail.service.js';
@@ -35,6 +36,7 @@ export class StaffAuthService {
     private readonly audit: AuditService,
     private readonly mail: MailService,
     private readonly passwordReset: PasswordResetService,
+    private readonly limit: SignInLimitService,
   ) {}
 
   private staffRefreshTtlMs(): number {
@@ -61,7 +63,10 @@ export class StaffAuthService {
     if (!input.code) {
       throw new AppError('MFA_REQUIRED', 401, { detail: 'authenticator code required' });
     }
+    // Wrong codes count like wrong passwords.
+    await this.limit.begin('staff', input.email);
     if (!(await this.totp.verifyLoginCode(account.id, input.code))) {
+      await this.limit.failed('staff', input.email);
       await this.recordFailure(account.id, 'identity.staff_mfa_failed', ctx);
       throw new AppError('MFA_INVALID', 401, { detail: 'code did not match' });
     }
@@ -181,10 +186,13 @@ export class StaffAuthService {
     const { accountId } = await this.passwordReset.consume(token);
     await this.passwords.assertNotBreached(newPassword);
 
-    await this.prisma.credential.update({
+    const { account } = await this.prisma.credential.update({
       where: { accountId },
       data: { passwordHash: await this.passwords.hash(newPassword) },
+      select: { account: { select: { email: true } } },
     });
+    // They proved the email is theirs.
+    await this.limit.clear('staff', account.email);
     await this.sessions.revokeAllForAccount(accountId, 'password_change');
     await this.audit.record({
       actorAccountId: accountId,
@@ -204,6 +212,7 @@ export class StaffAuthService {
     password: string,
     ctx: SessionContext,
   ): Promise<Account> {
+    await this.limit.begin('staff', email);
     const account = await this.prisma.account.findUnique({
       where: { email },
       include: { credential: true },
@@ -213,15 +222,19 @@ export class StaffAuthService {
       : await this.passwords.verifyDummy(password).then(() => false);
 
     if (!account || account.plane !== 'staff' || !account.credential || !ok) {
+      const isClosed = await this.limit.failed('staff', email);
       await this.audit.record({
         actorAccountId: account?.plane === 'staff' ? account.id : null,
         action: 'identity.staff_login_failed',
         targetType: 'email',
         targetId: email,
+        ...(isClosed ? { reason: 'sign-in closed for 15 minutes' } : {}),
         ...pick(ctx),
       });
       throw new AppError('INVALID_CREDENTIALS', 401, { detail: 'email or password is wrong' });
     }
+    // Only the finished sign-in clears the count, else a known password would buy endless codes.
+    await this.limit.takeBack('staff', email);
     if (account.status === 'anonymized') {
       throw new AppError('ACCOUNT_ANONYMIZED', 403, { detail: 'account has been anonymized' });
     }
@@ -244,6 +257,7 @@ export class StaffAuthService {
       targetId: session.sessionId,
       ...pick(ctx),
     });
+    await this.limit.clear('staff', account.email);
     const authz = await this.authzFor(account.id);
     return {
       response: { tokens, user: toUser(account, authz.roles, authz.permissions) },
