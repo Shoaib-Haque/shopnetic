@@ -115,6 +115,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return { status, code: codeForStatus(status), title: titleFor(status) };
     }
 
+    if (isPayloadTooLarge(exception)) {
+      return {
+        status: 413,
+        code: codeForStatus(413),
+        title: titleFor(413),
+        detail: 'request body is too large',
+      };
+    }
+
     if (isDatabaseBusy(exception)) {
       return {
         status: 503,
@@ -128,8 +137,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const refused = refusedInput(exception);
     if (refused) {
       // In the address: there is no such thing. In the body or query: the request is wrong.
-      const inPath = Object.values(req.params ?? {}).some((value) =>
-        refused === 'id' ? !UUID.test(String(value)) : String(value).includes('\0'),
+      // Only parts named as an id can be a bad id: a slug or an order number is never one.
+      const inPath = Object.entries(req.params ?? {}).some(([name, value]) =>
+        refused === 'id'
+          ? /(^id|Id)$/.test(name) && !UUID.test(String(value))
+          : String(value).includes('\0'),
       );
       return inPath
         ? { status: 404, code: 'NOT_FOUND', title: titleFor(404) }
@@ -169,6 +181,16 @@ function refusedInput(err: unknown): 'id' | 'text' | null {
   return null;
 }
 
+/** Express / raw-body payload size limit exceeded (`entity.too.large`, RV-117). */
+function isPayloadTooLarge(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const type = 'type' in err ? err.type : undefined;
+  if (type === 'entity.too.large') return true;
+  const status = 'status' in err ? err.status : undefined;
+  const statusCode = 'statusCode' in err ? err.statusCode : undefined;
+  return status === 413 || statusCode === 413;
+}
+
 /** No free connection (P2024, P2037) or a transaction that waited or ran too long (P2028). */
 function isDatabaseBusy(err: unknown): boolean {
   return (
@@ -205,6 +227,7 @@ export function titleFor(status: number): string {
     403: 'Forbidden',
     404: 'Not Found',
     409: 'Conflict',
+    413: 'Payload Too Large',
     422: 'Unprocessable Entity',
     429: 'Too Many Requests',
     500: 'Internal Server Error',

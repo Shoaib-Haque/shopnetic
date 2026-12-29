@@ -59,6 +59,7 @@ describe('AllExceptionsFilter: input the database cannot read (RV-35)', () => {
     const good = { id: '01a2a5ff-89b9-73d2-9dfc-6bd3bf5d7814' };
     expect(answerTo(badId, good).status).toHaveBeenCalledWith(422);
     expect(answerTo(nul, good).status).toHaveBeenCalledWith(422);
+    expect(answerTo(badId, { slug: 'blue-shirt' }).status).toHaveBeenCalledWith(422);
   });
   it('our own bad data or SQL stays 500', () => {
     const stored = known('P2023', { message: "Value 'x' not found in enum 'Status'" });
@@ -66,5 +67,22 @@ describe('AllExceptionsFilter: input the database cannot read (RV-35)', () => {
     for (const err of [stored, number]) {
       expect(answerTo(err, { id: 'x' }).status).toHaveBeenCalledWith(500);
     }
+  });
+});
+
+describe('AllExceptionsFilter: body too large (RV-117)', () => {
+  it('maps body-parser entity.too.large error to 413 Payload Too Large, not 500', () => {
+    const err = Object.assign(new Error('request entity too large'), {
+      type: 'entity.too.large',
+      status: 413,
+      statusCode: 413,
+      limit: 102400,
+      length: 120000,
+    });
+    const res = answerTo(err);
+    expect(res.status).toHaveBeenCalledWith(413);
+    const payload = JSON.stringify(res.json.mock.calls);
+    expect(payload).toContain('Payload Too Large');
+    expect(payload).not.toContain('INTERNAL');
   });
 });
