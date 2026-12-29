@@ -32,7 +32,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const requestId = requestIdOf(req);
     const correlationId = headerValue(req, 'x-correlation-id') ?? requestId;
 
-    const mapped = this.map(exception);
+    const mapped = this.map(exception, req);
     const safeUrl = req.url.replace(/(\/shipping\/v1\/carrier\/webhook\/)[^/?]+/, '$1[REDACTED]');
 
     if (mapped.status >= 500) {
@@ -63,7 +63,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
     res.status(mapped.status).json(body);
   }
 
-  private map(exception: unknown): {
+  private map(
+    exception: unknown,
+    req: Request,
+  ): {
     status: number;
     code: ErrorCode;
     title: string;
@@ -122,8 +125,48 @@ export class AllExceptionsFilter implements ExceptionFilter {
       };
     }
 
+    const refused = refusedInput(exception);
+    if (refused) {
+      // In the address: there is no such thing. In the body or query: the request is wrong.
+      const inPath = Object.values(req.params ?? {}).some((value) =>
+        refused === 'id' ? !UUID.test(String(value)) : String(value).includes('\0'),
+      );
+      return inPath
+        ? { status: 404, code: 'NOT_FOUND', title: titleFor(404) }
+        : {
+            status: 422,
+            code: 'VALIDATION_ERROR',
+            title: titleFor(422),
+            detail:
+              refused === 'id' ? 'an id is not valid' : 'a text holds a character not allowed',
+          };
+    }
+
     return { status: 500, code: 'INTERNAL', title: 'Internal Server Error' };
   }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Input the database cannot read, whichever controller let it through (RV-35): an id that is not a
+ * UUID, or a text with a NUL character. Other unreadable data (P2023 for a stored value, a wrong
+ * number in our own SQL) is our mistake and stays a 500.
+ */
+function refusedInput(err: unknown): 'id' | 'text' | null {
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    const message = String(err.meta?.['message'] ?? '');
+    if (err.code === 'P2023' && message.includes('Error creating UUID')) return 'id';
+    if (err.code !== 'P2010') return null;
+    const sqlState = err.meta?.['code'];
+    if (sqlState === '22P02' && message.includes('type uuid')) return 'id';
+    return sqlState === '22021' || sqlState === '22P05' ? 'text' : null;
+  }
+  // Prisma has no code of its own for this one; the Postgres code is only in the text.
+  if (err instanceof Prisma.PrismaClientUnknownRequestError) {
+    return /code: "(22021|22P05)"/.test(err.message) ? 'text' : null;
+  }
+  return null;
 }
 
 /** No free connection (P2024, P2037) or a transaction that waited or ran too long (P2028). */
