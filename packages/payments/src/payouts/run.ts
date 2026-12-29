@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@shopnetic/db';
-import type { PayoutIneligibleReason } from '@shopnetic/contracts';
+import { PAYOUT_MINIMUM_MINOR, type PayoutIneligibleReason } from '@shopnetic/contracts';
 import { owedOffsetJournal, payoutTransferJournal } from '../ledger/journals.js';
 import { postJournal } from '../ledger/ledger.js';
 import { payoutEligibility } from './eligibility.js';
@@ -272,6 +272,51 @@ interface Budget {
   remaining: bigint;
 }
 
+type OpenRow = Parameters<typeof sendRow>[1] & { status: string };
+
+/**
+ * A refund or chargeback after the row was written may have taken money it promised. The row then
+ * gets the amount the balance still covers and a new key (Stripe refuses an old key with another
+ * amount), or waits when that is less than the minimum. `gone`: another run closed the row.
+ */
+async function coverRow(
+  deps: PayoutRunDeps & { gateway: PayoutGateway },
+  row: OpenRow,
+  now: Date,
+): Promise<{ row: OpenRow } | { wait: PayoutIneligibleReason; payableMinor: bigint } | 'gone'> {
+  // Already transferred before a crash: only the journal is missing, whatever the balance is now.
+  if ((await deps.gateway.findTransferByGroup(row.id)) !== null) return { row };
+  return deps.prisma.$transaction(async (tx) => {
+    await lockSellerPayouts(tx, row.sellerId);
+    const current = await tx.sellerPayout.findUnique({ where: { id: row.id } });
+    if (!current || (current.status !== 'pending' && current.status !== 'failed')) return 'gone';
+    const state = await loadSellerPayoutState(tx, row.sellerId, now);
+    if (!state) return 'gone';
+    // Every open row is already taken off here, so below 0 means the rows promise too much.
+    const { payableMinor } = payoutEligibility(state.eligibility);
+    if (payableMinor >= 0n) return { row: current };
+    const amountMinor = current.amountMinor + payableMinor;
+    if (amountMinor < BigInt(PAYOUT_MINIMUM_MINOR)) {
+      const wait = amountMinor <= 0n ? 'nothing_to_pay' : 'below_minimum';
+      return { wait, payableMinor: amountMinor };
+    }
+    const lowered = await tx.sellerPayout.update({
+      where: { id: row.id },
+      data: { amountMinor, idempotencyKey: `payout:${row.id}:${amountMinor}`, updatedAt: now },
+    });
+    deps.logger?.warn(
+      {
+        payoutId: row.id,
+        sellerId: row.sellerId,
+        fromMinor: Number(current.amountMinor),
+        amountMinor: Number(amountMinor),
+      },
+      'payout lowered to what the balance still covers',
+    );
+    return { row: lowered };
+  }, TX);
+}
+
 /** Open rows first: earlier failures and crashed sends (PO-T16). */
 async function retryOpenRows(
   deps: PayoutRunDeps & { gateway: PayoutGateway },
@@ -280,7 +325,7 @@ async function retryOpenRows(
   now: Date,
   onlyWeek?: Date,
 ): Promise<void> {
-  const rows = await deps.prisma.sellerPayout.findMany({
+  const open = await deps.prisma.sellerPayout.findMany({
     where: {
       method: 'stripe_transfer',
       status: { in: ['pending', 'failed'] },
@@ -288,7 +333,8 @@ async function retryOpenRows(
     },
     orderBy: { createdAt: 'asc' },
   });
-  for (const row of rows) {
+  for (const openRow of open) {
+    let row: OpenRow = openRow;
     const state = await deps.prisma.$transaction(
       (tx) => loadSellerPayoutState(tx, row.sellerId, now),
       TX,
@@ -301,12 +347,32 @@ async function retryOpenRows(
       });
       continue;
     }
-    // The row's amount is fixed; only the stop reasons count (not the amount ones).
+    // Only the stop reasons count here; the amount is checked by `coverRow`.
     const reasons = payoutEligibility(state.eligibility).reasons.filter(
       (r) => !AMOUNT_REASONS.has(r),
     );
     if (reasons.length > 0) {
       result.skipped.push({ sellerId: row.sellerId, payableMinor: row.amountMinor, reasons });
+      continue;
+    }
+    try {
+      const covered = await coverRow(deps, row, now);
+      if (covered === 'gone') continue;
+      if ('wait' in covered) {
+        const { wait, payableMinor } = covered;
+        result.skipped.push({ sellerId: row.sellerId, payableMinor, reasons: [wait] });
+        continue;
+      }
+      row = covered.row;
+    } catch (err: unknown) {
+      const failureCode = failureCodeOf(err);
+      await markFailed(deps.prisma, row.id, failureCode, now);
+      result.failed.push({
+        payoutId: row.id,
+        sellerId: row.sellerId,
+        amountMinor: row.amountMinor,
+        failureCode,
+      });
       continue;
     }
     if (row.status === 'failed' && row.amountMinor > budget.remaining) {

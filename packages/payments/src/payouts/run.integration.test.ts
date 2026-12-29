@@ -314,6 +314,35 @@ describe.skipIf(!hasDb)('payout run P2 (integration)', () => {
     expect((await sellerPayoutBalances(prisma, a.sellerId)).availableMinor).toBe(0n);
   });
 
+  it('a retry after a refund sends only what the balance still covers, under a new key (RV-65)', async () => {
+    const { week, now } = await nextWeek();
+    const a = await seller({ availableMinor: 4000n });
+    const b = await seller({ availableMinor: 4000n });
+    const g = fakeGateway(0n);
+    await runPayoutWeek({ prisma, gateway: g.gateway, week, now });
+    // Refunds after the row was written: the sellers now owe part of what was promised.
+    await owe(a.sellerId, 1500n, now);
+    await owe(b.sellerId, 3500n, now);
+
+    g.state.balance = 1_000_000n;
+    const retry = await retryFailedPayouts({ prisma, gateway: g.gateway, week, now });
+    expect(retry.sent.find((s) => s.sellerId === a.sellerId)?.amountMinor).toBe(2500n);
+    const [row] = await rowsOf(a.sellerId);
+    expect(row).toMatchObject({ status: 'sent', amountMinor: 2500n });
+    const calls = g.creates.filter((c) => c.sellerPayoutId === row?.id);
+    expect(calls.map((c) => [c.amountMinor, c.idempotencyKey])).toEqual([
+      [2500n, `payout:${row?.id}:2500`],
+    ]);
+    expect((await sellerPayoutBalances(prisma, a.sellerId)).payableMinor).toBe(0n);
+
+    // $5 left is under the minimum: nothing is sent, the row waits.
+    expect(retry.sent.some((s) => s.sellerId === b.sellerId)).toBe(false);
+    expect(retry.skipped.find((s) => s.sellerId === b.sellerId)?.reasons).toEqual([
+      'below_minimum',
+    ]);
+    expect((await rowsOf(b.sellerId))[0]).toMatchObject({ status: 'failed', amountMinor: 4000n });
+  });
+
   it('a crash after Stripe (row still pending) is repaired from the transfer group, without a new transfer', async () => {
     const { week, now } = await nextWeek();
     const a = await seller({ availableMinor: 1800n });
