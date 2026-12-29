@@ -89,21 +89,19 @@ export class StaffInviteService {
     await this.passwords.assertNotBreached(input.password);
     const passwordHash = await this.passwords.hash(input.password);
 
-    // Claim the invite before creating the account: only the request that
-    // actually flips `acceptedAt` proceeds, so two near-simultaneous accepts
-    // with the same token can't both create an account (same shape as
-    // `PasswordResetService.consume`'s atomic claim).
-    const claimed = await this.prisma.staffInvite.updateMany({
-      where: { id: invite.id, acceptedAt: null },
-      data: { acceptedAt: new Date() },
-    });
-    if (claimed.count === 0) {
-      throw new AppError('INVITE_ALREADY_ACCEPTED', 400, {
-        detail: 'invite already accepted (lost the race)',
-      });
-    }
-
+    // Claim the invite before creating the account, in one transaction: only the request that
+    // flips `acceptedAt` proceeds (a second one waits on the row, then finds it taken), and an
+    // account that cannot be created leaves the invite usable.
     const account = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.staffInvite.updateMany({
+        where: { id: invite.id, acceptedAt: null },
+        data: { acceptedAt: new Date() },
+      });
+      if (claimed.count === 0) {
+        throw new AppError('INVITE_ALREADY_ACCEPTED', 400, {
+          detail: 'invite already accepted (lost the race)',
+        });
+      }
       const created = await tx.account.create({
         data: {
           email: invite.email,

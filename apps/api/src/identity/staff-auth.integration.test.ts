@@ -215,6 +215,26 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
     });
   });
 
+  it('an account that cannot be created leaves the invite usable (RV-68)', async () => {
+    const email = `itest-invite-retry-${stamp}@shopnetic.test`;
+    extraInviteEmails.push(email);
+    await invites.create({ email, role: 'ADMIN' }, inviterId);
+    const token = inviteToken;
+    const password = 'invite-retry-pass-1234';
+    // Someone takes the address after the check: the account create fails inside the transaction.
+    const realHash = passwords.hash.bind(passwords);
+    const taken = vi.spyOn(passwords, 'hash').mockImplementationOnce(async (plain) => {
+      await prisma.account.create({ data: { email, plane: 'marketplace' } });
+      return realHash(plain);
+    });
+    await expect(invites.accept({ token, password })).rejects.toThrow();
+    taken.mockRestore();
+    await expect(invites.peek(token)).resolves.toBeUndefined();
+
+    await prisma.account.delete({ where: { email } });
+    await expect(invites.accept({ token, password })).resolves.toHaveProperty('accountId');
+  });
+
   it('two near-simultaneous accepts of the same invite: exactly one wins, the other loses the race cleanly, and only one account is created', async () => {
     const email = `itest-invite-race-${stamp}@shopnetic.test`;
     extraInviteEmails.push(email);
