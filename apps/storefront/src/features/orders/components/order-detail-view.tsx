@@ -36,6 +36,7 @@ import { LineDepartment } from '@/features/redesign/components/line-department';
 export function OrderDetailView({ locale, orderNumber }: { locale: string; orderNumber: string }) {
   const t = useTranslations('orders.detail');
   const tDigital = useTranslations('common.digital');
+  const tStatus = useTranslations('orders.status');
   const [order, setOrder] = useState<OrderDetailView | null>(null);
   const [loading, setLoading] = useState(true);
   const [isNotFound, setIsNotFound] = useState(false);
@@ -266,7 +267,10 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                         </StatusBadge>
                       ) : null}
                       {sub.late ? <StatusBadge tone="danger">{t('late')}</StatusBadge> : null}
-                      {sub.kind === 'digital' ? (
+                      {order.isBeingChecked && sub.status === 'pending' ? (
+                        // plan/55: the seller cannot start yet, so not "Waiting for seller".
+                        <StatusBadge tone="warning">{tStatus('being_checked')}</StatusBadge>
+                      ) : sub.kind === 'digital' ? (
                         <StatusBadge tone={PARCEL_TONE[sub.status]}>
                           {tDigital(`part.status.${digitalPartState(sub)}`)}
                         </StatusBadge>

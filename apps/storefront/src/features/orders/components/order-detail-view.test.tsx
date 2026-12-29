@@ -198,7 +198,9 @@ const confirm = (dialog: HTMLElement) =>
 describe('payment check (plan/55 FR-D3)', () => {
   it('says how long it takes, not why; the buyer can still cancel', async () => {
     await show(order([parcel(1)], { isBeingChecked: true }));
-    expect(screen.getByText('Being checked')).toBeTruthy();
+    // The order and its parcel.
+    expect(screen.getAllByText('Being checked')).toHaveLength(2);
+    expect(screen.queryByText('Waiting for seller')).toBeNull();
     expect(screen.getByTestId('order-check-notice').textContent).toContain(
       'We are checking your order, usually within a day.',
     );
