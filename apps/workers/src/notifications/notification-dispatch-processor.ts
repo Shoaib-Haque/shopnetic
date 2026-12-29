@@ -222,6 +222,13 @@ export function isTooLate(eventKey: string, dueAt: Date, now: Date): boolean {
   return false;
 }
 
+/** Bells that share one unread entry, and what they share: the chat, or the buyer's question. */
+const ONE_UNREAD_PER: Partial<Record<string, string>> = {
+  'buyer.message_new': 'threadId',
+  'seller.message_new': 'threadId',
+  'buyer.question_answered': 'questionId',
+};
+
 function isUniqueViolation(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 }
@@ -618,16 +625,13 @@ export function processNotificationDispatchJob(
                 ? (safePayload['_inAppPayload'] as Record<string, unknown>)
                 : safePayload;
             let createdRow: { id: string; createdAt: Date } | null = null;
-            const threadIdForBell =
-              (prefEventKey === 'buyer.message_new' || prefEventKey === 'seller.message_new') &&
-              typeof rawInApp['threadId'] === 'string'
-                ? rawInApp['threadId']
-                : null;
-            if (threadIdForBell) {
+            const sharedBy = ONE_UNREAD_PER[prefEventKey];
+            const sharedId = sharedBy ? rawInApp[sharedBy] : undefined;
+            if (sharedBy && typeof sharedId === 'string') {
               // Two quick messages are handled in parallel: take turns, so the second finds the
-              // first one's row instead of adding its own (one unread entry per thread, MS-T13).
+              // first one's row instead of adding its own (one unread entry per thread or question, MS-T13).
               createdRow = await deps.prisma.$transaction(async (tx) => {
-                await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('message_bell_' || ${accountId} || ${threadIdForBell}))`;
+                await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('message_bell_' || ${accountId} || ${sharedId}))`;
                 const replayed = await tx.notification.findFirst({
                   where: { accountId, eventId },
                   select: { id: true, createdAt: true },
@@ -638,7 +642,7 @@ export function processNotificationDispatchJob(
                     accountId,
                     type: prefEventKey,
                     readAt: null,
-                    payload: { path: ['threadId'], equals: threadIdForBell },
+                    payload: { path: [sharedBy], equals: sharedId },
                   },
                   orderBy: { createdAt: 'desc' },
                   select: { id: true },

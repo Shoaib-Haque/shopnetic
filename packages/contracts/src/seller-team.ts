@@ -97,6 +97,7 @@ export const SELLER_NOTICE_PERMISSION: Record<SellerNoticeType, SellerMemberPerm
   'seller.return_send_back_no_scan': 'seller:returns:manage',
   'seller.message_new': 'seller:messages:reply',
   'seller.message_unanswered': 'seller:messages:reply',
+  'seller.question_new': 'seller:messages:reply',
   'seller.campaign_update': 'seller:campaigns:join',
   'seller.digital_file_refused': 'seller:digital:manage',
   'seller.digital_sold': 'seller:digital:manage',

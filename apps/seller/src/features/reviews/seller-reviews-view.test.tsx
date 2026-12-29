@@ -72,4 +72,29 @@ describe('SellerReviewsView', () => {
     expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/seller/reviews?cursor=r1');
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
   });
+
+  it('opens the questions at the one a notice leads to', async () => {
+    const row = (id: string) => ({
+      id,
+      productId: 'p',
+      productTitle: 'Mug',
+      questionText: `Question ${id}`,
+      createdAt: '2026-12-29T10:00:00.000Z',
+      answers: [],
+    });
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: [row('q1'), row('q2')] }), { status: 200 }),
+      );
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={commonMessages}>
+        <SellerReviewsView locale="en" openTab="questions" questionId="q2" />
+      </NextIntlClientProvider>,
+    );
+    expect(await screen.findByText('Question q2')).toBeTruthy();
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/seller/reviews/questions');
+    expect(document.getElementById('question-q2')?.className).toContain('ring-2');
+    expect(document.getElementById('question-q1')?.className).not.toContain('ring-2');
+  });
 });

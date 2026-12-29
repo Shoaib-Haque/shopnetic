@@ -58,6 +58,8 @@ function messageFor(
       return t('items.buyer_wallet_cashout_cancelled');
     case 'buyer.message_new':
       return t('items.buyer_message_new');
+    case 'buyer.question_answered':
+      return t('items.buyer_question_answered', { product: item.payload.productTitle ?? '' });
     case 'buyer.campaign_started':
       return t('items.buyer_campaign_started', { name: item.payload.campaignName ?? '' });
     case 'buyer.parcel_stopped':
@@ -270,17 +272,19 @@ export function BuyerNotificationBell({ locale }: { locale: string }) {
         ? item.payload.campaignSlug
           ? `/${locale}/campaigns/${encodeURIComponent(item.payload.campaignSlug)}`
           : `/${locale}`
-        : item.type === 'buyer.message_new'
-          ? item.payload.threadId
-            ? `/${locale}/account/messages?threadId=${encodeURIComponent(item.payload.threadId)}`
-            : `/${locale}/account/messages`
-          : item.payload.cashoutId
-            ? `/${locale}/account/wallet`
-            : item.payload.returnNumber
-              ? `/${locale}/account/returns/${encodeURIComponent(item.payload.returnNumber)}`
-              : item.payload.orderNumber
-                ? `/${locale}/account/orders/${encodeURIComponent(item.payload.orderNumber)}`
-                : `/${locale}/account/orders`,
+        : item.type === 'buyer.question_answered' && item.payload.productSlug
+          ? `/${locale}/p/${encodeURIComponent(item.payload.productSlug)}#customer-qa`
+          : item.type === 'buyer.message_new'
+            ? item.payload.threadId
+              ? `/${locale}/account/messages?threadId=${encodeURIComponent(item.payload.threadId)}`
+              : `/${locale}/account/messages`
+            : item.payload.cashoutId
+              ? `/${locale}/account/wallet`
+              : item.payload.returnNumber
+                ? `/${locale}/account/returns/${encodeURIComponent(item.payload.returnNumber)}`
+                : item.payload.orderNumber
+                  ? `/${locale}/account/orders/${encodeURIComponent(item.payload.orderNumber)}`
+                  : `/${locale}/account/orders`,
     );
   };
 

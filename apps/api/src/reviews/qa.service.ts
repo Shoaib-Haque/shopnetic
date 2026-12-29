@@ -125,6 +125,18 @@ export class QaService {
         if (known === 0) throw new AppError('NOT_FOUND', 404, { detail: `No such ${kind}` });
         throw AppError.conflict('CONFLICT', `This ${kind} is already decided`);
       }
+      if (action === 'publish') {
+        // The same event as at sending: only a published text gives a bell.
+        await tx.reviewOutbox.create({
+          data: {
+            aggregateType: `product_${kind}`,
+            aggregateId: id,
+            eventType:
+              kind === 'question' ? DomainEvent.QUESTION_CREATED : DomainEvent.ANSWER_CREATED,
+            payload: { [`${kind}Id`]: id, status },
+          },
+        });
+      }
       await this.audit.record(
         {
           actorAccountId: staffAccountId,

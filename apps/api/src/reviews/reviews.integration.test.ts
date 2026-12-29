@@ -426,7 +426,12 @@ describe.skipIf(!hasDb)('Reviews & Q&A DB integration (Batch 15b & 15c)', () => 
       { action: 'review.question_moderated', reason: 'Fine', after: { status: row.status } },
     ]);
 
+    // Written at sending, and once more only when staff publish it (the bell, workers).
+    const events = (aggregateId: string) => prisma.reviewOutbox.count({ where: { aggregateId } });
+    expect(await events(question.id)).toBe(row.status === 'published' ? 2 : 1);
+    expect(await events(answer.id)).toBe(1);
     await qa.moderateHeld(ids.staffId, 'answer', answer.id, { action: 'publish' }, {});
+    expect(await events(answer.id)).toBe(2);
     expect(await isPublic()).toContain(answer.id);
     const left = (await qa.listHeld({})).items.map((h) => h.id);
     expect(left).not.toContain(question.id);

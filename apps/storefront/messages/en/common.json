@@ -209,6 +209,7 @@
         "buyerAccountStatus": "Account suspended or restored",
         "buyerAccountDeletion": "Account deletion",
         "buyerMessageNew": "New message from a seller (in-app only)",
+        "buyerQuestionAnswered": "Answer to your product question (in-app only)",
         "buyerDigitalAccessEnding": "Download period ending"
       },
       "save": "Save preferences",
@@ -244,6 +245,7 @@
         "buyer_payment_refund_failed": "Refund failed for order {number}",
         "buyer_payment_declined": "Card payment declined for order {number}",
         "buyer_message_new": "New message from a seller",
+        "buyer_question_answered": "Your question about {product} has an answer",
         "buyer_parcel_stopped": "Delivery stopped for order {number}; it goes back to the seller",
         "buyer_return_approved": "Return {returnNumber} approved. Open it to see how to send it",
         "buyer_return_label_ready": "The label for return {returnNumber} is ready",

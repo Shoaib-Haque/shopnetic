@@ -63,6 +63,9 @@ export const NOTIFICATION_TYPES = [
   'buyer.campaign_started',
   'seller.message_new',
   'seller.message_unanswered',
+  // Product questions and answers (in-app only).
+  'seller.question_new',
+  'buyer.question_answered',
   // Platform campaigns (plan/49 CM-T12; in-app only).
   'seller.campaign_update',
   // Digital goods (plan/51 DG-T21).
@@ -88,6 +91,10 @@ export const notificationPayloadSchema = z.object({
   /** Messaging bell reference (plan/48 MS-T13; ids only, never message text). */
   threadId: z.string().uuid().optional(),
   messageId: z.string().uuid().optional(),
+  /** Product question bells: never the question or answer text. */
+  questionId: z.string().uuid().optional(),
+  productTitle: z.string().optional(),
+  productSlug: z.string().optional(),
   /** Reserve set by admin (plan/45 P3); percent 0 means turned off. */
   reservePercent: z.number().int().optional(),
   reserveDays: z.number().int().optional(),
@@ -894,6 +901,26 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     lockedChannels: [],
     digestEligible: false,
     labelKey: 'events.sellerMessageUnanswered',
+  },
+  {
+    eventKey: 'seller.question_new',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app'],
+    defaultChannels: ['in_app'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.sellerQuestionNew',
+  },
+  {
+    eventKey: 'buyer.question_answered',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: ['in_app'],
+    defaultChannels: ['in_app'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.buyerQuestionAnswered',
   },
   {
     eventKey: 'seller.campaign_update',
@@ -2798,6 +2825,20 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: null,
     bodyTemplate: 'A buyer message has been waiting over 24 hours.',
+  },
+  {
+    eventKey: 'seller.question_new',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'New question about {{productTitle}}.',
+  },
+  {
+    eventKey: 'buyer.question_answered',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Your question about {{productTitle}} has an answer.',
   },
   {
     eventKey: 'seller.campaign_update',

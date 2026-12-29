@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { AlertCircle, HelpCircle, MessageSquare, Star } from 'lucide-react';
 import {
   Button,
+  cn,
   Input,
   LoadMoreButton,
   Skeleton,
@@ -60,14 +61,23 @@ const LIST_URLS = {
   disputes: '/api/seller/disputes',
 };
 
-export function SellerReviewsView({ locale }: { locale: string }) {
+export function SellerReviewsView({
+  locale,
+  openTab,
+  questionId,
+}: {
+  locale: string;
+  openTab?: string | undefined;
+  /** The question a notice leads to. */
+  questionId?: string | undefined;
+}) {
   const t = useTranslations('sellerReviews');
   const can = useSellerCan();
   // plan/53 SD-T46: reviews and questions need messages, disputes need returns.
   const tabs = (['reviews', 'questions', 'disputes'] as const).filter((name) =>
     can(name === 'disputes' ? 'seller:returns:manage' : 'seller:messages:reply'),
   );
-  const [tab, setTab] = useState(tabs[0] ?? 'reviews');
+  const [tab, setTab] = useState(tabs.find((name) => name === openTab) ?? tabs[0] ?? 'reviews');
   const [reviews, setReviews] = useState<SellerReviewRow[]>([]);
   const [questions, setQuestions] = useState<SellerQuestionRow[]>([]);
   const [disputes, setDisputes] = useState<SellerDisputeRow[]>([]);
@@ -133,6 +143,11 @@ export function SellerReviewsView({ locale }: { locale: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const targetShown = tab === 'questions' && !loading && questions.some((q) => q.id === questionId);
+  useEffect(() => {
+    if (targetShown) document.getElementById(`question-${questionId}`)?.scrollIntoView?.();
+  }, [targetShown, questionId]);
 
   async function submitReply(reviewId: string) {
     const response = drafts[reviewId]?.trim() ?? '';
@@ -363,7 +378,12 @@ export function SellerReviewsView({ locale }: { locale: string }) {
         ) : (
           <div className="space-y-4">
             {questions.map((q) => (
-              <Surface key={q.id} padding="md" className="space-y-3">
+              <Surface
+                key={q.id}
+                id={`question-${q.id}`}
+                padding="md"
+                className={cn('scroll-mt-24 space-y-3', q.id === questionId && 'ring-2 ring-ring')}
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="font-semibold text-foreground">{q.questionText}</p>
                   <span className="text-caption text-muted-foreground">

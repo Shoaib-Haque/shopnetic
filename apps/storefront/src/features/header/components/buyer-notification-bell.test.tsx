@@ -108,6 +108,29 @@ describe('BuyerNotificationBell', () => {
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/en/campaigns/12-12-sale'));
   });
 
+  it('opens the questions of the product from an "answer" notice', async () => {
+    const item = notificationItemSchema.parse({
+      id: N1,
+      type: 'buyer.question_answered',
+      payload: { questionId: ORD, productTitle: 'Blue Mug', productSlug: 'blue-mug' },
+      readAt: null,
+      createdAt: '2026-12-29T10:00:00.000Z',
+    });
+    fetchMock.mockImplementation(async (url) => {
+      const s = String(url);
+      if (s.includes('unread-count')) return json({ data: { unreadCount: 1 } });
+      if (s.includes('socket-token')) return json({ error: { code: 'UNAUTHORIZED' } }, 401);
+      if (s.includes('/read')) return json({ data: { updated: 1, unreadCount: 0 } });
+      return json({ data: [item], meta: { nextCursor: null, unreadCount: 1 } });
+    });
+    renderBell();
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications (1 unread)' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Your question about Blue Mug has an answer/ }),
+    );
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/en/p/blue-mug#customer-qa'));
+  });
+
   it('has a text for every buyer notice, and return notices open the return', async () => {
     const types = notificationTypeSchema.options.filter((type) => type.startsWith('buyer.'));
     const items = types.map((type, i) => ({
