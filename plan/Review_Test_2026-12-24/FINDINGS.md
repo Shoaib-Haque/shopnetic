@@ -41,6 +41,8 @@ Fixes started 2026-12-29. "Tests" = proven by automated tests; "review" = also c
 | RV-2   | 2026-12-29 | A recovery code is claimed in one conditional write                                                                | Tests |
 | RV-6   | 2026-12-29 | The refunded line is found in Stripe by its checkout line; it is sent after discounts (before discounts Stripe would have refused it); a line Stripe does not know becomes an admin issue instead of a try every minute. Also catches up old refunds | Tests |
 | RV-7   | 2026-12-29 | One rule for "paid": card capture, cash row, or the sale booked at delivery. Invoice, credit note, order page and Stripe Tax use it; escrow is released after 7 days when the wallet paid it all. Old parcels are caught up by the sweepers | Tests |
+| RV-9   | 2026-12-29 | A digital row needs the seller's staff switch, has no stock and starts under staff review, in the check before the import and in the import | Tests |
+| RV-10  | 2026-12-29 | Price 0, a price above the limit, maxQty under minQty and a price at or under the offer's sale price are refused per row, same limits as by hand | Tests |
 | RV-17  | 2026-12-29 | The step of the last accepted app code is stored; the same code is refused                                         | Tests |
 | RV-8   | 2026-12-29 | A lost chargeback reverses only the card part; the wallet part stays a sale and the seller's share of it is released as usual (owner, 2026-12-29). Stripe Tax gets back the same part. Journals booked before this are not corrected | Tests |
 | RV-18  | 2026-12-29 | A bank inquiry (`warning_*`) books no money and does not count in seller health; `warning_closed` frees escrow and downloads; an inquiry that becomes a dispute is booked then, with its own bell. Admin sees it as a question from the bank. Stripe's `prevented` status is not handled apart: the parcel stays held | Tests |
@@ -49,7 +51,7 @@ Fixes started 2026-12-29. "Tests" = proven by automated tests; "review" = also c
 | RV-45  | 2026-12-29 | Ten wrong tries for one email close its sign-in for 15 minutes, from any address (owner, 2026-12-29). Buyer/seller and staff count apart, wrong app codes count too, an unknown email closes the same way, the right password starts the count again; a staff password reset opens it at once | Tests |
 | RV-152 | 2026-12-29 | All sign-in and password forms post, so nothing lands in the page address without scripts                          | Code  |
 
-Also fixed: the seller login accepted `//host` as return address (found 2026-12-25, not in the tables below).
+Also fixed: the seller login accepted `//host` as return address (found 2026-12-25, not in the tables below). The CSV import set the stock of a known offer to 0 when the file had no stock cell (found 2026-12-29).
 
 ## Counts
 

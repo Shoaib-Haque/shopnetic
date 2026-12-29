@@ -12,6 +12,7 @@ describe('bulk-import-processor', () => {
   let mockPrisma: BulkImportDb;
   let mockStorage: BulkImportStorageDriver;
   let recalculateSpy: MockInstance;
+  let mockTx: BulkImportTx;
 
   beforeEach(() => {
     recalculateSpy = vi.spyOn(recalculateModule, 'recalculateBuybox').mockResolvedValue(undefined);
@@ -21,7 +22,7 @@ describe('bulk-import-processor', () => {
       saveFile: vi.fn(),
     };
 
-    const mockTx: BulkImportTx = {
+    mockTx = {
       $queryRaw: vi.fn().mockResolvedValue([]),
       offer: {
         findUnique: vi.fn().mockResolvedValue(null),
@@ -52,10 +53,11 @@ describe('bulk-import-processor', () => {
             id: 'var-100',
             skuCode: 'SKU-ABC',
             status: 'active',
-            product: { id: 'prod-100', status: 'active', deletedAt: null },
+            product: { id: 'prod-100', status: 'active', deletedAt: null, kind: 'physical' },
           },
         ]),
       },
+      seller: { findUnique: vi.fn().mockResolvedValue({ digitalAllowedAt: null }) },
       $transaction: vi
         .fn()
         .mockImplementation(async <T>(cb: (tx: BulkImportTx) => Promise<T>): Promise<T> => {
@@ -119,5 +121,100 @@ describe('bulk-import-processor', () => {
         }),
       }),
     );
+  });
+
+  async function run(lines: string[]) {
+    vi.mocked(mockPrisma.importJob.findUnique).mockResolvedValue({
+      id: 'job-2',
+      type: 'offers',
+      plane: 'marketplace',
+      actorId: '22222222-2222-2222-2222-222222222222',
+      fileKey: 'f.csv',
+      sellerId: 'seller-apex',
+      status: 'pending',
+      totalRows: 1,
+      processedRows: 0,
+      succeededRows: 0,
+      failedRows: 0,
+      rowErrors: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      completedAt: null,
+    });
+    const head = 'variantSku,priceMinor,currency,minQty,maxQty,handlingDays,initialStock';
+    vi.mocked(mockStorage.readBuffer).mockResolvedValue(Buffer.from([head, ...lines].join('\n')));
+    await processBulkImportJob(
+      mockPrisma,
+      mockStorage,
+    )({
+      data: {
+        importJobId: 'job-2',
+        type: 'offers',
+        plane: 'marketplace',
+        actorId: '22222222-2222-2222-2222-222222222222',
+        fileKey: 'f.csv',
+        sellerId: 'seller-apex',
+      },
+      updateProgress: vi.fn().mockResolvedValue(undefined),
+    });
+    return vi.mocked(mockPrisma.importJob.update).mock.lastCall?.[0].data;
+  }
+
+  const digitalProduct = () =>
+    vi.mocked(mockPrisma.variant.findMany).mockResolvedValue([
+      Object.assign(Object.create(null), {
+        id: 'var-100',
+        skuCode: 'SKU-ABC',
+        status: 'active',
+        product: { id: 'prod-100', status: 'active', deletedAt: null, kind: 'digital_file' },
+      }),
+    ]);
+
+  it('a price of 0 and wrong limits write nothing (RV-10)', async () => {
+    const data = await run(['SKU-ABC,0,USD,1,,1,5', 'SKU-ABC,1999,USD,5,2,1,5']);
+    expect(data).toMatchObject({ succeededRows: 0, failedRows: 2 });
+    expect(mockTx.offer.create).not.toHaveBeenCalled();
+  });
+
+  it('a price at or under the running sale price is refused (RV-10)', async () => {
+    vi.mocked(mockTx.offer.findFirst).mockResolvedValue(
+      Object.assign(Object.create(null), { id: 'off-1', salePriceMinor: 1500n }),
+    );
+    expect(await run(['SKU-ABC,1500,USD,1,,1,5'])).toMatchObject({ failedRows: 1 });
+    expect(mockTx.offer.update).not.toHaveBeenCalled();
+  });
+
+  it('an empty stock cell leaves the stock of a known offer alone; 0 sets it to 0', async () => {
+    vi.mocked(mockTx.offer.findFirst).mockResolvedValue(
+      Object.assign(Object.create(null), { id: 'off-1', salePriceMinor: null }),
+    );
+    expect(await run(['SKU-ABC,1999,USD,1,,1,'])).toMatchObject({ succeededRows: 1 });
+    expect(mockTx.offer.update).toHaveBeenCalled();
+    expect(mockTx.stock.upsert).not.toHaveBeenCalled();
+    await run(['SKU-ABC,1999,USD,1,,1,0']);
+    expect(mockTx.stock.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it('digital: refused without the switch, else to staff review without stock (RV-9)', async () => {
+    digitalProduct();
+    expect(await run(['SKU-ABC,1999,USD,1,,3,0'])).toMatchObject({
+      failedRows: 1,
+      rowErrors: [expect.objectContaining({ error: expect.stringContaining('digital') })],
+    });
+    expect(mockTx.offer.create).not.toHaveBeenCalled();
+
+    vi.mocked(mockPrisma.seller.findUnique).mockResolvedValue(
+      Object.assign(Object.create(null), { digitalAllowedAt: new Date() }),
+    );
+    expect(await run(['SKU-ABC,1999,USD,1,,3,4'])).toMatchObject({ failedRows: 1 });
+    expect(await run(['SKU-ABC,1999,USD,1,,3,0'])).toMatchObject({ succeededRows: 1 });
+    expect(mockTx.offer.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        status: 'under_review',
+        handlingDays: 0,
+        changedMindReturnable: false,
+      }),
+    });
+    expect(mockTx.stock.upsert).not.toHaveBeenCalled();
   });
 });

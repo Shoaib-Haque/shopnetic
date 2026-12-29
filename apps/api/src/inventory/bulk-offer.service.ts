@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   BULK_IMPORT_MAX_FILE_BYTES,
   BULK_IMPORT_MAX_ROWS,
+  csvOfferRowProblem,
   csvOfferRowSchema,
   type BulkExportOffersQuery,
   type BulkImportJob,
@@ -132,10 +133,25 @@ export class BulkOfferService {
         id: true,
         skuCode: true,
         status: true,
-        product: { select: { id: true, status: true, deletedAt: true } },
+        product: { select: { id: true, status: true, deletedAt: true, kind: true } },
       },
     });
     const variantMap = new Map(variants.map((v) => [v.skuCode!, v]));
+    const [seller, offers] = await Promise.all([
+      this.prisma.seller.findUnique({
+        where: { id: targetSellerId },
+        select: { digitalAllowedAt: true },
+      }),
+      this.prisma.offer.findMany({
+        where: {
+          sellerId: targetSellerId,
+          variantId: { in: variants.map((v) => v.id) },
+          deletedAt: null,
+        },
+        select: { variantId: true, salePriceMinor: true },
+      }),
+    ]);
+    const salePriceOf = new Map(offers.map((o) => [o.variantId, o.salePriceMinor]));
 
     const errors: BulkImportRowError[] = [];
 
@@ -204,6 +220,16 @@ export class BulkOfferService {
           sku,
           error: `Base product for variant "${sku}" is not active or archived`,
         });
+        continue;
+      }
+
+      const problem = csvOfferRowProblem(validRow, {
+        isDigital: variant.product.kind !== 'physical',
+        isDigitalAllowed: Boolean(seller?.digitalAllowedAt),
+        salePriceMinor: salePriceOf.get(variant.id) ?? null,
+      });
+      if (problem) {
+        errors.push({ rowNumber: rowNum, sku, error: problem });
         continue;
       }
 

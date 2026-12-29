@@ -1,6 +1,11 @@
 import type { Job } from 'bullmq';
 import type { BulkImportJob } from '@shopnetic/events';
-import { parseCsv, csvOfferRowSchema, type BulkImportRowError } from '@shopnetic/contracts';
+import {
+  parseCsv,
+  csvOfferRowProblem,
+  csvOfferRowSchema,
+  type BulkImportRowError,
+} from '@shopnetic/contracts';
 import { catchUpOfferPrice, Prisma, recordOfferPrice, type PrismaClient } from '@shopnetic/db';
 import { createLogger } from '@shopnetic/observability';
 import type { BulkImportStorageDriver } from './bulk-import-storage.js';
@@ -33,6 +38,9 @@ export interface BulkImportDb extends BuyboxRecalculateDb {
   };
   variant: {
     findMany: PrismaClient['variant']['findMany'];
+  };
+  seller: {
+    findUnique: PrismaClient['seller']['findUnique'];
   };
 }
 
@@ -143,10 +151,15 @@ export function processBulkImportJob(
         id: true,
         skuCode: true,
         status: true,
-        product: { select: { id: true, status: true, deletedAt: true } },
+        product: { select: { id: true, status: true, deletedAt: true, kind: true } },
       },
     });
     const variantMap = new Map(variants.map((v) => [v.skuCode!, v]));
+
+    const seller = await db.seller.findUnique({
+      where: { id: targetSellerId },
+      select: { digitalAllowedAt: true },
+    });
 
     const errors: BulkImportRowError[] = [];
     let succeededRows = 0;
@@ -210,7 +223,14 @@ export function processBulkImportJob(
           throw new Error('A warehouse must be configured to assign initial stock');
         }
 
-        const initialStatus = validRow.initialStock > 0 ? 'active' : 'out_of_stock';
+        const isDigital = variant.product.kind !== 'physical';
+        // plan/51 DG-T28: staff look at a digital offer before it is sold; it never has stock.
+        const initialStatus = isDigital
+          ? 'under_review'
+          : validRow.initialStock > 0
+            ? 'active'
+            : 'out_of_stock';
+        const handlingDays = isDigital ? 0 : validRow.handlingDays;
 
         // Partial failure & Idempotent Upsert
         await db.$transaction(async (tx) => {
@@ -221,6 +241,13 @@ export function processBulkImportJob(
               deletedAt: null,
             },
           });
+
+          const problem = csvOfferRowProblem(validRow, {
+            isDigital,
+            isDigitalAllowed: Boolean(seller?.digitalAllowedAt),
+            salePriceMinor: existingOffer?.salePriceMinor ?? null,
+          });
+          if (problem) throw new Error(problem);
 
           let offerId: string;
           if (existingOffer) {
@@ -233,7 +260,7 @@ export function processBulkImportJob(
                 currency: validRow.currency,
                 condition: validRow.condition,
                 conditionNotes: validRow.conditionNotes ?? null,
-                handlingDays: validRow.handlingDays,
+                handlingDays,
                 minQty: validRow.minQty,
                 maxQty: validRow.maxQty ?? null,
               },
@@ -247,17 +274,20 @@ export function processBulkImportJob(
                 currency: validRow.currency,
                 condition: validRow.condition,
                 conditionNotes: validRow.conditionNotes ?? null,
-                handlingDays: validRow.handlingDays,
+                handlingDays,
                 minQty: validRow.minQty,
                 maxQty: validRow.maxQty ?? null,
                 status: initialStatus,
+                ...(isDigital ? { changedMindReturnable: false } : {}),
               },
             });
             offerId = created.id;
           }
           await recordOfferPrice(tx, offerId);
 
-          if (assignedWarehouseId && validRow.initialStock >= 0) {
+          // No stock in the file (a list of new prices): the stock of a known offer stays.
+          const hasStockCell = rawStock !== undefined || !existingOffer;
+          if (!isDigital && assignedWarehouseId && hasStockCell) {
             await tx.stock.upsert({
               where: {
                 offerId_warehouseId: {

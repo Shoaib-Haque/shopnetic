@@ -355,6 +355,26 @@ describe.skipIf(!hasDb)('BulkOfferService (integration)', () => {
       expect(row5Error).toBeDefined();
     });
 
+    it('the check before the import refuses price 0 and digital goods without the switch', async () => {
+      const variant = await prisma.variant.findFirstOrThrow({ where: { skuCode: publishedSku } });
+      const kind = (k: 'physical' | 'digital_file') =>
+        prisma.product.update({ where: { id: variant.productId }, data: { kind: k } });
+      const fileKey = `import/test-rules-${stamp}.csv`;
+      const check = async (price: string) => {
+        const rows = [
+          ['variantSku', 'priceMinor', 'currency'],
+          [publishedSku, price, 'USD'],
+        ];
+        await storage.saveFile(fileKey, Buffer.from(stringifyCsv(rows)));
+        return (await service.dryRun(fileKey, sellerActor)).errors.map((e) => e.error);
+      };
+      expect(await check('0')).toEqual(['price must be more than 0']);
+      expect(await check('1999')).toEqual([]);
+      await kind('digital_file');
+      expect(await check('1999')).toEqual(['this seller may not sell digital goods']);
+      await kind('physical');
+    });
+
     it('bulk import validates handlingDays (6 -> field error naming handlingDays, 5 -> ok)', async () => {
       const fileKey = `import/test-handling-days-${stamp}.csv`;
       const rows = [
