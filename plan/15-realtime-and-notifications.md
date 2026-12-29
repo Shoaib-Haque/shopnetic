@@ -218,6 +218,7 @@ realtime reconnect reconciliation.
 
 ## Changelog
 
+- 2026-12-29 — Section 1: a socket ticket is refused (401) when the session was signed out; signing out a device ends its whole session family, an unknown session id gives 404 (RV-25, 34).
 - 2026-12-29 — Section 3: bell notices for product questions and answers.
 - 2026-12-29 — Section 2: messages are tried for about 8.5 hours, outdated ones are dropped (RV-52).
 - 2026-12-21 — Bell texts (Claude, passed on review, commit c420ac9b): 21 notice types (9 seller, 12 buyer: returns, replacement, carrier, dispute, stopped parcel) showed only the order number; each has a text now, and return notices open the return page. The stored row has no sub-case (accepted or rejected), so the text is neutral and the page shows the result. A test in each app goes through every notice type.

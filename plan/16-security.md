@@ -250,3 +250,7 @@ The following security requirements from `plan/gemini/comprehensive_architectura
    - The marketplace plane currently only supports email/password authentication. Social OAuth2 integration (Google, Apple) and optional buyer-plane TOTP enrollment are not yet implemented.
 
 ---
+
+## Changelog
+
+- 2026-12-29 — Public upload folders are a fixed list (`upload-visibility.ts`), private ones never give a public address (RV-42). Security headers for the three sites come from `packages/config/next/security-headers.js`; the content policy is report-only until Stripe, 3-D Secure, uploads and production builds are checked on review (RV-43). Uploads: `<folder>/<owner>/<time>-<32 hex>`, never the file name, except chat attachments (RV-47).

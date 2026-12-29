@@ -146,3 +146,7 @@ Error (RFC 9457 problem+json shape):
 
 Announce → `Deprecation` + `Sunset` headers + changelog → min 90-day window for
 external, 30-day internal → remove. Track caller usage via metrics before removal.
+
+## Changelog
+
+- 2026-12-29 — An id that is not a UUID gives 404 in the path and 422 elsewhere; a NUL character likewise (RV-35).

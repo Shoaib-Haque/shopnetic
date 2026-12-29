@@ -77,6 +77,14 @@ Fixes started 2026-12-29. "Tests" = proven by automated tests; "review" = also c
 | RV-66 | 2026-12-29 | A parcel paid wholly with the wallet is cancelled 7 days after placement when nobody picked it up (owner, 2026-12-29) | Tests |
 | RV-138 | 2026-12-29 | One ship-by reminder per seller and day, with the number of orders | Tests |
 | RV-141 | 2026-12-29 | The minute check for missing invoices reads the last 7 days; everything is checked at night. Not measured at 2 million orders | Tests |
+| RV-22 | 2026-12-29 | Two staff reviews of a seller document at once: only the first counts | Tests |
+| RV-25, RV-34 | 2026-12-29 | A signed-out device gets no live-update ticket; signing out a device ends its whole session and says what really happened | Tests |
+| RV-27 | 2026-12-29 | Shop logo and banner are uploaded (JPG, PNG, WebP, up to 5 MB); web addresses are no longer accepted, old ones stay until changed and are shown safely | Tests, and Chrome on main |
+| RV-31 | 2026-12-29 | 12 months after a buyer was erased the audit log forgets the email, addresses, typed email in failed sign-ins and IP address (`43`) | Tests |
+| RV-35 | 2026-12-29 | A bad id or a NUL character gives 404 or 422 instead of 500 | Tests |
+| RV-37 | 2026-12-29 | A cleared history counts at once for suggestions | Tests |
+| RV-42, RV-47 | 2026-12-29 | Private uploads need a signed link in development too; the stored name of a file never holds the name the user gave it | Tests |
+| RV-43 | 2026-12-29 | Safe security headers on all three sites, `X-Powered-By` removed (RV-121). The content policy only reports so far. **Stripe card form, 3-D Secure and production builds must be checked before it is enforced** | Tests, and about 45 pages in Chrome on main |
 
 Partly fixed: **RV-53**. The API no longer hangs when search is down (see RV-147). Category pages from the database when
 search is down are not built.
