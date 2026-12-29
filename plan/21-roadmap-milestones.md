@@ -200,6 +200,11 @@ RV-19, 41, 136, 137 and 155 are notes about how we test, not faults of the shop.
 - **Q36, incomplete products.** A product goes live only with at least one photo and at least one seller offer with a
   price. Stock may be 0 (shown as out of stock). The seller sees what is missing. Built in step 3, admin and seller
   pages. **Not decided:** products that are already live without these. Proposal: they stay live and staff get a list.
+- **Personal details in the audit log (RV-31).** They stay for 12 months after a buyer's account is erased, as proof, and
+  are then erased; who did what and when stays. The privacy text must say so (owner's list).
+- **Shop logo and banner (RV-27).** Sellers upload a picture; pasted web addresses are no longer accepted. Shops that have
+  one keep it until they change it.
+- **Orders paid wholly with the wallet (RV-66).** Cancelled after 7 days without pickup, with money and stock given back.
 - **Q41, dropshipping** (a supplier sends the item straight to the buyer). Allowed with rules: the seller is fully
   responsible for delivery time, returns and quality, and no other shop's name or invoice is in the box. The rules go
   into the seller agreement and the shop rules. No new code was decided.
