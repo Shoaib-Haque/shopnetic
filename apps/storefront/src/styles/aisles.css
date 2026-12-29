@@ -162,6 +162,35 @@ html[data-redesign='aisles'] main h1.aisle-h1-code:not(.aisle-heading) {
 html[data-redesign='aisles'] .aisle-only-rows {
   display: contents;
 }
+
+/* What is missing for free shipping, per shop (SR-D21 M2). */
+.aisle-free {
+  padding-top: 0.75rem;
+  font-size: 0.875rem;
+  color: var(--ink);
+}
+.aisle-free > div {
+  height: 6px;
+  margin-top: 0.375rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+.aisle-free i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--link);
+  transition: width 200ms ease-out;
+}
+.aisle-free [data-full] i {
+  background: var(--ok);
+}
+@media (prefers-reduced-motion: reduce) {
+  .aisle-free i {
+    transition: none;
+  }
+}
 .aisle-line-dept {
   display: none;
 }

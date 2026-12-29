@@ -486,11 +486,15 @@ export class CartRevalidationService {
         item.dealDiscountMinor = Number(tierEval.perLineDeal.get(item.id) ?? 0n);
       }
       const physicalItems = g.items.filter((i) => !digitalLineIds.has(i.id));
-      if (shipQuote && physicalItems.length > 0) {
+      if (physicalItems.length === 0) continue;
+      const itemsMinor =
+        itemsAfterSavings.get(g.sellerId) ??
+        physicalItems.reduce((sum, i) => sum + BigInt(i.lineTotalMinor), 0n);
+      g.shippingItemsMinor = Number(itemsMinor);
+      if (shipQuote) {
         g.shipping = shipQuote.cartView(
           g.sellerId,
-          itemsAfterSavings.get(g.sellerId) ??
-            physicalItems.reduce((sum, i) => sum + BigInt(i.lineTotalMinor), 0n),
+          itemsMinor,
           Math.max(1, ...physicalItems.map((i) => handlingDaysByLine.get(i.id) ?? 1)),
           new Date(),
         );

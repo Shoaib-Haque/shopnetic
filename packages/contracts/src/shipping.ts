@@ -133,6 +133,8 @@ export const cartShippingSchema = z.object({
   /** The fee without "free from $X"; more than `feeMinor` when that applies. */
   fullFeeMinor: z.number().int().min(0),
   deliverBy: z.string().date().nullable(),
+  /** The zone's "free from $X" per seller part; null or missing when it has none. */
+  freeOverMinor: z.number().int().nullable().optional(),
 });
 export type CartShipping = z.infer<typeof cartShippingSchema>;
 
@@ -233,6 +235,8 @@ export const zipEstimateSchema = z.discriminatedUnion('delivers', [
     daysMin: z.number().int(),
     daysMax: z.number().int(),
     feeMinor: z.number().int().nonnegative(),
+    /** Free from this amount per seller part; null or missing when the zone has no such limit. */
+    freeOverMinor: z.number().int().nullable().optional(),
   }),
   z.object({
     postalCode: z.string(),

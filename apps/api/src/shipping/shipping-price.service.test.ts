@@ -39,6 +39,7 @@ describe('ShippingQuote', () => {
       feeMinor: 1249,
       fullFeeMinor: 1249,
       deliverBy: '2026-12-24',
+      freeOverMinor: 7500,
     });
     expect(quote.price('a', 8000n)).toEqual({ feeMinor: 0n, fullFeeMinor: 1249n });
     expect(quote.price('b', 2000n).feeMinor).toBe(799n);
@@ -51,6 +52,7 @@ describe('ShippingQuote', () => {
       feeMinor: 0,
       fullFeeMinor: 0,
       deliverBy: null,
+      freeOverMinor: null,
     });
   });
 });
@@ -66,7 +68,11 @@ describe('ShippingPriceService.estimateForPostalCode (plan/54 SR-D13)', () => {
 
   it('finds a zone set by state from the ZIP code alone', async () => {
     const svc = service([alaska, rest]);
-    expect(await svc.estimateForPostalCode('99501')).toMatchObject({ delivers: true, daysMax: 10 });
+    expect(await svc.estimateForPostalCode('99501')).toMatchObject({
+      delivers: true,
+      daysMax: 10,
+      freeOverMinor: 7500,
+    });
     expect(await svc.estimateForPostalCode('10001-1234')).toMatchObject({
       postalCode: '10001',
       delivers: true,

@@ -160,6 +160,10 @@
       "claimed": "{pct}% claimed"
     },
     "parcels": "{count, plural, one {Everything comes in one parcel.} other {Coming in # parcels, one from each shop.}}",
+    "freeShipping": {
+      "missing": "<strong>{amount}</strong> more from {shop} for free shipping",
+      "reached": "You have <strong>free shipping</strong> from {shop}"
+    },
     "zip": {
       "delivers": "Delivering to <strong>ZIP {zip}</strong>: estimated <strong>{min}–{max} days</strong> · from <strong>{fee}</strong> estimated shipping per parcel",
       "notDelivered": "We do not deliver to <strong>ZIP {zip}</strong> yet.",

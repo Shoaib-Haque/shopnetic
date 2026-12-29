@@ -15,6 +15,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 /** `orders.platform_shipping` holds exactly one row (DB CHECK). */
 export const PLATFORM_SHIPPING_ID = 1;
 
+const minorOrNull = (minor: bigint | null) => (minor === null ? null : Number(minor));
+
 /**
  * Shipping to one address, read once per request so every seller part of it is priced alike
  * (plan/50 SH-T7). The fee is per seller part, however many boxes it takes (SH-P4).
@@ -46,6 +48,7 @@ export class ShippingQuote {
       feeMinor: Number(feeMinor),
       fullFeeMinor: Number(fullFeeMinor),
       deliverBy: this.deliverBy(now, handlingDays),
+      freeOverMinor: this.zone.delivers ? minorOrNull(this.zone.freeOverMinor) : null,
     };
   }
 }
@@ -140,6 +143,7 @@ export class ShippingPriceService {
       daysMin: zone.daysMin,
       daysMax: zone.daysMax,
       feeMinor: Number(zonePrice(zone, settings.defaultWeightG, 0n).feeMinor),
+      freeOverMinor: minorOrNull(zone.freeOverMinor),
     };
   }
 

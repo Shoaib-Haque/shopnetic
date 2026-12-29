@@ -114,6 +114,8 @@ export const sellerCartGroupSchema = z.object({
   items: z.array(cartLineItemSchema),
   /** plan/50 SH-T7: to the buyer's default address; null for guests and without an address. */
   shipping: cartShippingSchema.nullable().default(null),
+  /** The amount "free from $X" is checked against: physical items after deals and tiers. */
+  shippingItemsMinor: z.number().int().nullable().optional(),
 });
 export type SellerCartGroup = z.infer<typeof sellerCartGroupSchema>;
 

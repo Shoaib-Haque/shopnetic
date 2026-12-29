@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Store, Truck } from 'lucide-react';
 import {
@@ -27,6 +28,8 @@ interface SellerCartGroupProps {
   savingsMinor?: number;
   /** Fee and delivery day to the default address (plan/50 SH-T7, SH-T11). */
   shipping?: CartShipping | null;
+  /** What is missing for free shipping (plan/54 SR-D21 M2). */
+  freeShipping?: ReactNode;
   currency: 'USD';
   items: CartLineItemType[];
   locale: string;
@@ -52,6 +55,7 @@ export function SellerCartGroup({
   subtotalMinor,
   savingsMinor = 0,
   shipping = null,
+  freeShipping = null,
   currency,
   items,
   locale,
@@ -118,6 +122,8 @@ export function SellerCartGroup({
           </>
         )}
       </p>
+
+      {freeShipping}
 
       {/* C4 deals come before tiers, the order they apply in (BG7). */}
       {(appliedDeals.length > 0 || dealNudges.length > 0) && (

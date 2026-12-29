@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type MouseEvent } from 'react';
+import { Fragment, useCallback, useEffect, useState, type MouseEvent } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ShoppingCart, Trash2, AlertCircle, WifiOff } from 'lucide-react';
@@ -14,6 +14,7 @@ import { Modal, ModalContent, ModalTitle, toast } from '@shopnetic/ui';
 import { cartStore, useCartCount } from '@/features/cart/cart-store';
 import { localized } from '@/lib/localized';
 import { AISLE_CART_UPDATED_EVENT } from './aisle-quick-add';
+import { AisleFreeShippingBar } from './aisle-free-shipping-bar';
 import { AislePrice } from './aisle-price';
 import { LineDepartment } from './line-department';
 import { linePictureClass } from '../aisle-palette';
@@ -131,7 +132,9 @@ export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
   }
 
   const lines = cart
-    ? cart.groups.flatMap((g) => g.items.map((item) => ({ item, sellerName: g.sellerName })))
+    ? cart.groups.flatMap((group) =>
+        group.items.map((item, i) => ({ item, group, last: i === group.items.length - 1 })),
+      )
     : [];
 
   return (
@@ -199,65 +202,73 @@ export function AisleCartDrawer({ locale }: AisleCartDrawerProps) {
                   </button>
                 </div>
               ) : (
-                lines.map(({ item, sellerName }) => {
+                lines.map(({ item, group, last }) => {
+                  const { sellerName } = group;
                   const title = localized(item.snapshot.productTitle, locale, item.snapshot.sku);
                   const imgSrc = item.snapshot.mediaStorageKey
                     ? resolveMediaUrl(item.snapshot.mediaStorageKey)
                     : null;
                   const busy = mutatingId === item.id;
                   return (
-                    <div key={item.id} className="grid grid-cols-[104px_1fr] items-stretch">
-                      <div
-                        className={`${linePictureClass(item.department)} grid min-h-[112px] place-items-center p-3`}
-                      >
-                        {imgSrc ? (
-                          <img src={imgSrc} alt="" className="h-20 w-20 object-contain" />
-                        ) : null}
-                      </div>
-                      <div className="flex min-w-0 flex-col border-b border-[var(--line)] px-5 py-3.5">
-                        <LineDepartment department={item.department} locale={locale} />
-                        <p className="line-clamp-2 font-semibold leading-snug">{title}</p>
-                        <span className="mt-0.5 text-xs text-[var(--soft)]">
-                          {item.snapshot.variantTitle
-                            ? `${item.snapshot.variantTitle} · ${sellerName}`
-                            : sellerName}
-                        </span>
-                        <div className="mt-auto flex items-center justify-between gap-3 pt-2.5">
-                          <div className="inline-flex items-center rounded-full shadow-[inset_0_0_0_1.5px_var(--line)]">
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => void updateQty(item, item.qty - 1)}
-                              aria-label={t(item.qty <= 1 ? 'remove' : 'decrease', { title })}
-                              className="grid size-9 place-items-center rounded-full hover:bg-[var(--mist)] disabled:opacity-50"
-                            >
-                              {item.qty <= 1 ? (
-                                <Trash2 className="size-3.5" aria-hidden="true" />
-                              ) : (
-                                '−'
-                              )}
-                            </button>
-                            <span className="min-w-6 text-center text-sm font-semibold tabular-nums">
-                              {item.qty}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={busy || item.qty >= item.maxQty}
-                              onClick={() => void updateQty(item, item.qty + 1)}
-                              aria-label={t('increase', { title })}
-                              className="grid size-9 place-items-center rounded-full hover:bg-[var(--mist)] disabled:opacity-50"
-                            >
-                              +
-                            </button>
+                    <Fragment key={item.id}>
+                      <div className="grid grid-cols-[104px_1fr] items-stretch">
+                        <div
+                          className={`${linePictureClass(item.department)} grid min-h-[112px] place-items-center p-3`}
+                        >
+                          {imgSrc ? (
+                            <img src={imgSrc} alt="" className="h-20 w-20 object-contain" />
+                          ) : null}
+                        </div>
+                        <div className="flex min-w-0 flex-col border-b border-[var(--line)] px-5 py-3.5">
+                          <LineDepartment department={item.department} locale={locale} />
+                          <p className="line-clamp-2 font-semibold leading-snug">{title}</p>
+                          <span className="mt-0.5 text-xs text-[var(--soft)]">
+                            {item.snapshot.variantTitle
+                              ? `${item.snapshot.variantTitle} · ${sellerName}`
+                              : sellerName}
+                          </span>
+                          <div className="mt-auto flex items-center justify-between gap-3 pt-2.5">
+                            <div className="inline-flex items-center rounded-full shadow-[inset_0_0_0_1.5px_var(--line)]">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void updateQty(item, item.qty - 1)}
+                                aria-label={t(item.qty <= 1 ? 'remove' : 'decrease', { title })}
+                                className="grid size-9 place-items-center rounded-full hover:bg-[var(--mist)] disabled:opacity-50"
+                              >
+                                {item.qty <= 1 ? (
+                                  <Trash2 className="size-3.5" aria-hidden="true" />
+                                ) : (
+                                  '−'
+                                )}
+                              </button>
+                              <span className="min-w-6 text-center text-sm font-semibold tabular-nums">
+                                {item.qty}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={busy || item.qty >= item.maxQty}
+                                onClick={() => void updateQty(item, item.qty + 1)}
+                                aria-label={t('increase', { title })}
+                                className="grid size-9 place-items-center rounded-full hover:bg-[var(--mist)] disabled:opacity-50"
+                              >
+                                +
+                              </button>
+                            </div>
+                            <AislePrice
+                              amountMinor={item.lineTotalMinor}
+                              currency={item.currency}
+                              size="sm"
+                            />
                           </div>
-                          <AislePrice
-                            amountMinor={item.lineTotalMinor}
-                            currency={item.currency}
-                            size="sm"
-                          />
                         </div>
                       </div>
-                    </div>
+                      {last ? (
+                        <div className="border-b border-[var(--line)] px-5 pb-3.5 empty:hidden">
+                          <AisleFreeShippingBar group={group} locale={locale} />
+                        </div>
+                      ) : null}
+                    </Fragment>
                   );
                 })
               )}

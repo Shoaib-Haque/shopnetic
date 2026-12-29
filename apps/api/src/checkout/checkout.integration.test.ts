@@ -4,6 +4,7 @@ import { deliverByDate } from '@shopnetic/contracts';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { CartRevalidationService } from '../cart/cart-revalidation.service.js';
 import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import { TaxService } from '../tax/tax.service.js';
 import { FakePaymentProvider } from '@shopnetic/payments';
@@ -377,6 +378,63 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
       where: { id: cart.items[0]!.id },
       data: { qty: 1 },
     });
+  });
+
+  it('the cart shows the limit and amount the checkout uses: below, at and above it (plan/54 A74)', async () => {
+    const pr = prisma as PrismaService;
+    const { buyerId, addressId } = await createTestBuyer('free-limit');
+    await prisma.cart.create({
+      data: {
+        accountId: buyerId,
+        currency: 'USD',
+        status: 'active',
+        items: {
+          create: {
+            offerId,
+            variantId,
+            sellerId,
+            qty: 1,
+            addedPriceMinor: 2000n,
+            currency: 'USD',
+            snapshot: {
+              productTitle: { en: 'Checkout Test Product' },
+              variantTitle: 'Default',
+              sku: 'SKU-1',
+              sellerName: 'Test Seller Shop',
+              condition: 'new',
+            },
+          },
+        },
+      },
+    });
+    const carts = new CartRevalidationService(
+      pr,
+      testEnv,
+      undefined,
+      undefined,
+      new ShippingPriceService(pr),
+    );
+    const checkoutSession = await checkoutService.createSession(buyerId);
+    try {
+      for (const [limit, fee] of [
+        [2001, 500],
+        [2000, 0],
+        [1999, 0],
+      ] as const) {
+        await setPrice(500n, BigInt(limit));
+        const cart = await prisma.cart.findFirstOrThrow({
+          where: { accountId: buyerId, status: 'active' },
+          include: { items: { include: { alerts: true } }, alerts: true },
+        });
+        const group = (await carts.revalidate(cart)).groups[0]!;
+        const session = await checkoutService.setAddress(buyerId, checkoutSession.id, addressId);
+        expect(session.groups[0]!.shippingMinor).toBe(fee);
+        expect(group.shipping).toMatchObject({ freeOverMinor: limit, feeMinor: fee });
+        expect(group.shippingItemsMinor).toBe(2000);
+      }
+    } finally {
+      await setPrice(500n, 3000n);
+    }
   });
 
   it('holdStock reserves stock atomically for 15 minutes', async () => {
