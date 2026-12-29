@@ -611,8 +611,9 @@ export function ShadowDraftDiffModal({
                       />
                     </Field>
 
-                    <Field label={t('reviewQueue.diffModal.reviewNoteLabel')}>
+                    <Field label={t('reviewQueue.diffModal.reviewNoteLabel')} htmlFor="review-note">
                       <Input
+                        id="review-note"
                         value={reviewNote}
                         onChange={(e) => setReviewNote(e.target.value)}
                         placeholder={t('reviewQueue.diffModal.reviewNotePlaceholder')}

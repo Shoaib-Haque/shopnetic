@@ -531,12 +531,15 @@ function GeneratorModal({
               />
             </Field>
 
-            <Field label={t('products.variants.matrix.defaultStatus')}>
+            <Field
+              label={t('products.variants.matrix.defaultStatus')}
+              htmlFor="variants-default-status"
+            >
               <Select
                 value={defaultStatus}
                 onValueChange={(v) => setDefaultStatus(v as 'active' | 'inactive')}
               >
-                <SelectTrigger>
+                <SelectTrigger id="variants-default-status">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
