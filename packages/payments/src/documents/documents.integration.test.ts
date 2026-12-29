@@ -364,8 +364,10 @@ describe.skipIf(!mayUseDatabase())('Invoices and credit notes (plan/46 INV2a, in
 
   it('issues the invoice of a COD parcel the wallet paid in full (RV-7)', async () => {
     const { subOrderId } = await seedOrderParcel({ method: 'cod', paid: 'none' });
-    const listed = async () =>
-      (await findDocumentCandidates(prisma, 100_000)).some((c) => c.subOrderId === subOrderId);
+    const listed = async (since: Date | null = null) =>
+      (await findDocumentCandidates(prisma, 100_000, since)).some(
+        (c) => c.subOrderId === subOrderId,
+      );
     expect(await listed()).toBe(false);
     const amounts = {
       itemsMinor: 1503n,
@@ -381,6 +383,13 @@ describe.skipIf(!mayUseDatabase())('Invoices and credit notes (plan/46 INV2a, in
       ),
     );
     expect(await listed()).toBe(true);
+    // RV-141: the minute sweep finds it by its delivery, which books the sale.
+    await prisma.subOrder.update({
+      where: { id: subOrderId },
+      data: { status: 'delivered', deliveredAt: new Date() },
+    });
+    expect(await listed(new Date(Date.now() - 60_000))).toBe(true);
+    expect(await listed(new Date(Date.now() + 60_000))).toBe(false);
     const sale = await prisma.ledgerJournal.findFirstOrThrow({ where: { refId: subOrderId } });
     const snap = await prisma.$transaction((tx) =>
       buildInvoiceSnapshot(tx, subOrderId, 'SN-INV-2026-999999', new Date()),

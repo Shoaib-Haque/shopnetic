@@ -293,6 +293,19 @@ describe.skipIf(!runDb)(
       ).toBe(1);
     });
 
+    it('reads the last 7 days each minute and everything at night (RV-141)', async () => {
+      const day = new Date('1998-01-20T12:00:00.000Z');
+      const old = await capturedParcel(new Date(day.getTime() - 8 * 86_400_000));
+      const recent = await capturedParcel(new Date(day.getTime() - 6 * 86_400_000));
+      const queuedAt = async (now: Date) => {
+        const { queue, added } = fakeQueue();
+        await sweepDocumentIssues({ prisma, queue, logger, now });
+        return [old, recent].map((id) => added.some((a) => a.opts.jobId === `doc-invoice-${id}`));
+      };
+      expect(await queuedAt(day)).toEqual([false, true]);
+      expect(await queuedAt(new Date('1998-01-21T03:20:30.000Z'))).toEqual([true, true]);
+    });
+
     it('candidate due 2 h ago with waiting job (attemptsMade 0) raises 0 issues', async () => {
       const now = new Date('1999-01-05T12:00:00.000Z');
       const waitingSub = await capturedParcel(new Date(now.getTime() - 2 * 60 * 60_000));

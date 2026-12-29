@@ -27,6 +27,19 @@ export const DOCUMENT_ISSUE_BACKOFF_MS = 30_000;
  */
 export const DOCUMENT_ISSUE_FAILED_KEEP_S = 60 * 60;
 
+/**
+ * The minute sweep looks at what was paid or refunded in these days. Three times a night it looks
+ * at everything, for the rare older one: a document whose tries failed for a week, or an old
+ * payment that was only recorded now.
+ */
+export const DOCUMENT_ISSUE_WINDOW_MS = 7 * 86_400_000;
+const FULL_CHECK_HOUR_UTC = 3;
+
+export function documentSweepSince(now: Date): Date | null {
+  const isFullCheck = now.getUTCHours() === FULL_CHECK_HOUR_UTC && now.getUTCMinutes() % 20 === 0;
+  return isFullCheck ? null : new Date(now.getTime() - DOCUMENT_ISSUE_WINDOW_MS);
+}
+
 export type DocumentIssueJob = DocumentTarget;
 
 export interface DocumentIssueQueuedJob {
@@ -64,7 +77,8 @@ export function documentIssueJobId(target: DocumentTarget): string {
 }
 
 /**
- * Every minute: queue a `document-issue` job for each paid parcel without an invoice PDF and each
+ * Every minute (last 7 days, everything at night): queue a `document-issue` job for each paid
+ * parcel without an invoice PDF and each
  * succeeded refund without a credit note PDF (oldest due first, INV-T17). Raises
  * `document_not_issued` only when due longer than 1 h AND the job has already run at least once
  * (`attemptsMade >= 1`, INV-T9) — a candidate queued for the first time (e.g. pre-release backlog)
@@ -79,7 +93,7 @@ export async function sweepDocumentIssues(params: {
 }): Promise<{ queued: number; flagged: number }> {
   const { prisma, queue, logger } = params;
   const now = params.now ?? new Date();
-  const candidates = await findDocumentCandidates(prisma, 200);
+  const candidates = await findDocumentCandidates(prisma, 200, documentSweepSince(now));
   let flagged = 0;
 
   for (const c of candidates) {

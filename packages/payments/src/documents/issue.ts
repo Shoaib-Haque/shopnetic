@@ -321,6 +321,32 @@ export async function issueDocument(
   };
 }
 
+/**
+ * `PAID_PARTS_CTE` for the parts paid from `since` on, each read by an index on its time. The
+ * ledger has none, so the sale of a delivered COD part is found by the delivery that books it.
+ */
+function recentlyPaidCte(since: Date): Prisma.Sql {
+  return Prisma.sql`
+  paid_parts AS (
+    SELECT x."sub_order_id", MIN(x."paid_at") AS "paid_at"
+    FROM (
+      SELECT "sub_order_id", "succeeded_at" AS "paid_at"
+      FROM "payment"."capture"
+      WHERE "status" = 'succeeded' AND "succeeded_at" >= ${since}
+      UNION ALL
+      SELECT "sub_order_id", "created_at" FROM "payment"."cash_collection"
+      WHERE "created_at" >= ${since}
+      UNION ALL
+      SELECT j."ref_id", j."created_at"
+      FROM "orders"."sub_order" so
+      JOIN "ledger"."journal" j
+        ON j."type" = 'cod_sale' AND j."ref_type" = 'sub_order' AND j."ref_id" = so."id"
+      WHERE so."status" = 'delivered' AND so."delivered_at" >= ${since}
+    ) x
+    GROUP BY x."sub_order_id"
+  )`;
+}
+
 export type DocumentCandidate =
   | { kind: 'invoice'; subOrderId: string; dueSince: Date }
   | { kind: 'credit_note'; refundId: string; subOrderId: string; dueSince: Date };
@@ -328,10 +354,13 @@ export type DocumentCandidate =
 /**
  * Paid parcels without an invoice (or with `pdf_key` null) and succeeded refunds without a
  * credit note (or with `pdf_key` null), oldest due first (plan/46 INV-T7).
+ * `since`: only what was paid or refunded from then on. Without it the query reads every paid parcel
+ * there ever was, which is too much for every minute (RV-141).
  */
 export async function findDocumentCandidates(
   prisma: PrismaClient,
   limit = 200,
+  since: Date | null = null,
 ): Promise<DocumentCandidate[]> {
   const rows = await prisma.$queryRaw<
     Array<{
@@ -341,7 +370,7 @@ export async function findDocumentCandidates(
       due_since: Date;
     }>
   >(Prisma.sql`
-    WITH ${PAID_PARTS_CTE}
+    WITH ${since ? recentlyPaidCte(since) : PAID_PARTS_CTE}
     SELECT 'invoice'::"orders"."DocumentKind" AS kind,
            p.sub_order_id,
            NULL::uuid AS refund_id,
@@ -359,6 +388,7 @@ export async function findDocumentCandidates(
     LEFT JOIN "orders"."document" d
       ON d."refund_id" = r."id" AND d."kind" = 'credit_note'
     WHERE r."status" = 'succeeded'
+      ${since ? Prisma.sql`AND r."succeeded_at" >= ${since}` : Prisma.empty}
       AND (d."id" IS NULL OR d."pdf_key" IS NULL)
     ORDER BY due_since ASC
     LIMIT ${limit}
