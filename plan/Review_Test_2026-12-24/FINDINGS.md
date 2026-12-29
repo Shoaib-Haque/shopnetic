@@ -85,6 +85,42 @@ Fixes started 2026-12-29. "Tests" = proven by automated tests; "review" = also c
 | RV-37 | 2026-12-29 | A cleared history counts at once for suggestions | Tests |
 | RV-42, RV-47 | 2026-12-29 | Private uploads need a signed link in development too; the stored name of a file never holds the name the user gave it | Tests |
 | RV-43 | 2026-12-29 | Safe security headers on all three sites, `X-Powered-By` removed (RV-121). The content policy only reports so far. **Stripe card form, 3-D Secure and production builds must be checked before it is enforced** | Tests, and about 45 pages in Chrome on main |
+| RV-24 | 2026-12-29 | Returns, disputes, reports, reviews and questions load past 20 rows (5217afb1, c373f5af) | test fails on old code |
+| RV-26 | 2026-12-29 | Staff page with Publish and Hide for held questions and answers (3d22611e, 1bbef4a4) | tests on a scratch database; browser check on review open |
+| RV-28 | 2026-12-29 | Approve and reject at once: only one wins (58097961) | race test fails on old code |
+| RV-32 | 2026-12-29 | My Offers shows an error with "Try again" (67e1c64f) | tests on a scratch database; browser check on review open |
+| RV-36 | 2026-12-29 | Audit log shows names for all targets (1ced14fa) | tests on a scratch database; browser check on review open |
+| RV-39 | 2026-12-29 | Shop description can be cleared; two saves at once keep only the first (d5a3d8da) | tests on a scratch database; browser check on review open |
+| RV-40 | 2026-12-29 | A save updates its row, the list stays (c659bbc2, 590b12b3, d9404df0, 96054627) | tests on a scratch database; browser check on review open |
+| RV-48 | 2026-12-29 | Every admin and seller page has its own title (a3dd1ae4, 53ae4dcc) | tests on a scratch database; browser check on review open |
+| RV-49 | 2026-12-29 | Fields have connected labels (d5a3d8da, 4e32e954) | tests on a scratch database; browser check on review open |
+| RV-50 | 2026-12-29 | Badge and muted text at least 4.5 to 1 in light and dark (44762b32) | colour test in packages/ui |
+| RV-51 | 2026-12-29 | No longer true: route order was fixed earlier (7b0f498e) | HTTP test passes |
+| RV-64 | 2026-12-29 | A report is locked and must be open to be resolved (9c6a56d7) | race test fails on old code |
+| RV-140 | 2026-12-29 | Search indexes for order number and email: 187 to 2 ms at 300,000 accounts (6efbcfb7) | 14 search texts give the same results |
+| RV-153 | 2026-12-29 | Dashboard shows the real account health; fixed texts removed (ed6124ab) | tests on a scratch database; browser check on review open |
+| RV-67 | 2026-12-29 | Order key over 128 characters is refused before the order starts (f1fcb615) | HTTP test |
+| RV-73 | 2026-12-29 | The notice shows the amount the ledger released (d3cf49a9) | unit test with the journal amount |
+| RV-76 | 2026-12-29 | Admin returns: seller search by name (5ce8e123) | tests on a scratch database; browser check on review open |
+| RV-85 | 2026-12-29 | Draft comparison shows names and a deleted mark, one query per list (e2e3a121) | tests on a scratch database; browser check on review open |
+| RV-86 | 2026-12-29 | Reviews and questions show names, not raw ids; wallet page hides ids (e2e3a121) | API part of the wallet page open |
+| RV-88 | 2026-12-29 | robots.txt also covers addresses with a language (a46e09b1) | unit test |
+| RV-93 | 2026-12-29 | Two reviews at once: 409; votes wait for each other (e2e3a121) | integration test |
+| RV-95 | 2026-12-29 | A repeated report returns the open one (e2e3a121) | integration test |
+| RV-96 | 2026-12-29 | Seller reviews view checks its data and shows texts, amount and reason; moving the types to contracts is open (e2e3a121) | tests on a scratch database; browser check on review open |
+| RV-97 | 2026-12-29 | Typing works again after a message or reading (ee7c8b3d) | unit test |
+| RV-98 | 2026-12-29 | Unknown setting, wrong side or channel: 422 (ee7c8b3d) | unit test |
+| RV-100 | 2026-12-29 | Seller reports check the permission for owner and members (a26de95d) | integration test |
+| RV-116 | 2026-12-29 | Offers page fits 768 px (18894e17) | not seen in a browser yet |
+| RV-117 | 2026-12-29 | Too large body: 413 (38840a01) | unit test |
+| RV-122 | 2026-12-29 | Staff list and sessions show the "no access" page (5ce8e123) | tests on a scratch database; browser check on review open |
+| RV-125 | 2026-12-29 | Seller pages have titles, noindex and robots.txt (18894e17, 53ae4dcc) | unit test |
+| RV-126 | 2026-12-29 | Card form starts with the country of the delivery address (a46e09b1) | not seen in a real Stripe form yet |
+| RV-128 | 2026-12-29 | Finds spaced and look-alike contact details; normal sentences with "@" stay allowed (dd7b2d99) | unit tests both ways |
+| RV-132 | 2026-12-29 | The empty test file has a small test (a46e09b1) | test run |
+| RV-133 | 2026-12-29 | No stray error in the messaging test (ee7c8b3d) | test run |
+| RV-134 | 2026-12-29 | A bad row is skipped with a warning (5ed014ac) | unit test |
+| RV-154 | 2026-12-29 | More refunds is no longer shown green (18894e17) | unit test |
 
 Partly fixed: **RV-53**. The API no longer hangs when search is down (see RV-147). Category pages from the database when
 search is down are not built.

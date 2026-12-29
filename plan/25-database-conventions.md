@@ -277,3 +277,7 @@ refund, admin bulk action) carries an idempotency key; the handler records
   for emails. Deferred: `audit_event` monthly partitioning (raw migration later),
   partial unique on `account.email WHERE deleted_at IS NULL` (until erasure),
   `grant` `NULLS NOT DISTINCT` (until Prisma supports it).
+
+## Indexes on big live tables
+
+`CREATE INDEX CONCURRENTLY` works with `prisma migrate deploy` when it is the only statement of its migration file. If it fails halfway: drop the invalid index, run `prisma migrate resolve --rolled-back <name>`, deploy again.

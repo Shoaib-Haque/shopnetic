@@ -278,6 +278,8 @@ something from this section.** All of them stop or become instant when the devic
 | M12 | **The timer bar of a message stops while the pointer or focus is on it** | Today the message waits but its bar runs on (`packages/ui` toast) |
 | M13 | **Good shops row on home**: three shops, each with rating, a few products and a link to the shop | Shows that many sellers sell here. Real ratings from verified reviews, open shops with at least 3 products in stock, one shop per department where possible; hidden when fewer than 3 fit |
 
+Built 2026-12-29 (M1 to M13; the check on review is open). Different from the first idea: the product stage and cart line pictures also have the tint; the dark tint is a middle grey so black products stay visible; struck price and % also show for a seller's own sale; the first quick price sets the minimum to 0 and "$200 & above" leaves the maximum empty; M2 stands per shop, because the limit counts per seller part; M12: messages keep their own time, also in admin and seller. M13 reads `GET /catalog/featured-shops`: open shops with enough verified ratings and 3 products in stock, best shop per department first, hidden under 3 shops. Needs a restart of the search indexer and a full reindex.
+
 **Not taken, and why**
 
 | Idea | Why |
