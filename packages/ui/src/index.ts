@@ -93,6 +93,8 @@ export {
 export { isToastInteraction } from './lib/overlay-parts';
 export { toDatetimeLocal, toIsoFromLocal } from './lib/datetime-local';
 export { useClearFieldErrorsOnChange } from './lib/use-clear-field-errors';
+export { useLoadMore, type NextPage } from './lib/use-load-more';
+export { LoadMoreButton, type LoadMoreButtonProps } from './components/load-more-button';
 export { useChatScroll } from './lib/use-chat-scroll';
 export {
   Select,

@@ -3,7 +3,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AlertCircle, HelpCircle, MessageSquare, Star } from 'lucide-react';
-import { Button, Input, Skeleton, StatusBadge, Surface, notify } from '@shopnetic/ui';
+import {
+  Button,
+  Input,
+  LoadMoreButton,
+  Skeleton,
+  StatusBadge,
+  Surface,
+  notify,
+  useLoadMore,
+} from '@shopnetic/ui';
 import { useSellerCan } from '@/features/common/access/seller-access-provider';
 
 interface SellerReviewRow {
@@ -45,6 +54,12 @@ interface SellerDisputeRow {
   messages: Array<{ id: string; senderRole: string; body: string; createdAt: string }>;
 }
 
+const LIST_URLS = {
+  reviews: '/api/seller/reviews',
+  questions: '/api/seller/reviews/questions',
+  disputes: '/api/seller/disputes',
+};
+
 export function SellerReviewsView({ locale }: { locale: string }) {
   const t = useTranslations('sellerReviews');
   const can = useSellerCan();
@@ -61,7 +76,40 @@ export function SellerReviewsView({ locale }: { locale: string }) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  /** One page of the open tab; `show` puts its rows in the list. */
+  const fetchPage = useCallback(
+    async (cursor?: string) => {
+      const after = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+      const res = await fetch(`${LIST_URLS[tab]}${after}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`${tab} list failed`);
+      const json = (await res.json()) as {
+        data?: unknown[];
+        meta?: { nextCursor?: string | null };
+      };
+      const data = Array.isArray(json.data) ? json.data : [];
+      const add = <T,>(prev: T[]): T[] => (cursor ? [...prev, ...(data as T[])] : (data as T[]));
+      return {
+        nextCursor: json.meta?.nextCursor ?? null,
+        show: () => {
+          if (tab === 'reviews') setReviews(add);
+          else if (tab === 'questions') setQuestions(add);
+          else setDisputes(add);
+        },
+      };
+    },
+    [tab],
+  );
+  const pages = useLoadMore(
+    async (cursor) => {
+      const { nextCursor, show } = await fetchPage(cursor);
+      return { nextCursor, append: show };
+    },
+    () => notify.error(t(navigator.onLine ? 'loadError' : 'offline')),
+  );
+  const { begin, setCursor } = pages;
+
   const load = useCallback(async () => {
+    const isCurrent = begin();
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setError('offline');
       setLoading(false);
@@ -70,31 +118,17 @@ export function SellerReviewsView({ locale }: { locale: string }) {
     setLoading(true);
     setError(null);
     try {
-      const url =
-        tab === 'reviews'
-          ? '/api/seller/reviews'
-          : tab === 'questions'
-            ? '/api/seller/reviews/questions'
-            : '/api/seller/disputes';
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) {
-        setError('failed');
-        return;
-      }
-      const json = (await res.json()) as { data?: unknown[] };
-      if (tab === 'reviews') {
-        setReviews(Array.isArray(json.data) ? (json.data as SellerReviewRow[]) : []);
-      } else if (tab === 'questions') {
-        setQuestions(Array.isArray(json.data) ? (json.data as SellerQuestionRow[]) : []);
-      } else {
-        setDisputes(Array.isArray(json.data) ? (json.data as SellerDisputeRow[]) : []);
-      }
+      const page = await fetchPage();
+      if (!isCurrent()) return;
+      page.show();
+      setCursor(page.nextCursor);
     } catch {
+      if (!isCurrent()) return;
       setError(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'failed');
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [tab]);
+  }, [fetchPage, begin, setCursor]);
 
   useEffect(() => {
     void load();
@@ -435,6 +469,7 @@ export function SellerReviewsView({ locale }: { locale: string }) {
           ))}
         </div>
       )}
+      {loading || error ? null : <LoadMoreButton pages={pages} label={t('loadMore')} />}
     </main>
   );
 }

@@ -11,7 +11,7 @@ import {
   type SellerReturnView,
   uploadUrlResponseSchema,
 } from '@shopnetic/contracts';
-import { Button } from '@shopnetic/ui';
+import { Button, LoadMoreButton, notify, useLoadMore } from '@shopnetic/ui';
 import { z } from 'zod';
 import { ReturnCarrierPanel } from './return-carrier-panel';
 
@@ -58,32 +58,45 @@ export function SellerReturnsView({
   const [saving, setSaving] = useState(false);
   const saveLockRef = useRef(false);
 
+  const fetchPage = useCallback(
+    async (cursor?: string) => {
+      const after = cursor ? `&cursor=${encodeURIComponent(cursor)}` : '';
+      const res = await fetch(`/api/seller/returns?tab=${tab}${after}`);
+      if (!res.ok) throw new Error('returns list failed');
+      const page = listEnvelopeSchema.parse(await res.json());
+      return { rows: page.data, nextCursor: page.meta?.nextCursor ?? null };
+    },
+    [tab],
+  );
+  const pages = useLoadMore(
+    async (cursor) => {
+      const { rows, nextCursor } = await fetchPage(cursor);
+      return { nextCursor, append: () => setItems((prev) => [...prev, ...rows]) };
+    },
+    () => notify.error(t(navigator.onLine ? 'loadFailed' : 'offline'), 5000),
+  );
+  const { begin, setCursor } = pages;
+
   const load = useCallback(async () => {
+    const isCurrent = begin();
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/seller/returns?tab=${tab}`);
-      if (!res.ok) {
-        setError(t('loadFailed'));
-        return;
-      }
-      const json: unknown = await res.json();
-      const parsed = listEnvelopeSchema.safeParse(json);
-      if (!parsed.success) {
-        setError(t('loadFailed'));
-        return;
-      }
-      setItems(parsed.data.data);
+      const page = await fetchPage();
+      if (!isCurrent()) return;
+      setItems(page.rows);
+      setCursor(page.nextCursor);
     } catch {
+      if (!isCurrent()) return;
       setError(
         typeof navigator !== 'undefined' && navigator.onLine === false
           ? t('offline')
           : t('loadFailed'),
       );
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [tab, t]);
+  }, [fetchPage, begin, setCursor, t]);
 
   useEffect(() => {
     void load();
@@ -400,6 +413,8 @@ export function SellerReturnsView({
           </table>
         </div>
       )}
+
+      {loading || error ? null : <LoadMoreButton pages={pages} label={t('loadMore')} />}
 
       {detail ? (
         <div ref={detailRef} className="scroll-mt-20 rounded-xl border bg-card p-5 space-y-4">

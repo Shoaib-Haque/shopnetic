@@ -44,6 +44,7 @@
     "sellerSelectLabel": "Seller to suppress",
     "sellerSelectPlaceholder": "Select seller...",
     "actions": {
+      "loadMore": "Show more",
       "grantRefund": "Grant Claim & Refund Buyer",
       "denyClaim": "Deny Claim",
       "hideReview": "Hide Review",

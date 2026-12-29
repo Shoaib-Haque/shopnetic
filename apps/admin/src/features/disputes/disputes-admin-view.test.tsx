@@ -181,4 +181,30 @@ describe('DisputesAdminView message reports (plan/48 MS-T10)', () => {
       restrictionDuration: '7d',
     });
   });
+
+  it('loads the next page of reports behind the first (RV-24)', async () => {
+    mockSearchParams = new URLSearchParams('tab=reports');
+    vi.stubGlobal('fetch', fetchMock);
+    const [first, second] = list.data;
+    fetchMock.mockImplementation(
+      async (url) =>
+        new Response(
+          JSON.stringify(
+            String(url).includes('cursor=')
+              ? { data: [second], meta: { nextCursor: null } }
+              : { data: [first], meta: { nextCursor: id(1) } },
+          ),
+          { status: 200 },
+        ),
+    );
+    render(
+      <NextIntlClientProvider locale="en" messages={reviewsMessages}>
+        <DisputesAdminView locale="en" root="/en/base" />
+      </NextIntlClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Show more' }));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Dismiss' })).toHaveLength(2));
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(`/api/admin/reports?cursor=${id(1)}`);
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
 });

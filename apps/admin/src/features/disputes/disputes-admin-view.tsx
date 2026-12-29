@@ -17,6 +17,7 @@ import {
 import {
   Button,
   Input,
+  LoadMoreButton,
   Select,
   SelectContent,
   SelectItem,
@@ -26,9 +27,14 @@ import {
   StatusBadge,
   Surface,
   notify,
+  useLoadMore,
 } from '@shopnetic/ui';
 import { storageViewHref } from '@/lib/storage-view-url';
 import { MessageReportActions, type MessageReportAction } from './message-report-actions';
+
+const pageMeta = { meta: z.object({ nextCursor: z.string().nullish() }).optional() };
+const disputesPageSchema = adminDisputesListResponseSchema.extend(pageMeta);
+const reportsPageSchema = adminReportsListResponseSchema.extend(pageMeta);
 
 const tabSchema = z.enum(['disputes', 'reports']).catch('disputes');
 
@@ -46,7 +52,48 @@ export function DisputesAdminView({ locale, root }: { locale: string; root: stri
   const [selectedSellers, setSelectedSellers] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  /** One page of the open tab; `show` puts its rows in the list. */
+  const fetchPage = useCallback(
+    async (cursor?: string) => {
+      const after = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+      const res = await fetch(`/api/admin/${tab}${after}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`${tab} list failed`);
+      const raw: unknown = await res.json();
+      if (tab === 'disputes') {
+        const page = disputesPageSchema.parse(raw);
+        return {
+          nextCursor: page.meta?.nextCursor ?? null,
+          show: () => setDisputes((prev) => (cursor ? [...prev, ...page.data] : page.data)),
+        };
+      }
+      const page = reportsPageSchema.parse(raw);
+      return {
+        nextCursor: page.meta?.nextCursor ?? null,
+        show: () => {
+          setReports((prev) => (cursor ? [...prev, ...page.data] : page.data));
+          setSelectedSellers((prev) => {
+            const next = { ...prev };
+            for (const r of page.data) {
+              if (!next[r.id] && r.defaultSellerId) next[r.id] = r.defaultSellerId;
+            }
+            return next;
+          });
+        },
+      };
+    },
+    [tab],
+  );
+  const pages = useLoadMore(
+    async (cursor) => {
+      const { nextCursor, show } = await fetchPage(cursor);
+      return { nextCursor, append: show };
+    },
+    () => notify.error(t(navigator.onLine ? 'errors.loadFailed' : 'errors.offline')),
+  );
+  const { begin, setCursor } = pages;
+
   const load = useCallback(async () => {
+    const isCurrent = begin();
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setError('offline');
       setLoading(false);
@@ -55,36 +102,17 @@ export function DisputesAdminView({ locale, root }: { locale: string; root: stri
     setLoading(true);
     setError(null);
     try {
-      const url = tab === 'disputes' ? '/api/admin/disputes' : '/api/admin/reports';
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) {
-        setError('failed');
-        return;
-      }
-      const raw: unknown = await res.json();
-      if (tab === 'disputes') {
-        const parsed = adminDisputesListResponseSchema.safeParse(raw);
-        setDisputes(parsed.success ? parsed.data.data : []);
-      } else {
-        const parsed = adminReportsListResponseSchema.safeParse(raw);
-        const list = parsed.success ? parsed.data.data : [];
-        setReports(list);
-        setSelectedSellers((prev) => {
-          const next = { ...prev };
-          for (const r of list) {
-            if (!next[r.id] && r.defaultSellerId) {
-              next[r.id] = r.defaultSellerId;
-            }
-          }
-          return next;
-        });
-      }
+      const page = await fetchPage();
+      if (!isCurrent()) return;
+      page.show();
+      setCursor(page.nextCursor);
     } catch {
+      if (!isCurrent()) return;
       setError(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'failed');
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [tab]);
+  }, [fetchPage, begin, setCursor]);
 
   useEffect(() => {
     void load();
@@ -395,6 +423,7 @@ export function DisputesAdminView({ locale, root }: { locale: string; root: stri
           ))}
         </div>
       )}
+      {loading || error ? null : <LoadMoreButton pages={pages} label={t('actions.loadMore')} />}
     </div>
   );
 }

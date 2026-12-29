@@ -11,7 +11,7 @@ import {
   type AdminReturnView,
 } from '@shopnetic/contracts';
 import Link from 'next/link';
-import { Button, Input, notify } from '@shopnetic/ui';
+import { Button, Input, LoadMoreButton, notify, useLoadMore } from '@shopnetic/ui';
 import { ADMIN_BASE_PATH } from '@/config/site';
 import { useOnline } from '@/hooks/use-online';
 import { CarrierTracking } from '@/features/orders/carrier-box';
@@ -80,33 +80,50 @@ export function AdminReturnsView({
     }
   };
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
+  const fetchPage = useCallback(
+    async (cursor?: string) => {
       const params = new URLSearchParams();
       if (status) params.set('status', status);
       if (reasonKind) params.set('reasonKind', reasonKind);
       if (sellerId.trim()) params.set('sellerId', sellerId.trim());
       if (from) params.set('from', from);
       if (to) params.set('to', to);
+      if (cursor) params.set('cursor', cursor);
       const raw = await adminApi<unknown>(`/returns?${params}`, { raw: true });
-      const parsed = listEnvelopeSchema.safeParse(raw);
-      if (!parsed.success) {
-        setError(t('loadFailed'));
-        return;
-      }
-      setItems(parsed.data.data);
+      const page = listEnvelopeSchema.parse(raw);
+      return { rows: page.data, nextCursor: page.meta?.nextCursor ?? null };
+    },
+    [status, reasonKind, sellerId, from, to],
+  );
+  const pages = useLoadMore(
+    async (cursor) => {
+      const { rows, nextCursor } = await fetchPage(cursor);
+      return { nextCursor, append: () => setItems((prev) => [...prev, ...rows]) };
+    },
+    () => notify.error(t(navigator.onLine ? 'loadFailed' : 'offline'), 5000),
+  );
+  const { begin, setCursor } = pages;
+
+  const load = useCallback(async () => {
+    const isCurrent = begin();
+    setLoading(true);
+    setError(null);
+    try {
+      const page = await fetchPage();
+      if (!isCurrent()) return;
+      setItems(page.rows);
+      setCursor(page.nextCursor);
     } catch (err) {
+      if (!isCurrent()) return;
       if (err instanceof AdminApiError && err.status === 0) {
         setError(t('offline'));
       } else {
         setError(t('loadFailed'));
       }
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [status, reasonKind, sellerId, from, to, t]);
+  }, [fetchPage, begin, setCursor, t]);
 
   useEffect(() => {
     void load();
@@ -269,6 +286,8 @@ export function AdminReturnsView({
           </table>
         </div>
       )}
+
+      {loading || error ? null : <LoadMoreButton pages={pages} label={t('loadMore')} />}
 
       {detail ? (
         <div ref={detailRef} className="scroll-mt-20 rounded-xl border bg-card p-5 space-y-3">

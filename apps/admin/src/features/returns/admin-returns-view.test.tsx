@@ -193,4 +193,40 @@ describe('AdminReturnsView (RT1)', () => {
     expect(posts).toHaveLength(1);
     expect(posts[0]?.[0]).toBe('/returns/RT-261212-FFFFFF/refund');
   });
+
+  it('loads the next page behind the first, and an error keeps the rows shown (RV-24)', async () => {
+    const row = (n: number) => ({
+      id: `01950000-0000-7000-8000-00000000010${n}`,
+      returnNumber: `RT-261211-PAGE${n}`,
+      orderNumber: 'SN-261211-DDDDDD',
+      subOrderId: '01950000-0000-7000-8000-000000000002',
+      buyerAccountId: '01950000-0000-7000-8000-000000000009',
+      sellerId: '01950000-0000-7000-8000-000000000008',
+      sellerName: 'Acme Goods',
+      status: 'approved',
+      resolution: 'refund',
+      reasonKind: 'changed_mind',
+      itemCount: 1,
+      firstItemTitle: 'Cotton Tee',
+      firstReason: 'no_longer_needed',
+      createdAt: '2026-12-11T10:00:00.000Z',
+      updatedAt: '2026-12-11T10:00:00.000Z',
+    });
+    mockedAdminApi
+      .mockReset()
+      .mockResolvedValueOnce({ data: [row(1)], meta: { nextCursor: row(1).id } })
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValueOnce({ data: [row(2)], meta: { nextCursor: null } });
+    renderView();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Show more' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Show more' })).toBeEnabled());
+    expect(screen.getByText('RT-261211-PAGE1')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(await screen.findByText('RT-261211-PAGE2')).toBeInTheDocument();
+    expect(screen.getByText('RT-261211-PAGE1')).toBeInTheDocument();
+    expect(mockedAdminApi.mock.calls[2]?.[0]).toBe(`/returns?cursor=${row(1).id}`);
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
 });
