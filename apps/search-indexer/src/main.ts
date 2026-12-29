@@ -7,6 +7,7 @@ import { clearSearchReceipt, DB_POOL_SIZE, getPrismaClient } from '@shopnetic/db
 import { loadSearchIndexerEnv } from './config/env.js';
 import { setupMeilisearchIndex } from './meilisearch/setup.js';
 import { createSearchIndexProcessor } from './indexer/search-index-processor.js';
+import { createWriteOrder } from './indexer/write-order.js';
 
 const log = createLogger({ service: 'search-indexer' });
 
@@ -33,6 +34,7 @@ async function main(): Promise<void> {
     prisma,
     meilisearch,
     env,
+    order: createWriteOrder(connection, env.MEILISEARCH_INDEX_PRODUCTS),
   });
 
   const worker = new Worker<SearchIndexJob>(

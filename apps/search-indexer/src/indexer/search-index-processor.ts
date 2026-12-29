@@ -6,6 +6,7 @@ import { createLogger } from '@shopnetic/observability';
 import type { SearchIndexerEnv } from '../config/env.js';
 import { reindexAll } from './reindex.js';
 import { createVariantWriter } from './variant-writer.js';
+import type { WriteOrder } from './write-order.js';
 
 const log = createLogger({ service: 'search-index-processor' });
 
@@ -13,11 +14,12 @@ export interface ProcessorContext {
   prisma: PrismaClient;
   meilisearch: Meilisearch;
   env: SearchIndexerEnv;
+  order: WriteOrder;
 }
 
 export function createSearchIndexProcessor(ctx: ProcessorContext) {
   const { prisma } = ctx;
-  const writer = createVariantWriter(ctx);
+  const writer = createVariantWriter(ctx, ctx.order);
 
   return async function processSearchIndexJob(job: Job<SearchIndexJob>): Promise<void> {
     const data = job.data;

@@ -5,11 +5,18 @@ import type { Meilisearch, Index } from 'meilisearch';
 import type { SearchIndexJob } from '@shopnetic/events';
 import { createSearchIndexProcessor } from './search-index-processor.js';
 import type { SearchIndexerEnv } from '../config/env.js';
+import type { WriteOrder } from './write-order.js';
 
 /** What the client returns: accepted at once, finished later. */
 const task = (status = 'succeeded') => ({
   waitTask: vi.fn().mockResolvedValue({ status, error: null }),
 });
+
+/** Nobody else writes in these tests. */
+const order: WriteOrder = {
+  begin: async (ids) => new Map(ids.map((id) => [id, '1'])),
+  overtaken: async () => [],
+};
 
 describe('search-index-processor', () => {
   const env: SearchIndexerEnv = {
@@ -79,6 +86,7 @@ describe('search-index-processor', () => {
       prisma: mockPrisma as PrismaClient,
       meilisearch: mockMeilisearch as Meilisearch,
       env,
+      order,
     });
 
     const job = {
@@ -104,6 +112,7 @@ describe('search-index-processor', () => {
       prisma: mockPrisma as PrismaClient,
       meilisearch: mockMeilisearch as Meilisearch,
       env,
+      order,
     });
 
     await processor({
@@ -153,6 +162,7 @@ describe('search-index-processor', () => {
       prisma: mockPrisma as PrismaClient,
       meilisearch: mockMeilisearch as Meilisearch,
       env,
+      order,
     });
 
     const job = {
@@ -178,6 +188,7 @@ describe('search-index-processor', () => {
       prisma: mockPrisma as PrismaClient,
       meilisearch: mockMeilisearch as Meilisearch,
       env,
+      order,
     });
     const run = processor({
       id: 'f',
@@ -191,6 +202,7 @@ describe('search-index-processor', () => {
       prisma: mockPrisma as PrismaClient,
       meilisearch: mockMeilisearch as Meilisearch,
       env,
+      order,
     });
 
     const job = {
@@ -213,6 +225,7 @@ describe('search-index-processor', () => {
       prisma: mockPrisma as PrismaClient,
       meilisearch: mockMeilisearch as Meilisearch,
       env,
+      order,
     });
     const run = (data: SearchIndexJob) => processor({ id: 'c', data } as Job<SearchIndexJob>);
 
@@ -288,6 +301,7 @@ describe('search-index-processor', () => {
       prisma: mockPrisma as PrismaClient,
       meilisearch: mockMeilisearch as Meilisearch,
       env,
+      order,
     });
 
     const job = {
